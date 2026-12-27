@@ -1,0 +1,120 @@
+import 'package:material_ui/material_ui.dart' hide Element;
+
+import '../core/element.dart';
+import '../core/hyper_app.dart';
+import '../core/navigation.dart';
+import 'core_components.dart';
+import 'element_view.dart';
+
+typedef ComponentBuilder = Widget Function(BuildContext context, Node node);
+
+/// The widgets the server can name.
+class Registry {
+  /// Starts with the core catalog. [catalog] names yours, such as `coffee/1`, so the server can
+  /// tell which components this version of the app has.
+  Registry({String? catalog}) : catalogs = ['core/1', ?catalog] {
+    registerCore(this);
+  }
+
+  final List<String> catalogs;
+  final Map<String, ({bool handlesTaps, ComponentBuilder build})> _components = {};
+  final Map<String, String Function(Element)> inputs = {'search': (_) => ''};
+  final Map<String, IconData> _icons = {
+    'add': Icons.add,
+    'back': Icons.arrow_back,
+    'bag': Icons.shopping_bag_outlined,
+    'card': Icons.credit_card,
+    'check': Icons.check,
+    'close': Icons.close,
+    'edit': Icons.edit_outlined,
+    'filter': Icons.filter_list,
+    'heart': Icons.favorite_border,
+    'heart-filled': Icons.favorite,
+    'home': Icons.home_outlined,
+    'info': Icons.info_outline,
+    'more': Icons.adaptive.more,
+    'person': Icons.person_outline,
+    'question': Icons.help_outline,
+    'receipt': Icons.receipt_long_outlined,
+    'search': Icons.search,
+    'settings': Icons.settings_outlined,
+    'share': Icons.share,
+    'trash': Icons.delete_outline,
+  };
+
+  /// Draws a tag with a widget of yours.
+  ///
+  /// If the server gives the element something to do, the whole widget becomes tappable. Pass
+  /// [handlesTaps] to call [Node.perform] yourself instead.
+  void component(String tag, ComponentBuilder build, {bool handlesTaps = false}) =>
+      _components[tag] = (handlesTaps: handlesTaps, build: build);
+
+  /// Draws a tag that has a value, sent with the form it is in. Use [Node.value].
+  ///
+  /// [initial] is its value when the server gave none.
+  void input(String tag, ComponentBuilder build, {String Function(Element)? initial}) {
+    inputs[tag] = initial ?? (_) => '';
+    component(tag, build, handlesTaps: true);
+  }
+
+  void icon(String name, IconData icon) => _icons[name] = icon;
+
+  ({bool handlesTaps, ComponentBuilder build})? lookUp(String tag) => _components[tag];
+
+  /// The icon with a name, or a question mark if this version of the app lacks it.
+  IconData? iconNamed(String? name) => name == null ? null : _icons[name] ?? Icons.help_outline;
+}
+
+/// What a component gets: its element, and the one thing it can do.
+class Node {
+  Node(this.element, this._screen, this._scope);
+
+  final Element element;
+  final Screen _screen;
+  final HyperScope _scope;
+
+  String? string(String name) => element[name];
+  int? integer(String name) => int.tryParse(element[name] ?? '');
+  double? number(String name) => double.tryParse(element[name] ?? '');
+  bool boolean(String name) => element[name] == 'true';
+  String get text => element.text;
+
+  /// Resolves an address against the screen's own.
+  Uri? url(String name) => element[name] == null ? null : _screen.url.resolve(element[name]!);
+  IconData? icon(String name) => _scope.registry.iconNamed(element[name]);
+
+  /// Whether this element's request is running.
+  bool get isBusy => _screen.busy.contains(element.uid);
+
+  /// Runs what the server gave this element to do.
+  void perform() => _scope.app.tap(element, _screen);
+
+  /// The widgets for the elements inside this one.
+  List<Widget> get children => [
+    for (final child in buildElements(element.children, _screen))
+      RowScope(key: child.key, isRow: false, child: child),
+  ];
+
+  /// The same component for another element of this screen.
+  Node at(Element element) => Node(element, _screen, _scope);
+  Screen get screen => _screen;
+
+  /// An input's value, as the server will get it.
+  String get value => _scope.app.value(element, _screen);
+  set value(String value) => enter(value);
+  void enter(String value, {Duration delay = Duration.zero}) =>
+      _scope.app.enter(value, element, _screen, delay: delay);
+}
+
+/// Gives everything below a `HyperView` its app and registry.
+class HyperScope extends InheritedWidget {
+  const HyperScope({super.key, required this.app, required this.registry, required super.child});
+
+  final HyperApp app;
+  final Registry registry;
+
+  static HyperScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<HyperScope>()!;
+
+  @override
+  bool updateShouldNotify(HyperScope old) => app != old.app || registry != old.registry;
+}

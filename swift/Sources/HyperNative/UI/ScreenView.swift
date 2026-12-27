@@ -1,0 +1,140 @@
+#if os(iOS)
+  import SwiftUI
+
+  struct ScreenView: View {
+    let screen: Screen
+    var isPushed = false
+    @Environment(HyperApp.self) private var app
+
+    var body: some View {
+      content
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle(screen.title)
+        .navigationBarTitleDisplayMode(titleDisplay)
+        .toolbar { toolbar }
+        // The two would overlap, so bottom actions take the tab bar's place, as in Mail.
+        .toolbarVisibility(items("bottom").isEmpty ? .automatic : .hidden, for: .tabBar)
+        .modifier(Search(element: child("search"), screen: screen))
+        .alert(
+          screen.confirming?["confirm"] ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming
+        ) { element in
+          Button(element["label"] ?? "OK", role: element["role"] == "destructive" ? .destructive : nil) {
+            Task { await app.perform(element, on: screen) }
+          }
+          Button("Cancel", role: .cancel) {}
+        }
+        .alert(screen.errorMessage ?? "", isPresented: isPresent(\.errorMessage)) {
+          Button("OK") {}
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+      if let content = screen.content {
+        let body = content.children.filter { !["toolbar", "search"].contains($0.tag) }
+        if body.contains(where: \.fillsScreen) {
+          Elements(elements: body, screen: screen)
+        } else {
+          ScrollView {
+            VStack(alignment: .leading, spacing: 12) { Elements(elements: body, screen: screen) }
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .refreshable { await reload() }
+        }
+      } else if case .failed(let message) = screen.phase {
+        LoadFailure(message: message) { await app.load(screen) }
+      } else {
+        ProgressView()
+      }
+    }
+
+    private var titleDisplay: NavigationBarItem.TitleDisplayMode {
+      // Most pushed screens turn out to be inline, so guess that until one arrives.
+      switch screen.content == nil && isPushed ? "inline" : screen.content?["title-display"] {
+      case "large": .large
+      case "inline": .inline
+      default: .automatic
+      }
+    }
+
+    private func child(_ tag: String) -> Element? {
+      screen.content?.children.first { $0.tag == tag }
+    }
+
+    private func isPresent<Value>(_ path: ReferenceWritableKeyPath<Screen, Value?>) -> Binding<Bool> {
+      Binding {
+        screen[keyPath: path] != nil
+      } set: {
+        if !$0 { screen[keyPath: path] = nil }
+      }
+    }
+
+    // SwiftUI cancels a refresh when its view changes, which the refresh itself causes.
+    private func reload() async {
+      await Task { await app.load(screen) }.value
+    }
+
+    // MARK: Toolbar
+
+    private static let placements: [String: ToolbarItemPlacement] = [
+      "primary": .primaryAction, "secondary": .secondaryAction, "cancel": .cancellationAction,
+      "confirm": .confirmationAction, "leading": .topBarLeading, "bottom": .bottomBar, "title": .principal,
+    ]
+
+    private func items(_ placement: String) -> [Element] {
+      (screen.content?.children ?? []).filter { $0.tag == "toolbar" }.flatMap(\.children)
+        .filter { ($0["placement"] ?? "primary") == placement }
+    }
+
+    // Spelled out because toolbars cannot use ForEach over placements.
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+      group("cancel")
+      group("leading")
+      group("title")
+      group("primary")
+      group("secondary")
+      group("confirm")
+      group("bottom")
+    }
+
+    @ToolbarContentBuilder private func group(_ name: String) -> some ToolbarContent {
+      let items = items(name)
+      if !items.isEmpty, let placement = Self.placements[name] {
+        ToolbarItemGroup(placement: placement) {
+          Elements(elements: items, screen: screen)
+            .environment(\.isInToolbar, true)
+        }
+      }
+    }
+  }
+
+  extension EnvironmentValues {
+    @Entry var isInToolbar = false
+  }
+
+  private struct Search: ViewModifier {
+    let element: Element?
+    let screen: Screen
+    @Environment(HyperApp.self) private var app
+
+    func body(content: Content) -> some View {
+      if let element {
+        content.searchable(
+          text: Binding {
+            app.value(of: element, on: screen)
+          } set: {
+            app.enter($0, into: element, on: screen, delay: .milliseconds(300))
+          },
+          prompt: element["placeholder"].map { Text($0) })
+      } else {
+        content
+      }
+    }
+  }
+
+  extension Element {
+    /// Lists scroll by themselves, and an empty state is centered.
+    fileprivate var fillsScreen: Bool {
+      tag == "list" || tag == "empty" || (tag == "form" && children.contains(where: \.fillsScreen))
+    }
+  }
+#endif

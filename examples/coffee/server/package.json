@@ -1,0 +1,12 @@
+{
+  "name": "coffee-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx watch src/main.ts",
+    "serve": "HOST=0.0.0.0 tsx src/main.ts",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": { "hyper-native": "*", "tsx": "^4.19.0" }
+}

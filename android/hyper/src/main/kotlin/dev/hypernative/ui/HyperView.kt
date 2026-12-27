@@ -1,0 +1,249 @@
+package dev.hypernative.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.Bundle
+import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.ui.NavDisplay
+import dev.hypernative.BuildConfig
+import dev.hypernative.core.HttpTransport
+import dev.hypernative.core.HyperApp
+import dev.hypernative.core.Layer
+import dev.hypernative.core.Transport
+import java.net.URI
+import kotlinx.coroutines.launch
+
+/**
+ * Keeps every live screen when the activity is recreated, such as on rotation. [state] outlives
+ * the process, so the user returns to the same place after Android ends the app.
+ */
+private class HyperViewModel(
+    url: String,
+    registry: Registry,
+    transport: Transport,
+    state: SavedStateHandle,
+) : ViewModel() {
+    var openExternally: (URI) -> Unit = {}
+
+    val session = Session(
+        HyperApp(
+            home = URI(url), transport = transport, inputs = registry.inputs, catalogs = registry.catalogs,
+            scope = viewModelScope, isDebug = BuildConfig.DEBUG, log = { Log.w("HyperNative", it) },
+            openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
+        ),
+        registry,
+    )
+
+    init {
+        state.setSavedStateProvider("app") { Bundle().apply { putString("xml", session.app.save()) } }
+        start()
+    }
+
+    fun start() = viewModelScope.launch { session.app.start() }
+}
+
+/** A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it. */
+@Composable
+fun HyperView(url: String, registry: Registry, transport: Transport = remember { HttpTransport() }) {
+    val model = viewModel(key = url) { HyperViewModel(url, registry, transport, createSavedStateHandle()) }
+    val context = LocalContext.current
+    model.openExternally = {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))
+        } catch (_: ActivityNotFoundException) {
+            Log.w("HyperNative", "Nothing can open $it")
+        }
+    }
+
+    val app = model.session.app
+    CompositionLocalProvider(LocalSession provides model.session) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            val single = app.single
+            val error = app.shellError
+            when {
+                single != null -> LayerView(single)
+                app.tabs.isNotEmpty() -> Tabs(app)
+                error != null -> LoadFailure(error) { model.start() }
+                else -> Loading()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tabs(app: HyperApp) {
+    val tab = app.tabs.find { it.id == app.selectedTab } ?: return
+    // As usual on Android, back from another tab's first screen returns to the first tab.
+    BackHandler(enabled = tab !== app.tabs.first()) { app.select(app.tabs.first().id) }
+
+    // Keeps scroll positions in the tabs that are not showing.
+    val saved = rememberSaveableStateHolder()
+    Column {
+        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+            saved.SaveableStateProvider(tab.id) { key(tab.id) { LayerView(tab.layer) } }
+        }
+        NavigationBar {
+            for (each in app.tabs) {
+                val title = each.element["title"].orEmpty()
+                NavigationBarItem(
+                    selected = each === tab,
+                    onClick = {
+                        // Tapping the current tab goes back to its start.
+                        if (each === tab) app.setPath(emptyList(), each.layer) else app.select(each.id)
+                    },
+                    icon = {
+                        val icons = LocalSession.current.registry.icons
+                        BadgedBox(badge = { each.element["badge"]?.let { Badge { Text(it) } } }) {
+                            Icon(icons[each.element["icon"]] ?: icons.getValue("question"), contentDescription = null)
+                        }
+                    },
+                    label = { Text(title) },
+                )
+            }
+        }
+    }
+}
+
+/** A short slide with a fade, as Android moves between screens. The back gesture has its own. */
+private fun slide(forward: Boolean): ContentTransform {
+    fun shift(width: Int) = if (forward) width / 5 else -width / 5
+    return (slideInHorizontally { shift(it) } + fadeIn()) togetherWith (slideOutHorizontally { -shift(it) } + fadeOut())
+}
+
+@Composable
+internal fun LayerView(layer: Layer) {
+    val app = LocalSession.current.app
+    NavDisplay(
+        backStack = layer.screens,
+        onBack = { app.setPath(layer.path.dropLast(1), layer) },
+        transitionSpec = { slide(forward = true) },
+        popTransitionSpec = { slide(forward = false) },
+        entryProvider = { screen ->
+            NavEntry(screen, contentKey = screen.key) { ScreenView(screen, layer) }
+        },
+    )
+    Presented(layer)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Presented(layer: Layer) {
+    val app = LocalSession.current.app
+    // Stays a moment longer than `presented`, so that a sheet the server closes slides away.
+    var shown by remember { mutableStateOf<Layer?>(null) }
+    val presented = layer.presented
+    val sheet = shown ?: presented ?: return
+    fun dismiss() {
+        if (layer.presented === sheet) app.dismiss(over = layer)
+    }
+
+    key(sheet.root.key) {
+        if (sheet.style == Layer.Style.Cover) {
+            LaunchedEffect(presented) { shown = presented }
+            Dialog(
+                onDismissRequest = ::dismiss,
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            ) {
+                val background = MaterialTheme.colorScheme.surfaceContainerLow
+                // A dialog has a window of its own, which knows nothing of the activity's bars.
+                val view = LocalView.current
+                SideEffect {
+                    val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+                    WindowCompat.getInsetsController(window, view).run {
+                        isAppearanceLightStatusBars = background.luminance() > 0.5f
+                        isAppearanceLightNavigationBars = background.luminance() > 0.5f
+                    }
+                }
+                Surface(Modifier.fillMaxSize(), color = background) { LayerView(sheet) }
+            }
+        } else {
+            val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            LaunchedEffect(presented) {
+                if (presented !== sheet) state.hide()
+                shown = presented
+            }
+            ModalBottomSheet(
+                onDismissRequest = ::dismiss,
+                sheetState = state,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Box(Modifier.fillMaxHeight(0.94f)) { LayerView(sheet) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Loading() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+
+@Composable
+internal fun LoadFailure(message: String, retry: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Couldn't load this", style = MaterialTheme.typography.titleLarge)
+        Text(message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = retry) { Text("Try again") }
+    }
+}

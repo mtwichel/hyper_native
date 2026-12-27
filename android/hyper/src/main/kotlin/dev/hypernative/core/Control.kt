@@ -1,0 +1,51 @@
+package dev.hypernative.core
+
+internal enum class OpenStyle {
+    Push, Sheet, Cover, Replace, Browser;
+
+    companion object {
+        fun of(name: String?) = entries.find { it.name.lowercase() == name }
+    }
+}
+
+internal enum class CloseScope {
+    Screen, Sheet, Root;
+
+    companion object {
+        fun of(name: String?) = entries.find { it.name.lowercase() == name }
+    }
+}
+
+internal sealed interface Trigger {
+    data object Tap : Trigger
+    data object Change : Trigger
+    data object Appear : Trigger
+    data class Every(val seconds: Double) : Trigger
+
+    companion object {
+        private val every = Regex("""every (\d+(?:\.\d+)?)s""")
+
+        fun of(text: String?): Trigger? = when (text) {
+            null -> null
+            "tap" -> Tap
+            "change" -> Change
+            "appear" -> Appear
+            else -> every.matchEntire(text)?.groupValues?.get(1)?.toDouble()?.takeIf { it >= 0.5 }?.let(::Every)
+        }
+    }
+}
+
+private val methods = listOf("get", "post", "put", "patch", "delete")
+
+/** The method and the address. */
+internal val Element.request: Pair<String, String>?
+    get() = methods.firstNotNullOfOrNull { method -> this[method]?.let { method.uppercase() to it } }
+
+internal val Element.open get() = OpenStyle.of(this["open"])
+internal val Element.close get() = CloseScope.of(this["close"])
+internal val Element.trigger get() = Trigger.of(this["trigger"])
+
+/** Whether a tap on this element does something. */
+internal val Element.isTappable: Boolean
+    get() = (trigger == null || trigger == Trigger.Tap) && tag != "form" &&
+        (request != null || close != null || this["submit"] != null)

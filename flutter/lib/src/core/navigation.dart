@@ -1,0 +1,81 @@
+import 'package:flutter/foundation.dart';
+
+import 'element.dart';
+
+enum Phase { idle, loading, loaded, failed }
+
+/// One live screen: what the server sent, and what the user has done to it since.
+class Screen extends ChangeNotifier {
+  Screen(this.url, {this.loadingTitle});
+
+  /// The last URL in the chain, when the server redirected.
+  Uri url;
+  Phase phase = Phase.idle;
+
+  /// Why loading failed.
+  String? failure;
+  Element? content;
+
+  /// Shown until the server's own title arrives.
+  String? loadingTitle;
+
+  /// The cache groups the server put this screen in.
+  Set<String> groups = {};
+  bool isStale = false;
+
+  /// What the user entered, by the input's `uid`.
+  Map<int, String> drafts = {};
+
+  /// Input from before the app was restored, by field key, until the inputs arrive.
+  Map<String, String> restoredInput = {};
+
+  /// What the inputs held when the screen loaded, by field key.
+  Map<String, String> loadedInput = {};
+
+  /// Controls with a request running, by `uid`.
+  final Set<int> busy = {};
+
+  /// Elements whose `appear` has already fired, by `uid`.
+  final Set<int> appeared = {};
+  int latestLoad = 0;
+
+  /// A control waiting for the user to answer its `confirm` question.
+  Element? confirming;
+  String? errorMessage;
+
+  String get title => content?['title'] ?? loadingTitle ?? '';
+
+  /// Changes something the user can see.
+  void update(VoidCallback change) {
+    change();
+    notifyListeners();
+  }
+}
+
+enum LayerStyle { base, sheet, cover }
+
+/// A navigation stack, and the sheet on top of it, which is another layer.
+class Layer {
+  Layer(this.root, {this.style = LayerStyle.base, this.parent});
+
+  final Screen root;
+  final LayerStyle style;
+  final Layer? parent;
+  List<Screen> path = const [];
+  Layer? presented;
+
+  List<Screen> get screens => [root, ...path];
+  Layer get top => presented?.top ?? this;
+  Screen get visibleScreen => path.lastOrNull ?? root;
+
+  /// This layer and every sheet above it.
+  List<Layer> get stack => [this, ...?presented?.stack];
+}
+
+class AppTab {
+  AppTab(this.id, this.element, this.layer);
+
+  final String id;
+  Element element;
+  final Layer layer;
+}

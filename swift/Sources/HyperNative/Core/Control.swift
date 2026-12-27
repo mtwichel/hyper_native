@@ -1,0 +1,48 @@
+import Foundation
+
+enum OpenStyle: String {
+  case push, sheet, cover, replace, browser
+}
+
+enum CloseScope: String {
+  case screen, sheet, root
+}
+
+enum Trigger: Equatable {
+  case tap, change, appear
+  case every(seconds: Double)
+
+  init?(_ text: String) {
+    switch text {
+    case "tap": self = .tap
+    case "change": self = .change
+    case "appear": self = .appear
+    default:
+      guard text.hasPrefix("every "), text.hasSuffix("s"),
+        let seconds = Double(text.dropFirst(6).dropLast()), seconds >= 0.5
+      else { return nil }
+      self = .every(seconds: seconds)
+    }
+  }
+}
+
+extension Element {
+  private static let methods = ["get", "post", "put", "patch", "delete"]
+
+  var request: (method: String, url: String)? {
+    for method in Self.methods {
+      if let url = attributes[method] { return (method.uppercased(), url) }
+    }
+    return nil
+  }
+
+  var open: OpenStyle? { attributes["open"].flatMap(OpenStyle.init) }
+  var close: CloseScope? { attributes["close"].flatMap(CloseScope.init) }
+  var trigger: Trigger? { attributes["trigger"].flatMap(Trigger.init) }
+
+  /// Whether a tap on this element does something.
+  var isTappable: Bool {
+    guard trigger == nil || trigger == .tap else { return false }
+    return tag != "form" && (request != nil || close != nil || attributes["submit"] != nil)
+  }
+}

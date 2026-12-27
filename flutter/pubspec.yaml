@@ -1,0 +1,21 @@
+name: hyper_native
+description: The Flutter client. A server sends markup, and this draws it with your widgets.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.7.0
+  material_ui: ^1.14.0
+  url_launcher: ^6.3.3
+  xml: ^7.0.1
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

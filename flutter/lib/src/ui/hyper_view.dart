@@ -1,0 +1,250 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart' hide Element;
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/hyper_app.dart';
+import '../core/navigation.dart';
+import '../core/transport.dart';
+import 'registry.dart';
+import 'screen_view.dart';
+
+/// A whole app, driven by the server at [url].
+///
+/// Use it as the `home` of a `MaterialApp`, and give that a `restorationScopeId` so that the
+/// user returns to the same place after the system ends the app.
+class HyperView extends StatefulWidget {
+  const HyperView({super.key, required this.url, required this.registry, this.transport});
+
+  final Uri url;
+  final Registry registry;
+  final Transport? transport;
+
+  @override
+  State<HyperView> createState() => _HyperViewState();
+}
+
+class _HyperViewState extends State<HyperView> with RestorationMixin {
+  late final _app = HyperApp(
+    home: widget.url,
+    transport: widget.transport ?? HttpTransport(),
+    inputs: widget.registry.inputs,
+    catalogs: widget.registry.catalogs,
+    platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
+    openExternally: (url) => unawaited(launchUrl(url, mode: LaunchMode.externalApplication)),
+  );
+  final _saved = RestorableStringN(null);
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  String get restorationId => 'hyper ${widget.url}';
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onInactive: _save);
+  }
+
+  /// Runs once, before the first build, whether or not there is something to restore.
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_saved, 'app');
+    if (initialRestore) unawaited(_app.start(restoring: _saved.value));
+  }
+
+  void _save() {
+    _saved.value = _app.save();
+    // There may be no next frame to do this in.
+    ServicesBinding.instance.restorationManager.flushData();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _saved.dispose();
+    _app.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => HyperScope(
+    app: _app,
+    registry: widget.registry,
+    child: ListenableBuilder(
+      listenable: _app,
+      builder: (context, _) => PopScope(
+        canPop: !_app.canGoBack,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) unawaited(_app.back());
+        },
+        child: Material(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          child: switch (_app) {
+            HyperApp(baseLayer: final base?) => _Layers(_app, base),
+            HyperApp(shellError: final error?) => LoadFailure(error, retry: _app.start),
+            _ => const Loading(),
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+/// The shell, with the visible tab's sheets on top of it.
+class _Layers extends StatelessWidget {
+  const _Layers(this.app, this.base);
+  final HyperApp app;
+  final Layer base;
+
+  @override
+  Widget build(BuildContext context) => Navigator(
+    pages: [
+      _ShellPage(key: const ValueKey('shell'), isOnTop: () => false, child: const _Shell()),
+      for (final layer in base.stack.skip(1))
+        if (layer.style == LayerStyle.sheet)
+          _SheetPage(layer)
+        else
+          _ShellPage(
+            key: ObjectKey(layer),
+            isFullscreenDialog: true,
+            isOnTop: () => app.baseLayer?.top == layer && layer.path.isEmpty,
+            child: _LayerView(layer),
+          ),
+    ],
+    onDidRemovePage: (page) {
+      final key = page.key;
+      // Only when the user did it. The server's changes, and other tabs' sheets, are gone from
+      // the stack by now.
+      for (final layer in app.baseLayer?.stack ?? const <Layer>[]) {
+        if (layer.parent != null && key == ObjectKey(layer)) {
+          unawaited(app.dismiss(over: layer.parent!));
+          return;
+        }
+      }
+    },
+  );
+}
+
+class _Shell extends StatelessWidget {
+  const _Shell();
+
+  @override
+  Widget build(BuildContext context) {
+    final HyperScope(:app, :registry) = HyperScope.of(context);
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) {
+        if (app.single case final layer?) return _LayerView(layer);
+        final selected = app.tabs.indexWhere((tab) => tab.id == app.selectedTab);
+        if (selected < 0) return const Loading();
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          // Every tab keeps its scroll positions.
+          body: IndexedStack(
+            index: selected,
+            children: [for (final tab in app.tabs) _LayerView(tab.layer, key: ObjectKey(tab))],
+          ),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: selected,
+            onDestinationSelected: (index) {
+              final tab = app.tabs[index];
+              // Tapping the current tab goes back to its start.
+              unawaited(index == selected ? app.setPath(const [], tab.layer) : app.select(tab.id));
+            },
+            destinations: [
+              for (final tab in app.tabs)
+                NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: tab.element['badge'] != null,
+                    label: Text(tab.element['badge'] ?? ''),
+                    child: Icon(registry.iconNamed(tab.element['icon'] ?? '')),
+                  ),
+                  label: tab.element['title'] ?? '',
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One stack of screens.
+class _LayerView extends StatelessWidget {
+  const _LayerView(this.layer, {super.key});
+  final Layer layer;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = HyperScope.of(context).app;
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) => Navigator(
+        pages: [
+          for (final screen in layer.screens)
+            _ShellPage(
+              key: ObjectKey(screen),
+              isOnTop: () => app.visibleScreen == screen,
+              child: ScreenView(screen, layer),
+            ),
+        ],
+        onDidRemovePage: (page) {
+          final index = layer.path.indexWhere((screen) => page.key == ObjectKey(screen));
+          if (index >= 0) unawaited(app.setPath(layer.path.sublist(0, index), layer));
+        },
+      ),
+    );
+  }
+}
+
+/// A page whose back gesture works only while it is on top of everything.
+///
+/// Each tab and sheet has a navigator, and every one of them hears about the gesture.
+class _ShellPage extends Page<void> {
+  const _ShellPage({
+    required super.key,
+    required this.isOnTop,
+    required this.child,
+    this.isFullscreenDialog = false,
+  });
+  final bool Function() isOnTop;
+  final bool isFullscreenDialog;
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) => _ShellRoute(this);
+}
+
+class _ShellRoute extends PageRoute<void> with MaterialRouteTransitionMixin<void> {
+  _ShellRoute(_ShellPage page) : super(settings: page, fullscreenDialog: page.isFullscreenDialog);
+
+  _ShellPage get _page => settings as _ShellPage;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  bool get popGestureEnabled => super.popGestureEnabled && _page.isOnTop();
+
+  @override
+  Widget buildContent(BuildContext context) => _page.child;
+}
+
+class _SheetPage extends Page<void> {
+  _SheetPage(this.layer) : super(key: ObjectKey(layer));
+  final Layer layer;
+
+  @override
+  Route<void> createRoute(BuildContext context) => ModalBottomSheetRoute(
+    settings: this,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    clipBehavior: Clip.antiAlias,
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    barrierLabel: MaterialLocalizations.of(context).scrimLabel,
+    builder: (_) => FractionallySizedBox(heightFactor: 0.94, child: _LayerView(layer)),
+  );
+}

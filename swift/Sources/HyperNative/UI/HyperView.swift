@@ -1,0 +1,111 @@
+#if os(iOS)
+  import SwiftUI
+
+  extension EnvironmentValues {
+    @Entry var registry: Registry?
+  }
+
+  /// A whole app, driven by the server at a URL.
+  public struct HyperView: View {
+    private let registry: Registry
+    @State private var app: HyperApp
+    /// Outlives the process, so the user returns to the same place after iOS ends the app.
+    @SceneStorage private var saved: Data?
+    @Environment(\.scenePhase) private var phase
+
+    public init(url: URL, registry: Registry, transport: any Transport = HTTPTransport()) {
+      self.registry = registry
+      _saved = SceneStorage("HyperNative \(url.absoluteString)")
+      _app = State(
+        initialValue: HyperApp(
+          home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
+          openExternally: { UIApplication.shared.open($0) }))
+    }
+
+    public var body: some View {
+      Group {
+        if let layer = app.single {
+          LayerView(layer: layer)
+        } else if !app.tabs.isEmpty {
+          tabs
+        } else if let message = app.shellError {
+          LoadFailure(message: message) { await app.start() }
+        } else {
+          ProgressView()
+        }
+      }
+      .environment(app)
+      .environment(\.registry, registry)
+      .task { if app.tabs.isEmpty, app.single == nil { await app.start(restoring: saved) } }
+      .onChange(of: phase) { if phase != .active { saved = app.save() } }
+    }
+
+    private var tabs: some View {
+      TabView(
+        selection: Binding {
+          app.selectedTab
+        } set: { tab in
+          app.select(tab: tab)
+        }
+      ) {
+        ForEach(app.tabs) { tab in
+          Tab(
+            tab.element["title"] ?? "",
+            systemImage: registry.icons[tab.element["icon"] ?? ""] ?? "questionmark.square.dashed",
+            value: tab.id
+          ) {
+            LayerView(layer: tab.layer)
+          }
+          .badge(tab.element["badge"].map { Text($0) })
+        }
+      }
+      // Tabs on iPhone, and tabs that can turn into a sidebar on iPad.
+      .tabViewStyle(.sidebarAdaptable)
+    }
+  }
+
+  struct LayerView: View {
+    let layer: Layer
+    @Environment(HyperApp.self) private var app
+
+    var body: some View {
+      NavigationStack(
+        path: Binding {
+          layer.path
+        } set: { path in
+          app.setPath(path, of: layer)
+        }
+      ) {
+        ScreenView(screen: layer.root)
+          .navigationDestination(for: Screen.self) { ScreenView(screen: $0, isPushed: true) }
+      }
+      .sheet(item: presented(.sheet)) { LayerView(layer: $0) }
+      .fullScreenCover(item: presented(.cover)) { LayerView(layer: $0) }
+    }
+
+    private func presented(_ style: Layer.Style) -> Binding<Layer?> {
+      Binding {
+        layer.presented?.style == style ? layer.presented : nil
+      } set: { new in
+        // SwiftUI may also write this after the server has already opened another sheet.
+        if new == nil, layer.presented?.style == style { app.dismiss(over: layer) }
+      }
+    }
+  }
+
+  struct LoadFailure: View {
+    let message: String
+    let retry: () async -> Void
+
+    var body: some View {
+      ContentUnavailableView {
+        Label("Couldn't load this", systemImage: "wifi.exclamationmark")
+      } description: {
+        Text(message)
+      } actions: {
+        Button("Try again") { Task { await retry() } }
+          .buttonStyle(.borderedProminent)
+      }
+    }
+  }
+#endif

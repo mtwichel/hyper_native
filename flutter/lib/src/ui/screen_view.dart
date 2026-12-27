@@ -1,0 +1,311 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart' hide Element;
+
+import '../core/element.dart';
+import '../core/navigation.dart';
+import 'buttons.dart';
+import 'element_view.dart';
+import 'registry.dart';
+
+class ScreenView extends StatefulWidget {
+  const ScreenView(this.screen, this.layer, {super.key});
+  final Screen screen;
+  final Layer layer;
+
+  @override
+  State<ScreenView> createState() => _ScreenViewState();
+}
+
+class _ScreenViewState extends State<ScreenView> {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  Screen get _screen => widget.screen;
+
+  @override
+  void initState() {
+    super.initState();
+    _screen.addListener(_ask);
+  }
+
+  @override
+  void dispose() {
+    _screen.removeListener(_ask);
+    super.dispose();
+  }
+
+  /// Shows what needs an overlay: a question or an error.
+  void _ask() {
+    if (_screen.confirming case final element?) {
+      _screen.confirming = null;
+      unawaited(_confirm(element));
+    }
+    if (_screen.errorMessage case final message?) {
+      _screen.errorMessage = null;
+      _messenger.currentState?.showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _confirm(Element element) async {
+    final app = HyperScope.of(context).app;
+    final isConfirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog.adaptive(
+        title: Text(element['confirm'] ?? ''),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: element['role'] == 'destructive'
+                ? TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error)
+                : null,
+            child: Text(element['label'] ?? 'OK'),
+          ),
+        ],
+      ),
+    );
+    if (isConfirmed ?? false) await app.perform(element, _screen);
+  }
+
+  @override
+  Widget build(BuildContext context) => ScaffoldMessenger(
+    key: _messenger,
+    child: ListenableBuilder(listenable: _screen, builder: (context, _) => _build(context)),
+  );
+
+  Widget _build(BuildContext context) {
+    final scope = HyperScope.of(context);
+    final content = _screen.content;
+    final items = [
+      for (final toolbar in content?.children ?? const <Element>[])
+        if (toolbar.tag == 'toolbar') ...toolbar.children,
+    ];
+    List<Element> placed(Set<String> placements) => [
+      for (final item in items)
+        if (placements.contains(item['placement'] ?? 'primary')) item,
+    ];
+    Node node(Element element) => Node(element, _screen, scope);
+
+    final custom = placed({'title'});
+    final title = custom.isEmpty ? Text(_screen.title) : ElementView(custom.first, _screen);
+
+    final leading = placed({'cancel', 'leading'});
+    final isApple = Theme.of(context).platform == TargetPlatform.iOS;
+    final Widget? navigation;
+    if (leading.isNotEmpty) {
+      navigation = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final item in leading)
+            ToolbarButton(node(item), closes: !isApple && item['placement'] == 'cancel'),
+        ],
+      );
+    } else if (widget.layer.path.contains(_screen)) {
+      navigation = BackButton(onPressed: scope.app.back);
+    } else {
+      navigation = null;
+    }
+    // An iOS "Cancel" is a word, and needs more room than an icon.
+    final hasWord = isApple && leading.any((item) => item['icon'] == null);
+    final leadingWidth = hasWord ? 96.0 : 56.0 * (leading.isEmpty ? 1 : leading.length);
+
+    final secondary = placed({'secondary'});
+    final actions = [
+      for (final item in placed({'primary', 'confirm'})) ToolbarButton(node(item)),
+      if (secondary.isNotEmpty)
+        OverflowMenu('More', Icons.adaptive.more, [for (final item in secondary) node(item)]),
+    ];
+
+    final search = content?.children.where((child) => child.tag == 'search').firstOrNull;
+    final searchBar = search == null
+        ? null
+        : PreferredSize(preferredSize: const Size.fromHeight(64), child: _SearchField(node(search)));
+
+    // One main action floats, as Android's own apps have it. Anything more needs a bar.
+    final bottom = placed({'bottom'});
+    final floating = bottom.length == 1 && bottom.single['style'] == 'primary' ? node(bottom.single) : null;
+
+    final body = switch (_screen) {
+      Screen(content: final content?) => RefreshIndicator.adaptive(
+        onRefresh: () => scope.app.load(_screen),
+        child: _Body(content, _screen, hasFloatingButton: floating != null),
+      ),
+      Screen(phase: Phase.failed, :final failure) => LoadFailure(
+        failure ?? '',
+        retry: () => scope.app.load(_screen),
+      ),
+      // In a tab nobody has opened, a spinner would turn unseen.
+      Screen(phase: Phase.idle) => const SizedBox.shrink(),
+      _ => const Loading(),
+    };
+    final background = Theme.of(context).colorScheme.surfaceContainerLow;
+    final isLarge = content?['title-display'] == 'large';
+
+    return Scaffold(
+      backgroundColor: background,
+      appBar: isLarge
+          ? null
+          : AppBar(
+              automaticallyImplyLeading: false,
+              backgroundColor: background,
+              leading: navigation,
+              leadingWidth: leadingWidth,
+              title: title,
+              actions: actions,
+              actionsPadding: const EdgeInsets.only(right: 4),
+              centerTitle: isApple,
+              bottom: searchBar,
+            ),
+      body: isLarge
+          ? NestedScrollView(
+              headerSliverBuilder: (context, isScrolled) => [
+                SliverAppBar.large(
+                  automaticallyImplyLeading: false,
+                  backgroundColor: background,
+                  forceElevated: isScrolled,
+                  leading: navigation,
+                  leadingWidth: leadingWidth,
+                  title: title,
+                  actions: actions,
+                  actionsPadding: const EdgeInsets.only(right: 4),
+                  bottom: searchBar,
+                ),
+              ],
+              body: body,
+            )
+          : body,
+      floatingActionButton: floating == null
+          ? null
+          : FloatingActionButton.extended(
+              // Screens move on their own. The button would otherwise fly between them.
+              heroTag: null,
+              onPressed: floating.isBusy ? null : floating.perform,
+              icon: floating.element['icon'] == null ? null : Icon(floating.icon('icon')),
+              label: Text(floating.string('label') ?? ''),
+            ),
+      bottomNavigationBar: bottom.isEmpty || floating != null
+          ? null
+          : BottomAppBar(child: Row(children: [for (final item in bottom) ToolbarButton(node(item))])),
+    );
+  }
+}
+
+class _Body extends StatelessWidget {
+  const _Body(this.content, this.screen, {required this.hasFloatingButton});
+  final Element content;
+  final Screen screen;
+  final bool hasFloatingButton;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = hasFloatingButton ? 88.0 : 16.0;
+    if (content.children.any(fillsScreen)) {
+      return BottomSpace(bottom, child: FillingColumn(content.children, screen));
+    }
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.only(bottom: bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: buildElements(content.children, screen),
+      ),
+    );
+  }
+}
+
+/// Room at the end of a list, so that a floating button never covers the last row.
+class BottomSpace extends InheritedWidget {
+  const BottomSpace(this.height, {super.key, required super.child});
+  final double height;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<BottomSpace>()?.height ?? 16;
+
+  @override
+  bool updateShouldNotify(BottomSpace old) => height != old.height;
+}
+
+class _SearchField extends StatefulWidget {
+  const _SearchField(this.node);
+  final Node node;
+
+  @override
+  State<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<_SearchField> {
+  late final _controller = TextEditingController(text: widget.node.value);
+
+  @override
+  void didUpdateWidget(_SearchField old) {
+    super.didUpdateWidget(old);
+    if (_controller.text != widget.node.value) _controller.text = widget.node.value;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    bottom: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: SearchBar(
+        controller: _controller,
+        hintText: widget.node.string('placeholder'),
+        elevation: const WidgetStatePropertyAll(0),
+        leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search)),
+        textInputAction: TextInputAction.search,
+        onChanged: (text) => widget.node.enter(text, delay: const Duration(milliseconds: 300)),
+        trailing: [
+          if (widget.node.value.isNotEmpty)
+            IconButton(
+              onPressed: () => widget.node.value = '',
+              tooltip: 'Clear search',
+              icon: const Icon(Icons.close),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class Loading extends StatelessWidget {
+  const Loading({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Center(child: CircularProgressIndicator.adaptive());
+}
+
+class LoadFailure extends StatelessWidget {
+  const LoadFailure(this.message, {super.key, required this.retry});
+  final String message;
+  final Future<void> Function() retry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            Text("Couldn't load this", style: theme.textTheme.titleLarge),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+            ),
+            FilledButton(onPressed: retry, child: const Text('Try again')),
+          ],
+        ),
+      ),
+    );
+  }
+}

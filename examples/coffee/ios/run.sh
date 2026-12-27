@@ -1,0 +1,24 @@
+#!/bin/sh
+# Builds the coffee app and opens it in the simulator named by the first argument
+# ("iPhone 17" by default). Start the server first: npm run coffee
+set -e
+cd "$(dirname "$0")"
+
+name=${1:-iPhone 17}
+devices=$(xcrun simctl list devices available | grep -F "    $name (") || {
+  echo "No simulator named $name" >&2
+  exit 1
+}
+# Prefers a simulator that is already on.
+device=$( (echo "$devices" | grep Booted || echo "$devices") | tail -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+xcrun simctl bootstatus "$device" -b >/dev/null
+# Xcode 27 shows simulators in Device Hub instead of Simulator.
+open -a DeviceHub 2>/dev/null || open -a Simulator
+
+build() {
+  xcodebuild -project Coffee.xcodeproj -scheme Coffee -destination "platform=iOS Simulator,id=$device" "$@"
+}
+build -quiet build
+products=$(build -showBuildSettings 2>/dev/null | awk '$1 == "BUILT_PRODUCTS_DIR" { print $3; exit }')
+xcrun simctl install "$device" "$products/Coffee.app"
+xcrun simctl launch --terminate-running-process "$device" example.hyper-coffee

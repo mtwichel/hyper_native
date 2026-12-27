@@ -1,0 +1,68 @@
+package example.hypercoffee
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import dev.hypernative.ui.HyperView
+import dev.hypernative.ui.Registry
+import dev.hypernative.ui.pathIcon
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(if (isSystemInDarkTheme()) dark else light) {
+                HyperView("http://localhost:4100/", coffee)
+            }
+        }
+    }
+}
+
+/** The coffee shop's own components, on top of the built-in ones. */
+private val coffee = Registry("coffee/1") {
+    icon("cup", pathIcon("cup", "M20,3H4v10c0,2.21 1.79,4 4,4h6c2.21,0 4,-1.79 4,-4v-3h2c1.11,0 2,-0.9 2,-2V5c0,-1.11 -0.89,-2 -2,-2zM20,8h-2V5h2v3zM2,21h18v-2H2v2z"))
+
+    component("drink-card") { node ->
+        DrinkCard(
+            name = node.string("name").orEmpty(), note = node.string("note").orEmpty(),
+            price = node.string("price").orEmpty(), color = color(node.string("color")),
+            isFavorite = node.bool("favorite"),
+        )
+    }
+    component("drink-hero") { node ->
+        DrinkHero(color(node.string("color")), node.string("price").orEmpty())
+    }
+    component("order-progress") { node ->
+        OrderProgress(node.int("step") ?: 0, node.string("label").orEmpty())
+    }
+    input("cup-size", default = { "m" }) { node ->
+        CupSizePicker(node.value, onSelect = { node.value = it })
+    }
+}
+
+private fun color(hex: String?) = Color(0xFF000000 or (hex?.toLongOrNull(16) ?: 0x888888))
+
+private val light = lightColorScheme(
+    primary = Color(0xFF7B4F2E), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFDCC4), onPrimaryContainer = Color(0xFF2E1500),
+    secondary = Color(0xFF745846), secondaryContainer = Color(0xFFF6DECD), onSecondaryContainer = Color(0xFF2A170B),
+    surface = Color(0xFFFFF8F5), surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAF1EC),
+    surfaceContainer = Color(0xFFF5EBE5), surfaceContainerHigh = Color(0xFFEFE5DF), surfaceContainerHighest = Color(0xFFE9DFD9),
+    onSurface = Color(0xFF221A15), onSurfaceVariant = Color(0xFF52443B),
+)
+
+private val dark = darkColorScheme(
+    primary = Color(0xFFF2BB92), onPrimary = Color(0xFF492810),
+    primaryContainer = Color(0xFF633D22), onPrimaryContainer = Color(0xFFFFDCC4),
+    secondary = Color(0xFFE3C0A9), secondaryContainer = Color(0xFF594233), onSecondaryContainer = Color(0xFFFFDCC4),
+    surface = Color(0xFF19120D), surfaceContainerLowest = Color(0xFF2B221C), surfaceContainerLow = Color(0xFF19120D),
+    surfaceContainer = Color(0xFF261E18), surfaceContainerHigh = Color(0xFF312822), surfaceContainerHighest = Color(0xFF3C332D),
+    onSurface = Color(0xFFF0DFD7), onSurfaceVariant = Color(0xFFD6C3B7),
+)

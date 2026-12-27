@@ -1,0 +1,202 @@
+package dev.hypernative.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.hypernative.core.Element
+import dev.hypernative.core.Layer
+import dev.hypernative.core.Screen
+import kotlin.time.Duration.Companion.milliseconds
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ScreenView(screen: Screen, layer: Layer) {
+    val session = LocalSession.current
+    val app = session.app
+    val content = screen.content
+    val items = content?.children.orEmpty().filter { it.tag == "toolbar" }.flatMap { it.children }
+    fun placed(vararg placements: String) = items.filter { (it["placement"] ?: "primary") in placements }
+
+    val isLarge = content?.get("title-display") == "large"
+    val scrolling =
+        if (isLarge) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
+    val colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+    val insets = if (layer.style == Layer.Style.Sheet) WindowInsets(0) else TopAppBarDefaults.windowInsets
+
+    val title: @Composable () -> Unit = {
+        val custom = placed("title")
+        if (custom.isEmpty()) Text(screen.title) else Elements(custom, screen)
+    }
+    val navigation: @Composable () -> Unit = {
+        val leading = placed("cancel", "leading")
+        when {
+            leading.isNotEmpty() -> leading.forEach { ToolbarButton(it, screen, closes = it["placement"] == "cancel") }
+            screen in layer.path -> IconButton(onClick = { app.setPath(layer.path.takeWhile { it !== screen }, layer) }) {
+                Icon(session.registry.icons.getValue("back"), contentDescription = "Back")
+            }
+        }
+    }
+    val actions: @Composable RowScope.() -> Unit = {
+        placed("primary", "confirm").forEach { ToolbarButton(it, screen) }
+        val secondary = placed("secondary")
+        if (secondary.isNotEmpty()) OverflowMenu("More", session.registry.icons.getValue("more"), secondary, screen)
+    }
+
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(screen.errorMessage) {
+        screen.errorMessage?.let {
+            snackbar.showSnackbar(it)
+            screen.errorMessage = null
+        }
+    }
+
+    // One main action floats, as Android's own apps have it. Anything more needs a bar.
+    val bottom = placed("bottom")
+    val floating = bottom.singleOrNull()?.takeIf { it["style"] == "primary" }
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrolling.nestedScrollConnection),
+        // Opaque, since the back gesture shows two screens at once.
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        topBar = {
+            Column {
+                if (isLarge) {
+                    LargeTopAppBar(title, Modifier, navigation, actions, windowInsets = insets, colors = colors, scrollBehavior = scrolling)
+                } else {
+                    TopAppBar(title, Modifier, navigation, actions, windowInsets = insets, colors = colors, scrollBehavior = scrolling)
+                }
+                content?.children?.find { it.tag == "search" }?.let { SearchField(Node(it, screen, session)) }
+            }
+        },
+        bottomBar = {
+            if (bottom.isNotEmpty() && floating == null) {
+                BottomAppBar { bottom.forEach { ToolbarButton(it, screen) } }
+            }
+        },
+        floatingActionButton = {
+            if (floating != null) {
+                val node = Node(floating, screen, session)
+                ExtendedFloatingActionButton(onClick = node::perform) {
+                    node.icon("icon")?.let { Icon(it, contentDescription = null, Modifier.padding(end = 12.dp)) }
+                    Text(node.string("label").orEmpty())
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            val phase = screen.phase
+            when {
+                content != null -> PullToRefreshBox(
+                    isRefreshing = screen.isRefreshing, onRefresh = { app.refresh(screen) }, Modifier.fillMaxSize(),
+                ) {
+                    ScreenBody(content, screen, bottomSpace = if (floating != null) 88.dp else 16.dp)
+                }
+                phase is Screen.Phase.Failed -> LoadFailure(phase.message) { app.refresh(screen) }
+                else -> Loading()
+            }
+        }
+    }
+
+    screen.confirming?.let { element ->
+        AlertDialog(
+            onDismissRequest = { screen.confirming = null },
+            title = { Text(element["confirm"].orEmpty()) },
+            confirmButton = {
+                TextButton(onClick = { app.confirm(element, screen) }) {
+                    val isDestructive = element["role"] == "destructive"
+                    Text(element["label"] ?: "OK", color = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified)
+                }
+            },
+            dismissButton = { TextButton(onClick = { screen.confirming = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun ScreenBody(content: Element, screen: Screen, bottomSpace: Dp) {
+    val body = content.children.filter { it.tag != "toolbar" && it.tag != "search" }
+    // Lists scroll by themselves, and an empty state is centered.
+    fun fills(element: Element): Boolean =
+        element.tag == "list" || element.tag == "empty" || (element.tag == "form" && element.children.any(::fills))
+
+    CompositionLocalProvider(LocalBottomSpace provides bottomSpace) {
+        if (body.any(::fills)) {
+            Box(Modifier.fillMaxSize()) { Elements(body, screen) }
+        } else {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomSpace),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { Elements(body, screen) }
+        }
+    }
+}
+
+@Composable
+private fun SearchField(node: Node) {
+    val focus = LocalFocusManager.current
+    val icons = LocalSession.current.registry.icons
+    TextField(
+        value = node.value,
+        onValueChange = { node.enter(it, delay = 300.milliseconds) },
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        placeholder = { Text(node.string("placeholder").orEmpty()) },
+        leadingIcon = { Icon(icons.getValue("search"), contentDescription = null) },
+        trailingIcon = {
+            if (node.value.isNotEmpty()) {
+                IconButton(onClick = { node.value = "" }) {
+                    Icon(icons.getValue("close"), contentDescription = "Clear search")
+                }
+            }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    )
+}

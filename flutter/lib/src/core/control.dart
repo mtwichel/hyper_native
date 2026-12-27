@@ -1,0 +1,64 @@
+import 'element.dart';
+
+enum OpenStyle { push, sheet, cover, replace, browser }
+
+enum CloseScope { screen, sheet, root }
+
+sealed class Trigger {
+  const Trigger();
+
+  static final _every = RegExp(r'^every (\d+(?:\.\d+)?)s$');
+
+  static Trigger? parse(String? text) {
+    switch (text) {
+      case null:
+        return null;
+      case 'tap':
+        return const TapTrigger();
+      case 'change':
+        return const ChangeTrigger();
+      case 'appear':
+        return const AppearTrigger();
+    }
+    final seconds = double.tryParse(_every.firstMatch(text)?[1] ?? '');
+    if (seconds == null || seconds < 0.5) return null;
+    return EveryTrigger(Duration(milliseconds: (seconds * 1000).round()));
+  }
+}
+
+class TapTrigger extends Trigger {
+  const TapTrigger();
+}
+
+class ChangeTrigger extends Trigger {
+  const ChangeTrigger();
+}
+
+class AppearTrigger extends Trigger {
+  const AppearTrigger();
+}
+
+class EveryTrigger extends Trigger {
+  const EveryTrigger(this.interval);
+  final Duration interval;
+}
+
+extension Control on Element {
+  /// The method and the address.
+  (String, String)? get request {
+    for (final method in const ['get', 'post', 'put', 'patch', 'delete']) {
+      if (this[method] case final address?) return (method.toUpperCase(), address);
+    }
+    return null;
+  }
+
+  OpenStyle? get open => OpenStyle.values.asNameMap()[this['open']];
+  CloseScope? get close => CloseScope.values.asNameMap()[this['close']];
+  Trigger? get trigger => Trigger.parse(this['trigger']);
+
+  /// Whether a tap on this element does something.
+  bool get isTappable =>
+      (trigger == null || trigger is TapTrigger) &&
+      tag != 'form' &&
+      (request != null || close != null || this['submit'] != null);
+}

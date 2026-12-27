@@ -1,0 +1,17 @@
+.DS_Store
+node_modules/
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+.gradle/
+.kotlin/
+/android/**/build/
+/examples/coffee/android/build/
+local.properties
+.fvm/
+.dart_tool/
+.flutter-plugins-dependencies
+/flutter/build/
+/flutter/pubspec.lock
+/examples/coffee/flutter/build/
