@@ -27,7 +27,7 @@ test("the inspector keeps what was sent both ways, but not its own requests", ()
       "GET /menu 200", "POST /bag?drink=latte 422",
     ]);
     assert.equal(exchanges[0].request.headers["hyper-request"], "screen");
-    assert.equal(exchanges[0].response.headers["Cache-Groups"], '"menu"');
+    assert.equal(exchanges[0].response.headers["Cache-Groups"], '"menu", "bag-count"');
     assert.equal(exchanges[1].request.body, "name=+");
     assert.match(exchanges[1].response.body, /We need a name/);
     assert.equal((await read(`?run=${run}&after=2`)).exchanges.length, 1);

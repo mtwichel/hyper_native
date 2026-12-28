@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/hyper_app.dart';
 import '../core/navigation.dart';
+import '../core/screen_cache.dart';
 import '../core/transport.dart';
 import 'registry.dart';
 import 'screen_view.dart';
@@ -34,6 +35,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     home: widget.url,
     transport: widget.transport ?? HttpTransport(),
     token: (isRejected) => widget.token?.call(isRejected),
+    cache: ScreenCache.shared(widget.url),
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,
     platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),

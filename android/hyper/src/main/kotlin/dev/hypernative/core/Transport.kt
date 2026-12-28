@@ -12,7 +12,10 @@ class Request(val method: String, val url: URI, val headers: Map<String, String>
 /** [headers] has lowercase names. [url] is the last one, after any redirects. */
 class Response(val status: Int, val url: URI, val headers: Map<String, String>, val body: ByteArray)
 
-/** How requests reach the server. Tests replace it. */
+/** A redirect that is not followed. */
+class RedirectException(message: String) : IOException(message)
+
+/** How requests reach the server, or an [IOException] if they don't. Tests replace it. */
 fun interface Transport {
     suspend fun send(request: Request): Response
 }
@@ -34,7 +37,7 @@ class HttpTransport(private val cookies: CookieJar = CookieJar()) : Transport {
             val location = response.headers["location"]
             if (response.status !in REDIRECTS || location == null) return@withContext response
             val url = next.url.resolve(location)
-            if (!url.hasSameOrigin(next.url)) throw IOException("Redirected to another server: ${url.host}")
+            if (!url.hasSameOrigin(next.url)) throw RedirectException("Redirected to another server: ${url.host}")
             val becomesGet = response.status == 303 || (response.status in 301..302 && next.method == "POST")
             next = if (becomesGet) {
                 Request("GET", url, next.headers - "Content-Type", null)
@@ -42,7 +45,7 @@ class HttpTransport(private val cookies: CookieJar = CookieJar()) : Transport {
                 Request(next.method, url, next.headers, next.body)
             }
         }
-        throw IOException("Too many redirects")
+        throw RedirectException("Too many redirects")
     }
 
     private fun sendOnce(request: Request): Response {
@@ -52,7 +55,7 @@ class HttpTransport(private val cookies: CookieJar = CookieJar()) : Transport {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 20_000
             connection.readTimeout = 20_000
-            // Nothing is cached yet: see "Staleness, and later caching" in docs/protocol.md.
+            // ScreenCache does this, with rules of its own.
             connection.useCaches = false
             request.headers.forEach(connection::setRequestProperty)
             cookies.header(request.url)?.let { connection.setRequestProperty("Cookie", it) }

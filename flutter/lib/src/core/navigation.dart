@@ -2,6 +2,20 @@ import 'package:flutter/foundation.dart';
 
 import 'element.dart';
 
+/// Where a screen's content came from.
+class ScreenOrigin {
+  ScreenOrigin({this.groups = const {}, DateTime? madeAt, this.etag, this.isCopy = false})
+    : madeAt = madeAt ?? DateTime(0);
+
+  /// The cache groups the server put the screen in.
+  final Set<String> groups;
+  final DateTime madeAt;
+  final String? etag;
+
+  /// Whether it is a copy that the server has not confirmed.
+  final bool isCopy;
+}
+
 enum Phase { idle, loading, loaded, failed }
 
 /// One live screen: what the server sent, and what the user has done to it since.
@@ -19,9 +33,14 @@ class Screen extends ChangeNotifier {
   /// Shown until the server's own title arrives.
   String? loadingTitle;
 
-  /// The cache groups the server put this screen in.
-  Set<String> groups = {};
+  ScreenOrigin origin = ScreenOrigin();
+
+  /// Whether the content is still just as the server sent it.
+  bool isUntouched = true;
   bool isStale = false;
+
+  /// When the content was made, if the server can't be reached for anything newer.
+  DateTime? outdatedSince;
 
   /// What the user entered, by the input's `uid`.
   Map<int, String> drafts = {};
@@ -73,9 +92,12 @@ class Layer {
 }
 
 class AppTab {
-  AppTab(this.id, this.element, this.layer);
+  AppTab(this.id, this.url, this.element, this.layer);
 
   final String id;
+
+  /// Where the server said it starts.
+  final Uri url;
   Element element;
   final Layer layer;
 }

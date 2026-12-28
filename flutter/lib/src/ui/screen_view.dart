@@ -124,7 +124,7 @@ class _ScreenViewState extends State<ScreenView> {
     final bottom = placed({'bottom'});
     final floating = bottom.length == 1 && bottom.single['style'] == 'primary' ? node(bottom.single) : null;
 
-    final body = switch (_screen) {
+    final loaded = switch (_screen) {
       Screen(content: final content?) => RefreshIndicator.adaptive(
         onRefresh: () => scope.app.load(_screen),
         child: _Body(content, _screen, hasFloatingButton: floating != null),
@@ -137,6 +137,13 @@ class _ScreenViewState extends State<ScreenView> {
       Screen(phase: Phase.idle) => const SizedBox.shrink(),
       _ => const Loading(),
     };
+    // Always a column, so that the notice comes and goes without starting the content anew.
+    final body = Column(
+      children: [
+        if (_screen.outdatedSince case final since?) _OutdatedNotice(since),
+        Expanded(key: const ValueKey('content'), child: loaded),
+      ],
+    );
     final background = Theme.of(context).colorScheme.surfaceContainerLow;
     final isLarge = content?['title-display'] == 'large';
 
@@ -185,6 +192,32 @@ class _ScreenViewState extends State<ScreenView> {
       bottomNavigationBar: bottom.isEmpty || floating != null
           ? null
           : BottomAppBar(child: Row(children: [for (final item in bottom) ToolbarButton(node(item))])),
+    );
+  }
+}
+
+/// Says that a screen is old, because the server can't be reached.
+class _OutdatedNotice extends StatelessWidget {
+  const _OutdatedNotice(this.since);
+  final DateTime since;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final words = MaterialLocalizations.of(context);
+    final is24 = MediaQuery.alwaysUse24HourFormatOf(context);
+    final time = words.formatTimeOfDay(TimeOfDay.fromDateTime(since), alwaysUse24HourFormat: is24);
+    final isToday = DateUtils.isSameDay(since, DateTime.now());
+    final when = isToday ? time : '${words.formatShortMonthDay(since)}, $time';
+    return Container(
+      width: double.infinity,
+      color: theme.colorScheme.surfaceContainerHigh,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Text(
+        "Can't reach the server. Showing what was here at $when.",
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+      ),
     );
   }
 }

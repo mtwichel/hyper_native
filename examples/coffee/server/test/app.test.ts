@@ -40,7 +40,7 @@ test("placing an order closes the sheet, switches tab and opens the order", asyn
   assert.equal(headers.get("nav-close"), "sheet");
   assert.equal(headers.get("nav-tab"), "orders");
   assert.equal(headers.get("nav-open"), `push /orders/${order.id}`);
-  assert.equal(headers.get("cache-group-invalidation"), `"orders", "bag"`);
+  assert.equal(headers.get("cache-group-invalidation"), `"orders", "bag", "bag-count"`);
   assert.match(xml, /<update target="#tab-orders" badge="1"\/>/);
 });
 

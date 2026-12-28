@@ -60,7 +60,11 @@ class HttpTransport implements Transport {
 
   @override
   Future<Response> send(Request request) async {
-    if (kIsWeb) return (await _sendOnce(request)).$1;
+    if (kIsWeb) {
+      // With this header, a browser leaves its own cache out of it.
+      final headers = {'If-None-Match': '""', ...request.headers};
+      return (await _sendOnce(Request(request.method, request.url, headers, request.body))).$1;
+    }
     var next = request;
     // Redirects are followed here, since each step may set cookies and must stay on this server.
     for (var i = 0; i < _maxRedirects; i++) {

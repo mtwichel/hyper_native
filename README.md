@@ -77,6 +77,11 @@ To add a package to a project you have, take the version from the latest
 | `plugin/` | The Claude Code plugin, with the templates for new apps. |
 | `examples/coffee/` | A coffee shop: one server, and an iOS, an Android and a Flutter app that are each only a URL and four components. |
 
+## Opening at once, and offline
+
+Give a screen `cache` times in its `reply`, and the app keeps a copy on the device: the screen opens
+at once, and works with no connection. [How that works](docs/protocol.md#the-on-device-cache).
+
 ## Signing in
 
 Every client keeps cookies as a browser does, so a session cookie from your server just works. For

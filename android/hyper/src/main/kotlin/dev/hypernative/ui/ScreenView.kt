@@ -1,5 +1,7 @@
 package dev.hypernative.ui
 
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,8 +41,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
@@ -124,7 +128,8 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
+        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            screen.outdatedSince?.let { OutdatedNotice(it) }
             val phase = screen.phase
             when {
                 content != null -> PullToRefreshBox(
@@ -151,6 +156,21 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             dismissButton = { TextButton(onClick = { screen.confirming = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** Says that a screen is old, because the server can't be reached. */
+@Composable
+private fun OutdatedNotice(since: Long) {
+    val isToday = DateUtils.isToday(since)
+    val flags = DateUtils.FORMAT_SHOW_TIME or if (isToday) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+    val time = DateUtils.formatDateTime(LocalContext.current, since, flags)
+    Text(
+        "Can't reach the server. Showing what was here at $time.",
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable

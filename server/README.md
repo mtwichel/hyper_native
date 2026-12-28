@@ -15,4 +15,10 @@ await app.listen(4100);
 `reply(markup, { cookies: { session: { value, maxAge } } })` sets a cookie, and `null` deletes one.
 `new HyperServer({ auth })` asks for a user on every route except those added to `app.public`.
 
+`reply(markup, { cache: { staleWhileRevalidate: 86400, staleIfError: 604800 } })` lets the app keep a copy
+of a screen, in seconds: it opens at once, and works with no connection. The server adds an `ETag` and
+answers 304 by itself. Every change to what such a screen shows must then name one of its `groups` in
+`invalidates`. The [protocol](https://github.com/mtwichel/hyper_native/blob/main/docs/protocol.md#the-on-device-cache)
+has the rules.
+
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "hyper-native"` in `tsconfig.json`.

@@ -15,9 +15,21 @@ public final class Screen: Identifiable, Hashable {
   var content: Element?
   /// Shown until the server's own title arrives.
   var loadingTitle: String?
-  /// The cache groups the server put this screen in.
-  var groups: Set<String> = []
-  var isStale = false
+  /// Where the content came from.
+  struct Origin {
+    /// The cache groups the server put this screen in.
+    var groups: Set<String> = []
+    var madeAt = Date.distantPast
+    var etag: String?
+    /// Whether it is a copy that the server has not confirmed.
+    var isCopy = false
+  }
+  @ObservationIgnored var origin = Origin()
+  /// Whether the content is still just as the server sent it.
+  @ObservationIgnored var isUntouched = true
+  @ObservationIgnored var isStale = false
+  /// When the content was made, if the server can't be reached for anything newer.
+  var outdatedSince: Date?
 
   /// What the user entered, by the input's `uid`.
   var drafts: [Int: String] = [:]
@@ -74,11 +86,14 @@ final class Layer: Identifiable {
 @MainActor @Observable
 final class AppTab: Identifiable {
   let id: String
+  /// Where the server said it starts.
+  let url: URL
   var element: Element
   let layer: Layer
 
-  init(id: String, element: Element, layer: Layer) {
+  init(id: String, url: URL, element: Element, layer: Layer) {
     self.id = id
+    self.url = url
     self.element = element
     self.layer = layer
   }

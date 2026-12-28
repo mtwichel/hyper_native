@@ -9,6 +9,9 @@
     var body: some View {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top, spacing: 0) {
+          if let date = screen.outdatedSince { OutdatedNotice(date: date) }
+        }
         .navigationTitle(screen.title)
         .navigationBarTitleDisplayMode(titleDisplay)
         .toolbar { toolbar }
@@ -104,6 +107,24 @@
             .environment(\.isInToolbar, true)
         }
       }
+    }
+  }
+
+  /// Says that a screen is old, because the server can't be reached.
+  private struct OutdatedNotice: View {
+    let date: Date
+
+    var body: some View {
+      let isToday = Calendar.current.isDateInToday(date)
+      let time = date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened)
+      Label("Can't reach the server. Showing what was here at \(time).", systemImage: "wifi.exclamationmark")
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        // Not above it, where it would cover a large title.
+        .background(.bar, ignoresSafeAreaEdges: .horizontal)
     }
   }
 

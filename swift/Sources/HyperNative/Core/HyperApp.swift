@@ -22,6 +22,16 @@ public final class HyperApp {
   @ObservationIgnored private let catalogs: String
   @ObservationIgnored private let transport: any Transport
   @ObservationIgnored private let token: BearerToken?
+  @ObservationIgnored private let cache: ScreenCache
+  /// How long to wait for the server before a copy is shown instead.
+  @ObservationIgnored private let patience: Duration
+  /// Whether the last request had a token.
+  @ObservationIgnored private var sentToken = false
+  /// Counts shells, and says which of them came from the cache.
+  @ObservationIgnored private var shellVersion = 0
+  @ObservationIgnored private var copiedShell = -1
+  /// Where `single` started.
+  @ObservationIgnored private var singleURL: URL?
   /// Whether the first screen of a new shell is loading. That may not answer with yet another shell.
   @ObservationIgnored private var isReplaced = false
   @ObservationIgnored private let openExternally: @MainActor (URL) -> Void
@@ -37,8 +47,11 @@ public final class HyperApp {
   /// `inputs` maps each input's tag to the value it has when the server gave none.
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
-    catalogs: [String], token: BearerToken? = nil, openExternally: @escaping @MainActor (URL) -> Void
+    catalogs: [String], token: BearerToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
+    openExternally: @escaping @MainActor (URL) -> Void
   ) {
+    self.cache = cache
+    self.patience = patience
     self.token = token
     self.home = home
     self.transport = transport
@@ -65,47 +78,179 @@ public final class HyperApp {
   func start(restoring data: Data? = nil) async {
     if let data { saved = data }
     shellError = nil
+    await cache.open(catalogs: catalogs)
+    let found = await copy("app", home)
+    let use = found?.copy.use(at: cache.now())
+    if let found, use == .fresh || use == .whileRevalidating, showShell(from: found) {
+      if use == .fresh { return await settle() }
+      async let screens: Void = settle()
+      await loadShell(found)
+      return await screens
+    }
+    let cover = Task {
+      try await Task.sleep(for: patience)
+      if let found, baseLayers.isEmpty, found.copy.canCover(at: cache.now()), showShell(from: found) {
+        // On its own, so that it goes on when the shell arrives.
+        Task { await settle() }
+      }
+    }
+    await loadShell(found)
+    cover.cancel()
+  }
+
+  /// Fetches the shell. If a copy of it is showing already, the user keeps their place.
+  private func loadShell(_ found: (copy: Copy, data: Data)?) async {
+    /// Whether what shows is a copy. If it is neither that nor nothing, someone has signed in or out.
+    var isCopy: Bool { shellVersion == copiedShell && !baseLayers.isEmpty }
+    let since = cache.clock
     do {
-      let (data, response) = try await send("GET", home, kind: "app")
-      let root = try Element.parse(data)
+      let (data, response) = try await send("GET", home, kind: "app", etag: found?.copy.etag)
+      guard isCopy || baseLayers.isEmpty else { return }
+      var root: Element
+      if response.statusCode == 304, let found {
+        _ = cache.confirm(found.copy, response, since: since)
+        root = try Element.parse(found.data)
+      } else {
+        if Self.outages.contains(response.statusCode), isCopy || found?.copy.canCover(at: cache.now()) == true {
+          throw Outage()
+        }
+        root = try document(data, response)
+      }
       guard root.tag == "app" else {
         throw Element.ParseError(message: "\(home) did not answer with an <app>.")
       }
+      let base = response.url ?? home
+      if response.statusCode == 401 {
+        cache.clear()
+        if isCopy { return await replace(shell: root, response: response) }
+      } else if response.statusCode >= 400 {
+        cache.delete("app", home)
+      } else {
+        if response.statusCode == 200 {
+          cache.store("app", asked: home, response, data, since: since, withToken: sentToken)
+        }
+        if isCopy { return await update(shell: root, from: base) }
+      }
       // With an error, it is not the app that was saved, but a way to sign in.
       let restored = response.statusCode >= 400 ? nil : saved.flatMap { try? JSONDecoder().decode(SavedApp.self, from: $0) }
-      await show(shell: root, from: response.url ?? home, restoring: restored)
+      build(shell: root, from: base, restoring: restored)
+      await settle()
     } catch {
+      guard isCopy || baseLayers.isEmpty else { return }
+      if isOutage(error) {
+        if isCopy { return }
+        if let found, found.copy.canCover(at: cache.now()), showShell(from: found) { return await settle() }
+      } else {
+        cache.delete("app", home)
+        tabs = []
+        single = nil
+      }
       shellError = describe(error)
     }
   }
 
-  private func replace(shell: Element, response: HTTPURLResponse) async {
-    isReplaced = true
-    defer { isReplaced = false }
-    await show(shell: shell, from: response.url ?? home)
+  /// False if the copy can't be read.
+  private func showShell(from found: (copy: Copy, data: Data)) -> Bool {
+    guard let root = try? Element.parse(found.data), root.tag == "app" else { return false }
+    build(
+      shell: root, from: found.copy.url,
+      restoring: saved.flatMap { try? JSONDecoder().decode(SavedApp.self, from: $0) })
+    copiedShell = shellVersion
+    return true
   }
 
-  private func show(shell: Element, from base: URL, restoring old: SavedApp? = nil) async {
+  private func replace(shell: Element, response: HTTPURLResponse) async {
+    // Someone else may be signed in now.
+    cache.clear()
+    build(shell: shell, from: response.url ?? home)
+    isReplaced = true
+    defer { isReplaced = false }
+    await settle()
+  }
+
+  private func build(shell: Element, from base: URL, restoring old: SavedApp? = nil) {
     saved = nil
-    tabs = []
-    single = nil
+    shellVersion += 1
     func layer(_ url: URL, tab: String?, title: String? = nil) -> Layer {
       let layer = Layer(root: Screen(url: url, loadingTitle: title))
       if let old = old?.layers.first(where: { $0.tab == tab }) { restore(old, into: layer) }
       return layer
     }
-    if let href = shell["href"], let url = resolve(href, from: base) {
-      single = layer(url, tab: nil)
-    }
-    for element in shell.children where element.tag == "tab" {
-      guard let id = element.id, let url = element["href"].flatMap({ resolve($0, from: base) }) else {
-        log.error("A <tab> needs an id and an href on this server.")
-        continue
-      }
-      tabs.append(AppTab(id: id, element: element, layer: layer(url, tab: id, title: element["title"])))
+    singleURL = shell["href"].flatMap { resolve($0, from: base) }
+    single = singleURL.map { layer($0, tab: nil) }
+    tabs = tabs(in: shell, from: base).map { id, element, url in
+      AppTab(id: id, url: url, element: element, layer: layer(url, tab: id, title: element["title"]))
     }
     selectedTab = (tabs.first { $0.id == old?.tab } ?? tabs.first)?.id ?? ""
+  }
+
+  private func tabs(in shell: Element, from base: URL) -> [(String, Element, URL)] {
+    shell.children.filter { $0.tag == "tab" }.compactMap { element in
+      guard let id = element.id, let url = element["href"].flatMap({ resolve($0, from: base) }) else {
+        log.error("A <tab> needs an id and an href on this server.")
+        return nil
+      }
+      return (id, element, url)
+    }
+  }
+
+  /// Puts a newer shell in place of a copy. Tabs that are still there keep their stacks.
+  private func update(shell: Element, from base: URL) async {
+    let url = shell["href"].flatMap { resolve($0, from: base) }
+    if url != singleURL {
+      build(shell: shell, from: base)
+    } else if url == nil {
+      tabs = tabs(in: shell, from: base).map { id, element, url in
+        if let tab = tabs.first(where: { $0.id == id && $0.url == url }) {
+          tab.element = element
+          return tab
+        }
+        return AppTab(id: id, url: url, element: element, layer: Layer(root: Screen(url: url, loadingTitle: element["title"])))
+      }
+      if !tabs.contains(where: { $0.id == selectedTab }) { selectedTab = tabs.first?.id ?? "" }
+    }
     await settle()
+  }
+
+  // MARK: Copies
+
+  /// What the cache has, unless the user it was for has gone.
+  private func copy(_ kind: String, _ url: URL) async -> (copy: Copy, data: Data)? {
+    guard cache.contains(kind, url) else { return nil }
+    if cache.hasToken, await isTokenGone() {
+      cache.clear()
+      return nil
+    }
+    return await cache.find(kind, url)
+  }
+
+  /// A token that takes its time is being renewed, so there is a user.
+  private func isTokenGone() async -> Bool {
+    guard let token else { return true }
+    return await withCheckedContinuation { done in
+      var isDone = false
+      func finish(_ isGone: Bool) {
+        if !isDone { done.resume(returning: isGone) }
+        isDone = true
+      }
+      Task {
+        do { finish(try await token(false) == nil) } catch { finish(false) }
+      }
+      Task {
+        try? await Task.sleep(for: .seconds(1))
+        finish(false)
+      }
+    }
+  }
+
+  /// Answers that mean the server can't do its work now.
+  private static let outages: Set<Int> = [500, 502, 503, 504]
+
+  private struct Outage: Error { var cause: (any Error)? }
+
+  private func isOutage(_ error: any Error) -> Bool {
+    if let error = error as? URLError { return ![.cancelled, .badServerResponse].contains(error.code) }
+    return error is Outage
   }
 
   // MARK: Saving
@@ -160,10 +305,13 @@ public final class HyperApp {
   /// Pass how long the app was in the background. After a while, other people and devices have
   /// changed things that no response told this app about.
   func comeBack(after time: Duration) async {
-    guard time >= .seconds(60) else { return }
-    changeCount += 1
-    expiry = changeCount
-    for screen in liveScreens { screen.isStale = true }
+    if time >= .seconds(60) {
+      changeCount += 1
+      expiry = changeCount
+      for screen in liveScreens { screen.isStale = true }
+    } else if visibleScreen?.outdatedSince == nil {
+      return
+    }
     await settle()
   }
 
@@ -171,12 +319,44 @@ public final class HyperApp {
   func load(_ screen: Screen) async {
     screen.latestLoad += 1
     let load = screen.latestLoad
-    let start = changeCount
-    let isRefresh = screen.content != nil
-    if !isRefresh { screen.phase = .loading }
+    var start = changeCount
+    if screen.content == nil { screen.phase = .loading }
+
+    // A copy is only for a screen with nothing to show. For others, its ETag may save a download.
+    let found = await copy("screen", screen.url)
+    guard load == screen.latestLoad else { return }
+    if screen.content == nil, let found, let use = found.copy.use(at: cache.now()), use != .onError,
+      show(found, on: screen), use == .fresh
+    {
+      return await finish(screen)
+    }
+    let cover = Task {
+      try await Task.sleep(for: patience)
+      if load == screen.latestLoad, screen.content == nil { showOutdated(found, on: screen) }
+    }
+    defer { cover.cancel() }
+
     do {
-      let (data, response) = try await send("GET", screen.url, kind: "screen")
+      start = changeCount
+      let since = cache.clock
+      let (data, response) = try await send("GET", screen.url, kind: "screen", etag: found?.copy.etag)
       guard load == screen.latestLoad else { return }
+      if response.statusCode == 304, let found {
+        let copy = cache.confirm(found.copy, response, since: since)
+        let origin = Screen.Origin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag)
+        // What is on screen may be exactly this. Drawing it again would start everything in it anew.
+        if screen.content != nil, screen.origin.etag == copy.etag, screen.isUntouched, screen.drafts.isEmpty {
+          arrived(on: screen, from: origin, asOf: start)
+        } else {
+          show(try Element.parse(found.data), on: screen, from: origin, asOf: start, isLoad: true)
+        }
+        return await finish(screen)
+      }
+      if Self.outages.contains(response.statusCode),
+        screen.content != nil || found?.copy.canCover(at: cache.now()) == true
+      {
+        throw Outage()
+      }
       let root = try document(data, response)
       if root.tag == "app", !isReplaced {
         // An older screen may still be loading when the user has already signed in again.
@@ -186,32 +366,83 @@ public final class HyperApp {
       guard root.tag == "screen" else {
         throw Element.ParseError(message: "\(screen.url) answered with <\(root.tag)>, not a <screen>.")
       }
-      if isRefresh, response.statusCode >= 400 { throw URLError(.badServerResponse) }
-      show(root, on: screen, response: response, asOf: start, keepingDrafts: isRefresh)
-      screen.loadedInput = Dictionary(
-        fields(in: root).map { ($0.key, initialValue(of: $0.element)) }, uniquingKeysWith: { _, last in last })
-      // Something changed on the way here.
-      if screen.isStale, screen === visibleScreen {
-        await self.load(screen)
-        return
+      if response.statusCode >= 400 {
+        cache.delete("screen", screen.url)
+        if screen.origin.isCopy { screen.content = nil }
+        if screen.content != nil { throw URLError(.badServerResponse) }
       }
-      // The screen lists everything, but the user is still searching.
-      if let search = root.first(where: { $0.tag == "search" }), screen.drafts[search.uid]?.isEmpty == false {
-        await perform(search, on: screen, replacesEarlier: true)
+      if response.statusCode == 200 {
+        cache.store("screen", asked: screen.url, response, data, since: since, withToken: sentToken)
       }
+      show(root, on: screen, from: origin(response), asOf: start, isLoad: true)
+      await finish(screen)
     } catch {
       guard load == screen.latestLoad else { return }
       let message = describe(error)
-      if isRefresh { log.error("\(message, privacy: .public)") } else { screen.phase = .failed(message) }
+      if isOutage(error) {
+        if screen.content != nil {
+          screen.outdatedSince = screen.origin.madeAt
+          screen.isStale = true
+          return
+        }
+        if showOutdated(found, on: screen) { return }
+      } else if screen.origin.isCopy {
+        cache.delete("screen", screen.url)
+        screen.content = nil
+      }
+      if screen.content != nil {
+        log.error("\(message, privacy: .public)")
+      } else {
+        screen.phase = .failed(message)
+      }
     }
   }
 
+  /// What comes after a screen has loaded.
+  private func finish(_ screen: Screen) async {
+    // Something changed on the way here.
+    if screen.isStale, screen === visibleScreen { return await load(screen) }
+    // The screen lists everything, but the user is still searching.
+    if let search = screen.content?.first(where: { $0.tag == "search" }), screen.drafts[search.uid]?.isEmpty == false {
+      await perform(search, on: screen, replacesEarlier: true)
+    }
+  }
+
+  /// False if the copy can't be read.
+  private func show(_ found: (copy: Copy, data: Data), on screen: Screen) -> Bool {
+    guard let root = try? Element.parse(found.data), root.tag == "screen" else { return false }
+    let origin = Screen.Origin(groups: found.copy.groups, madeAt: found.copy.madeAt, etag: found.copy.etag, isCopy: true)
+    show(root, on: screen, from: origin, asOf: changeCount, isLoad: true)
+    return true
+  }
+
+  /// Shows a copy because the server can't be reached. False if there is none for that.
+  @discardableResult
+  private func showOutdated(_ found: (copy: Copy, data: Data)?, on screen: Screen) -> Bool {
+    guard let found, found.copy.canCover(at: cache.now()), show(found, on: screen) else { return false }
+    screen.outdatedSince = found.copy.madeAt
+    screen.isStale = true
+    return true
+  }
+
+  private func origin(_ response: HTTPURLResponse) -> Screen.Origin {
+    Screen.Origin(
+      groups: response.quotedList("Cache-Groups"), madeAt: cache.now(), etag: response.value(forHTTPHeaderField: "ETag"))
+  }
+
   /// `start` is the `changeCount` when the request was sent.
+  private func arrived(on screen: Screen, from origin: Screen.Origin, asOf start: Int) {
+    screen.origin = origin
+    screen.outdatedSince = nil
+    screen.isStale = expiry > start || origin.groups.contains { changedGroups[$0, default: 0] > start }
+  }
+
+  /// `isLoad` keeps what the user has typed.
   private func show(
-    _ root: Element, on screen: Screen, response: HTTPURLResponse, asOf start: Int, keepingDrafts: Bool
+    _ root: Element, on screen: Screen, from origin: Screen.Origin, asOf start: Int, isLoad: Bool
   ) {
     var drafts: [Int: String] = [:]
-    if keepingDrafts, let old = screen.content {
+    if isLoad, let old = screen.content {
       let typed = fields(in: old).compactMap { field -> (String, String)? in
         // An input that saves itself has nothing to keep once the server has answered.
         let isSaved = (field.element.request?.method ?? "GET") != "GET" && changes[field.element.uid] == nil
@@ -226,9 +457,13 @@ public final class HyperApp {
     }
     screen.drafts = drafts
     screen.content = root
-    screen.groups = response.quotedList("Cache-Groups")
-    screen.isStale = expiry > start || screen.groups.contains { changedGroups[$0, default: 0] > start }
+    screen.isUntouched = true
     screen.phase = .loaded
+    if isLoad {
+      screen.loadedInput = Dictionary(
+        fields(in: root).map { ($0.key, initialValue(of: $0.element)) }, uniquingKeysWith: { _, last in last })
+    }
+    arrived(on: screen, from: origin, asOf: start)
   }
 
   // MARK: What the user does
@@ -342,6 +577,9 @@ public final class HyperApp {
     let start = changeCount
     do {
       let (data, response) = try await send(method, url, kind: "fragment", body: body)
+      if method != "GET", response.statusCode < 400 {
+        cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url)
+      }
       try Task.checkCancellation()
       try await apply(data, response, method: method, sentAt: start, from: control, on: screen)
     } catch is CancellationError {
@@ -382,7 +620,9 @@ public final class HyperApp {
     if !content.isEmpty || (style == .delete && succeeded),
       let target = control["target"].flatMap({ Target($0, on: control) })
     {
-      if screen.content?.swap(target, style, with: content) != true {
+      if screen.content?.swap(target, style, with: content) == true {
+        screen.isUntouched = false
+      } else {
         log.error("No target \(control["target"] ?? "", privacy: .public) on \(screen.url, privacy: .public)")
       }
     }
@@ -395,15 +635,15 @@ public final class HyperApp {
       for group in groups { changedGroups[group] = changeCount }
       // What it brings along already has the change.
       start = changeCount
-      for live in liveScreens where !live.groups.isDisjoint(with: groups) { live.isStale = true }
+      for live in liveScreens where !live.origin.groups.isDisjoint(with: groups) { live.isStale = true }
     }
 
     // 2. A whole screen.
     if let newScreen {
       if let style = control.open, let destination = place(style, from: screen, url: response.url ?? screen.url) {
-        show(newScreen, on: destination, response: response, asOf: start, keepingDrafts: false)
+        show(newScreen, on: destination, from: Screen.Origin(groups: response.quotedList("Cache-Groups"), madeAt: cache.now()), asOf: start, isLoad: false)
       } else {
-        show(newScreen, on: screen, response: response, asOf: start, keepingDrafts: false)
+        show(newScreen, on: screen, from: Screen.Origin(groups: response.quotedList("Cache-Groups"), madeAt: cache.now()), asOf: start, isLoad: false)
       }
     }
 
@@ -435,7 +675,7 @@ public final class HyperApp {
   }
 
   private func applyEverywhere(_ update: Element) {
-    for screen in liveScreens { screen.content?.apply(update: update) }
+    for screen in liveScreens where screen.content?.apply(update: update) == true { screen.isUntouched = false }
     guard let target = update["target"], target.hasPrefix("#tab-") else { return }
     for tab in tabs where "#tab-\(tab.id)" == target {
       for (name, value) in update.attributes where name != "target" {
@@ -549,7 +789,7 @@ public final class HyperApp {
   }
 
   private func send(
-    _ method: String, _ url: URL, kind: String, body: String? = nil
+    _ method: String, _ url: URL, kind: String, body: String? = nil, etag: String? = nil
   ) async throws -> (Data, HTTPURLResponse) {
     var request = URLRequest(url: url)
     request.httpMethod = method
@@ -561,10 +801,20 @@ public final class HyperApp {
       request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
       request.httpBody = Data(body.utf8)
     }
-    let token = try await token?(false)
+    request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+    let token: String?
+    do {
+      token = try await self.token?(false)
+    } catch let error where !(error is CancellationError) {
+      // Such as a service that can't be reached to renew it.
+      throw Outage(cause: error)
+    }
+    if token == nil, cache.hasToken { cache.clear() }
+    sentToken = token != nil
     request.setValue(token.map { "Bearer \($0)" }, forHTTPHeaderField: "Authorization")
     var (data, response) = try await transport.send(request)
     if response.statusCode == 401, let new = await newToken(), new != token {
+      sentToken = true
       request.setValue("Bearer \(new)", forHTTPHeaderField: "Authorization")
       (data, response) = try await transport.send(request)
     }
@@ -587,11 +837,16 @@ public final class HyperApp {
 
   /// Markup is used whatever its status. Other bodies, such as a proxy's error page, are not.
   private func document(_ data: Data, _ response: HTTPURLResponse) throws -> Element {
-    guard response.mimeType == "application/vnd.hyper+xml" else { throw URLError(.badServerResponse) }
+    guard response.mimeType == "application/vnd.hyper+xml" else {
+      // A page that isn't from this server, such as a hotel's sign-in page.
+      if response.statusCode < 400 { throw Outage() }
+      throw URLError(.badServerResponse)
+    }
     return try Element.parse(data)
   }
 
   private func describe(_ error: any Error) -> String {
+    if let cause = (error as? Outage)?.cause { return describe(cause) }
     if let error = error as? Element.ParseError {
       log.error("\(error.message, privacy: .public)")
       #if DEBUG

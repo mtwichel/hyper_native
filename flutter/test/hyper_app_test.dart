@@ -5,6 +5,7 @@ import 'package:hyper_native/src/core/control.dart';
 import 'package:hyper_native/src/core/element.dart';
 import 'package:hyper_native/src/core/hyper_app.dart';
 import 'package:hyper_native/src/core/navigation.dart';
+import 'package:hyper_native/src/core/screen_cache.dart';
 import 'package:hyper_native/src/core/swap.dart';
 
 import 'fake_server.dart';
@@ -16,6 +17,7 @@ void main() {
 
   HyperApp newApp({BearerToken? token}) => HyperApp(
     token: token,
+    cache: ScreenCache(MemoryStorage()),
     home: Uri.parse('http://shop.test/'),
     transport: server,
     inputs: {'text-field': (_) => '', 'toggle': (_) => 'false', 'search': (_) => ''},

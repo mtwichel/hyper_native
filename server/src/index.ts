@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
 import { parseCookies, serializeCookie, type Cookie } from "./cookies.ts";
 import { Markup } from "./jsx-runtime.ts";
@@ -26,8 +27,23 @@ export interface Request<User = undefined> extends Credentials {
   form: URLSearchParams;
 }
 
+/**
+ * How long an app may show its own copy of a screen, in seconds. The last two count from the
+ * end of `maxAge`. For most screens: `{ staleWhileRevalidate: 86400, staleIfError: 604800 }`.
+ */
+export interface CacheTimes {
+  /** Show the copy, and send no request. */
+  maxAge?: number;
+  /** Show the copy at once, and fetch a new one behind it. */
+  staleWhileRevalidate?: number;
+  /** Show the copy only if the server can't be reached. */
+  staleIfError?: number;
+}
+
 export interface ReplyOptions {
   status?: number;
+  /** For a `get` that loads the shell or a screen. Without it, the app keeps no copy. */
+  cache?: CacheTimes;
   /** Cache groups this response belongs to. */
   groups?: string[];
   /** Cache groups that this change makes out of date. */
@@ -170,7 +186,17 @@ export class HyperServer<User = undefined> extends Routes<User> {
       result = { status: 500 };
     }
 
+    const status = result.status ?? (result.markup ? 200 : 204);
+    const xml = result.markup?.xml;
     const sent: RawResponse["headers"] = { "Cache-Control": "no-cache" };
+    let isUnchanged = false;
+    if (result.cache && method === "GET" && status === 200 && xml !== undefined) {
+      const { maxAge = 0, staleWhileRevalidate = 0, staleIfError = 0 } = result.cache;
+      sent["Cache-Control"] = `private, max-age=${maxAge}, stale-while-revalidate=${staleWhileRevalidate}, stale-if-error=${staleIfError}`;
+      const tag = `"${createHash("sha256").update(xml).digest("base64url").slice(0, 22)}"`;
+      sent.ETag = tag;
+      isUnchanged = (headers["if-none-match"] ?? "").split(",").some((each) => each.trim().replace(/^W\//, "") === tag);
+    }
     if (result.groups) sent["Cache-Groups"] = quoted(result.groups);
     if (result.invalidates) sent["Cache-Group-Invalidation"] = quoted(result.invalidates);
     if (result.close) sent["Nav-Close"] = result.close;
@@ -180,12 +206,15 @@ export class HyperServer<User = undefined> extends Routes<User> {
     const isSecure = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() === "https";
     const cookies = Object.entries(result.cookies ?? {});
     if (cookies.length) sent["Set-Cookie"] = cookies.map(([name, cookie]) => serializeCookie(name, cookie, isSecure));
+    if (isUnchanged) {
+      console.log(`${method} ${url.pathname}${url.search} 304`);
+      return { status: 304, headers: sent };
+    }
     if (result.markup) sent["Content-Type"] = contentType;
-    const status = result.status ?? (result.markup ? 200 : 204);
     // HTTP asks for this with a 401.
     if (status === 401) sent["WWW-Authenticate"] = "Bearer";
     console.log(`${method} ${url.pathname}${url.search} ${status}`);
-    return { status, headers: sent, body: result.markup?.xml };
+    return { status, headers: sent, body: xml };
   }
 
   listen(port: number, host = "127.0.0.1"): Promise<Server> {

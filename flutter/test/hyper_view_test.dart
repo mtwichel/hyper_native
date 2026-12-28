@@ -198,4 +198,17 @@ void main() {
     expect(shown('Zoe'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
+
+  testWidgets("a screen that can't be refreshed says so, and stays where it was", (tester) async {
+    await pump(tester);
+    server.isDown = true;
+    await tester.fling(find.text('Latte'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.textContaining("Can't reach the server. Showing what was here at"), findsOneWidget);
+    expect(find.text('Latte'), findsOneWidget);
+    server.isDown = false;
+    await tester.fling(find.text('Latte'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.textContaining("Can't reach the server"), findsNothing);
+  });
 }

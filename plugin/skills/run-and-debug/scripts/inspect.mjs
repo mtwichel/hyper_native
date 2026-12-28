@@ -39,7 +39,7 @@ if (values.id) {
   if (!shown.length) console.log("No requests yet. Open an app.");
   for (const { id, at, method, path, request, response } of shown) {
     const extra = Object.entries(response.headers)
-      .filter(([name]) => /^(nav-|cache-group)/i.test(name))
+      .filter(([name]) => /^(nav-|cache-)/i.test(name))
       .map(([name, value]) => `${name}: ${value}`);
     const from = [request.headers["hyper-platform"], request.headers["hyper-request"]].filter(Boolean).join(" ");
     console.log([String(id).padStart(4), new Date(at).toLocaleTimeString(), method.padEnd(6), response.status, path, from && `(${from})`, ...extra].filter(Boolean).join("  "));

@@ -17,6 +17,13 @@ final class FakeServer: Transport, @unchecked Sendable {
   private var sent: [String?] = []
   private var interruptions: [String: @MainActor () async -> Void] = [:]
   private var accepted: String??
+  private var down = false
+
+  /// Whether nothing gets through.
+  var isDown: Bool {
+    get { lock.withLock { down } }
+    set { lock.withLock { down = newValue } }
+  }
 
   var requests: [String] { lock.withLock { log } }
 
@@ -39,6 +46,7 @@ final class FakeServer: Transport, @unchecked Sendable {
     let url = request.url!
     let key = "\(request.httpMethod!) \(url.path())\(url.query().map { "?\($0)" } ?? "")"
     let body = request.httpBody.flatMap { $0.isEmpty ? nil : " " + String(decoding: $0, as: UTF8.self) } ?? ""
+    if isDown { throw URLError(.cannotConnectToHost) }
     let answer = lock.withLock {
       log.append(key + body)
       let token = request.value(forHTTPHeaderField: "Authorization")
@@ -46,7 +54,12 @@ final class FakeServer: Transport, @unchecked Sendable {
       if let accepted, accepted != token, key != "GET /sign-in" {
         return Answer(status: 401, xml: "<app href=\"/sign-in\"/>")
       }
-      return answers[key] ?? Answer(status: 404)
+      let answer = answers[key] ?? Answer(status: 404)
+      if let etag = answer.headers["ETag"], etag == request.value(forHTTPHeaderField: "If-None-Match") {
+        log[log.count - 1] += " 304"
+        return Answer(status: 304, headers: answer.headers)
+      }
+      return answer
     }
     await lock.withLock { interruptions.removeValue(forKey: key) }?()
     var headers = answer.headers
@@ -56,16 +69,32 @@ final class FakeServer: Transport, @unchecked Sendable {
   }
 }
 
+/// Outlives an app, as files do.
+final class MemoryStorage: CacheStorage, @unchecked Sendable {
+  private let lock = NSLock()
+  private var stored: [String: Data] = [:]
+
+  var files: [String: Data] { lock.withLock { stored } }
+
+  func read(_ file: String) async -> Data? { files[file] }
+  func write(_ file: String, _ data: Data) { lock.withLock { stored[file] = data } }
+  func delete(_ files: [String]) { lock.withLock { for file in files { stored[file] = nil } } }
+  func keepOnly(_ files: Set<String>) { lock.withLock { stored = stored.filter { files.contains($0.key) } } }
+}
+
 @MainActor
 struct HyperAppTests {
   let server = FakeServer()
   let app: HyperApp
 
-  static func app(_ server: FakeServer, token: BearerToken? = nil) -> HyperApp {
+  static func app(
+    _ server: FakeServer, token: BearerToken? = nil, cache: ScreenCache? = nil, patience: Duration = .seconds(5)
+  ) -> HyperApp {
     HyperApp(
       home: URL(string: "http://shop.test/")!, transport: server,
       inputs: ["text-field": { _ in "" }, "toggle": { _ in "false" }, "search": { _ in "" }],
-      catalogs: ["core/1"], token: token, openExternally: { _ in })
+      catalogs: ["core/1"], token: token,
+      cache: cache ?? ScreenCache(storage: MemoryStorage()), patience: patience, openExternally: { _ in })
   }
 
   init() async {

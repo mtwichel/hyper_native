@@ -6,10 +6,14 @@ import 'package:flutter/foundation.dart';
 import 'control.dart';
 import 'element.dart';
 import 'navigation.dart';
+import 'screen_cache.dart';
 import 'swap.dart';
 import 'transport.dart';
 
 const _mimeType = 'application/vnd.hyper+xml';
+
+/// Answers that mean the server can't do its work now.
+const _outages = {500, 502, 503, 504};
 
 /// Returns the token to send as `Authorization: Bearer`, or null when nobody is signed in.
 ///
@@ -29,6 +33,8 @@ class HyperApp extends ChangeNotifier {
     this.platform = 'android',
     this.openExternally,
     this.token,
+    required this._cache,
+    this.patience = const Duration(seconds: 5),
   }) : _catalogs = catalogs.join(', ');
 
   final Uri home;
@@ -40,6 +46,21 @@ class HyperApp extends ChangeNotifier {
   final void Function(Uri)? openExternally;
   final BearerToken? token;
   final String _catalogs;
+  final ScreenCache _cache;
+
+  /// How long to wait for the server before a copy is shown instead.
+  final Duration patience;
+  final Set<Timer> _covers = {};
+
+  /// Whether the last request had a token.
+  bool _sentToken = false;
+
+  /// Counts shells, and says which of them came from the cache.
+  int _shellVersion = 0;
+  int _copiedShell = -1;
+
+  /// Where [single] started.
+  Uri? _singleUrl;
 
   List<AppTab> tabs = const [];
 
@@ -63,7 +84,7 @@ class HyperApp extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    for (final delay in _delays.values) {
+    for (final delay in [..._delays.values, ..._covers]) {
       delay.cancel();
     }
     super.dispose();
@@ -94,15 +115,89 @@ class HyperApp extends ChangeNotifier {
   Future<void> start({String? restoring}) async {
     _saved = restoring ?? _saved;
     _navigate(() => shellError = null);
+    await _cache.open(_catalogs);
+    final found = await _copy('app', home);
+    final use = found?.copy.use(_cache.now());
+    if (found != null && (use == Use.fresh || use == Use.whileRevalidating) && _showShell(found)) {
+      await Future.wait([_settle(), if (use != Use.fresh) _loadShell(found)]);
+      return;
+    }
+    final cover = _afterPatience(found, () {
+      if (_baseLayers.isEmpty && _coverShell(found)) unawaited(_settle());
+    });
     try {
-      final response = await _send('GET', home, kind: 'app');
-      final root = _document(response);
+      await _loadShell(found);
+    } finally {
+      _cancel(cover);
+    }
+  }
+
+  /// Fetches the shell. If a copy of it is showing already, the user keeps their place.
+  Future<void> _loadShell(Found? found) async {
+    // Whether what shows is a copy. If it is neither that nor nothing, someone has signed in or out.
+    bool isCopy() => _shellVersion == _copiedShell && _baseLayers.isNotEmpty;
+    final since = _cache.clock;
+    try {
+      final response = await _send('GET', home, kind: 'app', etag: found?.copy.etag);
+      if (!isCopy() && _baseLayers.isNotEmpty) return;
+      final Element root;
+      if (response.status == 304 && found != null) {
+        _cache.confirm(found.copy, response, since: since);
+        root = Element.parse(found.data);
+      } else {
+        if (_outages.contains(response.status) && (isCopy() || _canCover(found))) throw _Outage();
+        root = _document(response);
+      }
       if (root.tag != 'app') throw ProtocolException('$home did not answer with an <app>.');
+      if (response.status == 401) {
+        _cache.clear();
+        if (isCopy()) return await _replace(root, response);
+      } else if (response.status >= 400) {
+        _cache.delete('app', home);
+      } else {
+        if (response.status == 200) {
+          _cache.store('app', home, response, since: since, withToken: _sentToken);
+        }
+        if (isCopy()) return await _update(root, response.url);
+      }
       // With an error, it is not the app that was saved, but a way to sign in.
-      _show(root, response.url, restoring: response.status < 400 ? _readSaved() : null);
+      _build(root, response.url, restoring: response.status < 400 ? _readSaved() : null);
       await _settle();
     } on Exception catch (error) {
-      _navigate(() => shellError = _describe(error));
+      if (!isCopy() && _baseLayers.isNotEmpty) return;
+      if (error is _Outage) {
+        if (isCopy()) return;
+        if (_coverShell(found)) return await _settle();
+      } else {
+        _cache.delete('app', home);
+      }
+      _navigate(() {
+        tabs = const [];
+        single = null;
+        shellError = _describe(error);
+      });
+    }
+  }
+
+  bool _canCover(Found? found) => found?.copy.canCover(_cache.now()) ?? false;
+
+  bool _coverShell(Found? found) => _canCover(found) && _showShell(found!);
+
+  /// False if the copy can't be read.
+  bool _showShell(Found found) {
+    final root = _parse(found, 'app');
+    if (root == null) return false;
+    _build(root, found.copy.url, restoring: _readSaved());
+    _copiedShell = _shellVersion;
+    return true;
+  }
+
+  Element? _parse(Found found, String tag) {
+    try {
+      final root = Element.parse(found.data);
+      return root.tag == tag ? root : null;
+    } on ProtocolException {
+      return null;
     }
   }
 
@@ -110,7 +205,9 @@ class HyperApp extends ChangeNotifier {
   bool _isReplaced = false;
 
   Future<void> _replace(Element shell, Response response) async {
-    _show(shell, response.url);
+    // Someone else may be signed in now.
+    _cache.clear();
+    _build(shell, response.url);
     _isReplaced = true;
     try {
       await _settle();
@@ -119,8 +216,9 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
-  void _show(Element shell, Uri base, {_Json? restoring}) {
+  void _build(Element shell, Uri base, {_Json? restoring}) {
     _saved = null;
+    _shellVersion++;
     Layer layer(Uri url, {String? tab, String? title}) {
       final layer = Layer(Screen(url, loadingTitle: title));
       final old = _list(restoring?['layers']).where((old) => old['tab'] == tab).firstOrNull;
@@ -129,15 +227,11 @@ class HyperApp extends ChangeNotifier {
     }
 
     _navigate(() {
-      final href = _resolve(shell['href'], base);
+      final href = _singleUrl = _resolve(shell['href'], base);
       single = href == null ? null : layer(href);
       tabs = [
-        for (final element in shell.children)
-          if (element.tag == 'tab')
-            if ((element.id, _resolve(element['href'], base)) case (final id?, final url?))
-              AppTab(id, element, layer(url, tab: id, title: element['title']))
-            else
-              ..._logged('A <tab> needs an id and an href on this server.'),
+        for (final (id, url, element) in _tabsIn(shell, base))
+          AppTab(id, url, element, layer(url, tab: id, title: element['title'])),
       ];
       final ids = [for (final tab in tabs) tab.id];
       final old = restoring?['tab'];
@@ -145,9 +239,71 @@ class HyperApp extends ChangeNotifier {
     });
   }
 
-  List<AppTab> _logged(String message) {
-    _log(message);
-    return const [];
+  List<(String, Uri, Element)> _tabsIn(Element shell, Uri base) {
+    final found = <(String, Uri, Element)>[];
+    for (final element in shell.children) {
+      if (element.tag != 'tab') continue;
+      if ((element.id, _resolve(element['href'], base)) case (final id?, final url?)) {
+        found.add((id, url, element));
+      } else {
+        _log('A <tab> needs an id and an href on this server.');
+      }
+    }
+    return found;
+  }
+
+  /// Puts a newer shell in place of a copy. Tabs that are still there keep their stacks.
+  Future<void> _update(Element shell, Uri base) async {
+    final url = _resolve(shell['href'], base);
+    if (url != _singleUrl) {
+      _build(shell, base);
+    } else if (url == null) {
+      _navigate(() {
+        tabs = [
+          for (final (id, url, element) in _tabsIn(shell, base))
+            if (tabs.where((tab) => tab.id == id && tab.url == url).firstOrNull case final tab?)
+              tab..element = element
+            else
+              AppTab(id, url, element, Layer(Screen(url, loadingTitle: element['title']))),
+        ];
+        if (!tabs.any((tab) => tab.id == selectedTab)) selectedTab = tabs.firstOrNull?.id ?? '';
+      });
+    }
+    await _settle();
+  }
+
+  // Copies
+
+  /// What the cache has, unless the user it was for has gone.
+  Future<Found?> _copy(String kind, Uri url) async {
+    if (!_cache.contains(kind, url)) return null;
+    if (_cache.hasToken && await _isTokenGone()) {
+      _cache.clear();
+      return null;
+    }
+    return _cache.find(kind, url);
+  }
+
+  Future<bool> _isTokenGone() async {
+    try {
+      // One that takes its time is being renewed, so there is a user.
+      return await Future.value(token?.call(false)).timeout(const Duration(seconds: 1)) == null;
+    } on Exception {
+      return false;
+    }
+  }
+
+  /// Runs once the server has had its time. Null if there is nothing to show instead.
+  Timer? _afterPatience(Found? found, VoidCallback action) {
+    if (!_canCover(found) || _isDisposed) return null;
+    final timer = Timer(patience, action);
+    _covers.add(timer);
+    return timer;
+  }
+
+  void _cancel(Timer? cover) {
+    cover?.cancel();
+    _covers.remove(cover);
   }
 
   /// Loads the visible screen if it never was, or if a change made it out of date. Runs
@@ -160,10 +316,13 @@ class HyperApp extends ChangeNotifier {
   /// Pass how long the app was in the background. After a while, other people and devices have
   /// changed things that no response told this app about.
   Future<void> comeBack({required Duration after}) async {
-    if (after < const Duration(minutes: 1)) return;
-    _expiry = ++_changeCount;
-    for (final screen in _liveScreens) {
-      screen.isStale = true;
+    if (after >= const Duration(minutes: 1)) {
+      _expiry = ++_changeCount;
+      for (final screen in _liveScreens) {
+        screen.isStale = true;
+      }
+    } else if (visibleScreen?.outdatedSince == null) {
+      return;
     }
     await _settle();
   }
@@ -171,12 +330,38 @@ class HyperApp extends ChangeNotifier {
   /// Fetches a screen, keeping what it shows and what the user has typed meanwhile.
   Future<void> load(Screen screen) async {
     final load = ++screen.latestLoad;
+    if (screen.content == null) screen.update(() => screen.phase = Phase.loading);
+
+    // A copy is only for a screen with nothing to show. For others, its ETag may save a download.
+    final found = await _copy('screen', screen.url);
+    if (load != screen.latestLoad) return;
+    final use = found?.copy.use(_cache.now());
+    if (found != null && screen.content == null && (use == Use.fresh || use == Use.whileRevalidating)) {
+      if (_displayCopy(found, screen) && use == Use.fresh) return _finish(screen);
+    }
+    final cover = _afterPatience(found, () {
+      if (load == screen.latestLoad && screen.content == null) _displayOutdated(found, screen);
+    });
     final start = _changeCount;
-    final isRefresh = screen.content != null;
-    if (!isRefresh) screen.update(() => screen.phase = Phase.loading);
+    final since = _cache.clock;
     try {
-      final response = await _send('GET', screen.url, kind: 'screen');
+      final response = await _send('GET', screen.url, kind: 'screen', etag: found?.copy.etag);
       if (load != screen.latestLoad) return;
+      if (response.status == 304 && found != null) {
+        final copy = _cache.confirm(found.copy, response, since: since);
+        final origin = ScreenOrigin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag);
+        // What is on screen may be exactly this. Drawing it again would start everything in it anew.
+        final isSame = screen.content != null && screen.origin.etag == copy.etag && screen.isUntouched;
+        if (isSame && screen.drafts.isEmpty) {
+          screen.update(() => _arrived(screen, origin, start));
+        } else {
+          _display(Element.parse(found.data), screen, origin, start, isLoad: true);
+        }
+        return await _finish(screen);
+      }
+      if (_outages.contains(response.status) && (screen.content != null || _canCover(found))) {
+        throw _Outage();
+      }
       final root = _document(response);
       if (root.tag == 'app' && !_isReplaced) {
         // An older screen may still be loading when the user has already signed in again.
@@ -186,29 +371,84 @@ class HyperApp extends ChangeNotifier {
       if (root.tag != 'screen') {
         throw ProtocolException('${screen.url} answered with <${root.tag}>, not a <screen>.');
       }
-      if (isRefresh && response.status >= 400) throw _HttpException('Status ${response.status}');
-      _display(root, screen, response, start, keepingDrafts: isRefresh);
-      screen.loadedInput = {for (final field in _fields(root)) field.key: _initialValue(field.element)};
-      // Something changed on the way here.
-      if (screen.isStale && identical(screen, visibleScreen)) return await this.load(screen);
-      // The screen lists everything, but the user is still searching.
-      final search = root.first((element) => element.tag == 'search');
-      if (search != null && (screen.drafts[search.uid] ?? '').isNotEmpty) {
-        await perform(search, screen, replacesEarlier: true);
+      if (response.status >= 400) {
+        _cache.delete('screen', screen.url);
+        if (screen.origin.isCopy) screen.content = null;
+        if (screen.content != null) throw _HttpException('Status ${response.status}');
       }
+      if (response.status == 200) {
+        _cache.store('screen', screen.url, response, since: since, withToken: _sentToken);
+      }
+      _display(root, screen, _origin(response), start, isLoad: true);
+      await _finish(screen);
     } on Exception catch (error) {
       if (load != screen.latestLoad) return;
       final message = _describe(error);
-      if (isRefresh) return;
+      if (error is _Outage) {
+        if (screen.content != null) {
+          screen.update(() => screen.outdatedSince = screen.origin.madeAt);
+          screen.isStale = true;
+          return;
+        }
+        if (_displayOutdated(found, screen)) return;
+      } else if (screen.origin.isCopy) {
+        _cache.delete('screen', screen.url);
+        screen.content = null;
+      }
+      if (screen.content != null) return;
       screen.update(() {
         screen.phase = Phase.failed;
         screen.failure = message;
       });
+    } finally {
+      _cancel(cover);
     }
   }
 
+  /// What comes after a screen has loaded.
+  Future<void> _finish(Screen screen) async {
+    // Something changed on the way here.
+    if (screen.isStale && identical(screen, visibleScreen)) return load(screen);
+    // The screen lists everything, but the user is still searching.
+    final search = screen.content?.first((element) => element.tag == 'search');
+    if (search != null && (screen.drafts[search.uid] ?? '').isNotEmpty) {
+      await perform(search, screen, replacesEarlier: true);
+    }
+  }
+
+  /// False if the copy can't be read.
+  bool _displayCopy(Found found, Screen screen) {
+    final root = _parse(found, 'screen');
+    if (root == null) return false;
+    final Copy(:groups, :madeAt, :etag) = found.copy;
+    final origin = ScreenOrigin(groups: groups, madeAt: madeAt, etag: etag, isCopy: true);
+    _display(root, screen, origin, _changeCount, isLoad: true);
+    return true;
+  }
+
+  /// Shows a copy because the server can't be reached. False if there is none for that.
+  bool _displayOutdated(Found? found, Screen screen) {
+    if (!_canCover(found) || !_displayCopy(found!, screen)) return false;
+    screen.update(() => screen.outdatedSince = found.copy.madeAt);
+    screen.isStale = true;
+    return true;
+  }
+
+  ScreenOrigin _origin(Response response) => ScreenOrigin(
+    groups: response.quotedList('cache-groups'),
+    madeAt: _cache.now(),
+    etag: response.headers['etag'],
+  );
+
   /// [start] is the [_changeCount] when the request was sent.
-  void _display(Element root, Screen screen, Response response, int start, {required bool keepingDrafts}) {
+  void _arrived(Screen screen, ScreenOrigin origin, int start) {
+    screen.origin = origin;
+    screen.outdatedSince = null;
+    screen.isStale = _expiry > start || origin.groups.any((group) => (_changedGroups[group] ?? 0) > start);
+  }
+
+  /// [isLoad] keeps what the user has typed.
+  void _display(Element root, Screen screen, ScreenOrigin origin, int start, {required bool isLoad}) {
     final old = screen.content;
     final Map<String, String> byKey;
     if (old == null) {
@@ -216,7 +456,7 @@ class HyperApp extends ChangeNotifier {
       screen.restoredInput = {};
     } else {
       byKey = {
-        if (keepingDrafts)
+        if (isLoad)
           for (final field in _fields(old))
             if (!_isSaved(field.element)) field.key: ?screen.drafts[field.element.uid],
       };
@@ -224,11 +464,19 @@ class HyperApp extends ChangeNotifier {
     screen.update(() {
       screen.drafts = {for (final field in _fields(root)) field.element.uid: ?byKey[field.key]};
       screen.content = root;
-      screen.groups = response.quotedList('cache-groups');
-      screen.isStale = _expiry > start || screen.groups.any((group) => (_changedGroups[group] ?? 0) > start);
+      screen.isUntouched = true;
+      if (isLoad) {
+        screen.loadedInput = {for (final field in _fields(root)) field.key: _initialValue(field.element)};
+      }
       screen.phase = Phase.loaded;
+      _arrived(screen, origin, start);
     });
   }
+
+  void _change(Screen screen, Element content) => screen.update(() {
+    screen.content = content;
+    screen.isUntouched = false;
+  });
 
   /// An input that saves itself has nothing to keep once the server has answered.
   bool _isSaved(Element input) =>
@@ -420,6 +668,9 @@ class HyperApp extends ChangeNotifier {
     final start = _changeCount;
     try {
       final response = await _send(method, url, kind: 'fragment', body: method == 'GET' ? null : values);
+      if (method != 'GET' && response.status < 400) {
+        _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      }
       if (change == _changes[element.uid]) await _apply(response, method, start, control, screen);
     } on Exception catch (error) {
       final message = _describe(error);
@@ -468,7 +719,7 @@ class HyperApp extends ChangeNotifier {
       if (swapped == null) {
         _log('No target ${control['target']} on ${screen.url}');
       } else {
-        screen.update(() => screen.content = swapped);
+        _change(screen, swapped);
       }
     }
     updates.forEach(_applyEverywhere);
@@ -482,7 +733,7 @@ class HyperApp extends ChangeNotifier {
         _changedGroups[group] = start;
       }
       for (final live in _liveScreens) {
-        if (live.groups.any(groups.contains)) live.isStale = true;
+        if (live.origin.groups.any(groups.contains)) live.isStale = true;
       }
     }
 
@@ -490,7 +741,9 @@ class HyperApp extends ChangeNotifier {
     if (newScreen != null) {
       final open = control.open;
       final destination = open == null ? null : _place(open, screen, response.url);
-      _display(newScreen, destination ?? screen, response, start, keepingDrafts: false);
+      // Without its ETag, which is that of an answer to something else.
+      final origin = ScreenOrigin(groups: response.quotedList('cache-groups'), madeAt: _cache.now());
+      _display(newScreen, destination ?? screen, origin, start, isLoad: false);
     }
 
     // 3. Navigation: close, tab, open.
@@ -524,7 +777,7 @@ class HyperApp extends ChangeNotifier {
 
   void _applyEverywhere(Element update) {
     for (final screen in _liveScreens) {
-      if (screen.content?.apply(update) case final content?) screen.update(() => screen.content = content);
+      if (screen.content?.apply(update) case final content?) _change(screen, content);
     }
     for (final tab in tabs) {
       if (update['target'] == '#tab-${tab.id}') {
@@ -647,18 +900,33 @@ class HyperApp extends ChangeNotifier {
     return isHere ? url : null;
   }
 
-  Future<Response> _send(String method, Uri url, {required String kind, String? body}) async {
-    Future<Response> send(String? token) => transport.send(
-      Request(method, url, {
+  Future<Response> _send(String method, Uri url, {required String kind, String? body, String? etag}) async {
+    Future<Response> send(String? token) async {
+      _sentToken = token != null;
+      final request = Request(method, url, {
         if (token != null) 'Authorization': 'Bearer $token',
         'Accept': _mimeType,
         'Hyper-Request': kind,
         'Hyper-Platform': platform,
         'Hyper-Catalogs': _catalogs,
+        'If-None-Match': ?etag,
         if (body != null) 'Content-Type': 'application/x-www-form-urlencoded',
-      }, body),
-    );
-    final token = await this.token?.call(false);
+      }, body);
+      try {
+        return await transport.send(request);
+      } on UnreachableException catch (error) {
+        throw _Outage(error);
+      }
+    }
+
+    final String? token;
+    try {
+      token = await this.token?.call(false);
+    } on Exception catch (error) {
+      // Such as a service that can't be reached to renew it.
+      throw _Outage(error);
+    }
+    if (token == null && _cache.hasToken) _cache.clear();
     var response = await send(token);
     if (response.status == 401) {
       final fresh = await _newToken();
@@ -682,17 +950,26 @@ class HyperApp extends ChangeNotifier {
   /// Markup is used whatever its status. Other bodies, such as a proxy's error page, are not.
   Element _document(Response response) {
     if (response.headers['content-type']?.split(';').first.trim() != _mimeType) {
-      throw _HttpException('Status ${response.status}, without markup');
+      final error = _HttpException('Status ${response.status}, without markup');
+      // A page that isn't from this server, such as a hotel's sign-in page.
+      throw response.status < 400 ? _Outage(error) : error;
     }
     return Element.parse(response.body);
   }
 
   String _describe(Exception error) {
+    if (error case _Outage(:final cause?)) return _describe(cause);
     _log('$error');
     if (error is ProtocolException && kDebugMode) return error.message;
     if (error is UnreachableException) return "Can't reach the server. Check your connection and try again.";
     return 'Something went wrong. Please try again.';
   }
+}
+
+/// The server can't be reached, or can't do its work now.
+class _Outage implements Exception {
+  _Outage([this.cause]);
+  final Exception? cause;
 }
 
 class _HttpException implements Exception {

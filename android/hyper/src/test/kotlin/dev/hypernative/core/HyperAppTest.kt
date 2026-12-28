@@ -12,7 +12,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Answers from a table, and remembers what it was asked. */
-private class FakeServer : Transport {
+internal class FakeServer : Transport {
+    /** Whether nothing gets through. */
+    var isDown = false
+
     private val answers = mutableMapOf<String, Triple<Int, Map<String, String>, String>>()
     val requests = mutableListOf<String>()
 
@@ -30,16 +33,32 @@ private class FakeServer : Transport {
     val during = mutableMapOf<String, suspend () -> Unit>()
 
     override suspend fun send(request: Request): Response {
+        if (isDown) throw java.net.ConnectException()
         val key = "${request.method} ${request.url.rawPath}${request.url.rawQuery?.let { "?$it" }.orEmpty()}"
         val token = request.headers["Authorization"]
         tokens += token
         requests += key + request.body?.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
         val isRefused = accepts?.invoke(token) == false && key != "GET /sign-in"
         val (status, headers, xml) = if (isRefused) Triple(401, emptyMap(), "<app href=\"/sign-in\"/>") else answers[key] ?: Triple(404, emptyMap(), "")
+        if (headers["etag"] != null && headers["etag"] == request.headers["If-None-Match"]) {
+            requests[requests.lastIndex] += " 304"
+            during.remove(key)?.invoke()
+            return Response(304, request.url, headers, ByteArray(0))
+        }
         during.remove(key)?.invoke()
         val type = if (xml.isEmpty()) emptyMap() else mapOf("content-type" to "application/vnd.hyper+xml; charset=utf-8")
         return Response(status, request.url, headers + type, xml.toByteArray())
     }
+}
+
+/** Outlives an app, as files do. */
+internal class MemoryStorage : CacheStorage {
+    val files = mutableMapOf<String, ByteArray>()
+
+    override suspend fun read(file: String) = files[file]
+    override fun write(file: String, data: ByteArray) { files[file] = data }
+    override fun delete(files: List<String>) { this.files -= files.toSet() }
+    override fun keepOnly(files: Set<String>) { this.files.keys.retainAll(files) }
 }
 
 /** The same rules as HyperAppTests.swift, in the same order. */
@@ -53,6 +72,7 @@ class HyperAppTest {
         home = URI("http://shop.test/"), transport = server,
         inputs = mapOf("text-field" to { "" }, "toggle" to { "false" }, "search" to { "" }),
         catalogs = listOf("core/1"), scope = this, saved = saved, token = token,
+        cache = ScreenCache(MemoryStorage()),
     )
 
     /** What happens when the system ends the app and the user returns. */

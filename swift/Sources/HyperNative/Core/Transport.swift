@@ -12,7 +12,7 @@ public struct HTTPTransport: Transport {
 
   public init(cookies: CookieJar = .shared) {
     self.cookies = cookies
-    // Nothing is cached yet: see "Staleness, and later caching" in docs/protocol.md.
+    // `ScreenCache` does this, with rules of its own.
     let configuration = URLSessionConfiguration.default
     configuration.urlCache = nil
     configuration.httpCookieStorage = nil

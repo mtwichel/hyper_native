@@ -24,6 +24,11 @@ code for the common cases: copy the closest one.
    screens in a cache group and invalidate it.
 4. **What if it fails?** Answer a bad form with 422 and the whole form again, filled in, with an
    `error` on the field.
+5. **May the device keep it?** Without `cache` in the `reply`, the app keeps no copy. With it, the
+   screen opens at once and works offline. Most screens and the shell suit
+   `{ staleWhileRevalidate: 86400, staleIfError: 604800 }`. Leave out the first where an old value would
+   mislead, and leave out `cache` for secrets. Then every change to what the screen shows must
+   invalidate one of its groups, even when an `<update>` already corrects it. Keep the shell out of groups.
 
 ## Rules
 

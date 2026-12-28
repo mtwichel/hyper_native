@@ -246,7 +246,7 @@ To sign in with a service's own library, register a component for it. It runs th
 sign-in, and then its control, such as `post="/session"`. That request carries the new token, and the
 answer is the `<app>`.
 
-## Staleness, and later caching
+## Staleness
 
 A screen two levels down the stack is out of date once the user edits something above it.
 The standard [HTTP cache groups](https://www.rfc-editor.org/rfc/rfc9875.html) headers
@@ -270,9 +270,6 @@ Use `<update>` when the server knows the new markup and wants it on screen now. 
 when it only knows that something changed.
 
 ## The on-device cache
-
-**Proposed, and not built yet.** Today the clients keep no markup once a screen closes, and
-nothing here has any effect.
 
 The cache makes a screen appear at once, and lets the user read it with no connection. It follows
 HTTP ([RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html) and
@@ -351,6 +348,10 @@ it is one of these.
 what it shows must name its group, even if an `<update>` has already corrected the screen the user sees.
 Otherwise the old value is back the next time the screen opens.
 
+The shell is the exception: leave it out of every group. Only a launch fetches it, so once its copy is
+deleted, the app can't open without a connection until the next launch with one. An old badge
+on a tab is corrected as soon as that launch gets its answer.
+
 ### Whose copies they are
 
 One user must never see another's screens. The client can't tell who is signed in, so it uses what it
@@ -386,6 +387,8 @@ all its times have passed. If the device's clock was moved back to before a copy
 
 Reopening works as described above, and saves no content of its own. Screens it brings back load like any
 others, so a copy can fill them. Swiping the app away forgets the stacks, but not the copies.
+
+In a browser, the Flutter client keeps no copies, and always asks the server.
 
 ### Not in the first version
 
@@ -434,6 +437,7 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | `Hyper-Request` | `app`, `screen` or `fragment` |
 | `Hyper-Platform` | `ios` or `android`: the system, whichever client runs on it |
 | `Hyper-Catalogs` | `core/1, coffee/1` |
+| `If-None-Match` | The `ETag` of the client's copy, if it has one |
 | `Cookie` | What the server set earlier |
 | `Authorization` | `Bearer …`, if the app has a token |
 
@@ -459,4 +463,4 @@ must then list what it read in `Vary`.
 - After reopening, lists start at their top. Only the Compose client also tries to keep the
   scroll position.
 - Not designed yet: deep links from outside the app, animation hints, server push, uploads
-  and changes made offline. The on-device cache is designed above, but not built.
+  and changes made offline.

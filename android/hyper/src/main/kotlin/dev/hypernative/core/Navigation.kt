@@ -29,9 +29,24 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
     var loadingTitle by mutableStateOf(loadingTitle)
     var isRefreshing by mutableStateOf(false)
 
-    /** The cache groups the server put this screen in. */
-    var groups: Set<String> = emptySet()
+    /**
+     * Where the content came from. [groups] are the cache groups the server put it in. [isCopy] is
+     * for one that the server has not confirmed.
+     */
+    data class Origin(
+        val groups: Set<String> = emptySet(),
+        val madeAt: Long = 0,
+        val etag: String? = null,
+        val isCopy: Boolean = false,
+    )
+    var origin = Origin()
+
+    /** Whether the content is still just as the server sent it. */
+    var isUntouched = true
     var isStale = false
+
+    /** When the content was made, if the server can't be reached for anything newer. */
+    var outdatedSince by mutableStateOf<Long?>(null)
 
     /** What the user entered, by the input's `uid`. */
     val drafts = mutableStateMapOf<Int, String>()
@@ -75,6 +90,7 @@ internal class Layer(val root: Screen, val style: Style = Style.Base, val parent
     val stack: List<Layer> get() = listOf(this) + presented?.stack.orEmpty()
 }
 
-internal class AppTab(val id: String, element: Element, val layer: Layer) {
+/** [url] is where the server said it starts. */
+internal class AppTab(val id: String, val url: URI, element: Element, val layer: Layer) {
     var element by mutableStateOf(element)
 }

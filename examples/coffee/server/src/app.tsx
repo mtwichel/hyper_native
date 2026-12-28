@@ -2,32 +2,42 @@ import { HyperServer, reply } from "hyper-native";
 import * as views from "./views.tsx";
 import { milks, sizes, type Milk, type Size, type Store } from "./store.ts";
 
+const hour = 3600, day = 24 * hour, week = 7 * day;
+/** Shows the last copy at once, and a new one a moment later. */
+const usual = { staleWhileRevalidate: day, staleIfError: week };
+/** The same every time, so there is no need to ask. */
+const fixed = { maxAge: hour, ...usual };
+/** An old state would mislead, unless the notice says how old it is. */
+const offlineOnly = { staleIfError: week };
+
 const notFound = () => reply(<views.NotFound />, { status: 404 });
 
 export function coffeeApp(store: Store) {
   const app = new HyperServer();
 
-  app.get("/", () => <views.Shell store={store} />);
+  // In no group: a copy that the next launch replaces anyway is better than none.
+  app.get("/", () => reply(<views.Shell store={store} />, { cache: usual }));
 
-  // Menu
-  app.get("/menu", () => reply(<views.MenuScreen store={store} />, { groups: ["menu"] }));
+  // Menu. "bag-count" is for every screen with the bag button, since its badge is in the copy too.
+  app.get("/menu", () => reply(<views.MenuScreen store={store} />, { groups: ["menu", "bag-count"], cache: usual }));
   app.get("/menu/results", ({ query }) => <views.MenuList store={store} query={query.get("q") ?? ""} />);
   app.get("/menu/:id", ({ params }) => {
     const drink = store.drink(params.id);
-    return drink ? <views.DrinkScreen store={store} drink={drink} /> : notFound();
+    if (!drink) return notFound();
+    return reply(<views.DrinkScreen store={store} drink={drink} />, { groups: [`drink-${drink.id}`, "bag-count"], cache: usual });
   });
   app.post("/menu/:id/favorite", ({ params }) => {
     const drink = store.drink(params.id);
     if (!drink) return notFound();
     if (!store.favorites.delete(drink.id)) store.favorites.add(drink.id);
-    // The menu below also shows favorites, so it's now out of date.
-    return reply(<views.FavoriteButton store={store} drink={drink} />, { invalidates: ["menu"] });
+    // The menu below also shows favorites, so it's now out of date. So is any copy of this screen.
+    return reply(<views.FavoriteButton store={store} drink={drink} />, { invalidates: ["menu", `drink-${drink.id}`] });
   });
   app.get("/menu/:id/customise", ({ params }) => {
     const drink = store.drink(params.id);
     return drink ? <views.CustomiseScreen drink={drink} /> : notFound();
   });
-  app.get("/milk", () => <views.MilkScreen />);
+  app.get("/milk", () => reply(<views.MilkScreen />, { cache: fixed }));
 
   // Bag
   app.get("/bag", () => reply(<views.BagScreen store={store} />, { groups: ["bag"] }));
@@ -47,20 +57,21 @@ export function coffeeApp(store: Store) {
       return reply(<views.CustomiseScreen drink={drink} values={values} error="We need a name to call out." />, { status: 422 });
     }
     store.add({ drink, ...values });
-    return reply(<response><views.BagUpdate store={store} /></response>, { close: "sheet", invalidates: ["bag"] });
+    return reply(<response><views.BagUpdate store={store} /></response>, { close: "sheet", invalidates: ["bag", "bag-count"] });
   });
   app.delete("/bag/:id", ({ params }) => {
     store.remove(Number(params.id));
-    return (
+    return reply(
       <response>
         <views.BagContents store={store} />
         <views.BagUpdate store={store} />
-      </response>
+      </response>,
+      { invalidates: ["bag-count"] },
     );
   });
 
   // Orders
-  app.get("/orders", () => reply(<views.OrdersScreen store={store} />, { groups: ["orders"] }));
+  app.get("/orders", () => reply(<views.OrdersScreen store={store} />, { groups: ["orders"], cache: offlineOnly }));
   app.post("/orders", () => {
     const order = store.place();
     if (!order) return reply(<views.BagScreen store={store} />, { status: 409 });
@@ -68,12 +79,12 @@ export function coffeeApp(store: Store) {
       close: "sheet",
       tab: "orders",
       open: `push /orders/${order.id}`,
-      invalidates: ["orders", "bag"],
+      invalidates: ["orders", "bag", "bag-count"],
     });
   });
   app.get("/orders/:id", ({ params }) => {
     const order = store.order(Number(params.id));
-    return order ? <views.OrderScreen store={store} order={order} /> : notFound();
+    return order ? reply(<views.OrderScreen store={store} order={order} />, { groups: ["orders"], cache: offlineOnly }) : notFound();
   });
   app.get("/orders/:id/progress", ({ params }) => {
     const order = store.order(Number(params.id));
@@ -99,7 +110,7 @@ export function coffeeApp(store: Store) {
     return reply(undefined);
   });
   app.get("/account/card", () => <views.CardScreen />);
-  app.get("/account/about", () => <views.AboutScreen />);
+  app.get("/account/about", () => reply(<views.AboutScreen />, { cache: fixed }));
 
   return app;
 }
