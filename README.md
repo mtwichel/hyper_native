@@ -76,8 +76,31 @@ either that or a running simulator. You can also open
 `examples/coffee/server/src/views.tsx` and pull to refresh: the app changes without a rebuild.
 The shop's data is in memory, so it resets when the server restarts.
 
+### See the requests
+
+`npm run coffee` also serves http://localhost:4100/_inspect, which shows each request and
+response live: headers, form values and markup, from every app at once. It is middleware, so
+any server built on the library can have it:
+
+```ts
+import { inspector } from "hyper-native/inspector";
+
+app.use(inspector());
+```
+
+It shows everything users send, passwords included, and has no sign-in. Leave it out in
+production, as `npm start` does. `app.use` takes your own middleware too: a function that gets
+the request and `next`, and returns a response.
+
+### Host it
+
 A host such as [Railway](https://railway.com) can run the server with `npm start`. It has no accounts:
-everyone who can reach it shares one bag. To use it, change the URL in the apps.
+everyone who can reach it shares one bag. Put its address in `examples/coffee/railway-url`, and
+give any of the three scripts `--railway` first to use it instead of localhost:
+
+```bash
+./examples/coffee/ios/run.sh --railway
+```
 
 ## Test
 

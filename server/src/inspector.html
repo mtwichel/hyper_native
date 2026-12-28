@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Hyper inspector</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --line: light-dark(#dcdfe4, #33373e); --dim: light-dark(#5d6570, #9aa3af);
+    --panel: light-dark(#f5f6f8, #1b1e23); --pick: light-dark(#dfe9fb, #26364f);
+    --tag: light-dark(#1f5fbf, #7db1ff); --name: light-dark(#7a4b00, #e5b567); --value: light-dark(#1c7040, #8fd19e);
+    --bad: light-dark(#b3261e, #ff8a80);
+    font: 14px/1.45 system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid: auto minmax(0, 1fr) / minmax(300px, 38%) minmax(0, 1fr); background: light-dark(#fff, #121417); }
+  header { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 15px; margin: 0; }
+  input { flex: 1; max-width: 360px; }
+  input, button { font: inherit; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: inherit; }
+  button { cursor: pointer; }
+  #state { margin-left: auto; color: var(--dim); }
+  #list { overflow: auto; border-right: 1px solid var(--line); }
+  #list button { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 2px 8px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 8px 16px; }
+  #list button[aria-current=true] { background: var(--pick); }
+  #list .path { overflow-wrap: anywhere; }
+  #list small { grid-column: 2 / -1; color: var(--dim); }
+  .method, code, pre, table { font-family: ui-monospace, monospace; font-size: 12.5px; }
+  .bad { color: var(--bad); }
+  main { overflow: auto; padding: 16px 20px 40px; }
+  main > p, .none { color: var(--dim); }
+  h2 { font-size: 16px; margin: 0 0 4px; overflow-wrap: anywhere; }
+  h3 { font-size: 13px; margin: 22px 0 6px; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 3px 12px 3px 0; vertical-align: top; overflow-wrap: anywhere; }
+  td:first-child { color: var(--name); white-space: nowrap; width: 1%; }
+  tr.plain td { color: var(--dim); }
+  pre { margin: 0; padding: 12px; background: var(--panel); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .tag { color: var(--tag); } .name { color: var(--name); } .value { color: var(--value); }
+</style>
+<header>
+  <h1>Hyper inspector</h1>
+  <input id="filter" type="search" placeholder="Filter by path, header or markup" aria-label="Filter">
+  <button id="clear">Clear</button>
+  <span id="state" role="status"></span>
+</header>
+<nav id="list" aria-label="Requests"></nav>
+<main id="detail"></main>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  let run = "", all = [], cleared = 0, picked;
+
+  /** Everything from the network goes in as text, never as HTML. */
+  const h = (tag, props = {}, ...children) => {
+    const element = Object.assign(document.createElement(tag), props);
+    element.append(...children);
+    return element;
+  };
+
+  // Headers that belong to the protocol. The rest are dimmed.
+  const isOurs = (name) => /^(hyper-|nav-|cache-group|accept$|content-type$)/i.test(name);
+
+  const sender = ({ request: { headers } }) => {
+    const agent = headers["user-agent"] ?? "";
+    const toolkit = /^Dart/.test(agent) ? "Flutter" : /CFNetwork/.test(agent) ? "SwiftUI" : /Dalvik|okhttp/.test(agent) ? "Compose" : "";
+    return [toolkit, headers["hyper-platform"]].filter(Boolean).join(" on ") || agent.split(" ")[0] || "unknown";
+  };
+
+  function drawList() {
+    const words = $("filter").value.toLowerCase();
+    const shown = all.filter((each) => each.id > cleared && (!words || JSON.stringify(each).toLowerCase().includes(words)));
+    $("list").replaceChildren(...shown.toReversed().map((each) => {
+      const { method, path, response, request, took, at } = each;
+      const row = h("button", { onclick: () => { picked = each; drawList(); drawDetail(); } },
+        h("span", { className: "method" }, method),
+        h("span", { className: "path" }, path),
+        h("span", { className: response.status >= 400 ? "bad" : "" }, String(response.status)),
+        h("small", {}, [new Date(at).toLocaleTimeString(), sender(each), request.headers["hyper-request"], `${took.toFixed(1)} ms`].filter(Boolean).join(" · ")));
+      row.setAttribute("aria-current", each === picked);
+      return row;
+    }));
+    if (!shown.length) $("list").append(h("p", { className: "none", style: "padding: 0 16px" }, all.length > 0 ? "Nothing to show." : "Waiting for a request. Open an app."));
+  }
+
+  function drawDetail() {
+    if (!picked) return $("detail").replaceChildren(h("p", {}, "Choose a request to see what was sent both ways."));
+    const { method, path, request, response } = picked;
+    const copy = h("button", { onclick: async () => {
+      await navigator.clipboard.writeText(curl(picked));
+      copy.textContent = "Copied";
+    } }, "Copy as curl");
+    $("detail").replaceChildren(
+      h("h2", {}, `${method} ${path}`), copy,
+      h("h3", {}, "Request headers"), table(Object.entries(request.headers), isOurs),
+      ...(request.body ? [h("h3", {}, "Form"), table([...new URLSearchParams(request.body)], () => true)] : []),
+      h("h3", {}, `Response headers, status ${response.status}`), table(Object.entries(response.headers), isOurs),
+      h("h3", {}, "Response body"), response.body ? h("pre", {}, ...markup(response.body)) : h("p", { className: "none" }, "Empty"),
+    );
+    $("detail").scrollTop = 0;
+  }
+
+  const table = (rows, isBright) => h("table", {}, ...rows
+    .toSorted(([a], [b]) => isBright(b) - isBright(a))
+    .map(([name, value]) => h("tr", { className: isBright(name) ? "" : "plain" }, h("td", {}, name), h("td", {}, String(value)))));
+
+  /** The markup, indented and colored. */
+  function markup(xml) {
+    const root = new DOMParser().parseFromString(xml, "text/xml");
+    if (root.querySelector("parsererror")) return [xml];
+    const parts = [];
+    const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const colored = (className, text) => parts.push(h("span", { className }, text));
+    const draw = (element, indent) => {
+      parts.push(indent);
+      colored("tag", `<${element.tagName}`);
+      for (const { name, value } of element.attributes) {
+        colored("name", ` ${name}`);
+        parts.push("=");
+        colored("value", `"${escape(value).replace(/"/g, "&quot;")}"`);
+      }
+      const children = [...element.childNodes];
+      colored("tag", children.length ? ">" : "/>");
+      if (children.length) {
+        const hasElements = element.children.length > 0;
+        for (const child of children) {
+          if (child.nodeType === Node.ELEMENT_NODE) { parts.push("\n"); draw(child, indent + "  "); }
+          else if (hasElements) parts.push(child.data.trim() ? `\n${indent}  ${escape(child.data)}` : "");
+          else parts.push(escape(child.data));
+        }
+        if (hasElements) parts.push(`\n${indent}`);
+        colored("tag", `</${element.tagName}>`);
+      }
+    };
+    draw(root.documentElement, "");
+    return parts;
+  }
+
+  function curl({ method, path, request }) {
+    const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
+    const headers = Object.entries(request.headers).filter(([name]) => /^(hyper-|accept$|content-type$)/.test(name));
+    return [`curl -i -X ${method} ${quote(location.origin + path)}`,
+      ...headers.map(([name, value]) => `-H ${quote(`${name}: ${value}`)}`),
+      ...(request.body ? [`--data-raw ${quote(request.body)}`] : [])].join(" ");
+  }
+
+  async function update() {
+    try {
+      const response = await fetch(`${location.pathname}/exchanges?run=${run}&after=${all.at(-1)?.id ?? 0}`);
+      const news = await response.json();
+      if (news.run !== run) { run = news.run; all = []; cleared = 0; picked = undefined; drawList(); drawDetail(); }
+      if (news.exchanges.length) { all = [...all, ...news.exchanges].slice(-1000); drawList(); }
+      $("state").textContent = "Live";
+    } catch {
+      $("state").textContent = "Server stopped";
+    }
+    setTimeout(update, 1000);
+  }
+
+  $("filter").oninput = drawList;
+  $("clear").onclick = () => { cleared = all.at(-1)?.id ?? 0; picked = undefined; drawList(); drawDetail(); };
+  drawDetail();
+  update();
+</script>
+</html>

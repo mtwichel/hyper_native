@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "tsx watch src/main.ts",
+    "start": "INSPECT=1 tsx watch src/main.ts",
     "serve": "HOST=0.0.0.0 tsx src/main.ts",
     "test": "tsx --test test/*.test.ts"
   },
