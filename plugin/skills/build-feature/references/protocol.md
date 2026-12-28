@@ -269,10 +269,131 @@ again. For anything that must be fresher, use `trigger="every 30s"`.
 Use `<update>` when the server knows the new markup and wants it on screen now. Use groups
 when it only knows that something changed.
 
-The on-device cache is not built yet. The plan is to follow HTTP: `Cache-Control`,
-`ETag`, `stale-while-revalidate` to show the last copy at once, `stale-if-error` to work
-offline, these same groups to invalidate, and a cache file shipped inside the app so the
-first launch needs no network.
+## The on-device cache
+
+**Proposed, and not built yet.** Today the clients keep no markup once a screen closes, and
+nothing here has any effect.
+
+The cache makes a screen appear at once, and lets the user read it with no connection. It follows
+HTTP ([RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html) and
+[RFC 5861](https://www.rfc-editor.org/rfc/rfc5861.html)), so the server says what may be kept and
+for how long, with headers it already knows.
+
+### What is kept
+
+The client stores the answer to a `get` that loaded the shell or a screen, if all of this holds:
+
+- Its status is 200 and its root is an `<app>` or a `<screen>`.
+- `Cache-Control` gives it at least one of the three times below.
+- `Cache-Control` has no `no-store` or `no-cache`, and there is no `Vary: *`.
+
+With no such header nothing is stored: the client never guesses. Fragments are not stored, and
+neither is any answer to a change.
+
+A copy belongs to its URL, which after a redirect is the last one. The shell and screens are
+stored apart, so one URL can have both. An app update that changes `Hyper-Catalogs` empties the
+cache, since the server may now answer differently.
+
+### When a copy is shown
+
+`Cache-Control` gives up to three times, in seconds. `max-age` counts from when the answer was made, and
+the other two from when `max-age` has passed.
+
+| Within | The client |
+| --- | --- |
+| `max-age` | Shows the copy, and sends nothing. |
+| `stale-while-revalidate` | Shows the copy at once, and fetches a new one behind it. |
+| `stale-if-error` | Fetches first. Shows the copy only if that fails. |
+| none of them | Fetches, and shows no copy. |
+
+"Fails" means that the server can't be reached, or answers 500, 502, 503 or 504. No answer within 5
+seconds counts too, but the request goes on, and its answer is still shown when it comes. `must-revalidate`
+turns off the last two times.
+
+These suit most screens:
+
+| The screen | `Cache-Control` |
+| --- | --- |
+| Most: a list, a profile, the shell | `max-age=0, stale-while-revalidate=86400, stale-if-error=604800` |
+| Rarely changes: help, a menu | `max-age=3600, stale-while-revalidate=86400, stale-if-error=604800` |
+| Must not flash an old value, but is useful offline: a balance | `max-age=0, stale-if-error=604800` |
+| Must never be on the device: a recovery code | `no-store` |
+
+Copies are only for a screen that has nothing to show yet: one that was just opened, or that comes
+back after the app was closed. Pulling to refresh, a changed group, `trigger="every 5s"` and coming
+back after a minute always ask the server, whatever `max-age` says.
+
+### When the new one arrives
+
+It replaces the copy in place, as any background refresh does: what the user has typed stays.
+
+With an `ETag`, the client sends `If-None-Match`, and the server can answer **304** with no body. The copy
+then counts as just arrived, with the times and groups of the 304, if it has any. A hash of the markup makes a good
+`ETag`. It saves the download, not the round trip.
+
+If the answer is any other error, such as a 404, the copy is deleted, and the error is shown in place of it.
+
+**The shell** needs more care, since the user may have moved on already. A tab with the same id and
+`href` keeps its stack, and gets its new title, icon and badge. Other tabs are added or removed. If the
+selected one is removed, the first is selected. An `<app>` with a 401 replaces everything, as always.
+
+### When something changes
+
+After a successful change (any method but `get`), these copies are deleted:
+
+- those in a group that `Cache-Group-Invalidation` names, and
+- the one at the URL that the change was sent to, as HTTP requires.
+
+An answer to a `get` that was sent before the change is shown by the rules above, but not stored if
+it is one of these.
+
+**An `<update>` changes live screens, and never a copy.** If a screen may be stored, then a change to
+what it shows must name its group, even if an `<update>` has already corrected the screen the user sees.
+Otherwise the old value is back the next time the screen opens.
+
+### Whose copies they are
+
+One user must never see another's screens. The client can't tell who is signed in, so it uses what it
+can see. It empties the whole cache:
+
+- whenever an `<app>` replaces the shell, which signing in, signing out and a 401 all do, and
+- when the app's token function returns nothing, but the copies were made with a token.
+
+An answer to a request that was sent before the cache was emptied is not stored.
+
+A copy can outlive a session that ended elsewhere. Someone who is blocked, or signed out from
+another device, can still read stored screens until the app next reaches the server, or until the
+copies' time is up. Choose the times with that in mind, and use `no-store` for what can't wait.
+
+### Without a connection
+
+A screen that shows old content because a fetch failed says so, with a small native notice: "Can't reach the
+server. Showing what was here at 10:42." That includes a live screen that could not be refreshed. The
+notice goes away with the next answer. The client tries again when the user pulls to refresh, or returns
+to the screen or the app.
+
+Changes need a connection. They fail with a message, as they do now, and are never queued to be sent
+later: the server decides what a change means, and by then it may mean something else.
+
+Images are not part of this. On Android and in Flutter they are only kept while the app runs, so there a
+screen shown offline after a restart has placeholders.
+
+### Where it is
+
+In the app's own cache folder, which other apps can't read, backups leave out, and the system may
+empty. The client keeps at most 20 MB and drops what was used longest ago. A copy is deleted once
+all its times have passed. If the device's clock was moved back to before a copy was made, that copy is not used.
+
+Reopening works as described above, and saves no content of its own. Screens it brings back load like any
+others, so a copy can fill them. Swiping the app away forgets the stacks, but not the copies.
+
+### Not in the first version
+
+- Fragments, so a list's later pages need a connection.
+- The shell that answers a sign-in form, since it is the answer to a `post`. The app opens without a
+  connection only after it has once been opened with one while signed in.
+- Copies shipped inside the app, for a first launch with no connection.
+- Fetching screens before the user opens them.
 
 ## Components
 
@@ -338,4 +459,4 @@ must then list what it read in `Vary`.
 - After reopening, lists start at their top. Only the Compose client also tries to keep the
   scroll position.
 - Not designed yet: deep links from outside the app, animation hints, server push, uploads
-  and the cache above.
+  and changes made offline. The on-device cache is designed above, but not built.
