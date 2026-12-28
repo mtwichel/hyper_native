@@ -171,6 +171,38 @@ struct HyperAppTests {
     #expect(app.value(of: try #require(sheet.content?.first { $0.tag == "text-field" }), on: sheet) == "typed")
   }
 
+  @Test func aRefreshShowsWhatTheServerHasForAnInputThatSavesItself() async throws {
+    server.on("GET /bag", """
+      <screen title="Bag"><form id="f" post="/orders">
+        <toggle name="offers" value="true" post="/settings"/>
+        <text-field name="name"><fallback><text-field name="name" value="old"/></fallback></text-field>
+      </form><button id="done" submit="f"/></screen>
+      """)
+    server.on("POST /settings", "", status: 500)
+    try await tap("bag")
+    let sheet = try #require(app.visibleScreen)
+    app.enter("false", into: try #require(sheet.content?.first { $0["name"] == "offers" }), on: sheet)
+    app.enter("typed", into: try #require(sheet.content?.first { $0["name"] == "name" }), on: sheet)
+    #expect(try value("offers", app, sheet) == "false")
+    while sheet.errorMessage == nil { try await Task.sleep(for: .milliseconds(5)) }
+    try await Task.sleep(for: .milliseconds(20))
+    await app.load(sheet)
+    #expect(try value("offers", app, sheet) == "true")
+    #expect(try value("name", app, sheet) == "typed")
+  }
+
+  @Test func theFallbackOfAKnownInputIsNotSent() async throws {
+    server.on("GET /bag", """
+      <screen title="Bag"><form id="f" post="/orders">
+        <toggle name="offers" value="true" post="/settings"/>
+        <text-field name="name"><fallback><text-field name="name" value="old"/></fallback></text-field>
+      </form><button id="done" submit="f"/></screen>
+      """)
+    try await tap("bag")
+    try await tap("done")
+    #expect(server.requests.last == "POST /orders offers=true&name=")
+  }
+
   @Test func closingFromAScreenThatIsGoneDoesNothing() async throws {
     server.on("POST /latte/heart", "", status: 204, headers: ["Nav-Close": "screen"])
     try await tap("latte")

@@ -182,7 +182,11 @@ internal class HyperApp(
         val old = screen.content
         val drafts = mutableMapOf<Int, String>()
         if (keepingDrafts && old != null) {
-            val byKey = fields(old).mapNotNull { field -> screen.drafts[field.element.uid]?.let { field.key to it } }.toMap()
+            val byKey = fields(old).mapNotNull { field ->
+                // An input that saves itself has nothing to keep once the server has answered.
+                val isSaved = (field.element.request?.first ?: "GET") != "GET" && field.element.uid !in changes
+                screen.drafts[field.element.uid]?.takeUnless { isSaved }?.let { field.key to it }
+            }.toMap()
             for (field in fields(root)) byKey[field.key]?.let { drafts[field.element.uid] = it }
         }
         if (old == null) {
@@ -231,6 +235,7 @@ internal class HyperApp(
         changes[element.uid] = scope.launch {
             delay(delay)
             perform(element, screen, replacesEarlier = true)
+            changes -= element.uid
         }
     }
 
@@ -443,7 +448,11 @@ internal class HyperApp(
         val name = root["name"]
         if (root.tag in inputs && name != null) add(Field(root, name, "$form/$name"))
         val inner = if (root.tag == "form") root.id ?: "form" else form
-        root.children.forEach { addAll(fields(it, inner)) }
+        for (child in root.children) {
+            // Not on screen, since the app knows the input it stands in for.
+            if (child.tag == "fallback" && root.tag in inputs) continue
+            addAll(fields(child, inner))
+        }
     }
 
     private fun submitted(control: Element, screen: Screen): List<Pair<String, String>> =

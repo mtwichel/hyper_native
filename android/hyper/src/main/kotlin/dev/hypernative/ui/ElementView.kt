@@ -12,7 +12,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import dev.hypernative.BuildConfig
 import dev.hypernative.core.Element
 import dev.hypernative.core.Screen
 import dev.hypernative.core.Trigger
@@ -58,7 +57,7 @@ internal fun ElementView(element: Element, screen: Screen) {
             }
         }
         fallback != null -> Elements(fallback.children, screen)
-        BuildConfig.DEBUG -> Text(
+        session.isDebug -> Text(
             "Unknown component <${element.tag}>",
             color = MaterialTheme.colorScheme.error, fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.bodySmall,

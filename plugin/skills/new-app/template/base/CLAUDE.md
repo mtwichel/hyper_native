@@ -1,0 +1,15 @@
+# __NAME__
+
+A server-driven native app built with [hyper_native](https://github.com/mtwichel/hyper_native).
+The server in `server/` decides every screen and all behavior. The clients (__CLIENTS__) draw
+its markup with native components, and hold only a URL, a theme and this app's own components.
+
+- Change screens and rules in `server/src/`. `views.tsx` is markup, `app.tsx` is routes. No
+  client needs a rebuild, except for a new component.
+- Never put business rules, prices, lists or navigation decisions in a client.
+- `npm run dev` runs the server, with an inspector at http://localhost:__PORT__/_inspect.
+  `npm test` checks types and behavior.
+- Run a client with its `run.sh`. Set `SERVER=https://…/` to use another server.
+
+With the `hyper-native` plugin, use its skills: `build-feature` before writing screens,
+`add-component` for a new native component, `run-and-debug` to check work in the real apps.

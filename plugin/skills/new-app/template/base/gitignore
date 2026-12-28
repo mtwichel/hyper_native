@@ -1,0 +1,20 @@
+.DS_Store
+node_modules/
+.env
+
+# iOS
+DerivedData/
+xcuserdata/
+.swiftpm/
+
+# Android
+.gradle/
+.kotlin/
+/android/**/build/
+local.properties
+
+# Flutter
+.fvm/
+.dart_tool/
+.flutter-plugins-dependencies
+/flutter/build/

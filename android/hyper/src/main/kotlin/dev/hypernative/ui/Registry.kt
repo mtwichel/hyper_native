@@ -49,7 +49,7 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
     }
 }
 
-internal class Session(val app: HyperApp, val registry: Registry)
+internal class Session(val app: HyperApp, val registry: Registry, val isDebug: Boolean)
 
 internal val LocalSession = staticCompositionLocalOf<Session> { error("Not inside a HyperView") }
 

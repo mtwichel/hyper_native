@@ -2,6 +2,7 @@ package dev.hypernative.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -62,7 +63,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
-import dev.hypernative.BuildConfig
 import dev.hypernative.core.HttpTransport
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.Layer
@@ -78,6 +78,7 @@ private class HyperViewModel(
     url: String,
     registry: Registry,
     transport: Transport,
+    isDebug: Boolean,
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Unit = {}
@@ -85,10 +86,11 @@ private class HyperViewModel(
     val session = Session(
         HyperApp(
             home = URI(url), transport = transport, inputs = registry.inputs, catalogs = registry.catalogs,
-            scope = viewModelScope, isDebug = BuildConfig.DEBUG, log = { Log.w("HyperNative", it) },
+            scope = viewModelScope, isDebug = isDebug, log = { Log.w("HyperNative", it) },
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
         ),
         registry,
+        isDebug,
     )
 
     init {
@@ -102,8 +104,10 @@ private class HyperViewModel(
 /** A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it. */
 @Composable
 fun HyperView(url: String, registry: Registry, transport: Transport = remember { HttpTransport() }) {
-    val model = viewModel(key = url) { HyperViewModel(url, registry, transport, createSavedStateHandle()) }
     val context = LocalContext.current
+    // The app's own setting, since a published library is always a release build.
+    val isDebug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    val model = viewModel(key = url) { HyperViewModel(url, registry, transport, isDebug, createSavedStateHandle()) }
     model.openExternally = {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))

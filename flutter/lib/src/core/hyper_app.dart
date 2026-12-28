@@ -171,7 +171,8 @@ class HyperApp extends ChangeNotifier {
     } else {
       byKey = {
         if (keepingDrafts)
-          for (final field in _fields(old)) field.key: ?screen.drafts[field.element.uid],
+          for (final field in _fields(old))
+            if (!_isSaved(field.element)) field.key: ?screen.drafts[field.element.uid],
       };
     }
     screen.update(() {
@@ -182,6 +183,12 @@ class HyperApp extends ChangeNotifier {
       screen.phase = Phase.loaded;
     });
   }
+
+  /// An input that saves itself has nothing to keep once the server has answered.
+  bool _isSaved(Element input) =>
+      (input.request?.$1 ?? 'GET') != 'GET' &&
+      !_delays.containsKey(input.uid) &&
+      !_changes.containsKey(input.uid);
 
   // Saving
 
@@ -543,6 +550,8 @@ class HyperApp extends ChangeNotifier {
     if (inputs.containsKey(root.tag) && name != null) yield (element: root, name: name, key: '$form/$name');
     final inner = root.tag == 'form' ? root.id ?? 'form' : form;
     for (final child in root.children) {
+      // Not on screen, since the app knows the input it stands in for.
+      if (child.tag == 'fallback' && inputs.containsKey(root.tag)) continue;
       yield* _fields(child, inner);
     }
   }

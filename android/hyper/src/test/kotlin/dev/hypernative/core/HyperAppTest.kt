@@ -2,6 +2,7 @@ package dev.hypernative.core
 
 import java.net.URI
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -174,6 +175,36 @@ class HyperAppTest {
         app.enter("typed", sheet.field, sheet)
         app.load(sheet)
         assertEquals("typed", app.value(sheet.field, sheet))
+    }
+
+    private val savingForm = """
+            <screen title="Bag"><form id="f" post="/orders">
+                <toggle name="offers" value="true" post="/settings"/>
+                <text-field name="name"><fallback><text-field name="name" value="old"/></fallback></text-field>
+            </form><button id="done" submit="f"/></screen>
+            """.trim()
+
+    @Test fun aRefreshShowsWhatTheServerHasForAnInputThatSavesItself() = test {
+        server.on("GET /bag", savingForm)
+        server.on("POST /settings", "", 500)
+        tap("bag")
+        val sheet = app.visibleScreen!!
+        fun input(name: String) = sheet.content!!.first { it["name"] == name }!!
+        app.enter("false", input("offers"), sheet)
+        app.enter("typed", input("name"), sheet)
+        assertEquals("false", app.value(input("offers"), sheet))
+        while (sheet.errorMessage == null) delay(5)
+        delay(20)
+        app.load(sheet)
+        assertEquals("true", app.value(input("offers"), sheet))
+        assertEquals("typed", app.value(input("name"), sheet))
+    }
+
+    @Test fun theFallbackOfAKnownInputIsNotSent() = test {
+        server.on("GET /bag", savingForm)
+        tap("bag")
+        tap("done")
+        assertEquals("POST /orders offers=true&name=", server.requests.last())
     }
 
     @Test fun closingFromAScreenThatIsGoneDoesNothing() = test {

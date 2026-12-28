@@ -23,6 +23,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -123,7 +124,7 @@ private fun Row(line: Line.Row, node: Node) {
     )
     Box(Modifier.padding(bottom = if (line.isLast) 0.dp else 2.dp)) {
         Swipeable(line.element, node, shape) {
-            Surface(Modifier.fillMaxWidth(), shape, MaterialTheme.colorScheme.surfaceContainerLowest) {
+            Surface(Modifier.fillMaxWidth(), shape, rowColor()) {
                 Box(Modifier.heightIn(min = 56.dp), contentAlignment = Alignment.CenterStart) {
                     CompositionLocalProvider(LocalIsRow provides true) { ElementView(line.element, node.screen) }
                 }
@@ -181,4 +182,10 @@ private fun Swipeable(row: Element, list: Node, shape: Shape, content: @Composab
             scope.launch { state.reset() }
         },
     ) { content() }
+}
+
+/** In either mode, a row is lighter than what is behind it. */
+@Composable
+private fun rowColor() = MaterialTheme.colorScheme.run {
+    if (surface.luminance() < 0.5f) surfaceContainerHigh else surfaceContainerLowest
 }

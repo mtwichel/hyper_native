@@ -69,6 +69,13 @@ void main() {
     expect(find.text('Unknown component <shinier>'), findsNothing);
   });
 
+  testWidgets('one tab has no bar', (tester) async {
+    server.on('GET /', '<app><tab id="menu" title="Menu" icon="home" href="/menu"/></app>');
+    await pump(tester);
+    expect(find.text('Latte'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
   testWidgets('back pops in the sheet, then closes it, then pops, then returns to the first tab', (
     tester,
   ) async {

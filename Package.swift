@@ -1,4 +1,5 @@
 // swift-tools-version: 6.0
+// At the top of the repository because Swift packages are installed from there.
 import PackageDescription
 
 let package = Package(
@@ -7,7 +8,7 @@ let package = Package(
   platforms: [.iOS(.v18), .macOS(.v15)],
   products: [.library(name: "HyperNative", targets: ["HyperNative"])],
   targets: [
-    .target(name: "HyperNative"),
-    .testTarget(name: "HyperNativeTests", dependencies: ["HyperNative"]),
+    .target(name: "HyperNative", path: "swift/Sources/HyperNative"),
+    .testTarget(name: "HyperNativeTests", dependencies: ["HyperNative"], path: "swift/Tests/HyperNativeTests"),
   ]
 )

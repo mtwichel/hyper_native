@@ -46,9 +46,9 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		C0FFEE000000000000000010 /* XCLocalSwiftPackageReference "../../../swift" */ = {
+		C0FFEE000000000000000010 /* XCLocalSwiftPackageReference "../../.." */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ../../../swift;
+			relativePath = ../../..;
 		};
 		C0FFEE000000000000000012 /* HyperNative */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -91,7 +91,7 @@
 			);
 			mainGroup = C0FFEE000000000000000005;
 			packageReferences = (
-				C0FFEE000000000000000010 /* XCLocalSwiftPackageReference "../../../swift" */,
+				C0FFEE000000000000000010 /* XCLocalSwiftPackageReference "../../.." */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C0FFEE000000000000000006 /* Products */;

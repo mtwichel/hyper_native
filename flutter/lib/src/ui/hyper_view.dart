@@ -146,25 +146,28 @@ class _Shell extends StatelessWidget {
             index: selected,
             children: [for (final tab in app.tabs) _LayerView(tab.layer, key: ObjectKey(tab))],
           ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: selected,
-            onDestinationSelected: (index) {
-              final tab = app.tabs[index];
-              // Tapping the current tab goes back to its start.
-              unawaited(index == selected ? app.setPath(const [], tab.layer) : app.select(tab.id));
-            },
-            destinations: [
-              for (final tab in app.tabs)
-                NavigationDestination(
-                  icon: Badge(
-                    isLabelVisible: tab.element['badge'] != null,
-                    label: Text(tab.element['badge'] ?? ''),
-                    child: Icon(registry.iconNamed(tab.element['icon'] ?? '')),
-                  ),
-                  label: tab.element['title'] ?? '',
+          // Material has no bar for one tab.
+          bottomNavigationBar: app.tabs.length < 2
+              ? null
+              : NavigationBar(
+                  selectedIndex: selected,
+                  onDestinationSelected: (index) {
+                    final tab = app.tabs[index];
+                    // Tapping the current tab goes back to its start.
+                    unawaited(index == selected ? app.setPath(const [], tab.layer) : app.select(tab.id));
+                  },
+                  destinations: [
+                    for (final tab in app.tabs)
+                      NavigationDestination(
+                        icon: Badge(
+                          isLabelVisible: tab.element['badge'] != null,
+                          label: Text(tab.element['badge'] ?? ''),
+                          child: Icon(registry.iconNamed(tab.element['icon'] ?? '')),
+                        ),
+                        label: tab.element['title'] ?? '',
+                      ),
+                  ],
                 ),
-            ],
-          ),
         );
       },
     );

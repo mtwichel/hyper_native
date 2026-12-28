@@ -1,6 +1,6 @@
 {
   "name": "hyper-native",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -8,5 +8,15 @@
     "./inspector": "./src/inspector.ts",
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-runtime.ts"
+  },
+  "description": "Server-driven native apps, in the style of htmx",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mtwichel/hyper_native.git",
+    "directory": "server"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

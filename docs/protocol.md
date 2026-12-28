@@ -138,7 +138,9 @@ An input with its own request, such as a toggle that saves at once, sends just i
 and value.
 
 When markup is swapped in, the server's `value` replaces the draft. A background refresh
-keeps drafts, so nobody loses typing because another screen changed something.
+keeps drafts, so nobody loses typing because another screen changed something. The exception is
+an input that saves itself with its own `post`, `put` or `patch`: once that request has ended,
+a refresh shows what the server has.
 
 A failed form is an ordinary response: status 422 with a `<screen>` or fragment that shows
 the errors. The client applies markup whatever its status code.

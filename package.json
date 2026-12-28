@@ -6,7 +6,7 @@
   "scripts": {
     "start": "npm --workspace coffee-server run serve",
     "coffee": "npm --workspace coffee-server run start",
-    "check": "tsc --noEmit -p server && tsc --noEmit -p examples/coffee/server",
+    "check": "cmp docs/protocol.md plugin/skills/build-feature/references/protocol.md && tsc --noEmit -p server && tsc --noEmit -p examples/coffee/server",
     "test": "npm run check && npm --workspace coffee-server run test"
   },
   "devDependencies": {

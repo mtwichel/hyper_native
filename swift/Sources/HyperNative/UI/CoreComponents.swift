@@ -199,6 +199,14 @@
   private struct ItemView: View {
     let node: Node
 
+    /// A row that only does something, such as ticking itself, has no chevron.
+    private var opensScreen: Bool {
+      let element = node.element
+      guard element.isTappable else { return false }
+      if let open = element.open { return open == .push }
+      return element.request?.method == "GET" && element["target"] == nil
+    }
+
     var body: some View {
       HStack(spacing: 12) {
         if let symbol = node.symbol("icon") {
@@ -219,7 +227,7 @@
         }
         if node.isBusy {
           ProgressView()
-        } else if node.element.isTappable, (node.element.open ?? .push) == .push {
+        } else if opensScreen {
           Image(systemName: "chevron.forward")
             .font(.footnote.weight(.semibold))
             .foregroundStyle(.tertiary)

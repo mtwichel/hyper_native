@@ -169,8 +169,10 @@ public final class HyperApp {
   ) {
     var drafts: [Int: String] = [:]
     if keepingDrafts, let old = screen.content {
-      let typed = fields(in: old).compactMap { field in
-        screen.drafts[field.element.uid].map { (field.key, $0) }
+      let typed = fields(in: old).compactMap { field -> (String, String)? in
+        // An input that saves itself has nothing to keep once the server has answered.
+        let isSaved = (field.element.request?.method ?? "GET") != "GET" && changes[field.element.uid] == nil
+        return isSaved ? nil : screen.drafts[field.element.uid].map { (field.key, $0) }
       }
       let byKey = Dictionary(typed, uniquingKeysWith: { first, _ in first })
       for field in fields(in: root) { drafts[field.element.uid] = byKey[field.key] }
@@ -205,7 +207,9 @@ public final class HyperApp {
     changes[element.uid]?.cancel()
     changes[element.uid] = Task {
       try? await Task.sleep(for: delay)
-      if !Task.isCancelled { await perform(element, on: screen, replacesEarlier: true) }
+      guard !Task.isCancelled else { return }
+      await perform(element, on: screen, replacesEarlier: true)
+      if !Task.isCancelled { changes[element.uid] = nil }
     }
   }
 
@@ -455,7 +459,11 @@ public final class HyperApp {
       found.append((root, name, "\(form)/\(name)"))
     }
     let form = root.tag == "form" ? root.id ?? "form" : form
-    for child in root.children { found += fields(in: child, form: form) }
+    for child in root.children {
+      // Not on screen, since the app knows the input it stands in for.
+      if child.tag == "fallback", inputs[root.tag] != nil { continue }
+      found += fields(in: child, form: form)
+    }
     return found
   }
 

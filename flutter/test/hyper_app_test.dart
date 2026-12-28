@@ -152,6 +152,38 @@ void main() {
     expect(app.value(field(sheet), sheet), 'typed');
   });
 
+  const savingForm = '''
+    <screen title="Bag"><form id="f" post="/orders">
+      <toggle name="offers" value="true" post="/settings"/>
+      <text-field name="name"><fallback><text-field name="name" value="old"/></fallback></text-field>
+    </form><button id="done" submit="f"/></screen>''';
+
+  test('a refresh shows what the server has for an input that saves itself', () async {
+    server
+      ..on('GET /bag', savingForm)
+      ..on('POST /settings', '', status: 500);
+    await tap('bag');
+    final sheet = app.visibleScreen!;
+    Element input(String name) => sheet.content!.first((each) => each['name'] == name)!;
+    app.enter('false', input('offers'), sheet);
+    app.enter('typed', input('name'), sheet);
+    expect(app.value(input('offers'), sheet), 'false');
+    while (sheet.errorMessage == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await app.load(sheet);
+    expect(app.value(input('offers'), sheet), 'true');
+    expect(app.value(input('name'), sheet), 'typed');
+  });
+
+  test('the fallback of a known input is not sent', () async {
+    server.on('GET /bag', savingForm);
+    await tap('bag');
+    await tap('done');
+    expect(server.requests.last, 'POST /orders offers=true&name=');
+  });
+
   test('closing from a screen that is gone does nothing', () async {
     server.on('POST /latte/heart', '', status: 204, headers: {'nav-close': 'screen'});
     await tap('latte');

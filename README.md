@@ -35,6 +35,37 @@ registry.component(
 );
 ```
 
+## Make an app with it
+
+With [Claude Code](https://claude.com/claude-code), install the plugin and say what you want:
+
+```
+/plugin marketplace add mtwichel/hyper_native
+/plugin install hyper-native@hyper-native
+```
+
+> Start a new app for planning trips, for iPhone and Android.
+
+It creates a server and the clients you choose from [templates](plugin/skills/new-app/template),
+and knows how to build screens, add native components, and check its work in the real apps. The
+same without Claude:
+
+```bash
+node plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter
+```
+
+To add a package to a project you have, take the version from the latest
+[release](https://github.com/mtwichel/hyper_native/releases). None is on a registry yet.
+
+| | |
+| --- | --- |
+| Server | `npm install https://github.com/mtwichel/hyper_native/releases/download/v0.1.0/hyper-native-0.1.0.tgz` |
+| SwiftUI | Add the package `https://github.com/mtwichel/hyper_native`, product `HyperNative` |
+| Compose | `io.github.mtwichel:hyper-native:0.1.0`, from the Maven repository `https://raw.githubusercontent.com/mtwichel/hyper_native/maven` |
+| Flutter | `git: { url: https://github.com/mtwichel/hyper_native.git, path: flutter, ref: v0.1.0 }` |
+
+## What is here
+
 | Folder | What it is |
 | --- | --- |
 | [`docs/protocol.md`](docs/protocol.md) | The protocol, and why it is the way it is. Start here. |
@@ -42,9 +73,10 @@ registry.component(
 | `swift/` | The SwiftUI client. It never mentions coffee. iOS 18 and later, no dependencies. |
 | `android/` | The Jetpack Compose client, with the same rules and the same tests. Android 8 and later. |
 | `flutter/` | The Flutter client, with Material widgets on both iOS and Android, and the same tests again. |
+| `plugin/` | The Claude Code plugin, with the templates for new apps. |
 | `examples/coffee/` | A coffee shop: one server, and an iOS, an Android and a Flutter app that are each only a URL and four components. |
 
-## Run
+## Run the example
 
 Needs Node 22 or later. The iOS app needs Xcode 26 or later, and the Android app needs JDK 21
 and the Android SDK (set `ANDROID_HOME`). The Flutter app needs Flutter 3.47 or later, and
@@ -105,5 +137,18 @@ give any of the three scripts `--railway` first to use it instead of localhost:
 ## Test
 
 ```bash
-npm test & (cd swift && swift test) & (cd android && ./gradlew :hyper:testDebugUnitTest) & (cd flutter && flutter test) & wait
+npm test & swift test & (cd android && ./gradlew :hyper:testDebugUnitTest) & (cd flutter && flutter test) & wait
 ```
+
+## Release
+
+```bash
+./scripts/release.sh 0.2.0
+```
+
+This builds and tests every package. Add `--publish` to also tag it, push it and create the
+GitHub release. Until 1.0, a new minor version may break apps.
+
+## License
+
+[MIT](LICENSE)
