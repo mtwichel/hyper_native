@@ -3,9 +3,12 @@ import SwiftUI
 
 @main
 struct CoffeeApp: App {
+  /// The SERVER_URL build setting, which run.sh can change.
+  private let server = Bundle.main.object(forInfoDictionaryKey: "ServerURL") as! String
+
   var body: some Scene {
     WindowGroup {
-      HyperView(url: URL(string: "http://localhost:4100/")!, registry: .coffee)
+      HyperView(url: URL(string: server)!, registry: .coffee)
         .tint(.brown)
     }
   }

@@ -1,8 +1,15 @@
 #!/bin/sh
 # Builds the coffee app and opens it in the simulator named by the first argument
 # ("iPhone 17" by default). Start the server first: npm run coffee
+# Or put --railway first to use the server in ../railway-url instead.
 set -e
 cd "$(dirname "$0")"
+
+server=http://localhost:4100/
+if [ "$1" = --railway ]; then
+  server=$(cat ../railway-url)
+  shift
+fi
 
 name=${1:-iPhone 17}
 devices=$(xcrun simctl list devices available | grep -F "    $name (") || {
@@ -16,7 +23,7 @@ xcrun simctl bootstatus "$device" -b >/dev/null
 open -a DeviceHub 2>/dev/null || open -a Simulator
 
 build() {
-  xcodebuild -project Coffee.xcodeproj -scheme Coffee -destination "platform=iOS Simulator,id=$device" "$@"
+  xcodebuild -project Coffee.xcodeproj -scheme Coffee -destination "platform=iOS Simulator,id=$device" SERVER_URL="$server" "$@"
 }
 build -quiet build
 products=$(build -showBuildSettings 2>/dev/null | awk '$1 == "BUILT_PRODUCTS_DIR" { print $3; exit }')

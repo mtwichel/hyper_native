@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'components.dart';
 
+/// run.sh can change it.
+const _server = String.fromEnvironment('SERVER', defaultValue: 'http://localhost:4100/');
+
 void main() => runApp(const CoffeeApp());
 
 class CoffeeApp extends StatelessWidget {
@@ -14,7 +17,7 @@ class CoffeeApp extends StatelessWidget {
     restorationScopeId: 'app',
     theme: _theme(Brightness.light),
     darkTheme: _theme(Brightness.dark),
-    home: HyperView(url: Uri.parse('http://localhost:4100/'), registry: _coffee),
+    home: HyperView(url: Uri.parse(_server), registry: _coffee),
   );
 
   static ThemeData _theme(Brightness brightness) => ThemeData(

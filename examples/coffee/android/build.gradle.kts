@@ -12,7 +12,11 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        // run.sh can change it.
+        val server = providers.gradleProperty("server").getOrElse("http://localhost:4100/")
+        buildConfigField("String", "SERVER", "\"$server\"")
     }
+    buildFeatures { buildConfig = true }
 }
 
 dependencies {

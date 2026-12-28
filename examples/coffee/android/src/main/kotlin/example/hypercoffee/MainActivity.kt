@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) dark else light) {
-                HyperView("http://localhost:4100/", coffee)
+                HyperView(BuildConfig.SERVER, coffee)
             }
         }
     }
