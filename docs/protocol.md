@@ -206,8 +206,45 @@ sees them.
 - Closing the app on purpose, by swiping it away, clears what was saved.
 - A saved URL may lead to something that has gone. Answer with a `<screen>` that says so.
 
-HTTP redirects work as usual. A screen's URL is the last one in the chain. After anything but
-a `get`, redirect with 303: the Flutter client does not follow a 301 or 302 there.
+HTTP redirects work as in a browser, but only within the app's own origin. A screen's URL is
+the last one in the chain. After anything but a `get`, use 303, which always becomes a `get`.
+
+## Signing in
+
+The server decides who is signed in, and what someone who is not gets to see. A request can
+say who sent it in two ways, and an app may use both.
+
+**Cookies** work as in a browser. The client keeps what `Set-Cookie` gives it, sends it back
+with every request to that server, and follows `Domain`, `Path`, `Expires`, `Max-Age` and
+`Secure`. A cookie with `Max-Age` or `Expires` outlives the app's process. One without lasts
+until the process ends, which on a phone can be any moment, so give a session cookie a
+`Max-Age`. A `Secure` cookie needs `https`, on a development server too.
+
+**Bearer tokens** come from the app, for services such as Firebase and Supabase whose own
+libraries sign the user in. The app gives the client a function that returns the current token,
+and every request carries `Authorization: Bearer <token>`. After a 401 the client asks that
+function for a new token, and sends the request once more if it gets a different one.
+
+Neither ever goes to another origin, not even through a redirect.
+
+### Changing who is signed in
+
+Answer any request with an `<app>`, and it replaces everything on screen: tabs, stacks, sheets,
+and all that the last user saw. So signing in is a form whose answer is the app, and signing out is
+a button whose answer is the way back in.
+
+```
+POST /sign-in   ->  200, Set-Cookie: session=…; Max-Age=2592000, <app> with the tabs
+POST /sign-out  ->  200, Set-Cookie: session=; Max-Age=0,        <app href="/sign-in"/>
+```
+
+A session can also end by itself. Answer **401 with an `<app>`** that leads to signing in,
+whatever was asked for: the shell, a screen or a change. The client then also forgets the
+stacks it had saved. If several requests get that answer at once, only the first one counts.
+
+To sign in with a service's own library, register a component for it. It runs the library's
+sign-in, and then its control, such as `post="/session"`. That request carries the new token, and the
+answer is the `<app>`.
 
 ## Staleness, and later caching
 
@@ -270,6 +307,8 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | `Hyper-Request` | `app`, `screen` or `fragment` |
 | `Hyper-Platform` | `ios` or `android`: the system, whichever client runs on it |
 | `Hyper-Catalogs` | `core/1, coffee/1` |
+| `Cookie` | What the server set earlier |
+| `Authorization` | `Bearer …`, if the app has a token |
 
 One response should work everywhere. A server that wants to tailor one reads these, and
 must then list what it read in `Vary`.
@@ -278,6 +317,10 @@ must then list what it read in `Vary`.
 
 - Requests go only to the app's own origin. Any other URL opens only with
   `open="browser"`. Images may come from anywhere.
+- Cookies are kept in the app's private storage, not in the system's keychain. A token is never
+  stored: the app's function gives it for each request.
+- Images are loaded apart from all this. Don't count on them carrying a cookie or token: give a private
+  image a signed, short-lived URL.
 - Only registered tags are ever created, and attributes are data, never code.
 - Servers must escape user content. The TypeScript server always does.
 

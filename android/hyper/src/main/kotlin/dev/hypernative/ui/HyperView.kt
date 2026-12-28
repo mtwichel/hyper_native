@@ -63,6 +63,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
+import dev.hypernative.core.CookieJar
 import dev.hypernative.core.HttpTransport
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.Layer
@@ -78,6 +79,7 @@ private class HyperViewModel(
     url: String,
     registry: Registry,
     transport: Transport,
+    token: (suspend (Boolean) -> String?)?,
     isDebug: Boolean,
     state: SavedStateHandle,
 ) : ViewModel() {
@@ -88,6 +90,7 @@ private class HyperViewModel(
             home = URI(url), transport = transport, inputs = registry.inputs, catalogs = registry.catalogs,
             scope = viewModelScope, isDebug = isDebug, log = { Log.w("HyperNative", it) },
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
+            token = token,
         ),
         registry,
         isDebug,
@@ -101,13 +104,31 @@ private class HyperViewModel(
     fun start() = viewModelScope.launch { session.app.start() }
 }
 
-/** A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it. */
+/**
+ * A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it.
+ *
+ * [token] is for signing in with a library such as Firebase or Supabase. It returns the token
+ * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true
+ * after a 401: then get a new one, even if the old one looks valid. Runs on the main thread.
+ *
+ * Cookies need nothing. The default [transport] keeps them in `CookieJar.shared`.
+ */
 @Composable
-fun HyperView(url: String, registry: Registry, transport: Transport = remember { HttpTransport() }) {
+fun HyperView(
+    url: String,
+    registry: Registry,
+    token: (suspend (isRejected: Boolean) -> String?)? = null,
+    transport: Transport? = null,
+) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
     val isDebug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-    val model = viewModel(key = url) { HyperViewModel(url, registry, transport, isDebug, createSavedStateHandle()) }
+    val model = viewModel(key = url) {
+        val sender = transport ?: HttpTransport(CookieJar.shared(context.applicationContext))
+        HyperViewModel(url, registry, sender, token, isDebug, createSavedStateHandle())
+    }
+    // The newest one, since the first may hold on to an activity that has gone.
+    model.session.app.token = token
     model.openExternally = {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))

@@ -20,7 +20,7 @@ private const val MIME_TYPE = "application/vnd.hyper+xml"
  * response does to them. Everything here runs on one thread, [scope]'s.
  *
  * [inputs] maps each input's tag to the value it has when the server gave none. [saved] is
- * what [save] returned before the system ended the app.
+ * what [save] returned before the system ended the app. [token] is `HyperView`'s.
  */
 internal class HyperApp(
     private val home: URI,
@@ -32,6 +32,7 @@ internal class HyperApp(
     private val log: (String) -> Unit = {},
     private val openExternally: (URI) -> Unit = {},
     private var saved: String? = null,
+    var token: (suspend (isRejected: Boolean) -> String?)? = null,
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -64,16 +65,28 @@ internal class HyperApp(
         try {
             val response = send("GET", home, kind = "app")
             val root = document(response)
-            if (root.tag != "app" || response.status >= 400) {
-                throw ProtocolException("$home did not answer with an <app>.")
-            }
-            show(shell = root, base = response.url, saved = saved?.let(::readSaved))
+            if (root.tag != "app") throw ProtocolException("$home did not answer with an <app>.")
+            // With an error, it is not the app that was saved, but a way to sign in.
+            show(shell = root, base = response.url, saved = saved?.takeIf { response.status < 400 }?.let(::readSaved))
             saved = null
             settle()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             shellError = describe(e)
+        }
+    }
+
+    /** Whether the first screen of a new shell is loading. That may not answer with yet another shell. */
+    private var isReplaced = false
+
+    private suspend fun replace(shell: Element, response: Response) {
+        show(shell, base = response.url)
+        isReplaced = true
+        try {
+            settle()
+        } finally {
+            isReplaced = false
         }
     }
 
@@ -158,6 +171,11 @@ internal class HyperApp(
             val response = send("GET", screen.url, kind = "screen")
             if (load != screen.latestLoad) return
             val root = document(response)
+            if (root.tag == "app" && !isReplaced) {
+                // An older screen may still be loading when the user has already signed in again.
+                if (layerOf(screen) != null) replace(root, response)
+                return
+            }
             if (root.tag != "screen") {
                 throw ProtocolException("${screen.url} answered with <${root.tag}>, not a <screen>.")
             }
@@ -329,8 +347,8 @@ internal class HyperApp(
             val root = document(response)
             when (root.tag) {
                 "app" -> {
-                    show(shell = root, base = response.url)
-                    return settle()
+                    if (response.status != 401 || layerOf(screen) != null) replace(root, response)
+                    return
                 }
                 "screen" -> newScreen = root
                 "response" -> flatten(root, updates, content)
@@ -494,7 +512,23 @@ internal class HyperApp(
             put("Hyper-Catalogs", catalogs)
             if (body != null) put("Content-Type", "application/x-www-form-urlencoded")
         }
-        val response = transport.send(Request(method, url, headers, body))
+        suspend fun send(token: String?) = transport.send(
+            Request(method, url, if (token == null) headers else headers + ("Authorization" to "Bearer $token"), body),
+        )
+        val token = token?.invoke(false)
+        var response = send(token)
+        if (response.status == 401) {
+            val new = try {
+                this.token?.invoke(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The user has to sign in again, which is what the response is about.
+                log("No new token: $e")
+                null
+            }
+            if (new != null && new != token) response = send(new)
+        }
         // A redirect may have led away from the app's own server.
         if (resolve(response.url.toString(), home) == null) throw IOException("Redirected to ${response.url}")
         return response

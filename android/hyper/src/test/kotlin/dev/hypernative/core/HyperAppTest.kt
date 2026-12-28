@@ -19,10 +19,19 @@ private class FakeServer : Transport {
         answers[request] = Triple(status, headers, xml)
     }
 
+    /** The `Authorization` header of each request. */
+    val tokens = mutableListOf<String?>()
+
+    /** Anything it refuses gets a 401 that leads to signing in. */
+    var accepts: ((String?) -> Boolean)? = null
+
     override suspend fun send(request: Request): Response {
         val key = "${request.method} ${request.url.rawPath}${request.url.rawQuery?.let { "?$it" }.orEmpty()}"
+        val token = request.headers["Authorization"]
+        tokens += token
         requests += key + request.body?.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
-        val (status, headers, xml) = answers[key] ?: Triple(404, emptyMap(), "")
+        val isRefused = accepts?.invoke(token) == false && key != "GET /sign-in"
+        val (status, headers, xml) = if (isRefused) Triple(401, emptyMap(), "<app href=\"/sign-in\"/>") else answers[key] ?: Triple(404, emptyMap(), "")
         val type = if (xml.isEmpty()) emptyMap() else mapOf("content-type" to "application/vnd.hyper+xml; charset=utf-8")
         return Response(status, request.url, headers + type, xml.toByteArray())
     }
@@ -33,10 +42,12 @@ class HyperAppTest {
     private val server = FakeServer()
     private lateinit var app: HyperApp
 
-    private fun CoroutineScope.app(saved: String? = null) = HyperApp(
+    private fun CoroutineScope.app(
+        saved: String? = null, token: (suspend (Boolean) -> String?)? = null,
+    ) = HyperApp(
         home = URI("http://shop.test/"), transport = server,
         inputs = mapOf("text-field" to { "" }, "toggle" to { "false" }, "search" to { "" }),
-        catalogs = listOf("core/1"), scope = this, saved = saved,
+        catalogs = listOf("core/1"), scope = this, saved = saved, token = token,
     )
 
     /** What happens when the system ends the app and the user returns. */
@@ -230,6 +241,42 @@ class HyperAppTest {
         tap("latte")
         assertTrue(app.visibleScreen?.phase is Screen.Phase.Failed)
         assertEquals("Latte", app.visibleScreen?.title)
+    }
+
+    @Test fun aRejectedTokenIsReplacedOnce() = test {
+        val asked = mutableListOf<Boolean>()
+        app = app { isRejected -> asked += isRejected; if (isRejected) "new" else "old" }
+        server.accepts = { it == "Bearer new" }
+        app.start()
+        assertEquals(listOf("Bearer old", "Bearer new", "Bearer old", "Bearer new"), server.tokens.takeLast(4))
+        assertEquals(listOf(false, true, false, true), asked)
+        assertEquals("Menu", app.visibleScreen?.title)
+    }
+
+    @Test fun a401LeadsToSigningInWhateverWasAskedFor() = test {
+        server.on("GET /sign-in", "<screen title=\"Sign in\"><button id=\"in\" post=\"/sign-in\"/></screen>")
+        server.on("POST /sign-in", "<app><tab id=\"menu\" title=\"Menu\" icon=\"cup\" href=\"/menu\"/></app>")
+        tap("latte")
+        val old = app.visibleScreen!!
+        server.accepts = { false }
+        app.load(old)
+        assertEquals(emptyList<AppTab>(), app.tabs)
+        assertEquals("Sign in", app.visibleScreen?.title)
+        // One that was still on its way.
+        val signIn = app.visibleScreen
+        app.load(old)
+        assertTrue(app.visibleScreen === signIn)
+        server.accepts = null
+        tap("in")
+        assertEquals(listOf("Menu"), titles)
+    }
+
+    @Test fun nothingIsRestoredForSomeoneWhoIsSignedOut() = test {
+        server.on("GET /sign-in", "<screen title=\"Sign in\"/>")
+        tap("latte")
+        server.accepts = { false }
+        restart()
+        assertEquals(listOf("Sign in"), app.single?.screens?.map { it.title })
     }
 
     @Test fun restoresStacksSheetsAndInput() = test {

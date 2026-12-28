@@ -7,6 +7,12 @@ class FakeServer implements Transport {
   final _answers = <String, (int, Map<String, String>, String)>{};
   final requests = <String>[];
 
+  /// The `Authorization` header of each request.
+  final tokens = <String?>[];
+
+  /// Anything it refuses gets a 401 that leads to signing in.
+  bool Function(String? authorization)? accepts;
+
   void on(String request, String xml, {int status = 200, Map<String, String> headers = const {}}) =>
       _answers[request] = (status, headers, xml);
 
@@ -15,7 +21,12 @@ class FakeServer implements Transport {
     final Request(:method, :url, :body) = request;
     final key = '$method ${url.path}${url.hasQuery ? '?${url.query}' : ''}';
     requests.add(body == null || body.isEmpty ? key : '$key $body');
-    final (status, headers, xml) = _answers[key] ?? (404, const <String, String>{}, '');
+    final token = request.headers['Authorization'];
+    tokens.add(token);
+    final isRefused = accepts?.call(token) == false && key != 'GET /sign-in';
+    final (status, headers, xml) = isRefused
+        ? (401, const <String, String>{}, '<app href="/sign-in"/>')
+        : _answers[key] ?? (404, const <String, String>{}, '');
     return Response(status, url, {
       ...headers,
       if (xml.isNotEmpty) 'content-type': 'application/vnd.hyper+xml; charset=utf-8',

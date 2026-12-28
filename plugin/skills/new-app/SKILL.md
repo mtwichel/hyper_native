@@ -48,7 +48,7 @@ Read the `build-feature` skill first. Then replace the sample: `store.ts` for th
 left of the Items sample. Set the theme in each client.
 
 Sample data lives in memory. Ask before you add a database, sign-in or hosting: the starter has
-none of them, and the server has no idea who is asking.
+none of them, and the server has no idea who is asking. For sign-in, use the `add-auth` skill.
 
 ## Add a client to an app that exists
 

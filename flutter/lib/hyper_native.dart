@@ -1,7 +1,10 @@
 /// The Flutter client. Start with [HyperView] and a [Registry]. The protocol is in docs/protocol.md.
 library;
 
+export 'src/core/cookie_jar.dart' show CookieJar, CookieStorage, PreferencesCookieStorage;
 export 'src/core/element.dart' show Element;
-export 'src/core/transport.dart' show HttpTransport, Request, Response, Transport, UnreachableException;
+export 'src/core/hyper_app.dart' show BearerToken;
+export 'src/core/transport.dart'
+    show HttpTransport, RedirectException, Request, Response, Transport, UnreachableException;
 export 'src/ui/hyper_view.dart' show HyperView;
 export 'src/ui/registry.dart' show Node, Registry;

@@ -2,6 +2,11 @@ import Foundation
 import OSLog
 import Observation
 
+/// Returns the token to send as `Authorization: Bearer`, or nil when nobody is signed in.
+///
+/// `isRejected` is true after a 401. Then get a new one, even if the old one looks valid.
+public typealias BearerToken = @MainActor (_ isRejected: Bool) async throws -> String?
+
 /// The whole app: its shell, every live screen, and the rules in docs/protocol.md for
 /// what a response does to them.
 @MainActor @Observable
@@ -16,6 +21,9 @@ public final class HyperApp {
   @ObservationIgnored let inputs: [String: @Sendable (Element) -> String]
   @ObservationIgnored private let catalogs: String
   @ObservationIgnored private let transport: any Transport
+  @ObservationIgnored private let token: BearerToken?
+  /// Whether the first screen of a new shell is loading. That may not answer with yet another shell.
+  @ObservationIgnored private var isReplaced = false
   @ObservationIgnored private let openExternally: @MainActor (URL) -> Void
   @ObservationIgnored private var saved: Data?
   @ObservationIgnored private var changes: [Int: Task<Void, Never>] = [:]
@@ -24,8 +32,9 @@ public final class HyperApp {
   /// `inputs` maps each input's tag to the value it has when the server gave none.
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
-    catalogs: [String], openExternally: @escaping @MainActor (URL) -> Void
+    catalogs: [String], token: BearerToken? = nil, openExternally: @escaping @MainActor (URL) -> Void
   ) {
+    self.token = token
     self.home = home
     self.transport = transport
     self.inputs = inputs
@@ -54,14 +63,21 @@ public final class HyperApp {
     do {
       let (data, response) = try await send("GET", home, kind: "app")
       let root = try Element.parse(data)
-      guard root.tag == "app", response.statusCode < 400 else {
+      guard root.tag == "app" else {
         throw Element.ParseError(message: "\(home) did not answer with an <app>.")
       }
-      let restored = saved.flatMap { try? JSONDecoder().decode(SavedApp.self, from: $0) }
+      // With an error, it is not the app that was saved, but a way to sign in.
+      let restored = response.statusCode >= 400 ? nil : saved.flatMap { try? JSONDecoder().decode(SavedApp.self, from: $0) }
       await show(shell: root, from: response.url ?? home, restoring: restored)
     } catch {
       shellError = describe(error)
     }
+  }
+
+  private func replace(shell: Element, response: HTTPURLResponse) async {
+    isReplaced = true
+    defer { isReplaced = false }
+    await show(shell: shell, from: response.url ?? home)
   }
 
   private func show(shell: Element, from base: URL, restoring old: SavedApp? = nil) async {
@@ -146,6 +162,11 @@ public final class HyperApp {
       let (data, response) = try await send("GET", screen.url, kind: "screen")
       guard load == screen.latestLoad else { return }
       let root = try document(data, response)
+      if root.tag == "app", !isReplaced {
+        // An older screen may still be loading when the user has already signed in again.
+        if layer(of: screen) != nil { await replace(shell: root, response: response) }
+        return
+      }
       guard root.tag == "screen" else {
         throw Element.ParseError(message: "\(screen.url) answered with <\(root.tag)>, not a <screen>.")
       }
@@ -322,7 +343,7 @@ public final class HyperApp {
       let root = try document(data, response)
       switch root.tag {
       case "app":
-        await show(shell: root, from: response.url ?? home)
+        if response.statusCode != 401 || layer(of: screen) != nil { await replace(shell: root, response: response) }
         return
       case "screen": newScreen = root
       case "response": flatten(root, updates: &updates, content: &content)
@@ -511,12 +532,28 @@ public final class HyperApp {
       request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
       request.httpBody = Data(body.utf8)
     }
-    let (data, response) = try await transport.send(request)
+    let token = try await token?(false)
+    request.setValue(token.map { "Bearer \($0)" }, forHTTPHeaderField: "Authorization")
+    var (data, response) = try await transport.send(request)
+    if response.statusCode == 401, let new = await newToken(), new != token {
+      request.setValue("Bearer \(new)", forHTTPHeaderField: "Authorization")
+      (data, response) = try await transport.send(request)
+    }
     // A redirect may have led away from the app's own server.
     if let final = response.url, resolve(final.absoluteString, from: home) == nil {
       throw URLError(.badServerResponse)
     }
     return (data, response)
+  }
+
+  private func newToken() async -> String? {
+    do {
+      return try await token?(true)
+    } catch {
+      // The user has to sign in again, which is what the response is about.
+      log.error("No new token: \(error, privacy: .public)")
+      return nil
+    }
   }
 
   /// Markup is used whatever its status. Other bodies, such as a proxy's error page, are not.

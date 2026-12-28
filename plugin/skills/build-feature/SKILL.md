@@ -37,7 +37,8 @@ code for the common cases: copy the closest one.
 - Escape nothing yourself. JSX does it. Never build XML from strings.
 - Old app versions stay installed. Don't remove or rename a component or attribute that a
   released client uses, and give new components a `<fallback>`.
-- Check permission on the server for every route. A hidden button protects nothing.
+- Check permission on the server for every route. A hidden button protects nothing. For signing in,
+  use the `add-auth` skill.
 
 ## Finish
 

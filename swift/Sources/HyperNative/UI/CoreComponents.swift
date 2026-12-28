@@ -181,6 +181,7 @@
 
     private func row(_ element: Element) -> some View {
       ElementView(element: element, screen: node.screen)
+        .environment(\.isWholeRow, element.tag == "button")
         .swipeActions(edge: .trailing) { actions(element, trailing: true) }
         .swipeActions(edge: .leading) { actions(element, trailing: false) }
     }
@@ -194,6 +195,8 @@
 
   extension EnvironmentValues {
     @Entry fileprivate var isInSwipe = false
+    /// Whether a button is a list row by itself, which then reacts wherever it is tapped.
+    @Entry fileprivate var isWholeRow = false
   }
 
   private struct ItemView: View {
@@ -242,6 +245,7 @@
     let node: Node
     @Environment(\.isInToolbar) private var isInToolbar
     @Environment(\.isInSwipe) private var isInSwipe
+    @Environment(\.isWholeRow) private var isWholeRow
 
     private var isDestructive: Bool { node.string("role") == "destructive" }
 
@@ -275,14 +279,17 @@
       Button(role: role, action: node.perform) {
         let label = node.string("label") ?? ""
         if let symbol = node.symbol("icon") {
-          Label(label, systemImage: symbol)
+          Label(label, systemImage: symbol).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
+            .contentShape(.rect)
         } else if node.string("style") == "primary", !isInToolbar {
           Text(label).frame(maxWidth: .infinity)
         } else {
-          Text(label)
+          Text(label).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading).contentShape(.rect)
         }
       }
     }
+
+    private var fillsRow: Bool { isWholeRow && !["primary", "secondary"].contains(node.string("style")) }
   }
 
   private struct TextFieldView: View {

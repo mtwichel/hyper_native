@@ -1,5 +1,6 @@
 package dev.hypernative.core
 
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
@@ -16,28 +17,68 @@ fun interface Transport {
     suspend fun send(request: Request): Response
 }
 
-class HttpTransport : Transport {
+/** Another origin is another server, which must not get this one's cookies and tokens. */
+internal fun URI.hasSameOrigin(other: URI): Boolean {
+    fun port(url: URI) = if (url.port >= 0) url.port else if (url.scheme == "https") 443 else 80
+    return scheme.equals(other.scheme, ignoreCase = true) && host.equals(other.host, ignoreCase = true) &&
+        port(this) == port(other)
+}
+
+/** Sends real requests, and keeps cookies in [cookies]. */
+class HttpTransport(private val cookies: CookieJar = CookieJar()) : Transport {
     override suspend fun send(request: Request): Response = withContext(Dispatchers.IO) {
+        var next = request
+        // Redirects are followed here, since each step may set cookies and must stay on this server.
+        repeat(MAX_REDIRECTS) {
+            val response = sendOnce(next)
+            val location = response.headers["location"]
+            if (response.status !in REDIRECTS || location == null) return@withContext response
+            val url = next.url.resolve(location)
+            if (!url.hasSameOrigin(next.url)) throw IOException("Redirected to another server: ${url.host}")
+            val becomesGet = response.status == 303 || (response.status in 301..302 && next.method == "POST")
+            next = if (becomesGet) {
+                Request("GET", url, next.headers - "Content-Type", null)
+            } else {
+                Request(next.method, url, next.headers, next.body)
+            }
+        }
+        throw IOException("Too many redirects")
+    }
+
+    private fun sendOnce(request: Request): Response {
         val connection = request.url.toURL().openConnection() as HttpURLConnection
         try {
             connection.requestMethod = request.method
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = 20_000
             connection.readTimeout = 20_000
             // Nothing is cached yet: see "Staleness, and later caching" in docs/protocol.md.
             connection.useCaches = false
             request.headers.forEach(connection::setRequestProperty)
+            cookies.header(request.url)?.let { connection.setRequestProperty("Cookie", it) }
             if (request.body != null) {
                 connection.doOutput = true
                 connection.outputStream.use { it.write(request.body.toByteArray()) }
             }
             val status = connection.responseCode
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
-            val headers = connection.headerFields.filterKeys { it != null }
-                .map { (name, values) -> name.lowercase() to values.joinToString(", ") }.toMap()
-            Response(status, connection.url.toURI(), headers, stream?.use { it.readBytes() } ?: ByteArray(0))
+            val fields = connection.headerFields.filterKeys { it != null }.mapKeys { it.key.lowercase() }
+            // One by one, since the order counts and `headerFields` does not promise any.
+            val setCookies = generateSequence(0) { it + 1 }
+                .takeWhile { it == 0 || connection.getHeaderField(it) != null }
+                .filter { connection.getHeaderFieldKey(it).equals("Set-Cookie", ignoreCase = true) }
+                .map { connection.getHeaderField(it) }
+            cookies.store(setCookies.toList(), request.url)
+            val headers = fields.mapValues { (_, values) -> values.joinToString(", ") }
+            return Response(status, request.url, headers, stream?.use { it.readBytes() } ?: ByteArray(0))
         } finally {
             connection.disconnect()
         }
+    }
+
+    private companion object {
+        const val MAX_REDIRECTS = 10
+        val REDIRECTS = setOf(301, 302, 303, 307, 308)
     }
 }
 

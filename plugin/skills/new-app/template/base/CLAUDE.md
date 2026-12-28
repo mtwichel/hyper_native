@@ -12,4 +12,4 @@ its markup with native components, and hold only a URL, a theme and this app's o
 - Run a client with its `run.sh`. Set `SERVER=https://…/` to use another server.
 
 With the `hyper-native` plugin, use its skills: `build-feature` before writing screens,
-`add-component` for a new native component, `run-and-debug` to check work in the real apps.
+`add-component` for a new native component, `add-auth` for signing in, `run-and-debug` to check work in the real apps.

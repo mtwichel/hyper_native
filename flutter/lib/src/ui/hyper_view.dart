@@ -16,10 +16,13 @@ import 'screen_view.dart';
 /// Use it as the `home` of a `MaterialApp`, and give that a `restorationScopeId` so that the
 /// user returns to the same place after the system ends the app.
 class HyperView extends StatefulWidget {
-  const HyperView({super.key, required this.url, required this.registry, this.transport});
+  const HyperView({super.key, required this.url, required this.registry, this.token, this.transport});
 
   final Uri url;
   final Registry registry;
+
+  /// For signing in with a library such as Firebase or Supabase. Cookies need nothing.
+  final BearerToken? token;
   final Transport? transport;
 
   @override
@@ -30,6 +33,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   late final _app = HyperApp(
     home: widget.url,
     transport: widget.transport ?? HttpTransport(),
+    token: (isRejected) => widget.token?.call(isRejected),
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,
     platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),

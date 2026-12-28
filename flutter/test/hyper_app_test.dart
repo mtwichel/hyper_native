@@ -14,7 +14,8 @@ void main() {
   late FakeServer server;
   late HyperApp app;
 
-  HyperApp newApp() => HyperApp(
+  HyperApp newApp({BearerToken? token}) => HyperApp(
+    token: token,
     home: Uri.parse('http://shop.test/'),
     transport: server,
     inputs: {'text-field': (_) => '', 'toggle': (_) => 'false', 'search': (_) => ''},
@@ -212,6 +213,53 @@ void main() {
     await tap('latte');
     expect(app.visibleScreen?.phase, Phase.failed);
     expect(app.visibleScreen?.title, 'Latte');
+  });
+
+  test('a rejected token is replaced once', () async {
+    final asked = <bool>[];
+    app = newApp(
+      token: (isRejected) {
+        asked.add(isRejected);
+        return isRejected ? 'new' : 'old';
+      },
+    );
+    server.accepts = (token) => token == 'Bearer new';
+    await app.start();
+    expect(server.tokens.skip(server.tokens.length - 4), [
+      'Bearer old',
+      'Bearer new',
+      'Bearer old',
+      'Bearer new',
+    ]);
+    expect(asked, [false, true, false, true]);
+    expect(app.visibleScreen?.title, 'Menu');
+  });
+
+  test('a 401 leads to signing in, whatever was asked for', () async {
+    server
+      ..on('GET /sign-in', '<screen title="Sign in"><button id="in" post="/sign-in"/></screen>')
+      ..on('POST /sign-in', '<app><tab id="menu" title="Menu" icon="cup" href="/menu"/></app>');
+    await tap('latte');
+    final old = app.visibleScreen!;
+    server.accepts = (_) => false;
+    await app.load(old);
+    expect(app.tabs, isEmpty);
+    expect(app.visibleScreen?.title, 'Sign in');
+    // One that was still on its way.
+    final signIn = app.visibleScreen;
+    await app.load(old);
+    expect(app.visibleScreen, same(signIn));
+    server.accepts = null;
+    await tap('in');
+    expect(titles(), ['Menu']);
+  });
+
+  test('nothing is restored for someone who is signed out', () async {
+    server.on('GET /sign-in', '<screen title="Sign in"/>');
+    await tap('latte');
+    server.accepts = (_) => false;
+    await restart();
+    expect(app.single?.screens.map((screen) => screen.title), ['Sign in']);
   });
 
   test('restores stacks, sheets and input', () async {

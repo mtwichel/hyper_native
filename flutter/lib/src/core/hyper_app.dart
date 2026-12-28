@@ -11,6 +11,11 @@ import 'transport.dart';
 
 const _mimeType = 'application/vnd.hyper+xml';
 
+/// Returns the token to send as `Authorization: Bearer`, or null when nobody is signed in.
+///
+/// [isRejected] is true after a 401. Then get a new one, even if the old one looks valid.
+typedef BearerToken = FutureOr<String?> Function(bool isRejected);
+
 /// The whole app: its shell, every live screen, and the rules in docs/protocol.md for what a
 /// response does to them.
 ///
@@ -23,6 +28,7 @@ class HyperApp extends ChangeNotifier {
     required List<String> catalogs,
     this.platform = 'android',
     this.openExternally,
+    this.token,
   }) : _catalogs = catalogs.join(', ');
 
   final Uri home;
@@ -32,6 +38,7 @@ class HyperApp extends ChangeNotifier {
   final Map<String, String Function(Element)> inputs;
   final String platform;
   final void Function(Uri)? openExternally;
+  final BearerToken? token;
   final String _catalogs;
 
   List<AppTab> tabs = const [];
@@ -83,13 +90,25 @@ class HyperApp extends ChangeNotifier {
     try {
       final response = await _send('GET', home, kind: 'app');
       final root = _document(response);
-      if (root.tag != 'app' || response.status >= 400) {
-        throw ProtocolException('$home did not answer with an <app>.');
-      }
-      _show(root, response.url, restoring: _readSaved());
+      if (root.tag != 'app') throw ProtocolException('$home did not answer with an <app>.');
+      // With an error, it is not the app that was saved, but a way to sign in.
+      _show(root, response.url, restoring: response.status < 400 ? _readSaved() : null);
       await _settle();
     } on Exception catch (error) {
       _navigate(() => shellError = _describe(error));
+    }
+  }
+
+  /// Whether the first screen of a new shell is loading. That may not answer with yet another shell.
+  bool _isReplaced = false;
+
+  Future<void> _replace(Element shell, Response response) async {
+    _show(shell, response.url);
+    _isReplaced = true;
+    try {
+      await _settle();
+    } finally {
+      _isReplaced = false;
     }
   }
 
@@ -140,6 +159,11 @@ class HyperApp extends ChangeNotifier {
       final response = await _send('GET', screen.url, kind: 'screen');
       if (load != screen.latestLoad) return;
       final root = _document(response);
+      if (root.tag == 'app' && !_isReplaced) {
+        // An older screen may still be loading when the user has already signed in again.
+        if (_layerOf(screen) != null) await _replace(root, response);
+        return;
+      }
       if (root.tag != 'screen') {
         throw ProtocolException('${screen.url} answered with <${root.tag}>, not a <screen>.');
       }
@@ -400,8 +424,8 @@ class HyperApp extends ChangeNotifier {
       final root = _document(response);
       switch (root.tag) {
         case 'app':
-          _show(root, response.url);
-          return _settle();
+          if (response.status != 401 || _layerOf(screen) != null) await _replace(root, response);
+          return;
         case 'screen':
           newScreen = root;
         case 'response':
@@ -595,8 +619,9 @@ class HyperApp extends ChangeNotifier {
   }
 
   Future<Response> _send(String method, Uri url, {required String kind, String? body}) async {
-    final response = await transport.send(
+    Future<Response> send(String? token) => transport.send(
       Request(method, url, {
+        if (token != null) 'Authorization': 'Bearer $token',
         'Accept': _mimeType,
         'Hyper-Request': kind,
         'Hyper-Platform': platform,
@@ -604,9 +629,25 @@ class HyperApp extends ChangeNotifier {
         if (body != null) 'Content-Type': 'application/x-www-form-urlencoded',
       }, body),
     );
+    final token = await this.token?.call(false);
+    var response = await send(token);
+    if (response.status == 401) {
+      final fresh = await _newToken();
+      if (fresh != null && fresh != token) response = await send(fresh);
+    }
     // A redirect may have led away from the app's own server.
     if (_resolve('${response.url}', home) == null) throw _HttpException('Redirected to ${response.url}');
     return response;
+  }
+
+  Future<String?> _newToken() async {
+    try {
+      return await token?.call(true);
+    } on Exception catch (error) {
+      // The user has to sign in again, which is what the response is about.
+      _log('No new token: $error');
+      return null;
+    }
   }
 
   /// Markup is used whatever its status. Other bodies, such as a proxy's error page, are not.

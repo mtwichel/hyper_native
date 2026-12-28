@@ -22,6 +22,8 @@ dependencies {
     implementation(libs.material.icons.core)
     implementation(libs.navigation3.ui)
     testImplementation(libs.junit)
+    // Android has its own, which unit tests on a computer lack.
+    testImplementation(libs.json)
 }
 
 publishing {

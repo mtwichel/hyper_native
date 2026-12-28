@@ -14,8 +14,16 @@ final class FakeServer: Transport, @unchecked Sendable {
   private let lock = NSLock()
   private var answers: [String: Answer] = [:]
   private var log: [String] = []
+  private var sent: [String?] = []
+  private var accepted: String??
 
   var requests: [String] { lock.withLock { log } }
+
+  /// The `Authorization` header of each request.
+  var tokens: [String?] { lock.withLock { sent } }
+
+  /// From now on, anything but this gets a 401 that leads to signing in. Nil is no token at all.
+  func accept(_ authorization: String?) { lock.withLock { accepted = .some(authorization) } }
 
   func on(_ request: String, _ xml: String, status: Int = 200, headers: [String: String] = [:]) {
     lock.withLock { answers[request] = Answer(status: status, headers: headers, xml: xml) }
@@ -27,6 +35,11 @@ final class FakeServer: Transport, @unchecked Sendable {
     let body = request.httpBody.map { " " + String(decoding: $0, as: UTF8.self) } ?? ""
     let answer = lock.withLock {
       log.append(key + body)
+      let token = request.value(forHTTPHeaderField: "Authorization")
+      sent.append(token)
+      if let accepted, accepted != token, key != "GET /sign-in" {
+        return Answer(status: 401, xml: "<app href=\"/sign-in\"/>")
+      }
       return answers[key] ?? Answer(status: 404)
     }
     var headers = answer.headers
@@ -41,11 +54,11 @@ struct HyperAppTests {
   let server = FakeServer()
   let app: HyperApp
 
-  static func app(_ server: FakeServer) -> HyperApp {
+  static func app(_ server: FakeServer, token: BearerToken? = nil) -> HyperApp {
     HyperApp(
       home: URL(string: "http://shop.test/")!, transport: server,
       inputs: ["text-field": { _ in "" }, "toggle": { _ in "false" }, "search": { _ in "" }],
-      catalogs: ["core/1"], openExternally: { _ in })
+      catalogs: ["core/1"], token: token, openExternally: { _ in })
   }
 
   init() async {
@@ -246,6 +259,47 @@ struct HyperAppTests {
 
   func value(_ name: String, _ app: HyperApp, _ screen: Screen) throws -> String {
     app.value(of: try #require(screen.content?.first { $0["name"] == name }), on: screen)
+  }
+
+  @Test func aRejectedTokenIsReplacedOnce() async throws {
+    var asked: [Bool] = []
+    let app = Self.app(server) { isRejected in
+      asked.append(isRejected)
+      return isRejected ? "new" : "old"
+    }
+    server.accept("Bearer new")
+    await app.start()
+    #expect(server.tokens.suffix(4) == ["Bearer old", "Bearer new", "Bearer old", "Bearer new"])
+    #expect(asked == [false, true, false, true])
+    #expect(app.visibleScreen?.title == "Menu")
+  }
+
+  @Test func a401LeadsToSigningInWhateverWasAskedFor() async throws {
+    server.on("GET /sign-in", "<screen title=\"Sign in\"><button id=\"in\" post=\"/sign-in\"/></screen>")
+    server.on("POST /sign-in", "<app><tab id=\"menu\" title=\"Menu\" icon=\"cup\" href=\"/menu\"/></app>")
+    try await tap("latte")
+    let old = try #require(app.visibleScreen)
+    server.accept("nobody")
+    await app.load(old)
+    #expect(app.tabs.isEmpty)
+    #expect(app.visibleScreen?.title == "Sign in")
+    // One that was still on its way.
+    let signIn = app.visibleScreen
+    await app.load(old)
+    #expect(app.visibleScreen === signIn)
+    server.accept(nil)
+    try await tap("in")
+    #expect(titles == ["Menu"])
+  }
+
+  @Test func nothingIsRestoredForSomeoneWhoIsSignedOut() async throws {
+    server.on("GET /sign-in", "<screen title=\"Sign in\"/>")
+    try await tap("latte")
+    let saved = app.save()
+    server.accept("nobody")
+    let new = Self.app(server)
+    await new.start(restoring: saved)
+    #expect(new.single?.screens.map(\.title) == ["Sign in"])
   }
 
   @Test func restoresStacksSheetsAndInput() async throws {

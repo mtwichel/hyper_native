@@ -12,4 +12,7 @@ app.get("/home", () => <screen title="Home"><text>Hello</text></screen>);
 await app.listen(4100);
 ```
 
+`reply(markup, { cookies: { session: { value, maxAge } } })` sets a cookie, and `null` deletes one.
+`new HyperServer({ auth })` asks for a user on every route except those added to `app.public`.
+
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "hyper-native"` in `tsconfig.json`.

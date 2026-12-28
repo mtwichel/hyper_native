@@ -1,18 +1,29 @@
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
+import { parseCookies, serializeCookie, type Cookie } from "./cookies.ts";
 import { Markup } from "./jsx-runtime.ts";
 
+export type { Cookie } from "./cookies.ts";
 export { Markup, type Child, type Control } from "./jsx-runtime.ts";
 
 const contentType = "application/vnd.hyper+xml; charset=utf-8";
 const maxBodyBytes = 1_000_000;
 
-export interface Request {
+/** Who sent a request, as far as it says so itself. Nothing here has been checked. */
+export interface Credentials {
+  cookies: Record<string, string>;
+  /** From `Authorization: Bearer`. */
+  token?: string;
+  headers: IncomingHttpHeaders;
+}
+
+export interface Request<User = undefined> extends Credentials {
+  /** What `auth.user` returned. */
+  user: User;
   path: string;
   /** Values from the route's `:name` parts. */
   params: Record<string, string>;
   query: URLSearchParams;
   form: URLSearchParams;
-  headers: IncomingHttpHeaders;
 }
 
 export interface ReplyOptions {
@@ -25,6 +36,8 @@ export interface ReplyOptions {
   tab?: string;
   /** For example `push /orders/7`. */
   open?: `${"push" | "sheet" | "cover" | "replace"} /${string}`;
+  /** Cookies to set, by name. Null deletes one. */
+  cookies?: Record<string, Cookie | null>;
 }
 
 export interface Reply extends ReplyOptions {
@@ -45,25 +58,73 @@ export interface RawRequest {
 /** A response as it will be sent. */
 export interface RawResponse {
   status: number;
-  headers: Record<string, string>;
+  headers: Record<string, string | string[]>;
   body?: string;
 }
 
 /** Runs around every request. It can answer by itself, or change what `next` returns. */
 export type Middleware = (request: RawRequest, next: () => Promise<RawResponse>) => RawResponse | Promise<RawResponse>;
 
-type Handler = (request: Request) => Markup | Reply | Promise<Markup | Reply>;
+type Awaitable<T> = T | Promise<T>;
+type Handler<User> = (request: Request<User>) => Awaitable<Markup | Reply>;
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+interface Route {
+  method: Method;
+  parts: string[];
+  isPublic: boolean;
+  handler: Handler<any>;
+}
 
-export class HyperServer {
+/** Adds routes that need a user, or that don't. */
+export class Routes<User> {
+  private routes: Route[];
+  private isPublic: boolean;
+
+  constructor(routes: Route[], isPublic: boolean) {
+    this.routes = routes;
+    this.isPublic = isPublic;
+  }
+
+  get = (path: string, handler: Handler<User>) => this.add("GET", path, handler);
+  post = (path: string, handler: Handler<User>) => this.add("POST", path, handler);
+  put = (path: string, handler: Handler<User>) => this.add("PUT", path, handler);
+  patch = (path: string, handler: Handler<User>) => this.add("PATCH", path, handler);
+  delete = (path: string, handler: Handler<User>) => this.add("DELETE", path, handler);
+
+  private add(method: Method, path: string, handler: Handler<User>) {
+    this.routes.push({ method, parts: path.split("/"), isPublic: this.isPublic, handler });
+    return this;
+  }
+}
+
+export interface Auth<User> {
+  /**
+   * Finds out who sent a request, from its cookies or token. Runs for every route. Return
+   * undefined for a missing, expired or forged one: an error here becomes a 500.
+   */
+  user: (credentials: Credentials) => Awaitable<User | undefined>;
+  /** The answer for someone who is not signed in, usually `<app href="/sign-in" />`. Its status is 401. */
+  signedOut: (credentials: Credentials) => Awaitable<Markup | Reply>;
+}
+
+/**
+ * With `auth`, every route needs a user, except those added to `public`. That way, a route
+ * that someone forgets about is closed.
+ */
+export class HyperServer<User = undefined> extends Routes<User> {
+  /** Routes that anyone may ask for, such as the one to sign in. */
+  readonly public: Routes<User | undefined>;
   private middleware: Middleware[] = [];
-  private routes: { method: Method; parts: string[]; handler: Handler }[] = [];
+  private table: Route[];
+  private auth?: Auth<User>;
 
-  get = (path: string, handler: Handler) => this.add("GET", path, handler);
-  post = (path: string, handler: Handler) => this.add("POST", path, handler);
-  put = (path: string, handler: Handler) => this.add("PUT", path, handler);
-  patch = (path: string, handler: Handler) => this.add("PATCH", path, handler);
-  delete = (path: string, handler: Handler) => this.add("DELETE", path, handler);
+  constructor(options: { auth?: Auth<User> } = {}) {
+    const table: Route[] = [];
+    super(table, false);
+    this.table = table;
+    this.auth = options.auth;
+    this.public = new Routes(table, true);
+  }
 
   /** The first one added is the outermost. */
   use(middleware: Middleware) {
@@ -71,15 +132,10 @@ export class HyperServer {
     return this;
   }
 
-  private add(method: Method, path: string, handler: Handler) {
-    this.routes.push({ method, parts: path.split("/"), handler });
-    return this;
-  }
-
   /** The first route that matches, in the order they were added. */
   private match(method: string, path: string) {
     const parts = path.split("/");
-    for (const route of this.routes) {
+    for (const route of this.table) {
       if (route.method !== method || route.parts.length !== parts.length) continue;
       const params: Record<string, string> = {};
       const matches = route.parts.every((part, i) => {
@@ -87,7 +143,7 @@ export class HyperServer {
         params[part.slice(1)] = decodeURIComponent(parts[i]);
         return true;
       });
-      if (matches) return { handler: route.handler, params };
+      if (matches) return { route, params };
     }
   }
 
@@ -95,26 +151,39 @@ export class HyperServer {
   private async respond({ method, url, headers, body }: RawRequest): Promise<RawResponse> {
     let result: Reply;
     try {
-      const route = this.match(method, url.pathname);
-      if (!route) result = { status: 404 };
+      const match = this.match(method, url.pathname);
+      if (!match) result = { status: 404 };
       else {
-        const { pathname: path, searchParams: query } = url;
-        const answer = await route.handler({ path, params: route.params, query, form: new URLSearchParams(body), headers });
-        result = answer instanceof Markup ? { markup: answer } : answer;
+        const { route, params } = match;
+        const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
+        const credentials = { cookies: parseCookies(headers.cookie), token, headers };
+        const user = await this.auth?.user(credentials);
+        if (this.auth && user === undefined && !route.isPublic) {
+          result = { status: 401, ...asReply(await this.auth.signedOut(credentials)) };
+        } else {
+          const { pathname: path, searchParams: query } = url;
+          result = asReply(await route.handler({ ...credentials, user, path, params, query, form: new URLSearchParams(body) }));
+        }
       }
     } catch (error) {
       console.error(error);
       result = { status: 500 };
     }
 
-    const sent: Record<string, string> = { "Cache-Control": "no-cache" };
+    const sent: RawResponse["headers"] = { "Cache-Control": "no-cache" };
     if (result.groups) sent["Cache-Groups"] = quoted(result.groups);
     if (result.invalidates) sent["Cache-Group-Invalidation"] = quoted(result.invalidates);
     if (result.close) sent["Nav-Close"] = result.close;
     if (result.tab) sent["Nav-Tab"] = result.tab;
     if (result.open) sent["Nav-Open"] = result.open;
+    // A proxy, as every host has, says what the app used to reach it.
+    const isSecure = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() === "https";
+    const cookies = Object.entries(result.cookies ?? {});
+    if (cookies.length) sent["Set-Cookie"] = cookies.map(([name, cookie]) => serializeCookie(name, cookie, isSecure));
     if (result.markup) sent["Content-Type"] = contentType;
     const status = result.status ?? (result.markup ? 200 : 204);
+    // HTTP asks for this with a 401.
+    if (status === 401) sent["WWW-Authenticate"] = "Bearer";
     console.log(`${method} ${url.pathname}${url.search} ${status}`);
     return { status, headers: sent, body: result.markup?.xml };
   }
@@ -158,5 +227,7 @@ async function read(incoming: IncomingMessage) {
   }
   return Buffer.concat(chunks).toString("utf8");
 }
+
+const asReply = (answer: Markup | Reply): Reply => (answer instanceof Markup ? { markup: answer } : answer);
 
 const quoted = (names: string[]) => names.map((name) => JSON.stringify(name)).join(", ");

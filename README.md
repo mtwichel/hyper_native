@@ -76,6 +76,33 @@ To add a package to a project you have, take the version from the latest
 | `plugin/` | The Claude Code plugin, with the templates for new apps. |
 | `examples/coffee/` | A coffee shop: one server, and an iOS, an Android and a Flutter app that are each only a URL and four components. |
 
+## Signing in
+
+Every client keeps cookies as a browser does, so a session cookie from your server just works. For
+a service such as Firebase or Supabase, whose own library signs the user in, give `HyperView` a
+function that returns the current token, and each request carries it:
+
+```swift
+HyperView(url: url, registry: .app, token: { isRejected in try await currentToken(refresh: isRejected) })
+```
+
+On the server, `auth` closes every route that isn't in `app.public`:
+
+```tsx
+const app = new HyperServer<User>({
+  auth: {
+    user: ({ cookies, token }) => findUser(cookies.session, token),
+    signedOut: () => <app href="/sign-in" />,
+  },
+});
+```
+
+The libraries know nothing about any one service. The plugin's `add-auth` skill has guides for
+[your own accounts](plugin/skills/add-auth/references/cookies.md),
+[Firebase](plugin/skills/add-auth/references/firebase.md) and
+[Supabase](plugin/skills/add-auth/references/supabase.md). The rules are in
+[the protocol](docs/protocol.md#signing-in).
+
 ## Run the example
 
 Needs Node 22 or later. The iOS app needs Xcode 26 or later, and the Android app needs JDK 21
