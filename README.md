@@ -76,7 +76,7 @@ either that or a running simulator. You can also open
 `examples/coffee/server/src/views.tsx` and pull to refresh: the app changes without a rebuild.
 The shop's data is in memory, so it resets when the server restarts.
 
-`railway.json` runs the same server on [Railway](https://railway.com). It has no accounts:
+A host such as [Railway](https://railway.com) can run the server with `npm start`. It has no accounts:
 everyone who can reach it shares one bag. To use it, change the URL in the apps.
 
 ## Test
