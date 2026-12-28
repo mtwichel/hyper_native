@@ -53,6 +53,13 @@ class HyperApp extends ChangeNotifier {
   final Map<int, int> _changes = {};
   bool _isDisposed = false;
 
+  /// How many changes the server has reported, and the latest one of each cache group.
+  int _changeCount = 0;
+  final Map<String, int> _changedGroups = {};
+
+  /// The change that made everything out of date.
+  int _expiry = 0;
+
   @override
   void dispose() {
     _isDisposed = true;
@@ -150,9 +157,21 @@ class HyperApp extends ChangeNotifier {
     if (screen != null && (screen.phase == Phase.idle || screen.isStale)) await load(screen);
   }
 
+  /// Pass how long the app was in the background. After a while, other people and devices have
+  /// changed things that no response told this app about.
+  Future<void> comeBack({required Duration after}) async {
+    if (after < const Duration(minutes: 1)) return;
+    _expiry = ++_changeCount;
+    for (final screen in _liveScreens) {
+      screen.isStale = true;
+    }
+    await _settle();
+  }
+
   /// Fetches a screen, keeping what it shows and what the user has typed meanwhile.
   Future<void> load(Screen screen) async {
     final load = ++screen.latestLoad;
+    final start = _changeCount;
     final isRefresh = screen.content != null;
     if (!isRefresh) screen.update(() => screen.phase = Phase.loading);
     try {
@@ -168,8 +187,10 @@ class HyperApp extends ChangeNotifier {
         throw ProtocolException('${screen.url} answered with <${root.tag}>, not a <screen>.');
       }
       if (isRefresh && response.status >= 400) throw _HttpException('Status ${response.status}');
-      _display(root, screen, response, keepingDrafts: isRefresh);
+      _display(root, screen, response, start, keepingDrafts: isRefresh);
       screen.loadedInput = {for (final field in _fields(root)) field.key: _initialValue(field.element)};
+      // Something changed on the way here.
+      if (screen.isStale && identical(screen, visibleScreen)) return await this.load(screen);
       // The screen lists everything, but the user is still searching.
       final search = root.first((element) => element.tag == 'search');
       if (search != null && (screen.drafts[search.uid] ?? '').isNotEmpty) {
@@ -186,7 +207,8 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
-  void _display(Element root, Screen screen, Response response, {required bool keepingDrafts}) {
+  /// [start] is the [_changeCount] when the request was sent.
+  void _display(Element root, Screen screen, Response response, int start, {required bool keepingDrafts}) {
     final old = screen.content;
     final Map<String, String> byKey;
     if (old == null) {
@@ -203,7 +225,7 @@ class HyperApp extends ChangeNotifier {
       screen.drafts = {for (final field in _fields(root)) field.element.uid: ?byKey[field.key]};
       screen.content = root;
       screen.groups = response.quotedList('cache-groups');
-      screen.isStale = false;
+      screen.isStale = _expiry > start || screen.groups.any((group) => (_changedGroups[group] ?? 0) > start);
       screen.phase = Phase.loaded;
     });
   }
@@ -395,9 +417,10 @@ class HyperApp extends ChangeNotifier {
     // Requests can't be called back, so a replaced one is ignored when it arrives.
     final change = _changes[element.uid] = (_changes[element.uid] ?? 0) + 1;
     screen.update(() => screen.busy.add(element.uid));
+    final start = _changeCount;
     try {
       final response = await _send(method, url, kind: 'fragment', body: method == 'GET' ? null : values);
-      if (change == _changes[element.uid]) await _apply(response, method, control, screen);
+      if (change == _changes[element.uid]) await _apply(response, method, start, control, screen);
     } on Exception catch (error) {
       final message = _describe(error);
       // A failed poll will try again by itself.
@@ -412,7 +435,7 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
-  Future<void> _apply(Response response, String method, Element control, Screen screen) async {
+  Future<void> _apply(Response response, String method, int sentAt, Element control, Screen screen) async {
     final succeeded = response.status < 400;
     final updates = <Element>[];
     final content = <Element>[];
@@ -450,8 +473,14 @@ class HyperApp extends ChangeNotifier {
     }
     updates.forEach(_applyEverywhere);
 
+    var start = sentAt;
     if (succeeded && method != 'GET') {
       final groups = response.quotedList('cache-group-invalidation');
+      // What it brings along already has the change.
+      start = ++_changeCount;
+      for (final group in groups) {
+        _changedGroups[group] = start;
+      }
       for (final live in _liveScreens) {
         if (live.groups.any(groups.contains)) live.isStale = true;
       }
@@ -461,7 +490,7 @@ class HyperApp extends ChangeNotifier {
     if (newScreen != null) {
       final open = control.open;
       final destination = open == null ? null : _place(open, screen, response.url);
-      _display(newScreen, destination ?? screen, response, keepingDrafts: false);
+      _display(newScreen, destination ?? screen, response, start, keepingDrafts: false);
     }
 
     // 3. Navigation: close, tab, open.

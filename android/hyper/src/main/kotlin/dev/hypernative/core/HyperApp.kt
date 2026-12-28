@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -47,6 +48,13 @@ internal class HyperApp(
 
     private val catalogs = catalogs.joinToString(", ")
     private val changes = mutableMapOf<Int, Job>()
+
+    /** How many changes the server has reported, and the latest one of each cache group. */
+    private var changeCount = 0
+    private val changedGroups = mutableMapOf<String, Int>()
+
+    /** The change that made everything out of date. */
+    private var expiry = 0
 
     // What is live
 
@@ -162,9 +170,21 @@ internal class HyperApp(
         if (screen.phase == Screen.Phase.Idle || screen.isStale) load(screen)
     }
 
+    /**
+     * Pass how long the app was in the background. After a while, other people and devices have
+     * changed things that no response told this app about.
+     */
+    fun comeBack(after: Duration): Job? {
+        if (after < 1.minutes) return null
+        expiry = ++changeCount
+        liveScreens.forEach { it.isStale = true }
+        return scope.launch { settle() }
+    }
+
     /** Fetches a screen, keeping what it shows and what the user has typed meanwhile. */
     suspend fun load(screen: Screen) {
         val load = ++screen.latestLoad
+        val start = changeCount
         val isRefresh = screen.content != null
         if (!isRefresh) screen.phase = Screen.Phase.Loading
         try {
@@ -180,8 +200,10 @@ internal class HyperApp(
                 throw ProtocolException("${screen.url} answered with <${root.tag}>, not a <screen>.")
             }
             if (isRefresh && response.status >= 400) throw IOException("Status ${response.status}")
-            show(root, screen, response, keepingDrafts = isRefresh)
+            show(root, screen, response, start, keepingDrafts = isRefresh)
             screen.loadedInput = fields(root).associate { it.key to initialValue(it.element) }
+            // Something changed on the way here.
+            if (screen.isStale && screen === visibleScreen) return load(screen)
             // The screen lists everything, but the user is still searching.
             val search = root.first { it.tag == "search" }
             if (search != null && !screen.drafts[search.uid].isNullOrEmpty()) {
@@ -196,7 +218,8 @@ internal class HyperApp(
         }
     }
 
-    private fun show(root: Element, screen: Screen, response: Response, keepingDrafts: Boolean) {
+    /** [start] is the [changeCount] when the request was sent. */
+    private fun show(root: Element, screen: Screen, response: Response, start: Int, keepingDrafts: Boolean) {
         val old = screen.content
         val drafts = mutableMapOf<Int, String>()
         if (keepingDrafts && old != null) {
@@ -216,7 +239,7 @@ internal class HyperApp(
         screen.content = root
         screen.drafts.keys.retainAll(drafts.keys)
         screen.groups = response.quotedList("cache-groups")
-        screen.isStale = false
+        screen.isStale = expiry > start || screen.groups.any { (changedGroups[it] ?: 0) > start }
         screen.phase = Screen.Phase.Loaded
     }
 
@@ -321,9 +344,10 @@ internal class HyperApp(
 
         if (!replacesEarlier && element.uid in screen.busy) return
         screen.busy += element.uid
+        val start = changeCount
         try {
             val response = send(method, url, kind = "fragment", body = values.takeIf { method != "GET" })
-            apply(response, method, control, screen)
+            apply(response, method, start, control, screen)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -335,7 +359,7 @@ internal class HyperApp(
         }
     }
 
-    private suspend fun apply(response: Response, method: String, control: Element, screen: Screen) {
+    private suspend fun apply(response: Response, method: String, sentAt: Int, control: Element, screen: Screen) {
         val succeeded = response.status < 400
         val updates = mutableListOf<Element>()
         val content = mutableListOf<Element>()
@@ -366,15 +390,19 @@ internal class HyperApp(
         }
         updates.forEach(::applyEverywhere)
 
+        var start = sentAt
         if (succeeded && method != "GET") {
             val groups = response.quotedList("cache-group-invalidation")
+            // What it brings along already has the change.
+            start = ++changeCount
+            groups.forEach { changedGroups[it] = start }
             liveScreens.filter { live -> live.groups.any { it in groups } }.forEach { it.isStale = true }
         }
 
         // 2. A whole screen.
         if (newScreen != null) {
             val destination = control.open?.let { place(it, screen, response.url) } ?: screen
-            show(newScreen, destination, response, keepingDrafts = false)
+            show(newScreen, destination, response, start, keepingDrafts = false)
         }
 
         // 3. Navigation: close, tab, open.

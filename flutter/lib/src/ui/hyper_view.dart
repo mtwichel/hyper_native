@@ -41,6 +41,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   );
   final _saved = RestorableStringN(null);
   late final AppLifecycleListener _lifecycle;
+  DateTime? _leftAt;
 
   @override
   String get restorationId => 'hyper ${widget.url}';
@@ -48,7 +49,11 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onInactive: _save);
+    _lifecycle = AppLifecycleListener(
+      onInactive: _save,
+      onHide: () => _leftAt = DateTime.now(),
+      onShow: _comeBack,
+    );
   }
 
   /// Runs once, before the first build, whether or not there is something to restore.
@@ -56,6 +61,12 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
     registerForRestoration(_saved, 'app');
     if (initialRestore) unawaited(_app.start(restoring: _saved.value));
+  }
+
+  void _comeBack() {
+    final leftAt = _leftAt;
+    _leftAt = null;
+    if (leftAt != null) unawaited(_app.comeBack(after: DateTime.now().difference(leftAt)));
   }
 
   void _save() {

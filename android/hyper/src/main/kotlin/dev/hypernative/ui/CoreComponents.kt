@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -214,11 +216,14 @@ private fun EmptyView(node: Node) {
 
 @Composable
 private fun RemoteImage(node: Node) {
-    val image = rememberRemoteImage(node.string("src")?.let { runCatching { node.screen.url.resolve(it) }.getOrNull() })
+    val url = node.string("src")?.let { runCatching { node.screen.url.resolve(it) }.getOrNull() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val image = rememberRemoteImage(url, size)
     val label = node.string("label")
     Box(
         Modifier.fillMaxWidth().aspectRatio(node.float("ratio")?.takeIf { it > 0 } ?: 1f)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .onSizeChanged { size = it }
             .semantics { if (label != null) contentDescription = label },
     ) {
         if (image != null) {

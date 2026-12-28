@@ -15,6 +15,7 @@ final class FakeServer: Transport, @unchecked Sendable {
   private var answers: [String: Answer] = [:]
   private var log: [String] = []
   private var sent: [String?] = []
+  private var interruptions: [String: @MainActor () async -> Void] = [:]
   private var accepted: String??
 
   var requests: [String] { lock.withLock { log } }
@@ -29,10 +30,15 @@ final class FakeServer: Transport, @unchecked Sendable {
     lock.withLock { answers[request] = Answer(status: status, headers: headers, xml: xml) }
   }
 
+  /// Runs once, while the answer to a request is on its way.
+  func during(_ request: String, _ action: @escaping @MainActor () async -> Void) {
+    lock.withLock { interruptions[request] = action }
+  }
+
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
     let url = request.url!
     let key = "\(request.httpMethod!) \(url.path())\(url.query().map { "?\($0)" } ?? "")"
-    let body = request.httpBody.map { " " + String(decoding: $0, as: UTF8.self) } ?? ""
+    let body = request.httpBody.flatMap { $0.isEmpty ? nil : " " + String(decoding: $0, as: UTF8.self) } ?? ""
     let answer = lock.withLock {
       log.append(key + body)
       let token = request.value(forHTTPHeaderField: "Authorization")
@@ -42,6 +48,7 @@ final class FakeServer: Transport, @unchecked Sendable {
       }
       return answers[key] ?? Answer(status: 404)
     }
+    await lock.withLock { interruptions.removeValue(forKey: key) }?()
     var headers = answer.headers
     if !answer.xml.isEmpty { headers["Content-Type"] = "application/vnd.hyper+xml; charset=utf-8" }
     let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: headers)!
@@ -163,6 +170,43 @@ struct HyperAppTests {
     #expect(server.requests.filter { $0 == "GET /menu" }.count == 1)
     await app.setPath([], of: app.tabs[0].layer).value
     #expect(server.requests.filter { $0 == "GET /menu" }.count == 2)
+  }
+
+  /// A change to the orders, made on the menu.
+  private func changeOrders() async {
+    let button = try! Element.parse(Data("<button post=\"/x\"/>".utf8))
+    await app.perform(button, on: app.tabs[0].layer.root)
+  }
+
+  @Test func aChangeCountsForAScreenThatWasStillLoading() async {
+    server.on("POST /x", "", status: 204, headers: ["Cache-Group-Invalidation": "\"orders\""])
+    server.during("GET /orders") {
+      await app.select(tab: "menu").value
+      await changeOrders()
+    }
+    await app.select(tab: "orders").value
+    #expect(server.requests == ["GET /", "GET /menu", "GET /orders", "POST /x"])
+    await app.select(tab: "orders").value
+    await app.select(tab: "orders").value
+    #expect(server.requests.filter { $0 == "GET /orders" }.count == 2)
+  }
+
+  @Test func aVisibleScreenLoadsAgainIfItChangedOnTheWay() async {
+    server.on("POST /x", "", status: 204, headers: ["Cache-Group-Invalidation": "\"orders\""])
+    server.during("GET /orders") { await changeOrders() }
+    await app.select(tab: "orders").value
+    #expect(server.requests == ["GET /", "GET /menu", "GET /orders", "POST /x", "GET /orders"])
+  }
+
+  @Test func comingBackAfterAWhileReloadsWhatTheUserSees() async throws {
+    try await tap("latte")
+    await app.comeBack(after: .seconds(59))
+    #expect(server.requests == ["GET /", "GET /menu", "GET /latte"])
+    await app.comeBack(after: .seconds(60))
+    #expect(server.requests == ["GET /", "GET /menu", "GET /latte", "GET /latte"])
+    await app.setPath([], of: app.tabs[0].layer).value
+    await app.setPath([], of: app.tabs[0].layer).value
+    #expect(server.requests == ["GET /", "GET /menu", "GET /latte", "GET /latte", "GET /menu"])
   }
 
   @Test func aFailedFormShowsTheServersMarkupInPlace() async throws {

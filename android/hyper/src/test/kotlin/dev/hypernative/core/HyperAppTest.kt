@@ -1,6 +1,7 @@
 package dev.hypernative.core
 
 import java.net.URI
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -25,6 +26,9 @@ private class FakeServer : Transport {
     /** Anything it refuses gets a 401 that leads to signing in. */
     var accepts: ((String?) -> Boolean)? = null
 
+    /** Each runs once, while the answer to its request is on its way. */
+    val during = mutableMapOf<String, suspend () -> Unit>()
+
     override suspend fun send(request: Request): Response {
         val key = "${request.method} ${request.url.rawPath}${request.url.rawQuery?.let { "?$it" }.orEmpty()}"
         val token = request.headers["Authorization"]
@@ -32,6 +36,7 @@ private class FakeServer : Transport {
         requests += key + request.body?.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
         val isRefused = accepts?.invoke(token) == false && key != "GET /sign-in"
         val (status, headers, xml) = if (isRefused) Triple(401, emptyMap(), "<app href=\"/sign-in\"/>") else answers[key] ?: Triple(404, emptyMap(), "")
+        during.remove(key)?.invoke()
         val type = if (xml.isEmpty()) emptyMap() else mapOf("content-type" to "application/vnd.hyper+xml; charset=utf-8")
         return Response(status, request.url, headers + type, xml.toByteArray())
     }
@@ -167,6 +172,41 @@ class HyperAppTest {
         assertEquals(1, server.requests.count { it == "GET /menu" })
         app.setPath(emptyList(), app.tabs[0].layer).join()
         assertEquals(2, server.requests.count { it == "GET /menu" })
+    }
+
+    /** A change to the orders, made on the menu. */
+    private suspend fun changeOrders() =
+        app.perform(Element.parse("<button post=\"/x\"/>".toByteArray()), app.tabs[0].layer.root)
+
+    @Test fun aChangeCountsForAScreenThatWasStillLoading() = test {
+        server.on("POST /x", "", 204, mapOf("cache-group-invalidation" to "\"orders\""))
+        server.during["GET /orders"] = {
+            app.select("menu").join()
+            changeOrders()
+        }
+        app.select("orders").join()
+        assertEquals(listOf("GET /", "GET /menu", "GET /orders", "POST /x"), server.requests)
+        app.select("orders").join()
+        app.select("orders").join()
+        assertEquals(2, server.requests.count { it == "GET /orders" })
+    }
+
+    @Test fun aVisibleScreenLoadsAgainIfItChangedOnTheWay() = test {
+        server.on("POST /x", "", 204, mapOf("cache-group-invalidation" to "\"orders\""))
+        server.during["GET /orders"] = { changeOrders() }
+        app.select("orders").join()
+        assertEquals(listOf("GET /", "GET /menu", "GET /orders", "POST /x", "GET /orders"), server.requests)
+    }
+
+    @Test fun comingBackAfterAWhileReloadsWhatTheUserSees() = test {
+        tap("latte")
+        app.comeBack(after = 59.seconds)?.join()
+        assertEquals(listOf("GET /", "GET /menu", "GET /latte"), server.requests)
+        app.comeBack(after = 60.seconds)?.join()
+        assertEquals(listOf("GET /", "GET /menu", "GET /latte", "GET /latte"), server.requests)
+        app.setPath(emptyList(), app.tabs[0].layer).join()
+        app.setPath(emptyList(), app.tabs[0].layer).join()
+        assertEquals(listOf("GET /", "GET /menu", "GET /latte", "GET /latte", "GET /menu"), server.requests)
     }
 
     @Test fun aFailedFormShowsTheServersMarkupInPlace() = test {

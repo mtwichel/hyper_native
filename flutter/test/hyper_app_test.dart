@@ -130,6 +130,41 @@ void main() {
     expect(server.requests.where((each) => each == 'GET /menu'), hasLength(2));
   });
 
+  /// A change to the orders, made on the menu.
+  Future<void> changeOrders() =>
+      app.perform(Element.parse(utf8.encode('<button post="/x"/>')), app.tabs[0].layer.root);
+
+  test('a change counts for a screen that was still loading', () async {
+    server.on('POST /x', '', status: 204, headers: {'cache-group-invalidation': '"orders"'});
+    server.during['GET /orders'] = () async {
+      await app.select('menu');
+      await changeOrders();
+    };
+    await app.select('orders');
+    expect(server.requests, ['GET /', 'GET /menu', 'GET /orders', 'POST /x']);
+    await app.select('orders');
+    await app.select('orders');
+    expect(server.requests.where((each) => each == 'GET /orders'), hasLength(2));
+  });
+
+  test('a visible screen loads again if it changed on the way', () async {
+    server.on('POST /x', '', status: 204, headers: {'cache-group-invalidation': '"orders"'});
+    server.during['GET /orders'] = changeOrders;
+    await app.select('orders');
+    expect(server.requests, ['GET /', 'GET /menu', 'GET /orders', 'POST /x', 'GET /orders']);
+  });
+
+  test('coming back after a while reloads what the user sees', () async {
+    await tap('latte');
+    await app.comeBack(after: const Duration(seconds: 59));
+    expect(server.requests, ['GET /', 'GET /menu', 'GET /latte']);
+    await app.comeBack(after: const Duration(seconds: 60));
+    expect(server.requests, ['GET /', 'GET /menu', 'GET /latte', 'GET /latte']);
+    await app.setPath([], app.tabs[0].layer);
+    await app.setPath([], app.tabs[0].layer);
+    expect(server.requests, ['GET /', 'GET /menu', 'GET /latte', 'GET /latte', 'GET /menu']);
+  });
+
   test("a failed form shows the server's markup in place", () async {
     server.on(
       'POST /orders',

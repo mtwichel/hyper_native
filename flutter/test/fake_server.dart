@@ -13,6 +13,9 @@ class FakeServer implements Transport {
   /// Anything it refuses gets a 401 that leads to signing in.
   bool Function(String? authorization)? accepts;
 
+  /// Each runs once, while the answer to its request is on its way.
+  final during = <String, Future<void> Function()>{};
+
   void on(String request, String xml, {int status = 200, Map<String, String> headers = const {}}) =>
       _answers[request] = (status, headers, xml);
 
@@ -27,6 +30,7 @@ class FakeServer implements Transport {
     final (status, headers, xml) = isRefused
         ? (401, const <String, String>{}, '<app href="/sign-in"/>')
         : _answers[key] ?? (404, const <String, String>{}, '');
+    await during.remove(key)?.call();
     return Response(status, url, {
       ...headers,
       if (xml.isNotEmpty) 'content-type': 'application/vnd.hyper+xml; charset=utf-8',

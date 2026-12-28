@@ -12,6 +12,7 @@
     /// Outlives the process, so the user returns to the same place after iOS ends the app.
     @SceneStorage private var saved: Data?
     @Environment(\.scenePhase) private var phase
+    @State private var leftAt: ContinuousClock.Instant?
 
     /// `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
     public init(
@@ -40,7 +41,14 @@
       .environment(app)
       .environment(\.registry, registry)
       .task { if app.tabs.isEmpty, app.single == nil { await app.start(restoring: saved) } }
-      .onChange(of: phase) { if phase != .active { saved = app.save() } }
+      .onChange(of: phase) {
+        if phase != .active { saved = app.save() }
+        if phase == .background { leftAt = .now }
+        if phase == .active, let leftAt {
+          self.leftAt = nil
+          Task { await app.comeBack(after: .now - leftAt) }
+        }
+      }
     }
 
     private var tabs: some View {

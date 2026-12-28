@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ContentTransform
@@ -56,8 +57,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -69,6 +72,7 @@ import dev.hypernative.core.HyperApp
 import dev.hypernative.core.Layer
 import dev.hypernative.core.Transport
 import java.net.URI
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.launch
 
 /**
@@ -84,6 +88,7 @@ private class HyperViewModel(
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Unit = {}
+    private var leftAt: Long? = null
 
     val session = Session(
         HyperApp(
@@ -102,6 +107,15 @@ private class HyperViewModel(
     }
 
     fun start() = viewModelScope.launch { session.app.start() }
+
+    fun leave() {
+        leftAt = SystemClock.elapsedRealtime()
+    }
+
+    fun comeBack() {
+        leftAt?.let { session.app.comeBack((SystemClock.elapsedRealtime() - it).milliseconds) }
+        leftAt = null
+    }
 }
 
 /**
@@ -136,6 +150,9 @@ fun HyperView(
             Log.w("HyperNative", "Nothing can open $it")
         }
     }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }
 
     val app = model.session.app
     CompositionLocalProvider(LocalSession provides model.session) {

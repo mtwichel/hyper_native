@@ -27,6 +27,11 @@ public final class HyperApp {
   @ObservationIgnored private let openExternally: @MainActor (URL) -> Void
   @ObservationIgnored private var saved: Data?
   @ObservationIgnored private var changes: [Int: Task<Void, Never>] = [:]
+  /// How many changes the server has reported, and the latest one of each cache group.
+  @ObservationIgnored private var changeCount = 0
+  @ObservationIgnored private var changedGroups: [String: Int] = [:]
+  /// The change that made everything out of date.
+  @ObservationIgnored private var expiry = 0
   @ObservationIgnored private let log = Logger(subsystem: "HyperNative", category: "protocol")
 
   /// `inputs` maps each input's tag to the value it has when the server gave none.
@@ -152,10 +157,21 @@ public final class HyperApp {
     if screen.phase == .idle || screen.isStale { await load(screen) }
   }
 
+  /// Pass how long the app was in the background. After a while, other people and devices have
+  /// changed things that no response told this app about.
+  func comeBack(after time: Duration) async {
+    guard time >= .seconds(60) else { return }
+    changeCount += 1
+    expiry = changeCount
+    for screen in liveScreens { screen.isStale = true }
+    await settle()
+  }
+
   /// Fetches a screen, keeping what it shows and what the user has typed meanwhile.
   func load(_ screen: Screen) async {
     screen.latestLoad += 1
     let load = screen.latestLoad
+    let start = changeCount
     let isRefresh = screen.content != nil
     if !isRefresh { screen.phase = .loading }
     do {
@@ -171,9 +187,14 @@ public final class HyperApp {
         throw Element.ParseError(message: "\(screen.url) answered with <\(root.tag)>, not a <screen>.")
       }
       if isRefresh, response.statusCode >= 400 { throw URLError(.badServerResponse) }
-      show(root, on: screen, response: response, keepingDrafts: isRefresh)
+      show(root, on: screen, response: response, asOf: start, keepingDrafts: isRefresh)
       screen.loadedInput = Dictionary(
         fields(in: root).map { ($0.key, initialValue(of: $0.element)) }, uniquingKeysWith: { _, last in last })
+      // Something changed on the way here.
+      if screen.isStale, screen === visibleScreen {
+        await self.load(screen)
+        return
+      }
       // The screen lists everything, but the user is still searching.
       if let search = root.first(where: { $0.tag == "search" }), screen.drafts[search.uid]?.isEmpty == false {
         await perform(search, on: screen, replacesEarlier: true)
@@ -185,8 +206,9 @@ public final class HyperApp {
     }
   }
 
+  /// `start` is the `changeCount` when the request was sent.
   private func show(
-    _ root: Element, on screen: Screen, response: HTTPURLResponse, keepingDrafts: Bool
+    _ root: Element, on screen: Screen, response: HTTPURLResponse, asOf start: Int, keepingDrafts: Bool
   ) {
     var drafts: [Int: String] = [:]
     if keepingDrafts, let old = screen.content {
@@ -205,7 +227,7 @@ public final class HyperApp {
     screen.drafts = drafts
     screen.content = root
     screen.groups = response.quotedList("Cache-Groups")
-    screen.isStale = false
+    screen.isStale = expiry > start || screen.groups.contains { changedGroups[$0, default: 0] > start }
     screen.phase = .loaded
   }
 
@@ -317,10 +339,11 @@ public final class HyperApp {
     if !replacesEarlier, screen.busy.contains(element.uid) { return }
     screen.busy.insert(element.uid)
     defer { screen.busy.remove(element.uid) }
+    let start = changeCount
     do {
       let (data, response) = try await send(method, url, kind: "fragment", body: body)
       try Task.checkCancellation()
-      try await apply(data, response, method: method, from: control, on: screen)
+      try await apply(data, response, method: method, sentAt: start, from: control, on: screen)
     } catch is CancellationError {
     } catch let error as URLError where error.code == .cancelled {
     } catch {
@@ -331,7 +354,8 @@ public final class HyperApp {
   }
 
   private func apply(
-    _ data: Data, _ response: HTTPURLResponse, method: String, from control: Element, on screen: Screen
+    _ data: Data, _ response: HTTPURLResponse, method: String, sentAt start: Int, from control: Element,
+    on screen: Screen
   ) async throws {
     var updates: [Element] = []
     var content: [Element] = []
@@ -364,17 +388,22 @@ public final class HyperApp {
     }
     for update in updates { applyEverywhere(update) }
 
+    var start = start
     if succeeded, method != "GET" {
       let groups = response.quotedList("Cache-Group-Invalidation")
+      changeCount += 1
+      for group in groups { changedGroups[group] = changeCount }
+      // What it brings along already has the change.
+      start = changeCount
       for live in liveScreens where !live.groups.isDisjoint(with: groups) { live.isStale = true }
     }
 
     // 2. A whole screen.
     if let newScreen {
       if let style = control.open, let destination = place(style, from: screen, url: response.url ?? screen.url) {
-        show(newScreen, on: destination, response: response, keepingDrafts: false)
+        show(newScreen, on: destination, response: response, asOf: start, keepingDrafts: false)
       } else {
-        show(newScreen, on: screen, response: response, keepingDrafts: false)
+        show(newScreen, on: screen, response: response, asOf: start, keepingDrafts: false)
       }
     }
 

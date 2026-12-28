@@ -258,7 +258,13 @@ POST /orders     ->  Cache-Group-Invalidation: "orders"
 ```
 
 Live screens in an invalidated group are fetched again: at once if visible, otherwise when
-the user returns to them. As in the RFC, invalidation counts only on unsafe methods.
+the user returns to them. As in the RFC, invalidation counts only on unsafe methods. It also
+counts for a screen that was still loading at the time, since its answer may be from before.
+
+Time makes screens out of date too. When the app comes back after a minute or more in the
+background, every live screen counts as changed: the visible one is fetched at once, and the
+others when the user returns to them. What the user has typed stays. The tabs are not fetched
+again. For anything that must be fresher, use `trigger="every 30s"`.
 
 Use `<update>` when the server knows the new markup and wants it on screen now. Use groups
 when it only knows that something changed.
@@ -321,6 +327,7 @@ must then list what it read in `Vary`.
   stored: the app's function gives it for each request.
 - Images are loaded apart from all this. Don't count on them carrying a cookie or token: give a private
   image a signed, short-lived URL.
+- A client may keep an image for as long as the app runs. When a picture changes, change its URL.
 - Only registered tags are ever created, and attributes are data, never code.
 - Servers must escape user content. The TypeScript server always does.
 
