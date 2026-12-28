@@ -1,0 +1,138 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.mtwichel",
+    "module": "hyper-native",
+    "version": "0.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.4"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.compose.material3",
+          "module": "material3",
+          "version": {
+            "requires": "1.5.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "hyper-native-0.1.0.aar",
+          "url": "hyper-native-0.1.0.aar",
+          "size": 299121,
+          "sha512": "874be041c7b26cff9660a146692b0d50cfd10d61120d875d4dfcecfacea2237851d31accd619e1b0fe35bdc97f6ff8a4a0dbff02abc194060ae9ec9c7d84be78",
+          "sha256": "f11fd4210bdb953a7d79691c3dd5cdd39a716bc78f83b6e1b6b5870b4c919fc8",
+          "sha1": "1dbc675521b6d45cac51daecc8abd9237db46ef8",
+          "md5": "2df6bbd19592800f0672ca89bddb11c8"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.activity",
+          "module": "activity-compose",
+          "version": {
+            "requires": "1.13.1"
+          }
+        },
+        {
+          "group": "androidx.lifecycle",
+          "module": "lifecycle-viewmodel-compose",
+          "version": {
+            "requires": "2.10.0"
+          }
+        },
+        {
+          "group": "androidx.compose.material",
+          "module": "material-icons-core",
+          "version": {
+            "requires": "1.7.8"
+          }
+        },
+        {
+          "group": "androidx.navigation3",
+          "module": "navigation3-ui",
+          "version": {
+            "requires": "1.2.2"
+          }
+        },
+        {
+          "group": "androidx.compose.material3",
+          "module": "material3",
+          "version": {
+            "requires": "1.5.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "hyper-native-0.1.0.aar",
+          "url": "hyper-native-0.1.0.aar",
+          "size": 299121,
+          "sha512": "874be041c7b26cff9660a146692b0d50cfd10d61120d875d4dfcecfacea2237851d31accd619e1b0fe35bdc97f6ff8a4a0dbff02abc194060ae9ec9c7d84be78",
+          "sha256": "f11fd4210bdb953a7d79691c3dd5cdd39a716bc78f83b6e1b6b5870b4c919fc8",
+          "sha1": "1dbc675521b6d45cac51daecc8abd9237db46ef8",
+          "md5": "2df6bbd19592800f0672ca89bddb11c8"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "hyper-native-0.1.0-sources.jar",
+          "url": "hyper-native-0.1.0-sources.jar",
+          "size": 32463,
+          "sha512": "da81089111e69900004e4b682b5eca112fdc903a43ff16c4a4fa617e11260a4382abafcbde8b45ad00d7bb7a17ddf228f8fb302690c33f206a7a42266923c204",
+          "sha256": "fa75f0d2023766bde89354670bab2d56f95774ad208b2654b86192ba53c9cf66",
+          "sha1": "f829fea894e92a7d591c55df429bd86e81fb5486",
+          "md5": "84cd051805680b9cdaa5ba5ccac72ae8"
+        }
+      ]
+    }
+  ]
+}
