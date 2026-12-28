@@ -1,7 +1,9 @@
 # Bearer tokens from a service
 
 The service's library signs the user in on the device and gives the app a token. The client sends
-it with every request, and your server checks it. For Firebase and Supabase, start with their guide.
+it with every request, and your server checks it. For
+[Firebase](firebase.md) and [Supabase](supabase.md), start with their guide. For another service, such as
+Auth0 or Clerk, take the address of its keys, the issuer and the audience from its documentation.
 
 ## Check the token on the server
 
@@ -26,6 +28,8 @@ export function tokenChecker({ keys, ...claims }: { keys: string; issuer: string
   };
 }
 ```
+
+Then, where you create the `HyperServer`, with `check` made by `tokenChecker`:
 
 ```tsx
 auth: {

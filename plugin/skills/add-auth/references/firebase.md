@@ -1,7 +1,8 @@
 # Firebase Auth
 
-From the user: a Firebase project with the sign-in methods turned on, and its project id. The project
-id is not a secret.
+You need a Firebase project with your sign-in methods turned on, and its project id, which is not a
+secret. For Google or Apple sign-in, use the library and a token. For only email and password, a
+[session cookie](#with-a-session-cookie) needs nothing in the apps.
 
 ## With the Firebase library, and a token
 
@@ -43,7 +44,7 @@ token = { isRejected -> FirebaseAuth.getInstance().currentUser?.getIdToken(isRej
 token: (isRejected) => FirebaseAuth.instance.currentUser?.getIdToken(isRejected),
 ```
 
-The user registers each app in the Firebase console with its app id, and adds the file it gives:
+Register each app in the Firebase console with its app id, and add the file it gives you:
 `GoogleService-Info.plist` in `ios/App/`, `google-services.json` in `android/app/`. For Flutter,
 `flutterfire configure` does both. The Swift and Kotlin projects are ordinary, so follow Firebase's
 [iOS](https://firebase.google.com/docs/ios/setup) and

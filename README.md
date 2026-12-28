@@ -69,6 +69,7 @@ To add a package to a project you have, take the version from the latest
 | Folder | What it is |
 | --- | --- |
 | [`docs/protocol.md`](docs/protocol.md) | The protocol, and why it is the way it is. Start here. |
+| [`docs/auth/`](docs/auth/README.md) | Guides to signing in: your own accounts, Firebase, Supabase and others. |
 | `server/` | A small TypeScript server library with type-checked JSX. Any language that can write XML would do. |
 | `swift/` | The SwiftUI client. It never mentions coffee. iOS 18 and later, no dependencies. |
 | `android/` | The Jetpack Compose client, with the same rules and the same tests. Android 8 and later. |
@@ -97,11 +98,10 @@ const app = new HyperServer<User>({
 });
 ```
 
-The libraries know nothing about any one service. The plugin's `add-auth` skill has guides for
-[your own accounts](plugin/skills/add-auth/references/cookies.md),
-[Firebase](plugin/skills/add-auth/references/firebase.md) and
-[Supabase](plugin/skills/add-auth/references/supabase.md). The rules are in
-[the protocol](docs/protocol.md#signing-in).
+The libraries know nothing about any one service. [The guides](docs/auth/README.md) cover
+[your own accounts](docs/auth/cookies.md), [Firebase](docs/auth/firebase.md),
+[Supabase](docs/auth/supabase.md) and [other services](docs/auth/tokens.md). The plugin's `add-auth`
+skill follows the same ones. The rules are in [the protocol](docs/protocol.md#signing-in).
 
 ## Run the example
 

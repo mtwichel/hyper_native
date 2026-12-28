@@ -1,8 +1,11 @@
 # Supabase Auth
 
-From the user: the project's URL and its publishable (or `anon`) key. Neither is a secret. You don't
+You need your project's URL and its publishable (or `anon`) key. Neither is a secret. You don't
 need the secret (`service_role`) key for any of this. It skips every row-level rule, so it must
 never be in a client.
+
+For only email and password, or codes by email, a session cookie needs nothing in the apps. For Google
+or Apple sign-in, use [the library and a token](#with-the-supabase-library-and-a-token).
 
 ## With a session cookie
 
@@ -53,7 +56,7 @@ const check = tokenChecker({
 ```
 
 The user's id is `sub`. This needs asymmetric signing keys. If the `jwks.json` address lists no
-keys, the project still signs with a shared secret: have the user switch under JWT signing keys in
+keys, the project still signs with a shared secret: switch under JWT signing keys in
 the project's settings, rather than copying the secret.
 
 **Clients.** For a rejected token, ask for a new session.
@@ -90,6 +93,6 @@ token: (isRejected) async {
 These calls were compiled against Supabase's libraries in December 2026. If one no longer
 compiles, look up `auth` in the reference for that library and version.
 
-Google and Apple sign-in return to the app through a link, such as `com.example.app://sign-in`. The user
-adds it under the project's redirect URLs. Follow Supabase's page for the method in that
+Google and Apple sign-in return to the app through a link, such as `com.example.app://sign-in`. Add
+it under your project's redirect URLs. Follow Supabase's page for the method in that
 language: its library receives the link, and the server never sees it.

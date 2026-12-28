@@ -1,5 +1,8 @@
 # Sessions with a cookie
 
+A form posts to your server, and the answer sets a cookie. Every client keeps it like a browser, so
+the apps need no changes.
+
 The cookie holds a long random id and nothing else. What it means is on the server, so signing
 out really ends it.
 
@@ -80,7 +83,10 @@ A sign-out button is `<button label="Sign out" role="destructive" post="/sign-ou
 
 ## Where the password is checked
 
-**At Supabase or Firebase:** see "With a session cookie" in their guides.
+`checkPassword` is yours to write, and there are two places it can look.
+
+**At Firebase or Supabase:** see "With a session cookie" in the [Firebase](firebase.md#with-a-session-cookie)
+or [Supabase](supabase.md#with-a-session-cookie) guide.
 
 **In your own table:** store `await hashPassword(password)`, never the password.
 
@@ -103,4 +109,5 @@ export async function isPassword(password: string, stored: string) {
 
 For an unknown address, check against some fixed hash anyway, so that the time taken gives nothing
 away. Before real users come, this also needs a limit on attempts, a way to reset a password,
-and proof that an email address is theirs. A service has all three: suggest one if they are missing.
+and proof that an email address is theirs. A service has all three, so prefer one
+unless you are ready to build them.
