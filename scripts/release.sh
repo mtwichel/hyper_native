@@ -3,7 +3,7 @@
 #   scripts/release.sh 0.2.0             builds and tests everything, and changes nothing online
 #   scripts/release.sh 0.2.0 --publish   also commits, tags and pushes it
 #
-# Swift and Flutter apps install from the tag, servers from the .tgz on the GitHub release, and
+# Swift and Flutter apps install from the tag, servers and web apps from the .tgz files on the GitHub release, and
 # Android apps from the `maven` branch.
 set -e
 cd "$(dirname "$0")/.."
@@ -38,7 +38,7 @@ else
     git init -q -b maven dist/maven
 fi
 (cd android && ./gradlew :hyper:testDebugUnitTest :hyper:publishReleasePublicationToDistRepository)
-node scripts/pack-server.mjs
+node scripts/pack-npm.mjs
 
 if [ "$2" != --publish ]; then
     echo "Built $version in dist/. The version files changed. Nothing was published."
@@ -49,4 +49,4 @@ git commit -qam "Release $version" --allow-empty
 git tag "v$version"
 (cd dist/maven && git add -A && git commit -qm "hyper-native $version" && git push -q "$(git -C ../.. remote get-url origin)" maven)
 git push -q origin main "v$version"
-gh release create "v$version" "dist/hyper-native-$version.tgz" --title "$version" --generate-notes
+gh release create "v$version" "dist/hyper-native-$version.tgz" "dist/hyper-native-web-$version.tgz" --title "$version" --generate-notes

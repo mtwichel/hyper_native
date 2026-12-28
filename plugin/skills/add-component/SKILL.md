@@ -1,6 +1,6 @@
 ---
 name: add-component
-description: Add or change a custom native component or input (SwiftUI, Compose or Flutter) in a hyper_native app, so the server can use it as a tag. Use when the built-in tags can't show something, such as a chart, map, rating, card or custom picker, or when an app shows "Unknown component".
+description: Add or change a custom native component or input (SwiftUI, Compose, Flutter or web) in a hyper_native app, so the server can use it as a tag. Use when the built-in tags can't show something, such as a chart, map, rating, card or custom picker, or when an app shows "Unknown component".
 ---
 
 # Add a native component
@@ -76,23 +76,38 @@ icon("plane", pathIcon("plane", "M21,16v-2l-8,-5V3.5…"))   // 24 by 24 path da
 ..icon('plane', Icons.flight)
 ```
 
-| | SwiftUI | Compose | Flutter |
-| --- | --- | --- | --- |
-| Text | `string` | `string` | `string` |
-| Yes or no | `bool` | `bool` | `boolean` |
-| Whole number | `int` | `int` | `integer` |
-| Decimal | `double` | `float` | `number` |
-| Handle taps yourself | `handlesTaps: true` | `handlesTaps = true` | `handlesTaps: true` |
+**Web**, on `registry` in `web/main.ts`. A component returns an HTML element, and its styles go in
+`web/app.css`.
 
-All also have `text`, `children` and `isBusy`. Handle taps yourself only when the component has
+```ts
+registry.component("trip-card", (node) =>
+  h("div", { class: "trip-card" }, node.string("name"), node.boolean("favorite") && "★"));
+registry.input("star-rating", starRating, () => "0");   // node.value, and node.value = "3"
+registry.icon("plane", "M21,16v-2l-8,-5V3.5…");          // 24 by 24 path data
+```
+
+It is drawn anew after every change. To animate, or to keep focus inside it, return
+`{ element, update }`: `update` then changes that same element, and `node` always holds what is
+current. The same works for React, Vue or Lit: render in `update`, and unmount in `remove`. Use the
+`--hyper-…` variables for colors, so that dark mode works.
+
+| | SwiftUI | Compose | Flutter | Web |
+| --- | --- | --- | --- | --- |
+| Text | `string` | `string` | `string` | `string` |
+| Yes or no | `bool` | `bool` | `boolean` | `boolean` |
+| Whole number | `int` | `int` | `integer` | `number` |
+| Decimal | `double` | `float` | `number` | `number` |
+| Handle taps yourself | `handlesTaps: true` | `handlesTaps = true` | `handlesTaps: true` | `{ handlesTaps: true }` |
+
+All also have `text` and `isBusy`, and `children`, which on the web is `node.fill(container)`. Handle taps yourself only when the component has
 several places to tap, and call `node.perform()` from them.
 
 **As a row in a list**, the clients differ:
 
-- SwiftUI adds the row's padding. In Compose and Flutter the component adds its own: 16
+- SwiftUI adds the row's padding. In Compose, in Flutter and on the web the component adds its own: 16
   at the sides, 10 above and below, and a height of at least 56.
 - On iOS, a row that opens a screen has a chevron. Draw it in your component when
-  `node.string("get") != nil`. Android and Flutter rows have none.
+  `node.string("get") != nil`. The others have none.
 - `<swipe-actions>` inside the component works without any code.
 
 ## 4. Use it, with a fallback

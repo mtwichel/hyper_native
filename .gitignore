@@ -16,3 +16,4 @@ local.properties
 /flutter/pubspec.lock
 /examples/coffee/flutter/build/
 /dist/
+/examples/coffee/web/dist/

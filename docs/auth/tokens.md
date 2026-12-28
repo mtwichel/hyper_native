@@ -64,6 +64,10 @@ HyperView(BuildConfig.SERVER, registry, token = { isRejected -> currentToken(ref
 HyperView(url: Uri.parse(_server), registry: _registry, token: (isRejected) => currentToken(refresh: isRejected))
 ```
 
+```ts
+mount(document.body, { registry, token: (isRejected) => currentToken(isRejected) });
+```
+
 ## Sign in with a component
 
 The service's library needs native code, so signing in is a component. It runs the library, and then
@@ -182,6 +186,32 @@ class _ServiceSignInState extends State<ServiceSignIn> {
 }
 ..component('service-sign-in', handlesTaps: true, (context, node) => ServiceSignIn(node))
 ```
+
+```ts
+const serviceSignIn: Component = (node) => {
+  const error = h("p", { role: "alert" });
+  const button = h("button", {
+    type: "button", class: "h-button h-primary",
+    onclick: async () => {
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        await signIn();               // the service's library
+        node.perform();
+      } catch {
+        error.textContent = "Signing in didn't work. Please try again.";
+      } finally {
+        button.disabled = false;
+      }
+    },
+  }, node.string("label") ?? "Sign in");
+  return { element: h("div", {}, button, error), update: () => {} };
+};
+registry.component("service-sign-in", serviceSignIn, { handlesTaps: true });
+```
+
+In a browser, prefer the library's popup to its redirect. A redirect loads the page again, so nothing
+is left to call `perform`.
 
 **Signing out** is the same kind of component: it calls the library's sign-out, then
 `node.perform()` for its `post="/sign-out"`. A plain `<button>` is not enough, since the library

@@ -1,0 +1,254 @@
+import { HyperApp, type BearerToken } from "../core/app.ts";
+import type { AppTab, Layer, Screen } from "../core/navigation.ts";
+import { fetchTransport, type Transport } from "../core/transport.ts";
+import { h, setAttribute, setText } from "./dom.ts";
+import { BrowserHistory } from "./history.ts";
+import type { Context, Registry } from "./registry.ts";
+import { failureView, loadingView, ScreenView } from "./screen.ts";
+
+export interface MountOptions {
+  registry: Registry;
+  /** Where the server answers with the `<app>`. By default, the root of this page's own server. */
+  url?: string | URL;
+  /** For signing in with a library such as Firebase or Supabase. Cookies need nothing. */
+  token?: BearerToken;
+  /** Replaces `fetch`. */
+  transport?: Transport;
+  /** Whether to show unknown components and protocol errors. By default, only on localhost. */
+  isDebug?: boolean;
+}
+
+/** Shows a whole app in `host`, which should fill the page. Returns a function that ends it. */
+export function mount(host: HTMLElement, options: MountOptions): () => void {
+  const { registry, token, transport = fetchTransport } = options;
+  const isDebug = options.isDebug ?? /^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$/.test(location.hostname);
+  const home = new URL(options.url ?? "/", location.href);
+  const storageKey = `hyper ${home}`;
+  let isScheduled = false;
+  const app = new HyperApp({
+    home, transport, token, isDebug, inputs: registry.inputs, catalogs: registry.catalogs,
+    openExternally: (url) => void window.open(url, "_blank", "noopener"),
+    onChange: () => {
+      // One response can change a lot. The user sees only the end of it.
+      if (isScheduled) return;
+      isScheduled = true;
+      queueMicrotask(() => {
+        isScheduled = false;
+        if (isStopped) return;
+        view.update();
+        browser.sync();
+      });
+    },
+  });
+  let isStopped = false;
+  const view = new AppView(host, { app, registry, isDebug });
+  const isReturning = BrowserHistory.isReturning;
+  const browser = new BrowserHistory(app);
+
+  const save = () => {
+    const saved = app.save();
+    // Storage can be full, or turned off.
+    try {
+      if (saved) sessionStorage.setItem(storageKey, saved);
+    } catch {}
+  };
+  const load = () => {
+    try {
+      return sessionStorage.getItem(storageKey);
+    } catch {
+      return null;
+    }
+  };
+  let leftAt: number | undefined;
+  const onVisibility = () => {
+    if (document.hidden) {
+      leftAt = Date.now();
+      save();
+    } else if (leftAt !== undefined) {
+      void app.comeBack(Date.now() - leftAt);
+      leftAt = undefined;
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  addEventListener("pagehide", save);
+
+  const link = new URL(location.href);
+  link.hash = "";
+  void app.start(isReturning ? { restoring: load() } : { link });
+
+  return () => {
+    isStopped = true;
+    document.removeEventListener("visibilitychange", onVisibility);
+    removeEventListener("pagehide", save);
+    browser.stop();
+    app.stop();
+    view.remove();
+  };
+}
+
+/** The tabs, every screen, and the sheets on top of them. */
+class AppView {
+  private tabBar = h("nav", { class: "h-tabs" });
+  private stage = h("main", { class: "h-stage" });
+  private status = h("div", { class: "h-status" });
+  private root: HTMLElement;
+  private tabs = new Map<AppTab, HTMLElement>();
+  private layers = new Map<Layer, LayerView>();
+  private dialogs = new Map<Layer, HTMLDialogElement>();
+  private pageTitle = document.title;
+  private shown?: Screen;
+
+  constructor(private host: HTMLElement, private context: Context) {
+    this.root = h("div", { class: "h-app" }, this.tabBar, this.stage, this.status);
+    host.append(this.root);
+    this.status.append(loadingView());
+  }
+
+  update() {
+    const { app } = this.context;
+    const base = app.baseLayer;
+    const status = base ? "" : (app.shellError ?? "loading");
+    if (this.status.dataset.shows !== status) {
+      this.status.dataset.shows = status;
+      this.status.replaceChildren(...(!status ? [] : [app.shellError ? failureView(app.shellError, () => void app.start()) : loadingView()]));
+    }
+    this.updateTabs();
+
+    const bases = app.single ? [app.single] : app.tabs.map((tab) => tab.layer);
+    const live = new Set(bases.flatMap((layer) => layer.stack));
+    const visible = new Set(base?.stack);
+    for (const [layer, view] of this.layers) {
+      if (!live.has(layer)) {
+        this.layers.delete(layer);
+        view.remove();
+      }
+      const dialog = this.dialogs.get(layer);
+      if (dialog && !visible.has(layer)) {
+        this.dialogs.delete(layer);
+        dialog.close();
+        dialog.remove();
+      }
+    }
+    // A tab that nobody has opened has nothing to show.
+    for (const layer of visible) if (!this.layers.has(layer)) this.layers.set(layer, new LayerView(this.context, layer));
+    for (const [layer, view] of this.layers) {
+      view.update();
+      if (layer.parent) continue;
+      if (view.element.parentNode !== this.stage) this.stage.append(view.element);
+      setAttribute(view.element, "inert", layer !== base);
+    }
+    for (const layer of visible) if (layer.parent && !this.dialogs.has(layer)) this.present(layer);
+
+    const screen = app.visibleScreen;
+    document.title = [screen?.title, this.pageTitle].filter(Boolean).join(" – ");
+    if (screen && this.shown && screen !== this.shown) this.moveFocus(screen);
+    this.shown = screen;
+  }
+
+  remove() {
+    for (const dialog of this.dialogs.values()) dialog.close();
+    for (const view of this.layers.values()) view.remove();
+    this.root.remove();
+    document.title = this.pageTitle;
+  }
+
+  /** Keyboards and screen readers start at the new screen, not at the top of the page. */
+  private moveFocus(screen: Screen) {
+    const focused = document.activeElement;
+    const view = [...this.layers.values()].map((layer) => layer.screens.get(screen)).find(Boolean);
+    if (view && (!focused || focused === document.body || focused.closest("[inert]"))) view.focus();
+  }
+
+  private updateTabs() {
+    const { app, registry } = this.context;
+    this.tabBar.hidden = app.tabs.length < 2;
+    for (const [tab, link] of this.tabs) {
+      if (app.tabs.includes(tab)) continue;
+      link.remove();
+      this.tabs.delete(tab);
+    }
+    for (const tab of app.tabs) {
+      let link = this.tabs.get(tab);
+      if (!link) {
+        link = h("a", {
+          class: "h-tab", href: tab.url.href,
+          onclick: (event: MouseEvent) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            // Choosing the current tab goes back to its start.
+            void (tab.id === app.selectedTab ? app.setPath([], tab.layer) : app.select(tab.id));
+          },
+        });
+        this.tabs.set(tab, link);
+        this.tabBar.append(link);
+      }
+      setAttribute(link, "aria-current", tab.id === app.selectedTab && "page");
+      const { element } = tab;
+      const shows = JSON.stringify(element.attributes);
+      if (link.dataset.shows === shows) continue;
+      link.dataset.shows = shows;
+      const badge = element.get("badge");
+      link.replaceChildren(
+        h("span", { class: "h-tab-icon" }, registry.iconNamed(element.get("icon") ?? ""), badge && h("span", { class: "h-count" }, badge)),
+        h("span", {}, element.get("title") ?? ""),
+      );
+    }
+  }
+
+  private present(layer: Layer) {
+    const { app } = this.context;
+    const dismiss = () => void app.dismiss(layer.parent!);
+    let isOutside = false;
+    const dialog: HTMLDialogElement = h("dialog", {
+      class: `h-${layer.style}`, "aria-label": layer.root.title || undefined,
+      // The Escape key, or Android's back button.
+      oncancel: (event: Event) => {
+        if (event.target !== dialog) return;
+        event.preventDefault();
+        dismiss();
+      },
+      // Not when a drag that selects text ends outside.
+      onpointerdown: (event: Event) => (isOutside = event.target === dialog),
+      onclick: (event: Event) => isOutside && event.target === dialog && dismiss(),
+    }, this.layers.get(layer)!.element);
+    this.dialogs.set(layer, dialog);
+    this.root.append(dialog);
+    dialog.showModal();
+  }
+}
+
+/** One stack of screens. Those underneath keep their place. */
+class LayerView {
+  readonly element = h("div", { class: "h-layer" });
+  readonly screens = new Map<Screen, ScreenView>();
+
+  constructor(private context: Context, private layer: Layer) {
+    this.update();
+  }
+
+  update() {
+    const live = this.layer.screens;
+    for (const [screen, view] of this.screens) {
+      if (live.includes(screen)) continue;
+      this.screens.delete(screen);
+      view.remove();
+    }
+    const isFirst = this.screens.size === 0;
+    for (const [index, screen] of live.entries()) {
+      let view = this.screens.get(screen);
+      if (view) view.update();
+      else {
+        view = new ScreenView(this.context, screen, this.layer);
+        this.screens.set(screen, view);
+        if (!isFirst && index === live.length - 1) view.element.classList.add("h-entering");
+      }
+      if (this.element.children[index] !== view.element) this.element.insertBefore(view.element, this.element.children[index] ?? null);
+      setAttribute(view.element, "inert", index < live.length - 1);
+    }
+  }
+
+  remove() {
+    for (const view of this.screens.values()) view.remove();
+    this.element.remove();
+  }
+}

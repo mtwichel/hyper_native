@@ -68,11 +68,11 @@ goes: `primary`, `secondary`, `cancel`, `confirm`, `leading`, `bottom` or `title
 
 Because a placement is only a purpose, each platform draws it its own way:
 
-| | iOS | Android |
-| --- | --- | --- |
-| `cancel` | A text button | An X, unless the button has its own icon |
-| `secondary` | A "more" menu | An overflow menu |
-| `bottom` | A bottom toolbar, which hides the tab bar | One `style="primary"` button floats. Anything else gets a bottom bar. |
+| | iOS | Android | Web |
+| --- | --- | --- | --- |
+| `cancel` | A text button | An X, unless the button has its own icon | A text button |
+| `secondary` | A "more" menu | An overflow menu | A "more" menu |
+| `bottom` | A bottom toolbar, which hides the tab bar | One `style="primary"` button floats. Anything else gets a bottom bar. | A bottom bar |
 
 The Flutter client looks like the Android column on both systems, except that `cancel` is a
 text button on iOS.
@@ -186,7 +186,8 @@ therefore dismiss the sheet, switch to Orders and push the new order in one resp
 Going back is the client's job, and needs no request unless the screen it reveals is out of
 date. Android's back button and back gesture do the first of these that applies: pop a
 screen, dismiss the sheet, return to the first tab, leave the app. On iOS the same comes
-from swiping, the back button and the tab bar.
+from swiping, the back button and the tab bar. On the web it is
+[the browser's back button](#in-a-browser), the Escape key, or a click beside the sheet.
 
 The server never has to know what is on the user's screen. Closing something that has
 already gone does nothing.
@@ -208,6 +209,34 @@ sees them.
 
 HTTP redirects work as in a browser, but only within the app's own origin. A screen's URL is
 the last one in the chain. After anything but a `get`, use 303, which always becomes a `get`.
+
+## In a browser
+
+The web client follows the same rules, and adds what people expect of a web page.
+
+**Every screen has its own address**, the same one that its markup has. A server that has a web client
+answers a request that accepts `text/html` with the page, whatever the address, and the page then asks for
+the `<app>` and the screen. Both answers need `Vary: Accept`. Opening an address selects the tab
+that starts there. Any other screen is pushed in the tab whose `href` is the closest one above it, or
+else in the first tab. The address of a sheet opens as an ordinary screen, and
+`close="sheet"` then closes that screen. If the `<app>` came with a 401, the address waits until the user has signed in.
+
+**Anything that opens a screen is a link**, so it can be opened in a new tab or copied. This is one more
+reason why a `get` must never change anything.
+
+**The browser's back button closes** what was opened last: a screen, a sheet, or a change of tab. The
+forward button opens it again. The app's own back button and the browser's do the same. A screen that the server closed with
+`Nav-Close`, such as a form that was sent, is skipped both ways.
+
+**Reloading the page is the refresh.** The user returns to the same place, with what they had
+typed, as in [Reopening](#reopening). That lasts until they close the browser's tab.
+
+**Cookies** belong to the browser, and other sites can make it send them. Give a session cookie
+`SameSite=Lax` or `Strict`, so that no other site can send a form in the user's name. The TypeScript server's
+cookies are `Lax` unless you say otherwise.
+
+The client must come from the same origin as the server. It keeps no [copies](#the-on-device-cache),
+and so needs a connection to open.
 
 ## Signing in
 
@@ -388,7 +417,7 @@ all its times have passed. If the device's clock was moved back to before a copy
 Reopening works as described above, and saves no content of its own. Screens it brings back load like any
 others, so a copy can fill them. Swiping the app away forgets the stacks, but not the copies.
 
-In a browser, the Flutter client keeps no copies, and always asks the server.
+In a browser, neither the web client nor the Flutter one keeps copies. Both always ask the server.
 
 ### Not in the first version
 
@@ -408,8 +437,8 @@ registered for it. The `core` catalog has these.
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `text-field` `toggle` `picker` `stepper`
 
-`swipe-actions` can hold several buttons. The SwiftUI client shows them all. In the
-other two, a full swipe runs the first one for that edge, and the rest are only in the screen
+`swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
+client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen
 reader's menu. If an action
 matters, offer it somewhere else too.
 
@@ -435,7 +464,7 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | --- | --- |
 | `Accept` | `application/vnd.hyper+xml` |
 | `Hyper-Request` | `app`, `screen` or `fragment` |
-| `Hyper-Platform` | `ios` or `android`: the system, whichever client runs on it |
+| `Hyper-Platform` | `ios`, `android` or `web`: the system, whichever client runs on it |
 | `Hyper-Catalogs` | `core/1, coffee/1` |
 | `If-None-Match` | The `ETag` of the client's copy, if it has one |
 | `Cookie` | What the server set earlier |
@@ -462,5 +491,5 @@ must then list what it read in `Vary`.
 - Every action costs a round trip.
 - After reopening, lists start at their top. Only the Compose client also tries to keep the
   scroll position.
-- Not designed yet: deep links from outside the app, animation hints, server push, uploads
+- Not designed yet: deep links from outside the app, except on the web, animation hints, server push, uploads
   and changes made offline.

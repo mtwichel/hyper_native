@@ -45,6 +45,8 @@ export function inspector({ path = "/_inspect", limit = 200 } = {}): Middleware 
     const start = performance.now();
     const response = await next();
     const took = performance.now() - start;
+    // A file of the web client.
+    if (response.body instanceof Uint8Array) return response;
     exchanges.push({ id: ++lastId, at, took, method, path: url.pathname + url.search, request: { headers, body }, response });
     if (exchanges.length > limit) exchanges.shift();
     return response;

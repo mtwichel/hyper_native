@@ -1,0 +1,54 @@
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Middleware, RawResponse } from "./index.ts";
+
+const types: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".map": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+};
+
+/**
+ * Serves the web client from the same addresses as the screens.
+ *
+ * Whatever address a browser opens, it gets `index.html` from `folder`, which then asks for the
+ * screen at that address. Other files are at `path`.
+ */
+export function web({ folder, path = "/_web" }: { folder: string | URL; path?: string }): Middleware {
+  const root = normalize(folder instanceof URL ? fileURLToPath(folder) : folder);
+
+  return async ({ method, url, headers }, next): Promise<RawResponse> => {
+    const isPage = headers.accept?.includes("text/html") && !headers["hyper-request"];
+    const isFile = url.pathname.startsWith(`${path}/`);
+    if (method !== "GET" || (!isPage && !isFile)) {
+      const response = await next();
+      const vary = [response.headers.Vary ?? [], "Accept"].flat().join(", ");
+      return { ...response, headers: { ...response.headers, Vary: vary } };
+    }
+    const file = isFile ? asFile(root, url.pathname.slice(path.length)) : join(root, "index.html");
+    const type = file && types[extname(file)];
+    const body = type ? await readFile(file).catch(() => undefined) : undefined;
+    if (!body) return { status: 404, headers: {} };
+    return { status: 200, headers: { "Content-Type": type!, "Cache-Control": "no-cache", Vary: "Accept" }, body };
+  };
+}
+
+/** Undefined for anything outside the folder. */
+function asFile(root: string, path: string) {
+  try {
+    const file = join(root, decodeURIComponent(path));
+    if (file.startsWith(root.endsWith(sep) ? root : root + sep) && !file.includes("\0")) return file;
+  } catch {
+    // Not an address.
+  }
+}

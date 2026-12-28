@@ -14,7 +14,8 @@ Two sources tell you everything: what is on the screen, and what went over the n
    another, and never stop one you didn't start.
 2. Client: `./ios/run.sh ["iPhone 17"]`, `./android/run.sh` (needs a running emulator or phone) or
    `./flutter/run.sh -d <device>`, which keeps running, so put it in the background.
-3. After a server change, pull to refresh or reopen the app. Rebuild only for a new component.
+   The web client needs only the server: open `http://localhost:<port>`, at phone and desktop size.
+3. After a server change, pull to refresh, reopen the app or reload the page. Rebuild only for a new component.
 
 To only check that they build:
 
@@ -30,7 +31,11 @@ To only check that they build:
 (cd flutter && flutter analyze && flutter build apk --debug)
 ```
 
-Look at the app with whatever this session has: a simulator or Maestro tool, or
+```bash
+npm run check && node web/build.mjs
+```
+
+Look at the app with whatever this session has: a simulator, browser or Maestro tool, or
 
 ```bash
 xcrun simctl io booted screenshot screen.png
@@ -66,9 +71,10 @@ curl -i -X POST localhost:4100/items -d 'title=Hello'
 | Another screen shows old data | It is in no `groups`, or the change doesn't `invalidates` them |
 | The sheet stays open after saving | The reply lacks `close: "sheet"`, or its status is an error |
 | "Unknown component" | That client's registry. Use the `add-component` skill |
+| The browser shows a 404, or an old version | `web/dist` is missing or old. Run `node web/build.mjs` |
 | The app uses an old address | The server URL is built in. Run `run.sh` again |
 
-Client logs: `adb logcat -d | grep HyperNative` or
+Client logs: the browser's console, `adb logcat -d | grep HyperNative` or
 `xcrun simctl spawn booted log show --last 2m --predicate 'subsystem == "HyperNative"'`.
 
 Fix the cause on the server when you can: every installed app gets it at once. When you are

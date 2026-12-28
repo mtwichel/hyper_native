@@ -1,0 +1,22 @@
+{
+  "name": "hyper-native-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./style.css": "./src/style.css"
+  },
+  "description": "The web client of hyper_native: a server sends markup, and this draws it with your components",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mtwichel/hyper_native.git",
+    "directory": "web"
+  },
+  "sideEffects": ["*.css"],
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "devDependencies": { "@types/jsdom": "^28.0.0", "jsdom": "^29.0.0", "tsx": "^4.19.0" }
+}

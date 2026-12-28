@@ -1,0 +1,160 @@
+import { h, setAttribute, setText } from "./dom.ts";
+import type { Component, Node, Registry } from "./registry.ts";
+
+/** How long to wait for the next key before asking the server. */
+const typingDelay = 300;
+let lastId = 0;
+const newId = () => `h-${++lastId}`;
+
+function setValue(field: HTMLInputElement | HTMLSelectElement, value: string) {
+  // Even the same value would move the cursor.
+  if (field.value !== value) field.value = value;
+}
+
+/** What is wrong with an input, read aloud with it. */
+function errorText(node: Node, field: HTMLElement) {
+  const element = h("p", { class: "h-error", id: newId() });
+  const update = () => {
+    const error = node.string("error");
+    setText(element, error ?? "");
+    element.hidden = !error;
+    setAttribute(field, "aria-invalid", error && "true");
+    setAttribute(field, "aria-describedby", error && element.id);
+  };
+  return { element, update };
+}
+
+const textField: Component = (node) => {
+  const input = h("input", {
+    class: "h-input",
+    oninput: () => node.enter(input.value, typingDelay),
+    onkeydown: (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      node.context.app.submitFrom(node.element, node.screen);
+    },
+  });
+  const label = h("span", { class: "h-input-label" });
+  const error = errorText(node, input);
+  const update = () => {
+    const kind = node.string("kind");
+    const [name, placeholder] = [node.string("label"), node.string("placeholder")];
+    setAttribute(input, "type", kind === "password" || kind === "email" ? kind : "text");
+    setAttribute(input, "inputmode", kind === "number" ? "decimal" : undefined);
+    setAttribute(input, "autocapitalize", kind === "email" ? "none" : undefined);
+    setAttribute(input, "name", node.string("name"));
+    setAttribute(input, "placeholder", placeholder);
+    setAttribute(input, "aria-label", name === undefined ? placeholder : undefined);
+    setText(label, name ?? "");
+    label.hidden = !name;
+    setValue(input, node.value);
+    error.update();
+  };
+  update();
+  return { element: h("div", { class: "h-field h-pad" }, h("label", {}, label, input), error.element), update };
+};
+
+const toggle: Component = (node) => {
+  const input = h("input", {
+    type: "checkbox", role: "switch", class: "h-switch",
+    onchange: () => (node.value = String(input.checked)),
+  });
+  const label = h("span", { class: "h-grow" });
+  const error = errorText(node, input);
+  const update = () => {
+    input.checked = node.value === "true";
+    setText(label, node.string("label") ?? "");
+    error.update();
+  };
+  update();
+  return { element: h("div", { class: "h-field h-pad" }, h("label", { class: "h-setting" }, label, input), error.element), update };
+};
+
+const picker: Component = (node) => {
+  const element = h("div", { class: "h-field h-pad" });
+  const group = newId();
+  let drawnFor: unknown;
+  let show = () => {};
+  const draw = () => {
+    const options = node.element.children.filter((child) => child.tag === "option")
+      .map((option) => ({ value: option.get("value") ?? "", label: option.get("label") ?? "" }));
+    const label = node.string("label") ?? "";
+    const style = node.string("style");
+    if (style !== "segmented" && style !== "inline") {
+      const select = h("select", { class: "h-select", onchange: () => (node.value = select.value) },
+        ...options.map(({ value, label }) => h("option", { value }, label)));
+      const error = errorText(node, select);
+      error.update();
+      show = () => setValue(select, node.value);
+      element.replaceChildren(h("label", { class: "h-setting" }, h("span", { class: "h-grow" }, label), select), error.element);
+      return;
+    }
+    const inputs = options.map(({ value }) => h("input", { type: "radio", name: group, value, onchange: () => (node.value = value) }));
+    const field = h("div", { class: `h-${style}`, role: "radiogroup", "aria-label": label },
+      ...options.map((option, index) => h("label", {}, inputs[index], h("span", {}, option.label))));
+    const error = errorText(node, field);
+    error.update();
+    show = () => inputs.forEach((input) => (input.checked = input.value === node.value));
+    element.replaceChildren(...(label && style === "inline" ? [h("p", { class: "h-input-label" }, label)] : []), field, error.element);
+  };
+  const update = () => {
+    if (drawnFor !== node.element) {
+      const focused = [...element.querySelectorAll<HTMLElement>("select, input")].indexOf(document.activeElement as HTMLElement);
+      draw();
+      if (focused >= 0) element.querySelectorAll<HTMLElement>("select, input")[focused]?.focus();
+    }
+    drawnFor = node.element;
+    show();
+  };
+  update();
+  return { element, update };
+};
+
+const stepper: Component = (node) => {
+  const change = (by: number) => () => (node.value = String(current() + by));
+  const current = () => Number.parseInt(node.value) || 0;
+  const less = h("button", { type: "button", class: "h-step", onclick: change(-1) }, "−");
+  const more = h("button", { type: "button", class: "h-step", onclick: change(1) }, "+");
+  const label = h("span", { class: "h-grow" });
+  const value = h("output", {});
+  const steps = h("div", { class: "h-stepper", role: "group" }, less, value, more);
+  const error = errorText(node, steps);
+  const update = () => {
+    const name = node.string("label") ?? "";
+    setText(label, name);
+    setText(value, String(current()));
+    setAttribute(steps, "aria-label", name);
+    setAttribute(less, "aria-label", `Decrease ${name}`);
+    setAttribute(more, "aria-label", `Increase ${name}`);
+    less.disabled = current() <= (node.number("min") ?? 0);
+    more.disabled = current() >= (node.number("max") ?? Infinity);
+    error.update();
+  };
+  update();
+  return { element: h("div", { class: "h-field h-pad" }, h("div", { class: "h-setting" }, label, steps), error.element), update };
+};
+
+/** Part of the screen's bar. */
+const search: Component = (node) => {
+  const input = h("input", {
+    type: "search", class: "h-input", enterkeyhint: "search",
+    oninput: () => node.enter(input.value, input.value ? typingDelay : 0),
+  });
+  const update = () => {
+    setAttribute(input, "name", node.string("name"));
+    setAttribute(input, "placeholder", node.string("placeholder"));
+    setAttribute(input, "aria-label", node.string("placeholder") ?? "Search");
+    setValue(input, node.value);
+  };
+  update();
+  return { element: h("div", { class: "h-search", role: "search" }, node.context.registry.iconNamed("search"), input), update };
+};
+
+export function registerInputs(registry: Registry) {
+  registry
+    .input("search", search)
+    .input("text-field", textField)
+    .input("toggle", toggle, () => "false")
+    .input("picker", picker, (picker) => picker.children.find((child) => child.tag === "option")?.get("value") ?? "")
+    .input("stepper", stepper, (stepper) => stepper.get("min") ?? "0");
+}

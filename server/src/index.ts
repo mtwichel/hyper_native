@@ -75,7 +75,7 @@ export interface RawRequest {
 export interface RawResponse {
   status: number;
   headers: Record<string, string | string[]>;
-  body?: string;
+  body?: string | Uint8Array;
 }
 
 /** Runs around every request. It can answer by itself, or change what `next` returns. */

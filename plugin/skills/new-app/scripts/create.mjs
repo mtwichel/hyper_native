@@ -22,12 +22,12 @@ const { values } = parseArgs({
   },
 });
 const { name, id, port } = values;
-if (!name || !id || !values.clients) fail('Usage: create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter [--dir path] [--port 4100]');
+if (!name || !id || !values.clients) fail('Usage: create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter,web [--dir path] [--port 4100]');
 if (!/^[A-Za-z][A-Za-z0-9 ]*$/.test(name)) fail("--name: use letters, digits and spaces, starting with a letter. You can change what users see later.");
 if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(id)) fail("--id: use lowercase parts joined by dots, such as com.example.tripnotes.");
 if (!/^\d{4,5}$/.test(port)) fail("--port: use a number such as 4100.");
 const clients = values.clients.split(",").map((client) => client.trim());
-for (const client of clients) if (!["ios", "android", "flutter"].includes(client)) fail(`--clients: unknown client "${client}".`);
+for (const client of clients) if (!["ios", "android", "flutter", "web"].includes(client)) fail(`--clients: unknown client "${client}".`);
 
 const words = name.trim().split(/ +/);
 const slug = words.join("-").toLowerCase();
@@ -46,11 +46,12 @@ const replacements = {
   __VERSION__: version,
   __GIT__: process.env.HYPER_NATIVE_GIT ?? `${repository}.git`,
   __NPM__: process.env.HYPER_NATIVE_NPM ?? `${repository}/releases/download/v${version}/hyper-native-${version}.tgz`,
+  __NPM_WEB__: process.env.HYPER_NATIVE_WEB ?? `${repository}/releases/download/v${version}/hyper-native-web-${version}.tgz`,
   __MAVEN__: process.env.HYPER_NATIVE_MAVEN ?? "https://raw.githubusercontent.com/mtwichel/hyper_native/maven",
   __CLIENTS__: clients.map((client) => `\`${client}/\``).join(", "),
-  __RUN__: clients.map((client) => `\`./${client}/run.sh\``).join(" or "),
+  __RUN__: clients.map((client) => (client === "web" ? `open http://localhost:${port} in a browser` : `\`./${client}/run.sh\``)).join(" or "),
 };
-const fill = (text) => text.replace(/__[A-Z]+__/g, (token) => replacements[token] ?? token);
+const fill = (text) => text.replace(/__[A-Z_]+?__/g, (token) => replacements[token] ?? token);
 
 function copy(from, to) {
   for (const file of readdirSync(from)) {
@@ -114,11 +115,27 @@ function finishFlutter() {
     .replace("<viewController id=", '<viewController restorationIdentifier="flutter" id='));
 }
 
+/** The server serves the web client, so it changes too. */
+function finishWeb() {
+  edit("package.json", "hyper-native-web", (text) => {
+    const json = JSON.parse(text);
+    json.scripts.dev = `node web/build.mjs && (node web/build.mjs --watch & ${json.scripts.dev})`;
+    json.scripts.start = `node web/build.mjs && ${json.scripts.start}`;
+    json.scripts.check += " && tsc --noEmit -p web";
+    json.dependencies = { esbuild: "^0.28.0", ...json.dependencies, "hyper-native-web": replacements.__NPM_WEB__ };
+    return JSON.stringify(json, null, 2) + "\n";
+  });
+  edit("server/src/main.ts", "app.use(web(", (text) => text
+    .replace('from "hyper-native/inspector";\n', '$&import { web } from "hyper-native/web";\n')
+    .replace("await app.listen", 'app.use(web({ folder: new URL("../../web/dist", import.meta.url) }));\n$&'));
+}
+
 mkdirSync(dir, { recursive: true });
 if (clients.includes("flutter")) createFlutter();
 copy(join(here, "../template/base"), dir);
 for (const client of clients) copy(join(here, "../template", client), dir);
 if (clients.includes("flutter")) finishFlutter();
+if (clients.includes("web")) finishWeb();
 if (clients.includes("android")) {
   const kotlin = join(dir, "android/app/src/main/kotlin");
   mkdirSync(join(kotlin, ...id.split(".")), { recursive: true });
@@ -126,4 +143,4 @@ if (clients.includes("android")) {
 }
 
 console.log(`Created ${name} in ${relative(process.cwd(), dir) || "."}, with hyper_native ${version}.
-Next: npm install, npm test, npm run dev, then ${clients.map((client) => `./${client}/run.sh`).join(" or ")}`);
+Next: npm install, npm test, npm run dev, then ${clients.map((client) => (client === "web" ? `http://localhost:${port}` : `./${client}/run.sh`)).join(" or ")}`);

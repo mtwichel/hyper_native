@@ -1,0 +1,152 @@
+import type { HyperApp } from "../core/app.ts";
+import type { HyperElement } from "../core/element.ts";
+import type { Screen } from "../core/navigation.ts";
+import { registerCore } from "./components.ts";
+import { svgIcon } from "./dom.ts";
+import { coreIcons } from "./icons.ts";
+import type { Children } from "./view.ts";
+
+/** A component that keeps its HTML element when the server changes it. */
+export interface Drawn {
+  element: HTMLElement | SVGElement;
+  /** Shows what `node` holds now. Without it, the component is drawn anew after every change. */
+  update?: (node: Node) => void;
+  /** Runs when the component has left the page. */
+  remove?: () => void;
+}
+
+/** Draws an element. Anything that ends up as an HTML element works, so any framework does too. */
+export type Component = (node: Node) => HTMLElement | SVGElement | Drawn;
+
+/** The components the server can name. */
+export class Registry {
+  readonly catalogs: string[];
+  /** Each input's value when the server gave none. */
+  readonly inputs = new Map<string, (element: HyperElement) => string>();
+  private components = new Map<string, { draw: Component; handlesTaps: boolean }>();
+  private icons = new Map(Object.entries(coreIcons));
+
+  /**
+   * Starts with the core catalog. `catalog` names yours, such as `coffee/1`, so the server can
+   * tell which components this version of the app has.
+   */
+  constructor(catalog?: string) {
+    this.catalogs = ["core/1", ...(catalog ? [catalog] : [])];
+    registerCore(this);
+  }
+
+  /**
+   * Draws a tag with a component of yours.
+   *
+   * If the server gives the element something to do, the whole component becomes a link or a
+   * button. Pass `handlesTaps` to call `node.perform()` yourself instead.
+   */
+  component(tag: string, draw: Component, { handlesTaps = false } = {}) {
+    this.components.set(tag, { draw, handlesTaps });
+    return this;
+  }
+
+  /**
+   * Draws a tag that has a value, sent with the form it is in. Use `node.value`.
+   *
+   * `initial` is its value when the server gave none.
+   */
+  input(tag: string, draw: Component, initial: (element: HyperElement) => string = () => "") {
+    this.inputs.set(tag, initial);
+    return this.component(tag, draw, { handlesTaps: true });
+  }
+
+  /** `path` is the path data of a 24 by 24 SVG. */
+  icon(name: string, path: string) {
+    this.icons.set(name, path);
+    return this;
+  }
+
+  lookUp(tag: string) {
+    return this.components.get(tag);
+  }
+
+  /** The icon with a name, or a question mark if this version of the app lacks it. */
+  iconNamed(name: string | undefined): SVGElement | undefined {
+    return name === undefined ? undefined : svgIcon(this.icons.get(name) ?? this.icons.get("question")!);
+  }
+}
+
+/** What everything on the page shares. */
+export interface Context {
+  app: HyperApp;
+  registry: Registry;
+  isDebug: boolean;
+}
+
+/** What a component gets: its element, and the one thing it can do. Always up to date. */
+export class Node {
+  constructor(
+    public element: HyperElement,
+    readonly screen: Screen,
+    readonly context: Context,
+    /** Whether it is a row of a list itself, rather than inside one. */
+    readonly isRow = false,
+    private children?: Children,
+  ) {}
+
+  string(name: string): string | undefined {
+    return this.element.get(name);
+  }
+  number(name: string): number | undefined {
+    const text = this.element.get(name);
+    const number = text?.trim() ? Number(text) : NaN;
+    return Number.isFinite(number) ? number : undefined;
+  }
+  boolean(name: string) {
+    return this.element.get(name) === "true";
+  }
+  get text() {
+    return this.element.text;
+  }
+  /** Resolves an address against the screen's own. Undefined unless it is `http` or `https`. */
+  url(name: string): URL | undefined {
+    const url = URL.parse(this.element.get(name) ?? "", this.screen.url);
+    return this.element.get(name) !== undefined && url && /^https?:$/.test(url.protocol) ? url : undefined;
+  }
+  icon(name: string) {
+    return this.context.registry.iconNamed(this.element.get(name));
+  }
+
+  /** Whether this element's request is running. */
+  get isBusy() {
+    return this.screen.busy.has(this.element.uid);
+  }
+
+  /** Runs what the server gave this element to do. */
+  perform() {
+    void this.context.app.tap(this.element, this.screen);
+  }
+
+  /** Draws the elements inside this one into `container`, and keeps them up to date. Call it in `update` too. */
+  fill(container: HTMLElement, elements: readonly HyperElement[] = this.element.children) {
+    this.children?.fill(container, elements);
+  }
+
+  /** The same for rows of a list. `prefix` keeps those of different groups apart. */
+  fillRows(container: HTMLElement, elements: readonly HyperElement[], prefix: string) {
+    this.children?.fill(container, elements, { areRows: true, prefix });
+  }
+
+  /** The same for another element of this screen. */
+  at(element: HyperElement) {
+    return new Node(element, this.screen, this.context);
+  }
+
+  /** An input's value, as the server will get it. */
+  get value() {
+    return this.context.app.value(this.element, this.screen);
+  }
+  set value(value: string) {
+    this.enter(value);
+  }
+  /** Sets the value, and waits `delay` milliseconds for another one before it saves itself. */
+  enter(value: string, delay = 0) {
+    this.context.app.enter(value, this.element, this.screen, delay);
+  }
+}

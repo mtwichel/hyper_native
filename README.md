@@ -1,8 +1,8 @@
 # hyper_native
 
 [htmx](https://htmx.org)'s model for native apps. A server answers requests with markup, and
-a thin client draws it with real native components: SwiftUI, Jetpack Compose and Flutter today,
-with the web to follow. You register your own components, and the server uses them by
+a thin client draws it with real native components: SwiftUI, Jetpack Compose and Flutter,
+or plain HTML elements on the web. You register your own components, and the server uses them by
 name. "hyper_native" is a working name.
 
 ```xml
@@ -35,6 +35,11 @@ registry.component(
 );
 ```
 
+```ts
+registry.component("drink-card", (node) =>
+  h("div", { class: "drink-card" }, node.string("name"), node.string("price")));
+```
+
 ## Make an app with it
 
 With [Claude Code](https://claude.com/claude-code), install the plugin and say what you want:
@@ -51,7 +56,7 @@ and knows how to build screens, add native components, and check its work in the
 same without Claude:
 
 ```bash
-node plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter
+node plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter,web
 ```
 
 To add a package to a project you have, take the version from the latest
@@ -63,6 +68,7 @@ To add a package to a project you have, take the version from the latest
 | SwiftUI | Add the package `https://github.com/mtwichel/hyper_native`, product `HyperNative` |
 | Compose | `io.github.mtwichel:hyper-native:0.1.0`, from the Maven repository `https://raw.githubusercontent.com/mtwichel/hyper_native/maven` |
 | Flutter | `git: { url: https://github.com/mtwichel/hyper_native.git, path: flutter, ref: v0.1.0 }` |
+| Web, from 0.2.0 | `npm install https://github.com/mtwichel/hyper_native/releases/download/v0.2.0/hyper-native-web-0.2.0.tgz` |
 
 ## What is here
 
@@ -74,8 +80,9 @@ To add a package to a project you have, take the version from the latest
 | `swift/` | The SwiftUI client. It never mentions coffee. iOS 18 and later, no dependencies. |
 | `android/` | The Jetpack Compose client, with the same rules and the same tests. Android 8 and later. |
 | `flutter/` | The Flutter client, with Material widgets on both iOS and Android, and the same tests again. |
+| [`web/`](web/README.md) | The web client, for phones and desktops: plain TypeScript, no framework, no dependencies, and the same tests. |
 | `plugin/` | The Claude Code plugin, with the templates for new apps. |
-| `examples/coffee/` | A coffee shop: one server, and an iOS, an Android and a Flutter app that are each only a URL and four components. |
+| `examples/coffee/` | A coffee shop: one server, and an iOS, an Android, a Flutter and a web app that are each only a URL and four components. |
 
 ## Opening at once, and offline
 
@@ -120,7 +127,7 @@ npm install
 npm run coffee
 ```
 
-In another terminal, any of:
+The web app is now at http://localhost:4100. For the others, in another terminal, any of:
 
 ```bash
 ./examples/coffee/ios/run.sh
@@ -137,7 +144,7 @@ In another terminal, any of:
 The Android script needs a running emulator or a connected phone, and the Flutter script
 either that or a running simulator. You can also open
 `examples/coffee/ios/Coffee.xcodeproj` in Xcode, or `android/` in Android Studio. Edit
-`examples/coffee/server/src/views.tsx` and pull to refresh: the app changes without a rebuild.
+`examples/coffee/server/src/views.tsx` and pull to refresh, or reload the page: the app changes without a rebuild.
 The shop's data is in memory, so it resets when the server restarts.
 
 ### See the requests
@@ -156,9 +163,22 @@ It shows everything users send, passwords included, and has no sign-in. Leave it
 production, as `npm start` does. `app.use` takes your own middleware too: a function that gets
 the request and `next`, and returns a response.
 
+### Serve the web app
+
+The server gives a browser the page, and the page asks the same address for the screen:
+
+```ts
+import { web } from "hyper-native/web";
+
+app.use(web({ folder: new URL("../../web/dist", import.meta.url) }));
+```
+
+After changing the web app's own code, run `npm --workspace coffee-web run build`. What a browser adds, such as
+links and the back button, is in [the protocol](docs/protocol.md#in-a-browser).
+
 ### Host it
 
-A host such as [Railway](https://railway.com) can run the server with `npm start`. It has no accounts:
+A host such as [Railway](https://railway.com) can run the server and the web app with `npm start`. It has no accounts:
 everyone who can reach it shares one bag. Put its address in `examples/coffee/railway-url`, and
 give any of the three scripts `--railway` first to use it instead of localhost:
 

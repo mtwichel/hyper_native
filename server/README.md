@@ -12,6 +12,9 @@ app.get("/home", () => <screen title="Home"><text>Hello</text></screen>);
 await app.listen(4100);
 ```
 
+`app.use(web({ folder }))`, from `hyper-native/web`, also serves a
+[web client](https://github.com/mtwichel/hyper_native/tree/main/web) from the same addresses.
+
 `reply(markup, { cookies: { session: { value, maxAge } } })` sets a cookie, and `null` deletes one.
 `new HyperServer({ auth })` asks for a user on every route except those added to `app.public`.
 

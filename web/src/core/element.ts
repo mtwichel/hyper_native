@@ -1,0 +1,181 @@
+/** One tag from the server. It never changes: a swap makes a new tree around the parts that stay. */
+export class HyperElement {
+  private static lastUid = 0;
+
+  private constructor(
+    readonly tag: string,
+    readonly attributes: Readonly<Record<string, string>>,
+    readonly children: readonly HyperElement[],
+    readonly text: string,
+    /**
+     * Different for every element ever parsed, so state kept under it (a draft, a running
+     * request) goes away when the server replaces the element.
+     */
+    readonly uid: number,
+  ) {}
+
+  /** Throws a `ProtocolError` if `xml` is not one XML element. */
+  static parse(xml: string): HyperElement {
+    const parsed = new DOMParser().parseFromString(xml, "application/xml");
+    const error = parsed.querySelector("parsererror");
+    if (error) throw new ProtocolError(error.textContent ?? "The markup is not XML.");
+    return HyperElement.from(parsed.documentElement);
+  }
+
+  private static from(xml: Element): HyperElement {
+    // Without a prototype, so that `constructor` is not an attribute of everything.
+    const attributes: Record<string, string> = Object.create(null);
+    for (const { name, value } of xml.attributes) attributes[name] = value;
+    let text = "";
+    for (const node of xml.childNodes) {
+      if (node.nodeType === 3 || node.nodeType === 4) text += node.nodeValue;
+    }
+    return new HyperElement(xml.nodeName, attributes, [...xml.children].map(HyperElement.from), text.trim(), ++HyperElement.lastUid);
+  }
+
+  get(name: string): string | undefined {
+    return this.attributes[name];
+  }
+  get id() {
+    return this.attributes.id as string | undefined;
+  }
+
+  with(change: { attributes?: Record<string, string>; children?: readonly HyperElement[]; text?: string }) {
+    const { attributes = this.attributes, children = this.children, text = this.text } = change;
+    return new HyperElement(this.tag, attributes, children, text, this.uid);
+  }
+
+  /** The first match, from this element down. */
+  first(matches: (element: HyperElement) => boolean): HyperElement | undefined {
+    if (matches(this)) return this;
+    for (const child of this.children) {
+      const found = child.first(matches);
+      if (found) return found;
+    }
+  }
+
+  // Controls
+
+  /** The method and the address. */
+  get request(): { method: string; address: string } | undefined {
+    for (const method of ["get", "post", "put", "patch", "delete"]) {
+      const address = this.attributes[method];
+      if (address !== undefined) return { method: method.toUpperCase(), address };
+    }
+  }
+  get open() {
+    return oneOf(openStyles, this.attributes.open);
+  }
+  get close() {
+    return oneOf(closeScopes, this.attributes.close);
+  }
+  /** How often, in milliseconds, for `every 5s`. */
+  get trigger(): "tap" | "change" | "appear" | number | undefined {
+    const text = this.attributes.trigger;
+    if (text === "tap" || text === "change" || text === "appear") return text;
+    const seconds = Number(/^every (\d+(?:\.\d+)?)s$/.exec(text ?? "")?.[1]);
+    return seconds >= 0.5 ? Math.round(seconds * 1000) : undefined;
+  }
+  /** Whether a tap on this element does something. */
+  get isTappable() {
+    const { trigger } = this;
+    if ((trigger !== undefined && trigger !== "tap") || this.tag === "form") return false;
+    return this.request !== undefined || this.close !== undefined || this.attributes.submit !== undefined;
+  }
+
+  // Swaps
+
+  /**
+   * This tree with content placed at the first match, or undefined if there was none.
+   *
+   * The root itself can be filled but not replaced or removed.
+   */
+  swap(target: Target, style: SwapStyle, content: readonly HyperElement[]): HyperElement | undefined {
+    if (target(this)) return this.fill(style, content);
+    return this.changeOne((child) => {
+      if (!target(child)) {
+        const swapped = child.swap(target, style, content);
+        return swapped && [swapped];
+      }
+      switch (style) {
+        case "outer": return content;
+        case "before": return [...content, child];
+        case "after": return [child, ...content];
+        case "delete": return [];
+        default: return [child.fill(style, content)!];
+      }
+    });
+  }
+
+  private fill(style: SwapStyle, content: readonly HyperElement[]) {
+    switch (style) {
+      case "inner": return this.with({ children: content, text: "" });
+      case "append": return this.with({ children: [...this.children, ...content] });
+      case "prepend": return this.with({ children: [...content, ...this.children] });
+      case "none": return this;
+    }
+  }
+
+  /** Applies an `<update>` found in a response. Undefined if its target isn't here. */
+  apply(update: HyperElement): HyperElement | undefined {
+    const target = parseTarget(update.get("target"), update);
+    if (!target) return;
+    const style = oneOf(swapStyles, update.get("swap"));
+    if (update.children.length || style) return this.swap(target, style ?? "outer", update.children);
+    return this.setAttributes(target, update);
+  }
+
+  private setAttributes(target: Target, update: HyperElement): HyperElement | undefined {
+    if (target(this)) return this.withAttributesOf(update);
+    return this.changeOne((child) => {
+      const changed = child.setAttributes(target, update);
+      return changed && [changed];
+    });
+  }
+
+  /** An empty value removes the attribute. */
+  withAttributesOf(update: HyperElement) {
+    const attributes: Record<string, string> = Object.assign(Object.create(null), this.attributes);
+    for (const [name, value] of Object.entries(update.attributes)) {
+      if (name === "target") continue;
+      if (value) attributes[name] = value;
+      else delete attributes[name];
+    }
+    return this.with({ attributes });
+  }
+
+  private changeOne(change: (child: HyperElement) => readonly HyperElement[] | undefined) {
+    for (const [index, child] of this.children.entries()) {
+      const replacement = change(child);
+      if (replacement) {
+        return this.with({ children: [...this.children.slice(0, index), ...replacement, ...this.children.slice(index + 1)] });
+      }
+    }
+  }
+}
+
+const openStyles = ["push", "sheet", "cover", "replace", "browser"] as const;
+const closeScopes = ["screen", "sheet", "root"] as const;
+export const swapStyles = ["outer", "inner", "append", "prepend", "before", "after", "delete", "none"] as const;
+export type OpenStyle = (typeof openStyles)[number];
+export type CloseScope = (typeof closeScopes)[number];
+export type SwapStyle = (typeof swapStyles)[number];
+
+const oneOf = <T extends string>(values: readonly T[], text: string | null | undefined) => values.find((value) => value === text);
+export const parseOpen = (text: string) => oneOf(openStyles, text);
+export const parseClose = (text: string | null) => oneOf(closeScopes, text);
+export const parseSwap = (text: string | undefined) => oneOf(swapStyles, text);
+
+export type Target = (element: HyperElement) => boolean;
+
+/** Reads `#id`, or `this` for the element that carries it. */
+export function parseTarget(text: string | undefined, on: HyperElement): Target | undefined {
+  if (text === "this") return (element) => element.uid === on.uid;
+  if (text?.startsWith("#")) {
+    const id = text.slice(1);
+    return (element) => element.id === id;
+  }
+}
+
+/** The server broke the protocol. */
+export class ProtocolError extends Error {}

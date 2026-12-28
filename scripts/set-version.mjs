@@ -7,14 +7,17 @@ const places = {
   "plugin/.claude-plugin/plugin.json": /("version": ")[^"]+/,
   "flutter/pubspec.yaml": /(^version: ).+/m,
   "android/gradle.properties": /(^hyper\.version=).+/m,
-  "package-lock.json": /("server": \{\s*"name": "hyper-native",\s*"version": ")[^"]+/,
+  "web/package.json": /("version": ")[^"]+/,
 };
 for (const [file, pattern] of Object.entries(places)) {
   const text = readFileSync(file, "utf8");
   if (!pattern.test(text)) throw new Error(`No version in ${file}`);
   writeFileSync(file, text.replace(pattern, (_, before) => before + version));
 }
+const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+for (const folder of ["server", "web"]) lock.packages[folder].version = version;
+writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
 // The install instructions name it in several places.
 const readme = readFileSync("README.md", "utf8");
-writeFileSync("README.md", readme.replace(/(\/v|hyper-native[-:]|ref: v)\d+\.\d+\.\d+/g, (_, before) => before + version));
+writeFileSync("README.md", readme.replace(/(\/v|hyper-native(?:-web)?[-:]|ref: v)\d+\.\d+\.\d+/g, (_, before) => before + version));
 copyFileSync("docs/protocol.md", "plugin/skills/build-feature/references/protocol.md");

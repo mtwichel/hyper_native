@@ -44,6 +44,14 @@ token = { isRejected -> FirebaseAuth.getInstance().currentUser?.getIdToken(isRej
 token: (isRejected) => FirebaseAuth.instance.currentUser?.getIdToken(isRejected),
 ```
 
+```ts
+// Package firebase. const auth = getAuth(initializeApp(…)), before mount.
+token: async (isRejected) => {
+  await auth.authStateReady();
+  return auth.currentUser?.getIdToken(isRejected);
+}
+```
+
 Register each app in the Firebase console with its app id, and add the file it gives you:
 `GoogleService-Info.plist` in `ios/App/`, `google-services.json` in `android/app/`. For Flutter,
 `flutterfire configure` does both. The Swift and Kotlin projects are ordinary, so follow Firebase's

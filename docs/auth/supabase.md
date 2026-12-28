@@ -90,7 +90,16 @@ token: (isRejected) async {
 }
 ```
 
-These calls were compiled against Supabase's libraries in December 2026. If one no longer
+```ts
+// Package @supabase/supabase-js. getSession refreshes an expired one.
+token: async (isRejected) => {
+  const { data } = await supabase.auth.getSession();
+  if (!isRejected || !data.session) return data.session?.access_token;
+  return (await supabase.auth.refreshSession()).data.session?.access_token;
+}
+```
+
+The Swift, Kotlin and Dart calls were compiled against Supabase's libraries in December 2026. If one no longer
 compiles, look up `auth` in the reference for that library and version.
 
 Google and Apple sign-in return to the app through a link, such as `com.example.app://sign-in`. Add

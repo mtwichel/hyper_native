@@ -1,0 +1,5 @@
+/* The theme. All the variables are at the top of hyper-native-web/style.css. */
+:root {
+  --hyper-accent: light-dark(#3f51b5, #a5b1ff);
+  --hyper-on-accent: light-dark(#fff, #10153a);
+}
