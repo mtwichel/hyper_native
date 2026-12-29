@@ -258,3 +258,30 @@ test("every built-in component is there", async () => {
   const registry = new Registry();
   for (const name of names.split(" ")) assert.ok(registry.lookUp(name), name);
 });
+
+test("the app fits above the on-screen keyboard", async () => {
+  const viewport = Object.assign(new window.EventTarget(), { height: innerHeight, offsetTop: 0, scale: 1 });
+  Object.assign(window, { visualViewport: viewport });
+  window.HTMLElement.prototype.scrollIntoView = () => {};
+  Object.defineProperty(document.documentElement, "clientHeight", { value: innerHeight, configurable: true });
+  const change = (values: Partial<typeof viewport>) => {
+    Object.assign(viewport, values);
+    viewport.dispatchEvent(new window.Event("resize"));
+  };
+  try {
+    await open();
+    const root = host.querySelector<HTMLElement>(".h-app")!;
+    const isFitted = () => root.classList.contains("h-keyboard");
+    change({ height: innerHeight - 300, offsetTop: 40 });
+    assert.ok(isFitted());
+    assert.equal(root.style.getPropertyValue("--h-view-height"), `${innerHeight - 300}px`);
+    assert.equal(root.style.getPropertyValue("--h-view-top"), "40px");
+    // Zooming in is not a keyboard.
+    change({ scale: 2 });
+    assert.ok(!isFitted());
+    change({ height: innerHeight, scale: 1 });
+    assert.ok(!isFitted());
+  } finally {
+    Object.assign(window, { visualViewport: undefined });
+  }
+});

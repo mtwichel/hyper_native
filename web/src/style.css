@@ -17,13 +17,17 @@
 
 @layer hyper {
   :root { color-scheme: light dark; }
-  body { margin: 0; }
+  /* Safari colors its own bars after the page. */
+  body { margin: 0; background: var(--hyper-background); }
 
   .h-app, .h-app * { box-sizing: border-box; }
   .h-app {
     position: fixed; inset: 0; display: flex; flex-direction: column-reverse;
     font: 16px/1.45 var(--hyper-font); color: var(--hyper-text); background: var(--hyper-background);
-    -webkit-tap-highlight-color: transparent;
+    -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+    /* What the edges of the device take from whatever touches them. */
+    --h-top: env(safe-area-inset-top, 0px); --h-right: env(safe-area-inset-right, 0px);
+    --h-bottom: env(safe-area-inset-bottom, 0px); --h-left: env(safe-area-inset-left, 0px);
   }
   .h-app [hidden] { display: none !important; }
   :where(.h-app) :where(h1, h2, h3, p, ul) { margin: 0; padding: 0; font: inherit; }
@@ -36,12 +40,13 @@
 
   /* The shell */
   .h-stage { position: relative; flex: 1; min-height: 0; min-width: 0; }
+  .h-tabs:not([hidden]) + .h-stage { --h-bottom: 0px; }
   .h-app > .h-status { position: absolute; inset: 0; }
   .h-status:empty { display: none; }
   .h-status { display: grid; place-items: center; flex: 1; }
   .h-tabs {
     display: flex; background: var(--hyper-surface); border-top: 1px solid var(--hyper-line);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 var(--h-right) var(--h-bottom) var(--h-left);
   }
   .h-tab {
     flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px;
@@ -58,9 +63,10 @@
 
   @media (min-width: 800px) {
     .h-app { flex-direction: row; }
-    .h-tabs { flex-direction: column; gap: 4px; width: 208px; padding: 16px 12px; border-top: 0; border-right: 1px solid var(--hyper-line); }
+    .h-tabs:not([hidden]) + .h-stage { --h-bottom: env(safe-area-inset-bottom, 0px); --h-left: 0px; }
+    .h-tabs { flex-direction: column; gap: 4px; width: calc(208px + var(--h-left)); padding: calc(16px + var(--h-top)) 12px 16px calc(12px + var(--h-left)); border-top: 0; border-right: 1px solid var(--hyper-line); }
     .h-tab { flex: none; flex-direction: row; gap: 14px; padding: 10px 14px; border-radius: 10px; font-size: 15px; }
-    .h-tab:hover { background: color-mix(in srgb, var(--hyper-text) 5%, transparent); }
+    @media (hover: hover) { .h-tab:hover { background: color-mix(in srgb, var(--hyper-text) 5%, transparent); } }
     .h-tab[aria-current] { background: color-mix(in srgb, var(--hyper-accent) 12%, transparent); }
   }
 
@@ -70,7 +76,8 @@
   .h-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--hyper-background); }
   .h-bar {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 8px; flex: none;
-    min-height: 56px; padding: env(safe-area-inset-top) max(8px, (100% - var(--hyper-width)) / 2) 0;
+    --h-side: max(8px, (100% - var(--h-left) - var(--h-right) - var(--hyper-width)) / 2);
+    min-height: 56px; padding: var(--h-top) calc(var(--h-side) + var(--h-right)) 0 calc(var(--h-side) + var(--h-left));
   }
   .h-bar-start, .h-bar-end, .h-bar-items { display: flex; align-items: center; min-width: max-content; }
   .h-bar-end { justify-content: end; }
@@ -81,7 +88,7 @@
   .h-large:not(.h-scrolled) .h-title { opacity: 0; }
   .h-large .h-title { transition: opacity .15s; }
   .h-large-title { padding: 0 20px 10px; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
-  .h-scroller { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+  .h-scroller { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 0 var(--h-right) 0 var(--h-left); }
   .h-scroller > * { flex-shrink: 0; width: 100%; max-width: var(--hyper-width); margin-inline: auto; }
   .h-scrolled .h-bar, .h-screen:not(.h-large) .h-bar { border-bottom: 1px solid var(--hyper-line); }
   .h-search-bar { position: sticky; top: 0; z-index: 1; padding: 6px 16px 10px; background: var(--hyper-background); }
@@ -90,10 +97,12 @@
   .h-app .h-search .h-input { padding-left: 44px; border-radius: 22px; }
   .h-notice { padding: 8px 16px; font-size: 13px; text-align: center; color: var(--hyper-muted); }
   .h-body, .h-body > .h-form { display: flex; flex-direction: column; gap: 12px; flex: 1; }
-  .h-body { padding-bottom: 24px; }
+  .h-body { padding-bottom: calc(24px + var(--h-bottom)); }
+  .h-scroller:has(+ .h-bottom:not([hidden])) .h-body { padding-bottom: 24px; }
   .h-bottom {
     display: flex; gap: 8px; align-items: center; flex: none; border-top: 1px solid var(--hyper-line); background: var(--hyper-surface);
-    padding: 10px max(16px, (100% - var(--hyper-width)) / 2 + 16px) max(10px, env(safe-area-inset-bottom));
+    --h-side: max(16px, (100% - var(--h-left) - var(--h-right) - var(--hyper-width)) / 2 + 16px);
+    padding: 10px calc(var(--h-side) + var(--h-right)) max(10px, var(--h-bottom)) calc(var(--h-side) + var(--h-left));
   }
   .h-bottom .h-primary { flex: 1; }
   .h-entering { animation: h-enter .22s ease-out; }
@@ -102,14 +111,24 @@
   /* Sheets, covers and questions */
   :where(.h-app dialog) { padding: 0; border: 0; color: inherit; background: var(--hyper-background); overflow: hidden; }
   .h-app dialog::backdrop { background: rgb(0 0 0 / .42); }
-  .h-sheet { width: 100%; max-width: none; height: 94dvh; max-height: none; margin: auto 0 0; border-radius: 20px 20px 0 0; animation: h-rise .26s ease-out; }
+  .h-sheet { --h-top: 0px; width: 100%; max-width: none; height: 94dvh; max-height: none; margin: auto 0 0; border-radius: 20px 20px 0 0; animation: h-rise .26s ease-out; }
   .h-cover { width: 100vw; height: 100dvh; max-width: none; max-height: none; animation: h-rise .26s ease-out; }
   .h-app dialog.h-alert { width: min(320px, 100vw - 48px); padding: 24px 20px 12px; border-radius: 20px; background: var(--hyper-surface); box-shadow: 0 12px 48px rgb(0 0 0 / .3); }
   .h-app .h-alert p { font-weight: 600; font-size: 17px; }
   .h-alert-buttons { display: flex; justify-content: end; gap: 4px; margin-top: 16px; }
   @keyframes h-rise { from { transform: translateY(40px); opacity: 0; } }
   @media (min-width: 800px) {
-    .h-sheet { width: 560px; height: min(720px, 90dvh); margin: auto; border-radius: 20px; }
+    .h-sheet { --h-right: 0px; --h-bottom: 0px; --h-left: 0px; width: 560px; height: min(720px, 90dvh); margin: auto; border-radius: 20px; }
+  }
+  /* Above the on-screen keyboard, which covers the tabs as in any app. */
+  .h-app.h-keyboard { --h-bottom: 0px; top: var(--h-view-top); bottom: auto; height: var(--h-view-height); }
+  .h-keyboard :is(.h-stage, dialog) { --h-bottom: 0px !important; }
+  .h-keyboard > .h-tabs { display: none; }
+  .h-keyboard > .h-cover { top: var(--h-view-top); bottom: auto; margin-block: 0; height: var(--h-view-height); }
+  .h-keyboard > .h-sheet { top: var(--h-view-top); bottom: auto; margin-block: 8px 0; height: calc(var(--h-view-height) - 8px); }
+  @media (min-width: 800px) {
+    .h-keyboard > .h-tabs { display: flex; }
+    .h-keyboard > .h-sheet { height: min(720px, var(--h-view-height) - 16px); }
   }
   .h-toast {
     position: absolute; z-index: 3; left: 16px; right: 16px; bottom: 20px; margin: auto; width: fit-content; max-width: calc(100% - 32px);
@@ -194,16 +213,27 @@
     display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 10px;
     font-weight: 600; cursor: pointer; background: none; color: var(--hyper-accent); position: relative;
   }
-  .h-button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 9%, transparent); }
+  /* On a touch screen, :hover stays behind after a tap. */
+  @media (hover: hover) {
+    .h-button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 9%, transparent); }
+  }
+  .h-button:active:not(:disabled) { background: color-mix(in srgb, currentColor 9%, transparent); }
   .h-button.h-destructive { color: var(--hyper-danger); }
   .h-button:disabled { opacity: .45; cursor: default; }
   .h-button[aria-busy] { opacity: .6; cursor: progress; }
   .h-button.h-secondary { background: color-mix(in srgb, currentColor 12%, transparent); }
-  .h-button.h-secondary:hover:not(:disabled) { background: color-mix(in srgb, currentColor 18%, transparent); }
+  @media (hover: hover) {
+    .h-button.h-secondary:hover:not(:disabled) { background: color-mix(in srgb, currentColor 18%, transparent); }
+  }
+  .h-button.h-secondary:active:not(:disabled) { background: color-mix(in srgb, currentColor 18%, transparent); }
   .h-button.h-primary { min-height: 48px; padding-inline: 24px; border-radius: 12px; color: var(--hyper-on-accent); background: var(--hyper-accent); }
   .h-button.h-primary.h-destructive { background: var(--hyper-danger); }
-  .h-button.h-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--hyper-accent) 90%, var(--hyper-text)); }
-  .h-button.h-primary.h-destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--hyper-danger) 90%, var(--hyper-text)); }
+  @media (hover: hover) {
+    .h-button.h-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--hyper-accent) 90%, var(--hyper-text)); }
+    .h-button.h-primary.h-destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--hyper-danger) 90%, var(--hyper-text)); }
+  }
+  .h-button.h-primary:active:not(:disabled) { background: color-mix(in srgb, var(--hyper-accent) 90%, var(--hyper-text)); }
+  .h-button.h-primary.h-destructive:active:not(:disabled) { background: color-mix(in srgb, var(--hyper-danger) 90%, var(--hyper-text)); }
   .h-column > .h-primary { align-self: stretch; }
   .h-row > .h-row-button { align-self: stretch; justify-content: start; padding-inline: 16px; border-radius: 0; }
   .h-row > .h-row-button.h-primary { justify-content: center; margin: 12px 16px; border-radius: 12px; }
@@ -216,7 +246,8 @@
     color: var(--hyper-text); background: var(--hyper-surface); box-shadow: 0 8px 32px rgb(0 0 0 / .2);
   }
   .h-choice { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: start; cursor: pointer; }
-  .h-choice:is(:hover, :focus-visible):not(:disabled) { background: color-mix(in srgb, var(--hyper-text) 7%, transparent); }
+  .h-choice:is(:active, :focus-visible):not(:disabled) { background: color-mix(in srgb, var(--hyper-text) 7%, transparent); }
+  @media (hover: hover) { .h-choice:hover:not(:disabled) { background: color-mix(in srgb, var(--hyper-text) 7%, transparent); } }
   .h-app .h-choice.h-destructive { color: var(--hyper-danger); }
   .h-choice:disabled { opacity: .45; }
 
@@ -227,7 +258,7 @@
   .h-app .h-field > .h-setting { display: flex; align-items: center; gap: 12px; min-height: 32px; }
   .h-input-label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; color: var(--hyper-muted); }
   .h-input, .h-select {
-    width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--hyper-line); border-radius: 10px;
+    width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--hyper-line); border-radius: 10px; scroll-margin-block: 40px;
     background: color-mix(in srgb, var(--hyper-text) 3%, var(--hyper-surface));
   }
   .h-input::placeholder { color: var(--hyper-muted); }

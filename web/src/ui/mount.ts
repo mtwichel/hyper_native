@@ -3,6 +3,7 @@ import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { BrowserHistory } from "./history.ts";
+import { avoidKeyboard } from "./keyboard.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
 
@@ -97,11 +98,13 @@ class AppView {
   private dialogs = new Map<Layer, HTMLDialogElement>();
   private pageTitle = document.title;
   private shown?: Screen;
+  private stopAvoiding: () => void;
 
   constructor(private host: HTMLElement, private context: Context) {
     this.root = h("div", { class: "h-app" }, this.tabBar, this.stage, this.status);
     host.append(this.root);
     this.status.append(loadingView());
+    this.stopAvoiding = avoidKeyboard(this.root);
   }
 
   update() {
@@ -146,6 +149,7 @@ class AppView {
   }
 
   remove() {
+    this.stopAvoiding();
     for (const dialog of this.dialogs.values()) dialog.close();
     for (const view of this.layers.values()) view.remove();
     this.root.remove();
