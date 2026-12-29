@@ -385,6 +385,17 @@ void main() {
     expect(titles(), ['Menu', 'Caffè latte']);
   });
 
+  test('a redirect gives the screen its last address', () async {
+    const next = '<button id="next" get="next"/>';
+    server.on('GET /latte', '<screen title="Moved">$next</screen>', headers: {'x-url': '/drinks/latte'});
+    server.on('GET /drinks/latte', '<screen title="Latte">$next</screen>');
+    await tap('latte');
+    await app.load(app.visibleScreen!);
+    expect(server.requests.sublist(server.requests.length - 2), ['GET /latte', 'GET /drinks/latte']);
+    await tap('next');
+    expect(server.requests.last, 'GET /drinks/next');
+  });
+
   test('swap styles', () {
     String outline(Element element) => element.children.isEmpty
         ? '<${element.tag}/>'

@@ -56,7 +56,8 @@ class FakeServer implements Transport {
       return Response(304, url, headers, const []);
     }
     await during.remove(key)?.call();
-    return Response(status, url, {
+    // Where a redirect led.
+    return Response(status, url.resolve(headers['x-url'] ?? ''), {
       ...headers,
       if (xml.isNotEmpty) 'content-type': 'application/vnd.hyper+xml; charset=utf-8',
     }, utf8.encode(xml.trim()));

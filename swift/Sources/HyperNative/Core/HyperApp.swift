@@ -350,6 +350,7 @@ public final class HyperApp {
         } else {
           show(try Element.parse(found.data), on: screen, from: origin, asOf: start, isLoad: true)
         }
+        screen.url = response.url ?? screen.url
         return await finish(screen)
       }
       if Self.outages.contains(response.statusCode),
@@ -374,6 +375,7 @@ public final class HyperApp {
       if response.statusCode == 200 {
         cache.store("screen", asked: screen.url, response, data, since: since, withToken: sentToken)
       }
+      screen.url = response.url ?? screen.url
       show(root, on: screen, from: origin(response), asOf: start, isLoad: true)
       await finish(screen)
     } catch {

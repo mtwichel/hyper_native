@@ -47,7 +47,9 @@ internal class FakeServer : Transport {
         }
         during.remove(key)?.invoke()
         val type = if (xml.isEmpty()) emptyMap() else mapOf("content-type" to "application/vnd.hyper+xml; charset=utf-8")
-        return Response(status, request.url, headers + type, xml.toByteArray())
+        // Where a redirect led.
+        val last = headers["x-url"]?.let(request.url::resolve) ?: request.url
+        return Response(status, last, headers + type, xml.toByteArray())
     }
 }
 
@@ -420,6 +422,19 @@ class HyperAppTest {
         server.on("GET /", "<app><tab id=\"menu\" title=\"Menu\" href=\"/menu\"/></app>")
         app.start()
         assertEquals(listOf("Menu", "Caffè latte"), titles)
+    }
+
+    @Test fun aRedirectGivesTheScreenItsLastAddress() = test {
+        server.on(
+            "GET /latte", "<screen title=\"Moved\"><button id=\"next\" get=\"next\"/></screen>",
+            headers = mapOf("x-url" to "/drinks/latte"),
+        )
+        server.on("GET /drinks/latte", "<screen title=\"Latte\"><button id=\"next\" get=\"next\"/></screen>")
+        tap("latte")
+        app.load(app.visibleScreen!!)
+        assertEquals(listOf("GET /latte", "GET /drinks/latte"), server.requests.takeLast(2))
+        tap("next")
+        assertEquals("GET /drinks/next", server.requests.last())
     }
 
     @Test fun swapStyles() {

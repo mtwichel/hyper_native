@@ -64,7 +64,9 @@ final class FakeServer: Transport, @unchecked Sendable {
     await lock.withLock { interruptions.removeValue(forKey: key) }?()
     var headers = answer.headers
     if !answer.xml.isEmpty { headers["Content-Type"] = "application/vnd.hyper+xml; charset=utf-8" }
-    let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: headers)!
+    // Where a redirect led.
+    let last = headers["X-URL"].flatMap { URL(string: $0, relativeTo: url)?.absoluteURL } ?? url
+    let response = HTTPURLResponse(url: last, statusCode: answer.status, httpVersion: nil, headerFields: headers)!
     return (Data(answer.xml.utf8), response)
   }
 }
@@ -454,6 +456,18 @@ struct HyperAppTests {
     server.on("GET /", "<app><tab id=\"menu\" title=\"Menu\" href=\"/menu\"/></app>")
     await new.start()
     #expect(titles(new) == ["Menu", "Caffè latte"])
+  }
+
+  @Test func aRedirectGivesTheScreenItsLastAddress() async throws {
+    server.on(
+      "GET /latte", "<screen title=\"Moved\"><button id=\"next\" get=\"next\"/></screen>",
+      headers: ["X-URL": "/drinks/latte"])
+    server.on("GET /drinks/latte", "<screen title=\"Latte\"><button id=\"next\" get=\"next\"/></screen>")
+    try await tap("latte")
+    await app.load(try #require(app.visibleScreen))
+    #expect(server.requests.suffix(2) == ["GET /latte", "GET /drinks/latte"])
+    try await tap("next")
+    #expect(server.requests.last == "GET /drinks/next")
   }
 }
 

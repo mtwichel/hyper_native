@@ -350,6 +350,7 @@ class HyperApp extends ChangeNotifier {
       if (response.status == 304 && found != null) {
         final copy = _cache.confirm(found.copy, response, since: since);
         final origin = ScreenOrigin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag);
+        screen.url = response.url;
         // What is on screen may be exactly this. Drawing it again would start everything in it anew.
         final isSame = screen.content != null && screen.origin.etag == copy.etag && screen.isUntouched;
         if (isSame && screen.drafts.isEmpty) {
@@ -379,6 +380,7 @@ class HyperApp extends ChangeNotifier {
       if (response.status == 200) {
         _cache.store('screen', screen.url, response, since: since, withToken: _sentToken);
       }
+      screen.url = response.url;
       _display(root, screen, _origin(response), start, isLoad: true);
       await _finish(screen);
     } on Exception catch (error) {

@@ -350,6 +350,7 @@ internal class HyperApp(
                 } else {
                     show(Element.parse(found.data), screen, origin, start, isLoad = true)
                 }
+                screen.url = response.url
                 return finish(screen)
             }
             if (response.status in OUTAGES && (screen.content != null || found?.copy?.canCover(cache.now()) == true)) {
@@ -370,6 +371,7 @@ internal class HyperApp(
                 if (screen.content != null) throw IOException("Status ${response.status}")
             }
             if (response.status == 200) cache.store("screen", screen.url, response, since, sentToken)
+            screen.url = response.url
             show(root, screen, origin(response), start, isLoad = true)
             finish(screen)
         } catch (e: CancellationException) {
