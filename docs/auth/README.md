@@ -44,8 +44,10 @@ app.public.get("/sign-in", () => <views.SignInScreen />);       // doesn't
 ```
 
 - **Every route needs a user** unless you add it to `app.public`, so a forgotten one is closed, not open.
-- **Return undefined for a bad cookie or token.** If `user` throws, the answer is a 500. That is right when
-  the service can't be reached, and wrong when a token has expired.
+- **Return undefined for a bad cookie or token.** If `user` throws, the answer is a 500, or what
+  `onError` makes of it. That is right when the service can't be reached, and wrong when a token has expired.
+- **A public route opens even when `user` throws**, so the sign-in screen survives an outage. `user` is then
+  undefined, the same as for someone who is not signed in, and the error is logged.
 - **Check whose it is.** Being signed in is not enough. Look things up by the user too, as in
   `store.trip(params.id, user.id)`, and answer 404 for someone else's.
 - **Answer signing in and out with an `<app>`.** It replaces everything on screen, so nothing of the last

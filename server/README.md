@@ -19,6 +19,11 @@ usual types of image and font. For another, add `types: { ".mp3": "audio/mpeg" }
 `reply(markup, { cookies: { session: { value, maxAge } } })` sets a cookie, and `null` deletes one.
 `new HyperServer({ auth })` asks for a user on every route except those added to `app.public`.
 
+`new HyperServer({ onError })` decides what the user sees when a handler or `auth.user` throws. It gets the
+error and the request, and answers as a handler does, with status 500 unless it says otherwise. Without it, or
+if it returns undefined, the answer is an empty 500. The error is logged either way. If `auth.user` throws, a public
+route still runs, with `user` undefined, and `onError` is not asked.
+
 `reply(markup, { cache: { staleWhileRevalidate: 86400, staleIfError: 604800 } })` lets the app keep a copy
 of a screen, in seconds: it opens at once, and works with no connection. The server adds an `ETag` and
 answers 304 by itself. Every change to what such a screen shows must then name one of its `groups` in

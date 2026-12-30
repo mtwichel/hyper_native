@@ -155,6 +155,26 @@ It asks only while its screen is visible. End it by answering without the `trigg
 <column id="weather" get="/weather" trigger="appear" target="this"><progress /></column>
 ```
 
+## When something breaks
+
+`onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is
+down. Without it, the app can only say that something went wrong. The error is logged either way.
+
+```tsx
+const app = new HyperServer({
+  onError: (error, { headers }) => {
+    const status = error instanceof BackendDown ? 503 : 500;
+    // A tap that failed keeps its screen, and the app shows its own message.
+    if (headers["hyper-request"] !== "screen") return reply(undefined, { status });
+    return reply(<FailedScreen isDown={status === 503} />, { status });
+  },
+});
+```
+
+Only answer with a `<screen>` when `hyper-request` is `screen`. For a tap it would replace the screen, with what
+the user typed, and the shell needs an `<app>`. Keep a status of 500 or more: a screen with `cache` then
+shows its copy instead. A mistake in a form is not an error: answer it with 422.
+
 ## The wrong way, and the right way
 
 | Wrong | Right |
