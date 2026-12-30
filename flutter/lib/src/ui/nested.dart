@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/control.dart';
 import '../core/element.dart';
-import 'element_view.dart';
+import '../core/slot.dart';
 import 'registry.dart';
 
 /// Whether something inside an element has taps of its own.

@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.keyed
 
 private val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
 
@@ -77,7 +79,7 @@ internal fun Registry.registerCore() {
                 else -> Alignment.CenterVertically
             },
         ) {
-            for (child in node.element.children) {
+            for ((key, child) in node.element.children.keyed()) key(key) {
                 if (child.tag == "spacer") {
                     Spacer(Modifier.weight(1f))
                 } else {
@@ -94,6 +96,8 @@ internal fun Registry.registerCore() {
             node.string("footer")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
+    // Whatever draws elements puts what is in a slot in its place.
+    component("slot") { it.Children() }
     component("spacer") { Spacer(Modifier.size(8.dp)) }
     component("divider") { HorizontalDivider() }
 

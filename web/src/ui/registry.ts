@@ -5,6 +5,7 @@ import { registerCore } from "./components.ts";
 import { svgIcon } from "./dom.ts";
 import { coreIcons } from "./icons.ts";
 import { typingDelay } from "./inputs.ts";
+import { keyed, type Keyed } from "./slot.ts";
 import type { Children } from "./view.ts";
 
 /** A component that keeps its HTML element when the server changes it. */
@@ -139,7 +140,11 @@ export class Node {
 
   /** The same for rows of a list. `prefix` keeps those of different groups apart. */
   fillRows(container: HTMLElement, elements: readonly HyperElement[], prefix: string) {
-    this.children?.fill(container, elements, { areRows: true, prefix });
+    this.fillKeyedRows(container, keyed(elements), prefix);
+  }
+  /** The same with keys, for a part of a longer list. */
+  fillKeyedRows(container: HTMLElement, rows: readonly Keyed[], prefix: string) {
+    this.children?.fillKeyed(container, rows, { areRows: true, prefix });
   }
 
   /** The same for another element of this screen. */

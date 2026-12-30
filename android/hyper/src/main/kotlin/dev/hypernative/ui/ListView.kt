@@ -33,6 +33,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
+import dev.hypernative.core.drawn
+import dev.hypernative.core.isEmptySection
+import dev.hypernative.core.keyed
 import kotlinx.coroutines.launch
 
 /** Room at the end of a screen, so that a floating button never covers the last row. */
@@ -100,6 +103,7 @@ private fun lines(list: Element): List<Line> = buildList {
     }
     var sections = 0
     for ((key, element) in list.children.keyed()) {
+        if (element.isEmptySection) continue
         if (element.tag != "section") {
             loose += key to element
             continue
@@ -142,7 +146,7 @@ private fun Swipeable(row: Element, list: Node, shape: Shape, content: @Composab
     val groups = row.children.filter { it.tag == "swipe-actions" }
     if (groups.isEmpty()) return content()
     fun actions(isLeading: Boolean) = groups.filter { (it["edge"] == "leading") == isLeading }
-        .flatMap { it.children }.map { Node(it, list.screen, list.session) }
+        .flatMap { it.children.drawn() }.map { Node(it, list.screen, list.session) }
 
     val start = actions(isLeading = true)
     val end = actions(isLeading = false)

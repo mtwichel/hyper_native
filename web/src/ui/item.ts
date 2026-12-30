@@ -1,7 +1,7 @@
 import { h, setAttribute, setText } from "./dom.ts";
 import { holdsControl } from "./nested.ts";
 import type { Component } from "./registry.ts";
-import { parts } from "./view.ts";
+import { keyed, parts } from "./slot.ts";
 import { warn } from "./warning.ts";
 
 /** A row. It stays when it changes, and so do the controls in it. */
@@ -17,7 +17,7 @@ export const item: Component = (node) => {
 
   const fillEdge = (edge: HTMLElement, tag: string) => {
     const inside = node.element.children.filter((child) => child.tag === tag).flatMap((child) => child.children);
-    edge.hidden = !inside.length;
+    edge.hidden = !keyed(inside).length;
     node.fill(edge, inside, `${tag}/`);
   };
   const update = () => {

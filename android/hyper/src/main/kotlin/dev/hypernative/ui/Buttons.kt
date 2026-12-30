@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
 import dev.hypernative.core.Screen
+import dev.hypernative.core.drawn
 
 /** A button or menu in the top bar, where [closes] makes a text button into Android's X. */
 @Composable
@@ -56,7 +57,7 @@ internal fun OverflowMenu(label: String, icon: ImageVector, items: List<Element>
         IconButton(onClick = { isOpen = true }) { Icon(icon, contentDescription = label) }
         DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
             // A menu inside a menu becomes part of it.
-            for (item in items.flatMap { if (it.tag == "menu") it.children else listOf(it) }) {
+            for (item in items.drawn().flatMap { if (it.tag == "menu") it.children.drawn() else listOf(it) }) {
                 val node = Node(item, screen, session)
                 val color = if (node.string("role") == "destructive") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                 DropdownMenuItem(

@@ -6,24 +6,9 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import '../core/control.dart';
 import '../core/element.dart';
 import '../core/navigation.dart';
+import '../core/slot.dart';
 import 'nested.dart';
 import 'registry.dart';
-
-/// Tags that are part of their parent rather than something to draw.
-const parts = {'fallback', 'option', 'swipe-actions', 'toolbar', 'search'};
-
-/// Ids keep a widget's state, and so its animations, across swaps.
-List<(String, Element)> keyed(List<Element> elements) {
-  final seen = <String>{};
-  return [
-    for (final (index, element) in elements.indexed)
-      if (!parts.contains(element.tag))
-        if (element.id case final id? when seen.add(id))
-          ('#$id', element)
-        else
-          ('${element.tag}/$index', element),
-  ];
-}
 
 List<Widget> buildElements(List<Element> elements, Screen screen) => [
   for (final (key, element) in keyed(elements)) ElementView(element, screen, key: ValueKey(key)),
@@ -33,7 +18,7 @@ List<Widget> buildElements(List<Element> elements, Screen screen) => [
 bool fillsScreen(Element element) =>
     element.tag == 'list' ||
     element.tag == 'empty' ||
-    (element.tag == 'form' && element.children.any(fillsScreen));
+    ((element.tag == 'form' || element.tag == 'slot') && element.children.any(fillsScreen));
 
 /// Whether components are rows of a list themselves, rather than inside one.
 class RowScope extends InheritedWidget {

@@ -30,6 +30,7 @@
       // The row says what they are for. VoiceOver still reads them.
       .labelsHidden()
       .environment(\.isCompact, true)
+      .environment(\.isRow, false)
     }
   }
 

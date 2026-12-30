@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/element.dart';
+import '../core/slot.dart';
 import 'core_components.dart';
 import 'element_view.dart';
 import 'nested.dart';
@@ -13,7 +14,7 @@ class ItemComponent extends StatelessWidget {
 
   List<Element> _edge(String tag) => [
     for (final child in node.element.children)
-      if (child.tag == tag) ...child.children,
+      if (child.tag == tag && keyed(child.children).isNotEmpty) ...child.children,
   ];
 
   void _warn() {

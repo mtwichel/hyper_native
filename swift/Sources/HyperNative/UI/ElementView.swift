@@ -11,17 +11,6 @@
     }
   }
 
-  extension [Element] {
-    var keyed: [(key: String, element: Element)] {
-      var seen: Set<String> = []
-      return enumerated().filter { !$0.element.isPart }.map { index, element in
-        let position = "\(element.tag)/\(index)"
-        guard let id = element.id, seen.insert(id).inserted else { return (position, element) }
-        return ("#\(id)", element)
-      }
-    }
-  }
-
   struct ElementView: View {
     let element: Element
     let screen: Screen

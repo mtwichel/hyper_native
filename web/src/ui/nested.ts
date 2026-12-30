@@ -1,6 +1,6 @@
 import type { HyperElement } from "../core/element.ts";
 import type { Registry } from "./registry.ts";
-import { parts } from "./view.ts";
+import { parts } from "./slot.ts";
 
 /** Whether something inside an element has taps of its own. */
 export function holdsControl(element: HyperElement, registry: Registry): boolean {

@@ -13,25 +13,10 @@ import dev.hypernative.core.Element
 import dev.hypernative.core.Screen
 import dev.hypernative.core.Trigger
 import dev.hypernative.core.isTappable
+import dev.hypernative.core.keyed
 import dev.hypernative.core.trigger
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
-
-/** Tags that are part of their parent rather than something to draw. */
-internal val parts = setOf("fallback", "option", "swipe-actions", "toolbar", "search")
-
-/** Ids keep a composable's identity, and so its state and animations, across swaps. */
-internal fun List<Element>.keyed(): List<Pair<String, Element>> {
-    val seen = mutableSetOf<String>()
-    return mapIndexedNotNull { index, element ->
-        val id = element.id
-        when {
-            element.tag in parts -> null
-            id != null && seen.add(id) -> "#$id" to element
-            else -> "${element.tag}/$index" to element
-        }
-    }
-}
 
 @Composable
 internal fun Elements(elements: List<Element>, screen: Screen) {

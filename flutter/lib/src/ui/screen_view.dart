@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/element.dart';
 import '../core/navigation.dart';
+import '../core/slot.dart';
 import 'buttons.dart';
 import 'element_view.dart';
 import 'registry.dart';
@@ -77,7 +78,7 @@ class _ScreenViewState extends State<ScreenView> {
     final content = _screen.content;
     final items = [
       for (final toolbar in content?.children ?? const <Element>[])
-        if (toolbar.tag == 'toolbar') ...toolbar.children,
+        if (toolbar.tag == 'toolbar') ...drawn(toolbar.children),
     ];
     List<Element> placed(Set<String> placements) => [
       for (final item in items)

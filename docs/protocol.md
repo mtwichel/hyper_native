@@ -133,6 +133,26 @@ else runs the outer one.
 This holds for elements that the client draws inside a component. What a registered component draws by
 itself is one control, unless it handles its own taps.
 
+### A place for later
+
+A `<slot>` keeps a place for something that comes later, such as a warning or search results. It draws only
+what is in it, as if that stood there by itself: nothing while it is empty, and in a list a row for each child.
+
+```xml
+<list>
+  <slot id="warning"/>
+  <item title="Milk"/>
+</list>
+
+<update target="#warning" swap="inner"><text tone="warning">The shop closes at 6.</text></update>
+<update target="#warning" swap="inner"/>          <!-- empty again -->
+```
+
+Fill it with `swap="inner"`, `append` or `prepend`, which keep the slot for the next time. The default swap,
+`outer`, replaces the slot as it does any other target. After that nothing has the id, unless the new content
+is a `<slot>` with the same one. A slot has no request or look of its own. A client from before it draws
+nothing in its place, in a release build.
+
 ## Forms
 
 ```xml
@@ -447,7 +467,7 @@ In a browser, neither the web client nor the Flutter one keeps copies. Both alwa
 Built-in components and registered ones are the same thing: a tag, and a native view
 registered for it. The `core` catalog has these.
 
-- **Layout**: `column` `row` `list` `section` `spacer` `divider`
+- **Layout**: `column` `row` `list` `section` `slot` `spacer` `divider`
 - **Content**: `text` `icon` `image` `item` `badge` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `text-field` `toggle` `picker` `stepper`

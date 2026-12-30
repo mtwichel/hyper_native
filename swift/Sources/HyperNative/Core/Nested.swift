@@ -25,7 +25,4 @@ extension Element {
       warn("<item> ignores <\(child.tag)>. Put it in <leading> or <trailing>, or register the whole row as a component.")
     }
   }
-
-  /// Tags that are part of their parent rather than something to draw.
-  var isPart: Bool { ["fallback", "option", "swipe-actions", "toolbar", "search"].contains(tag) }
 }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/slot.dart';
 import 'buttons.dart';
 import 'element_view.dart';
 import 'inputs.dart';
@@ -67,6 +68,8 @@ void registerCore(Registry registry) {
         ],
       );
     })
+    // Whatever draws elements puts what is in a slot in its place.
+    ..component('slot', (context, node) => Column(children: node.children))
     ..component('spacer', (context, node) => const SizedBox.square(dimension: 8))
     ..component('divider', (context, node) => const Divider(height: 1))
     // Content
@@ -112,7 +115,7 @@ void registerCore(Registry registry) {
       'menu',
       handlesTaps: true,
       (context, node) => OverflowMenu(node.label, node.icon('icon') ?? Icons.adaptive.more, [
-        for (final item in node.element.children) node.at(item),
+        for (final item in drawn(node.element.children)) node.at(item),
       ]),
     )
     // Input

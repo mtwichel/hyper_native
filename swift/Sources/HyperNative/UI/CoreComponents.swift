@@ -20,6 +20,8 @@
           if let footer = node.string("footer") { Text(footer).font(.footnote).foregroundStyle(.secondary) }
         }
       }
+      // Whatever draws elements puts what is in a slot in its place.
+      component("slot") { $0.children }
       component("spacer") { _ in Spacer() }
       component("divider") { _ in Divider() }
 
@@ -162,7 +164,8 @@
     var body: some View {
       List {
         ForEach(node.element.children.keyed, id: \.key) { child in
-          if child.element.tag == "section" {
+          if child.element.isEmptySection {
+          } else if child.element.tag == "section" {
             Section {
               ForEach(child.element.children.keyed, id: \.key) { row($0.element) }
             } header: {
@@ -231,7 +234,7 @@
       let leading = edge("leading")
       let trailing = edge("trailing")
       return HStack(spacing: 12) {
-        if !leading.isEmpty { ItemEdge(elements: leading, node: node).frame(minWidth: 24) }
+        if !leading.drawn.isEmpty { ItemEdge(elements: leading, node: node).frame(minWidth: 24) }
         if let symbol = node.symbol("icon") {
           Image(systemName: symbol)
             .foregroundStyle(node.theme.accent ?? .accentColor)
@@ -252,7 +255,7 @@
         if let detail = node.string("detail") {
           Text(detail).foregroundStyle(.secondary).monospacedDigit().accessibilityHidden(isTextHidden)
         }
-        if !trailing.isEmpty { ItemEdge(elements: trailing, node: node) }
+        if !trailing.drawn.isEmpty { ItemEdge(elements: trailing, node: node) }
         if node.isBusy {
           ProgressView()
         } else if opensScreen {

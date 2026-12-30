@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.isTappable
+import dev.hypernative.core.drawn
+import dev.hypernative.core.parts
 
 @Composable
 internal fun ItemView(node: Node) {
@@ -26,7 +28,7 @@ internal fun ItemView(node: Node) {
         if (child.tag in parts || child.tag == "leading" || child.tag == "trailing") continue
         node.session.warn("<item> ignores <${child.tag}>. Put it in <leading> or <trailing>, or register the whole row as a component.")
     }
-    fun edge(tag: String) = node.element.children.filter { it.tag == tag }.flatMap { it.children }
+    fun edge(tag: String) = node.element.children.filter { it.tag == tag }.flatMap { it.children }.takeIf { it.drawn().isNotEmpty() }.orEmpty()
     val leading = edge("leading")
     val trailing = edge("trailing")
     val scheme = MaterialTheme.colorScheme

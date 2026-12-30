@@ -135,6 +135,8 @@ export namespace JSX {
     row: Control & { spacing?: number; align?: "top" | "center" | "bottom" };
     list: Control;
     section: Control & { header?: string; footer?: string };
+    /** A place to fill later. It draws only what is in it. */
+    slot: { id: string; children?: Child };
     spacer: {};
     divider: {};
 

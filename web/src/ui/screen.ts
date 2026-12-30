@@ -3,6 +3,7 @@ import type { Layer, Screen } from "../core/navigation.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { menuButton } from "./menu.ts";
 import { Node, type Context } from "./registry.ts";
+import { drawn } from "./slot.ts";
 import { Children } from "./view.ts";
 
 /** One screen: its bar, its content, and what lies over them. */
@@ -58,7 +59,7 @@ export class ScreenView {
   update() {
     const { screen, layer } = this;
     const { content } = screen;
-    const items = (content?.children ?? []).filter((child) => child.tag === "toolbar").flatMap((toolbar) => toolbar.children);
+    const items = (content?.children ?? []).filter((child) => child.tag === "toolbar").flatMap((toolbar) => drawn(toolbar.children));
     const placed = (...placements: string[]) => items.filter((item) => placements.includes(item.get("placement") ?? "primary"));
     const [leading, title, bottom] = [placed("cancel", "leading"), placed("title").slice(0, 1), placed("bottom")];
     const search = content?.children.find((child) => child.tag === "search");

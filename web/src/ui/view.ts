@@ -3,9 +3,7 @@ import type { Screen } from "../core/navigation.ts";
 import { h, setAttribute } from "./dom.ts";
 import { holdsControl, nameOf } from "./nested.ts";
 import { Node, type Component, type Context, type Drawn } from "./registry.ts";
-
-/** Tags that are part of their parent rather than something to draw. */
-export const parts = new Set(["fallback", "option", "swipe-actions", "toolbar", "search"]);
+import { drawn, keyed, type Keyed } from "./slot.ts";
 
 interface FillOptions {
   areRows?: boolean;
@@ -34,13 +32,12 @@ export class Children {
     }
   }
 
-  fill(container: HTMLElement, elements: readonly HyperElement[], { areRows = false, prefix = "", hasParts = false }: FillOptions = {}) {
-    const wanted = new Map<string, HyperElement>();
-    for (const [index, element] of elements.entries()) {
-      if (parts.has(element.tag) && !hasParts) continue;
-      const id = element.id && `${prefix}#${element.id}`;
-      wanted.set(id && !wanted.has(id) ? id : `${prefix}${element.tag}/${index}`, element);
-    }
+  fill(container: HTMLElement, elements: readonly HyperElement[], options: FillOptions = {}) {
+    this.fillKeyed(container, keyed(elements, options.hasParts), options);
+  }
+
+  fillKeyed(container: HTMLElement, elements: readonly Keyed[], { areRows = false, prefix = "" }: FillOptions = {}) {
+    const wanted = new Map(elements.map(([key, element]) => [prefix + key, element]));
     // First, so that the ones that stay don't have to move, which would end their animations.
     for (const [key, { view, container: current }] of this.views) {
       if (current === container && !wanted.has(key)) view.outer.remove();
@@ -232,7 +229,7 @@ class View {
 
   /** On a touch screen, swiping reveals these. With a mouse they are always there. */
   private updateActions() {
-    const buttons = this.element.children.filter((child) => child.tag === "swipe-actions").flatMap((group) => group.children);
+    const buttons = this.element.children.filter((child) => child.tag === "swipe-actions").flatMap((group) => drawn(group.children));
     if (!buttons.length) {
       this.actions?.children.remove();
       this.actions?.bar.remove();

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
+import dev.hypernative.core.keyed
 
 /** Whether there is only room for a component's own size, as in an `item`. */
 internal val LocalIsCompact = compositionLocalOf { false }

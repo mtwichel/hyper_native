@@ -87,7 +87,7 @@
     ]
 
     private func items(_ placement: String) -> [Element] {
-      (screen.content?.children ?? []).filter { $0.tag == "toolbar" }.flatMap(\.children)
+      (screen.content?.children ?? []).filter { $0.tag == "toolbar" }.flatMap(\.children).drawn
         .filter { ($0["placement"] ?? "primary") == placement }
     }
 
@@ -158,7 +158,7 @@
   extension Element {
     /// Lists scroll by themselves, and an empty state is centered.
     fileprivate var fillsScreen: Bool {
-      tag == "list" || tag == "empty" || (tag == "form" && children.contains(where: \.fillsScreen))
+      tag == "list" || tag == "empty" || (["form", "slot"].contains(tag) && children.contains(where: \.fillsScreen))
     }
   }
 #endif

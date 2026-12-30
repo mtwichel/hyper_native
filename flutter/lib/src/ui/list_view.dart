@@ -2,6 +2,7 @@ import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/element.dart';
+import '../core/slot.dart';
 import 'buttons.dart';
 import 'element_view.dart';
 import 'registry.dart';
@@ -65,6 +66,7 @@ class ListComponent extends StatelessWidget {
     }
 
     for (final (key, element) in keyed(list.children)) {
+      if (isEmptySection(element)) continue;
       if (element.tag != 'section') {
         loose.add((key, element));
         continue;
@@ -147,7 +149,7 @@ class _Swipeable extends StatelessWidget {
     List<Node> actions({required bool leading}) => [
       for (final group in groups)
         if ((group['edge'] == 'leading') == leading)
-          for (final action in group.children) list.at(action),
+          for (final action in drawn(group.children)) list.at(action),
     ];
     final start = actions(leading: true);
     final end = actions(leading: false);
