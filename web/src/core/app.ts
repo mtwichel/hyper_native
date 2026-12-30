@@ -4,6 +4,7 @@ import {
 import { fetchesSuggestions, valuesOf } from "./options.ts";
 import { sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
+import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
 const mimeType = "application/vnd.hyper+xml";
@@ -24,10 +25,20 @@ export interface AppOptions {
   inputs: ReadonlyMap<string, (element: HyperElement) => string>;
   catalogs: string[];
   token?: BearerToken;
+  /** Sends files to a storage service. */
+  uploader?: Uploader;
   isDebug?: boolean;
   openExternally?: (url: URL) => void;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
+}
+
+/** A value of a form, or a file until it has been uploaded to the address in `upload`. */
+interface Part {
+  name: string;
+  value: string | File;
+  upload?: string;
+  uid: number;
 }
 
 interface Field {
@@ -52,6 +63,8 @@ export class HyperApp {
   private saved?: string;
   /** A page that was opened with an address, until someone is signed in who may see it. */
   private link?: URL;
+  /** What the server calls the files that were uploaded, until their form is saved. */
+  private references = new WeakMap<File, string>();
   private delays = new Map<number, ReturnType<typeof setTimeout>>();
   private changes = new Map<number, number>();
   /** How many changes the server has reported, and the latest one of each cache group. */
@@ -643,11 +656,24 @@ export class HyperApp {
     const start = this.changeCount;
     const sent = this.entered(screen);
     try {
-      const body = method === "GET" ? undefined : withFiles.length ? this.multipart(source, screen) : values;
+      const parts = withFiles.length ? this.parts(source, screen) : [];
+      const files = parts.flatMap(({ value }) => (typeof value === "string" ? [] : [value]));
+      if (parts.some(({ upload }) => upload)) {
+        const answer = await this.upload(parts, screen);
+        if (answer) {
+          if (isLatest()) await this.apply(answer, method, start, control, screen);
+          return;
+        }
+        // Closed or changed while the files were on their way.
+        if (!isLatest() || !this.layerOf(screen)) return;
+      }
+      const isMultipart = withFiles.some(({ element }) => !element.get("upload"));
+      const body = method === "GET" ? undefined : isMultipart ? multipart(parts) : withFiles.length ? encoded(parts) : values;
       const response = await this.send(method, url, "fragment", body, (sent) => {
-        for (const { element } of withFiles) if (screen.files.has(element.uid)) screen.progress.set(element.uid, sent);
+        for (const { value, uid } of parts) if (typeof value !== "string") screen.progress.set(uid, sent);
         this.changed();
       });
+      if (response.status < 400) for (const file of files) this.references.delete(file);
       if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
       if (isLatest()) await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
     } catch (error) {
@@ -867,13 +893,47 @@ export class HyperApp {
     }
   }
 
-  private multipart(control: HyperElement, screen: Screen) {
-    const data = new FormData();
-    for (const { element, name } of this.fields(control)) {
-      if (element.tag !== "file-field") for (const value of valuesOf(element, this.value(element, screen))) data.append(name, value);
-      else if (screen.files.has(element.uid)) data.append(name, screen.files.get(element.uid)!);
+  private parts(control: HyperElement, screen: Screen): Part[] {
+    return this.fields(control).flatMap(({ element, name }): Part[] => {
+      const { uid } = element;
+      if (element.tag !== "file-field") return valuesOf(element, this.value(element, screen)).map((value) => ({ name, value, uid }));
+      const file = screen.files.get(uid);
+      return file ? [{ name, value: file, upload: element.get("upload"), uid }] : [];
+    });
+  }
+
+  /**
+   * Sends files to where the server wants them, and puts what it calls them in their place.
+   * Returns the server's answer if that is something else, such as an error in the form.
+   */
+  private async upload(parts: Part[], screen: Screen): Promise<Response | undefined> {
+    for (const part of parts) {
+      const { value: file, upload: address, uid } = part;
+      if (typeof file === "string" || !address) continue;
+      let reference = this.references.get(file);
+      if (reference === undefined) {
+        const url = this.resolve(address, screen.url);
+        if (!url) throw new UploadError(`Not on this server: ${address}`);
+        const about = new URLSearchParams({ name: file.name, type: typeOf(file), size: String(file.size) });
+        const response = await this.send("POST", url, "upload", about.toString());
+        if (!response.body) throw new UploadError(`Status ${response.status}`);
+        const root = this.document(response);
+        if (root.tag !== "upload") return response;
+        const { reference: name, ...target } = parseUpload(root, response.url, file);
+        const status = await (this.options.uploader ?? uploadFile)({
+          ...target, file,
+          onProgress: (sent) => {
+            screen.progress.set(uid, sent);
+            this.changed();
+          },
+        }).catch((cause: unknown) => {
+          throw new UploadError("Not uploaded", { cause });
+        });
+        if (status < 200 || status > 299) throw new UploadError(`Status ${status}`);
+        this.references.set(file, (reference = name));
+      }
+      part.value = reference;
     }
-    return data;
   }
 
   private submitted(control: HyperElement, screen: Screen) {
@@ -966,9 +1026,18 @@ export class HyperApp {
     this.log(error);
     if (error instanceof ProtocolError && this.options.isDebug) return error.message;
     if (error instanceof UnreachableError) return "Can't reach the server. Check your connection and try again.";
+    if (error instanceof UploadError) return "The file could not be uploaded. Please try again.";
     if (error instanceof TooLargeError) return "That is too large to send.";
     return "Something went wrong. Please try again.";
   }
+}
+
+const encoded = (parts: Part[]) => new URLSearchParams(parts.map(({ name, value }) => [name, String(value)])).toString();
+
+function multipart(parts: Part[]) {
+  const data = new FormData();
+  for (const { name, value } of parts) data.append(name, value);
+  return data;
 }
 
 const isMarkup = ({ headers }: Response) => headers.get("content-type")?.split(";")[0].trim() === mimeType;

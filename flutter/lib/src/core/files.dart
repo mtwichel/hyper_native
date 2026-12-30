@@ -13,6 +13,16 @@ class PickedFile {
   final Future<List<int>> Function() read;
 }
 
+/// A value of a form, or a file until it has been uploaded to the address in [upload].
+class Part {
+  Part(this.name, this.uid, {this.text, this.file, this.upload});
+  final String name;
+  final int uid;
+  String? text;
+  final PickedFile? file;
+  final String? upload;
+}
+
 /// Where the user wants to choose a file from.
 enum FileSource { photos, files }
 
@@ -48,21 +58,20 @@ class RequestBody {
   /// Gets how much has been sent, from 0 to 1.
   final void Function(double sent)? onProgress;
 
-  /// Each part has a name, and a [String] or a [PickedFile].
-  static Future<RequestBody> multipart(List<(String, Object)> parts, void Function(double) onProgress) async {
+  static Future<RequestBody> multipart(List<Part> parts, void Function(double) onProgress) async {
     final random = Random.secure();
     final boundary = 'hyper-${List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join()}';
     String quoted(String text) =>
         '"${text.replaceAll('"', '%22').replaceAll('\r', '%0D').replaceAll('\n', '%0A')}"';
     final bytes = BytesBuilder(copy: false);
     void write(String text) => bytes.add(utf8.encode(text));
-    for (final (name, value) in parts) {
-      write('--$boundary\r\nContent-Disposition: form-data; name=${quoted(name)}');
-      if (value is PickedFile) {
-        write('; filename=${quoted(value.name)}\r\nContent-Type: ${value.type}\r\n\r\n');
-        bytes.add(await value.read());
+    for (final part in parts) {
+      write('--$boundary\r\nContent-Disposition: form-data; name=${quoted(part.name)}');
+      if (part case Part(text: null, :final file?)) {
+        write('; filename=${quoted(file.name)}\r\nContent-Type: ${file.type}\r\n\r\n');
+        bytes.add(await file.read());
       } else {
-        write('\r\n\r\n$value');
+        write('\r\n\r\n${part.text}');
       }
       write('\r\n');
     }

@@ -69,9 +69,13 @@ struct RequestBody: Sendable {
     RequestBody(type: "application/x-www-form-urlencoded", data: Data(FormEncoding.encode(values).utf8))
   }
 
-  enum Part: Sendable {
-    case text(name: String, value: String)
-    case file(name: String, PickedFile)
+  /// A value of a form, or a file until it has been uploaded to the address in `upload`.
+  struct Part: Sendable {
+    let name: String
+    var text: String?
+    var file: PickedFile?
+    var upload: String?
+    let uid: Int
   }
 
   static func multipart(_ parts: [Part]) async throws -> RequestBody {
@@ -85,10 +89,11 @@ struct RequestBody: Sendable {
       var data = Data()
       for part in parts {
         data.append(Data("--\(boundary)\r\nContent-Disposition: form-data; ".utf8))
-        switch part {
-        case .text(let name, let value): data.append(Data("name=\(quoted(name))\r\n\r\n\(value)".utf8))
-        case .file(let name, let file):
-          data.append(Data("name=\(quoted(name)); filename=\(quoted(file.name))\r\nContent-Type: \(file.type)\r\n\r\n".utf8))
+        data.append(Data("name=\(quoted(part.name))".utf8))
+        if let text = part.text {
+          data.append(Data("\r\n\r\n\(text)".utf8))
+        } else if let file = part.file {
+          data.append(Data("; filename=\(quoted(file.name))\r\nContent-Type: \(file.type)\r\n\r\n".utf8))
           data.append(try Data(contentsOf: file.url))
         }
         data.append(Data("\r\n".utf8))
@@ -134,8 +139,11 @@ extension HyperApp {
 
   func parts(of source: Element, on screen: Screen) -> [RequestBody.Part] {
     fields(in: source).flatMap { element, name, _ -> [RequestBody.Part] in
-      if element.tag == "file-field" { return screen.files[element.uid].map { [.file(name: name, $0)] } ?? [] }
-      return element.values(of: value(of: element, on: screen)).map { .text(name: name, value: $0) }
+      let uid = element.uid
+      if element.tag == "file-field" {
+        return screen.files[uid].map { [.init(name: name, file: $0, upload: element["upload"], uid: uid)] } ?? []
+      }
+      return element.values(of: value(of: element, on: screen)).map { .init(name: name, text: $0, uid: uid) }
     }
   }
 }

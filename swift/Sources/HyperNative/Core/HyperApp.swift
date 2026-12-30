@@ -45,13 +45,18 @@ public final class HyperApp {
   @ObservationIgnored private let log = Logger(subsystem: "HyperNative", category: "protocol")
 
   /// `inputs` maps each input's tag to the value it has when the server gave none.
+  let uploader: Uploader
+  /// What the server calls the files that were uploaded, until their form is saved.
+  @ObservationIgnored var references: [URL: String] = [:]
+
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
     catalogs: [String], token: BearerToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
-    openExternally: @escaping @MainActor (URL) -> Void
+    uploader: @escaping Uploader = uploadFile, openExternally: @escaping @MainActor (URL) -> Void
   ) {
     self.cache = cache
     self.patience = patience
+    self.uploader = uploader
     self.token = token
     self.home = home
     self.transport = transport
@@ -691,20 +696,31 @@ public final class HyperApp {
     let sent = entered(on: screen)
     do {
       var body = method == "GET" ? nil : RequestBody.form(values)
+      var files: [PickedFile] = []
       if !withFiles.isEmpty {
-        body = try await .multipart(parts(of: source, on: screen))
-        let chosen = withFiles.filter { screen.files[$0.uid] != nil }
-        body?.onProgress = { sent in
-          Task { @MainActor in
-            guard screen.busy.contains(element.uid) else { return }
-            for field in chosen { screen.progress[field.uid] = sent }
+        var parts = parts(of: source, on: screen)
+        files = parts.compactMap(\.file)
+        if parts.contains(where: { $0.upload != nil }) {
+          if let (data, response) = try await upload(&parts, for: element, on: screen) {
+            try Task.checkCancellation()
+            return try await apply(data, response, method: method, sentAt: start, from: control, on: screen, sent: nil)
           }
+          try Task.checkCancellation()
+          // Closed while the files were on their way.
+          if layer(of: screen) == nil { return }
+        }
+        if withFiles.allSatisfy({ $0["upload"] != nil }) {
+          body = .form(parts.map { ($0.name, $0.text ?? "") })
+        } else {
+          body = try await .multipart(parts)
+          body?.onProgress = reporter(parts.filter { $0.text == nil }.map(\.uid), for: element, on: screen)
         }
       }
       let (data, response) = try await send(method, url, kind: "fragment", body: body)
       if method != "GET", response.statusCode < 400 {
         cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url)
       }
+      if response.statusCode < 400 { for file in files { references[file.url] = nil } }
       if element["submit"] != nil, method != "GET", response.statusCode < 400 { markSaved(source, sent: sent, on: screen) }
       try Task.checkCancellation()
       try await apply(
@@ -964,14 +980,14 @@ public final class HyperApp {
   // MARK: Requests
 
   /// Nil for anything outside the app's own origin.
-  private func resolve(_ address: String, from base: URL) -> URL? {
+  func resolve(_ address: String, from base: URL) -> URL? {
     guard let url = URL(string: address, relativeTo: base)?.absoluteURL,
       url.scheme == home.scheme, url.host() == home.host(), url.port == home.port
     else { return nil }
     return url
   }
 
-  private func send(
+  func send(
     _ method: String, _ url: URL, kind: String, body: RequestBody? = nil, etag: String? = nil
   ) async throws -> (Data, HTTPURLResponse) {
     var request = URLRequest(url: url)
@@ -1019,7 +1035,7 @@ public final class HyperApp {
   }
 
   /// Markup is used whatever its status. Other bodies, such as a proxy's error page, are not.
-  private func document(_ data: Data, _ response: HTTPURLResponse) throws -> Element {
+  func document(_ data: Data, _ response: HTTPURLResponse) throws -> Element {
     guard response.isMarkup else {
       // A page that isn't from this server, such as a hotel's sign-in page.
       if response.statusCode < 400 { throw Outage() }
@@ -1030,6 +1046,7 @@ public final class HyperApp {
 
   private func describe(_ error: any Error) -> String {
     if let cause = (error as? Outage)?.cause { return describe(cause) }
+    if error is UploadError { return "The file could not be uploaded. Please try again." }
     if error is TooLarge { return "That is too large to send." }
     if let error = error as? Element.ParseError {
       log.error("\(error.message, privacy: .public)")

@@ -45,6 +45,7 @@ internal class HyperApp(
     private val cache: ScreenCache,
     /** How long to wait for the server before a copy is shown instead. */
     private val patience: Duration = 5.seconds,
+    private val uploader: Uploader = uploadFile,
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -665,18 +666,25 @@ internal class HyperApp(
         val start = changeCount
         val sent = inputsOf(screen).associate { it.key to value(it.element, screen) }
         try {
+            fun report(fields: List<Part>, sent: Float) {
+                scope.launch { if (element.uid in screen.busy) fields.forEach { screen.progress[it.uid] = sent } }
+            }
+            val parts = if (withFiles.isEmpty()) emptyList() else parts(source, screen)
+            if (parts.any { it.upload != null }) {
+                upload(parts, screen) { part, sent -> report(listOf(part), sent) }
+                    ?.let { return apply(it, method, start, control, screen, sent = null) }
+                // Closed while the files were on their way.
+                if (layerOf(screen) == null) return
+            }
             val body = when {
                 method == "GET" -> null
                 withFiles.isEmpty() -> RequestBody(FORM_TYPE, values)
-                else -> multipart(parts(source, screen)) { sent ->
-                    scope.launch {
-                        if (element.uid !in screen.busy) return@launch
-                        withFiles.forEach { if (it.uid in screen.files) screen.progress[it.uid] = sent }
-                    }
-                }
+                withFiles.all { it["upload"] != null } -> RequestBody(FORM_TYPE, encodeForm(parts.map { it.name to it.text.orEmpty() }))
+                else -> multipart(parts) { sent -> report(parts.filter { it.text == null }, sent) }
             }
             val response = send(method, url, kind = "fragment", body)
             if (method != "GET" && response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
+            if (response.status < 400) parts.forEach { it.file?.reference = null }
             if (id != null && method != "GET" && response.status < 400) markSaved(source, sent, screen)
             apply(response, method, start, control, screen, sent.takeIf { replacesEarlier })
         } catch (e: CancellationException) {
@@ -902,9 +910,42 @@ internal class HyperApp(
         screen.drafts += kept.mapValues { it.value.name }
     }
 
-    private fun parts(source: Element, screen: Screen): List<Pair<String, Any>> = fields(source).flatMap { field ->
-        if (field.element.tag == "file-field") listOfNotNull(screen.files[field.element.uid]).map { field.name to it }
-        else field.element.valuesOf(value(field.element, screen)).map { field.name to it }
+    private fun parts(source: Element, screen: Screen): List<Part> = fields(source).flatMap { field ->
+        val (element, name) = field.element to field.name
+        val uid = element.uid
+        if (element.tag == "file-field") listOfNotNull(screen.files[uid]).map { Part(name, null, it, element["upload"], uid) }
+        else element.valuesOf(value(element, screen)).map { Part(name, it, null, null, uid) }
+    }
+
+    /**
+     * Sends files to where the server wants them, and puts what it calls them in their place.
+     * Returns the server's answer if that is something else, such as an error in the form.
+     */
+    private suspend fun upload(parts: List<Part>, screen: Screen, onProgress: (Part, Float) -> Unit): Response? {
+        for (part in parts) {
+            val file = part.file ?: continue
+            val address = part.upload ?: continue
+            if (file.reference == null) {
+                val url = resolve(address, screen.url) ?: throw UploadException(IOException("Not on this server: $address"))
+                val about = encodeForm(listOf("name" to file.name, "type" to file.type, "size" to "${file.size}"))
+                val response = send("POST", url, kind = "upload", RequestBody(FORM_TYPE, about))
+                if (response.body.isEmpty()) throw UploadException(IOException("Status ${response.status}"))
+                val root = document(response)
+                if (root.tag != "upload") return response
+                val upload = parseUpload(root, response.url, file.type)
+                val status = try {
+                    uploader.send(upload, file) { onProgress(part, it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw UploadException(e)
+                }
+                if (status !in 200..299) throw UploadException(IOException("Status $status"))
+                file.reference = upload.reference
+            }
+            part.text = file.reference
+        }
+        return null
     }
 
     private fun submitted(control: Element, screen: Screen): List<Pair<String, String>> =
@@ -1008,6 +1049,7 @@ internal class HyperApp(
             error is ProtocolException && isDebug -> error.message.orEmpty()
             error is Outage && error.cause is IOException ->
                 "Can't reach the server. Check your connection and try again."
+            error is UploadException -> "The file could not be uploaded. Please try again."
             error is TooLarge -> "That is too large to send."
             else -> "Something went wrong. Please try again."
         }

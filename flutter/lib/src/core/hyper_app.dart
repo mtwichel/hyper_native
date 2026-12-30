@@ -11,6 +11,7 @@ import 'options.dart';
 import 'screen_cache.dart';
 import 'swap.dart';
 import 'transport.dart';
+import 'uploads.dart';
 
 const _mimeType = 'application/vnd.hyper+xml';
 
@@ -37,7 +38,14 @@ class HyperApp extends ChangeNotifier {
     this.token,
     required this._cache,
     this.patience = const Duration(seconds: 5),
+    this.uploader = uploadFile,
   }) : _catalogs = catalogs.join(', ');
+
+  /// Sends files to a storage service.
+  final Uploader uploader;
+
+  /// What the server calls the files that were uploaded, until their form is saved.
+  final _references = Expando<String>();
 
   final Uri home;
   final Transport transport;
@@ -804,23 +812,41 @@ class HyperApp extends ChangeNotifier {
     final start = _changeCount;
     final sent = {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)};
     try {
-      void onProgress(double sent) {
-        if (change != _changes[element.uid]) return;
+      bool isLatest() => change == _changes[element.uid];
+      void report(Iterable<Part> parts, double sent) {
+        if (!isLatest()) return;
         screen.update(() {
-          for (final field in withFiles) {
-            if (screen.files.containsKey(field.uid)) screen.progress[field.uid] = sent;
+          for (final part in parts) {
+            screen.progress[part.uid] = sent;
           }
         });
       }
 
+      final parts = withFiles.isEmpty ? const <Part>[] : _parts(source, screen);
+      if (parts.any((part) => part.upload != null)) {
+        final answer = await _upload(parts, screen, (part, sent) => report([part], sent));
+        if (answer != null) {
+          if (isLatest()) await _apply(answer, method, start, control, screen, null);
+          return;
+        }
+        // Closed or changed while the files were on their way.
+        if (!isLatest() || _layerOf(screen) == null) return;
+      }
       final body = method == 'GET'
           ? null
           : withFiles.isEmpty
           ? RequestBody.form(values)
-          : await RequestBody.multipart(_parts(source, screen), onProgress);
+          : withFiles.every((field) => field['upload'] != null)
+          ? RequestBody.form(encodeForm([for (final part in parts) (part.name, part.text ?? '')]))
+          : await RequestBody.multipart(parts, (sent) => report(parts.where((part) => part.text == null), sent));
       final response = await _send(method, url, kind: 'fragment', body: body);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      }
+      if (response.status < 400) {
+        for (final Part(:file) in parts) {
+          if (file != null) _references[file] = null;
+        }
       }
       if (element['submit'] != null && method != 'GET' && response.status < 400) _markSaved(source, sent, screen);
       if (change == _changes[element.uid]) {
@@ -1095,13 +1121,43 @@ class HyperApp extends ChangeNotifier {
     screen.files.forEach((uid, file) => screen.drafts[uid] = file.name);
   }
 
-  List<(String, Object)> _parts(Element source, Screen screen) => [
+  List<Part> _parts(Element source, Screen screen) => [
     for (final (:element, :name, key: _) in _fields(source))
-      if (element.tag == 'file-field')
-        if (screen.files[element.uid] case final file?) (name, file) else ...const <(String, Object)>[]
-      else
-        for (final value in element.valuesOf(value(element, screen))) (name, value),
+      if (element.tag != 'file-field')
+        for (final value in element.valuesOf(value(element, screen))) Part(name, element.uid, text: value)
+      else if (screen.files[element.uid] case final file?)
+        Part(name, element.uid, file: file, upload: element['upload']),
   ];
+
+  /// Sends files to where the server wants them, and puts what it calls them in their place.
+  /// Returns the server's answer if that is something else, such as an error in the form.
+  Future<Response?> _upload(List<Part> parts, Screen screen, void Function(Part, double) onProgress) async {
+    for (final part in parts) {
+      final Part(:file, upload: address) = part;
+      if (file == null || address == null) continue;
+      var reference = _references[file];
+      if (reference == null) {
+        final url = _resolve(address, screen.url);
+        if (url == null) throw UploadException('Not on this server: $address');
+        final about = encodeForm([('name', file.name), ('type', file.type), ('size', '${file.size}')]);
+        final response = await _send('POST', url, kind: 'upload', body: RequestBody.form(about));
+        if (response.body.isEmpty) throw UploadException('Status ${response.status}');
+        final root = _document(response);
+        if (root.tag != 'upload') return response;
+        final upload = parseUpload(root, response.url, file.type);
+        final int status;
+        try {
+          status = await uploader(upload, file, (sent) => onProgress(part, sent));
+        } on Exception catch (error) {
+          throw UploadException(error);
+        }
+        if (status < 200 || status > 299) throw UploadException('Status $status');
+        reference = _references[file] = upload.reference;
+      }
+      part.text = reference;
+    }
+    return null;
+  }
 
   List<(String, String)> _submitted(Element control, Screen screen) => [
     for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
@@ -1206,6 +1262,7 @@ class HyperApp extends ChangeNotifier {
     _log('$error');
     if (error is ProtocolException && kDebugMode) return error.message;
     if (error is UnreachableException) return "Can't reach the server. Check your connection and try again.";
+    if (error is UploadException) return 'The file could not be uploaded. Please try again.';
     if (error is _TooLarge) return 'That is too large to send.';
     return 'Something went wrong. Please try again.';
   }

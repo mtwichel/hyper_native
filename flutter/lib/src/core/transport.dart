@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import 'cookie_jar.dart';
+import 'uploads.dart';
 
 class Request {
   Request(this.method, this.url, this.headers, this.body, {this.bytes, this.onProgress});
@@ -67,7 +67,6 @@ class HttpTransport implements Transport {
   HttpTransport({CookieJar? cookies}) : _cookies = cookies ?? CookieJar.shared;
 
   static const _maxRedirects = 10;
-  static const _chunk = 65536;
   final CookieJar _cookies;
   final _client = http.Client();
 
@@ -125,36 +124,12 @@ class HttpTransport implements Transport {
     return _client.send(outgoing).timeout(const Duration(seconds: 20));
   }
 
-  Future<http.StreamedResponse> _sendFiles(Request request, List<int> bytes) async {
+  Future<http.StreamedResponse> _sendFiles(Request request, List<int> bytes) {
     final outgoing = http.StreamedRequest(request.method, request.url)
       ..followRedirects = kIsWeb
-      ..contentLength = bytes.length
       ..headers.addAll(request.headers);
-    // A large file may take long, but not without any progress.
-    final stalled = Completer<http.StreamedResponse>();
-    Timer? timer;
-    void wait() {
-      timer?.cancel();
-      timer = Timer(const Duration(seconds: 60), () => stalled.completeError(TimeoutException('Stalled')));
-    }
-
-    Stream<List<int>> chunks() async* {
-      for (var start = 0; start < bytes.length; start += _chunk) {
-        final end = min(start + _chunk, bytes.length);
-        yield bytes.sublist(start, end);
-        wait();
-        if (!kIsWeb) request.onProgress?.call(end / bytes.length);
-      }
-    }
-
-    wait();
-    // An error of the connection is also one of the response.
-    unawaited(outgoing.sink.addStream(chunks()).then((_) => outgoing.sink.close()).catchError((_) {}));
-    try {
-      return await Future.any([_client.send(outgoing), stalled.future]);
-    } finally {
-      timer?.cancel();
-    }
+    // A browser takes all of it at once.
+    return sendBytes(_client, outgoing, bytes, kIsWeb ? null : request.onProgress);
   }
 }
 

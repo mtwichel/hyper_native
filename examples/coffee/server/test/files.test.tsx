@@ -54,3 +54,8 @@ test("a body may have 1 MB, or as much as the app says", async (t) => {
   assert.equal(large.got[0].files[0].content.length, 2_000_000);
   assert.equal((await large.send(new Uint8Array(20_000_000))).status, 413);
 });
+
+test("an upload says where a file may go", () => {
+  const answer = <upload url="https://storage.test/a?b=1&c=2" ref="a"><header name="Content-Type" value="image/png" /></upload>;
+  assert.equal(String(answer), '<upload url="https://storage.test/a?b=1&amp;c=2" ref="a"><header name="Content-Type" value="image/png"/></upload>');
+});

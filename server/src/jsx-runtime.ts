@@ -236,7 +236,19 @@ export namespace JSX {
       accept?: string;
       /** In bytes. A larger file is refused on the device. */
       "max-size"?: number;
+      /** Where to ask for an `<upload>`. The file goes there, and the form has only its `ref`. */
+      upload?: string;
     };
+    /** Where the app may send one file, with PUT. It answers the `upload` of a `file-field`. */
+    upload: {
+      /** Of a storage service, such as a signed URL. */
+      url: string;
+      /** What the form then has as the field's value. */
+      ref: string;
+      children?: Child;
+    };
+    /** A header that the storage service needs. The app leaves out `Cookie` and `Authorization`. */
+    header: { name: string; value: string };
     toggle: Field & { value?: boolean };
     picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
     /** `value` is a list, or has one value on each line. */

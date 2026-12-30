@@ -1,3 +1,5 @@
+import { sendWithProgress } from "./upload.ts";
+
 export interface Request {
   method: string;
   url: URL;
@@ -39,34 +41,16 @@ export const fetchTransport: Transport = async (request) => {
   }
 };
 
-/** `fetch` can't tell how much it has sent. */
-function sendFiles({ method, url, headers, body, onProgress }: Request): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open(method, url);
-    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
-    // A large file may take long, but not without any progress.
-    let stalled: ReturnType<typeof setTimeout>;
-    const wait = () => {
-      clearTimeout(stalled);
-      stalled = setTimeout(() => request.abort(), 60_000);
-    };
-    request.upload.onprogress = ({ loaded, total }) => {
-      wait();
-      onProgress?.(total ? loaded / total : 0);
-    };
-    request.onloadend = () => clearTimeout(stalled);
-    request.onload = () => {
-      const lines = request.getAllResponseHeaders().trim().split(/[\r\n]+/).filter(Boolean);
-      const received = lines.map((line): [string, string] => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 1).trim()]);
-      resolve({
-        status: request.status, url: new URL(request.responseURL || url), headers: new Headers(received), body: request.responseText,
-      });
-    };
-    request.onerror = request.onabort = () => reject(new UnreachableError(`Could not send to ${url}`));
-    wait();
-    request.send(body);
-  });
+async function sendFiles({ method, url, headers, body, onProgress }: Request): Promise<Response> {
+  let request: XMLHttpRequest;
+  try {
+    request = await sendWithProgress(method, url, headers, body as FormData, onProgress);
+  } catch (error) {
+    throw new UnreachableError(String(error), { cause: error });
+  }
+  const lines = request.getAllResponseHeaders().trim().split(/[\r\n]+/).filter(Boolean);
+  const received = lines.map((line): [string, string] => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 1).trim()]);
+  return { status: request.status, url: new URL(request.responseURL || url), headers: new Headers(received), body: request.responseText };
 }
 
 /** The strings in a header such as `"orders", "bag"`. */

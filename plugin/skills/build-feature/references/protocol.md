@@ -167,6 +167,38 @@ The file stays chosen when an answer with an error, or a refresh, replaces the i
 kept with unsent input after the app closes, so the user has to choose it again. If the whole request is too large for the server, the status is 413, and
 the client has a message for one without markup.
 
+### Files that go to a storage service
+
+A large file need not pass through the server. `upload` says where to ask for a better place:
+
+```xml
+<file-field name="photo" label="Photo" upload="/uploads"/>
+```
+
+1. When the form is submitted, the client sends `POST /uploads` with the file's `name`, `type` and `size`, and
+   `Hyper-Request: upload`. This is a request like any other, with the user's cookies and token.
+2. The server answers with an address for that one file, such as a signed URL, and what it will call the file:
+
+   ```xml
+   <upload url="https://storage.example/photos/8f2?signature=..." ref="photos/8f2">
+     <header name="Content-Type" value="image/jpeg"/>
+   </upload>
+   ```
+
+3. The client sends the bytes there with `PUT` and those headers. **It never sends that service a cookie or
+   a token**, nor any other header of the app's own requests. It leaves out a `Cookie` or `Authorization` header even if the
+   answer lists one. Without a `Content-Type`, it sends the file's own. It follows no redirect, and any status but 2xx is a
+   failure. The address must be `https`, unless the app itself is not.
+4. The form is sent as usual, URL-encoded, with `photo=photos/8f2`. If another field has a file without `upload`,
+   it is multipart. If the user closed the screen meanwhile, nothing more is sent.
+
+If the upload fails, the client says so and the form stays filled in. A second try sends only the files that
+have not arrived. Any other markup in step 2, such as a 422 with the form, is used as if the form itself had been answered.
+
+The server learns that an upload happened only from the form. It must check that the `ref` is one it gave to this
+user, and look at the file itself: its size and type are only what the client said. Delete those that no form
+came for. In a browser, the service must allow the page's origin (CORS), the `PUT` and the headers.
+
 ### Forms that answer while they are filled in
 
 An end time may follow from the start, or a price from the size. There are two ways to ask the server:
@@ -671,7 +703,7 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | Header | Example |
 | --- | --- |
 | `Accept` | `application/vnd.hyper+xml` |
-| `Hyper-Request` | `app`, `screen` or `fragment` |
+| `Hyper-Request` | `app`, `screen`, `fragment` or `upload` |
 | `Hyper-Platform` | `ios`, `android` or `web`: the system, whichever client runs on it |
 | `Hyper-Catalogs` | `core/1, coffee/1` |
 | `If-None-Match` | The `ETag` of the client's copy, if it has one |
@@ -684,7 +716,7 @@ must then list what it read in `Vary`.
 ## Security
 
 - Requests go only to the app's own origin. Any other URL opens only with
-  `open="browser"`. Images may come from anywhere.
+  `open="browser"`. Images may come from anywhere, and files may go where an `<upload>` says.
 - Cookies are kept in the app's private storage, not in the system's keychain. A token is never
   stored: the app's function gives it for each request.
 - Images are loaded apart from all this, and the client adds no cookie or token to them. See below.
@@ -721,5 +753,5 @@ can see the picture until then, so keep it out of logs, and answer with `Cache-C
 - Every action costs a round trip.
 - After reopening, lists start at their top. Only the Compose client also tries to keep the
   scroll position.
-- Not designed yet: deep links from outside the app, except on the web, animation hints, server push, uploads
+- Not designed yet: deep links from outside the app, except on the web, animation hints, server push
   and changes made offline.
