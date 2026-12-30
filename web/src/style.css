@@ -31,7 +31,7 @@
   }
   .h-app [hidden] { display: none !important; }
   :where(.h-app) :where(h1, h2, h3, p, ul) { margin: 0; padding: 0; font: inherit; }
-  :where(.h-app) :where(button, input, select) { font: inherit; color: inherit; }
+  :where(.h-app) :where(button, input, select, textarea) { font: inherit; color: inherit; }
   .h-app :focus-visible { outline: 2px solid var(--hyper-accent); outline-offset: 2px; }
   .h-app .h-title:focus { outline: none; }
   .h-muted, .h-detail { color: var(--hyper-muted); }
@@ -140,6 +140,7 @@
   .h-list { display: flex; flex-direction: column; gap: 20px; padding: 4px 16px 0; }
   .h-screen:not(.h-large) .h-search-bar[hidden] ~ .h-body > :is(.h-list, .h-form) { padding-top: 14px; }
   .h-form > .h-list { padding-top: 0; }
+  .h-screen:not(.h-large) .h-search-bar[hidden] ~ .h-body:has(> :is(.h-list, .h-empty)) > :first-child:not(.h-list, .h-empty, .h-form) { margin-top: 14px; }
   /* What is beside a list, or an empty state in its place, lines up with the rows. */
   :is(.h-body, .h-body > .h-form):has(> :is(.h-list, .h-empty), > .h-form > :is(.h-list, .h-empty))
     > :not(.h-list, .h-empty, :has(> .h-list, > .h-empty)) { margin-inline: 16px; }

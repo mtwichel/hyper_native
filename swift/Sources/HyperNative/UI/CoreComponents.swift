@@ -264,10 +264,26 @@
         // A destructive role would remove the row before the server has agreed.
         button(role: nil).tint(node.theme.tone(isDestructive ? "danger" : "accent"))
       } else {
-        styled
-          .tinted(isDestructive ? node.theme.danger : nil)
-          .disabled(node.bool("disabled") || node.isBusy)
-          .badge(node.string("badge").map { Text($0) })
+        badged(
+          styled
+            .tinted(isDestructive ? node.theme.danger : nil)
+            .disabled(node.bool("disabled") || node.isBusy))
+      }
+    }
+
+    /// In a list, `badge` makes a view as wide as the row, even without one to show.
+    @ViewBuilder private func badged(_ button: some View) -> some View {
+      if let badge = node.string("badge") {
+        if isCompact {
+          HStack(spacing: 4) {
+            button
+            Text(badge).foregroundStyle(.secondary)
+          }
+        } else {
+          button.badge(Text(badge))
+        }
+      } else {
+        button
       }
     }
 
