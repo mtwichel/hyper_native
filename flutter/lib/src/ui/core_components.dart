@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
+import 'date_field.dart';
 import 'element_view.dart';
 import 'empty_view.dart';
 import 'image_view.dart';
 import 'inline_text.dart';
 import 'inputs.dart';
 import 'list_view.dart';
+import 'multi_picker.dart';
 import 'registry.dart';
 
 const rowPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 10);
@@ -145,6 +147,8 @@ void registerCore(Registry registry) {
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: node.children),
     )
     ..input('text-field', (context, node) => TextFieldView(node))
+    ..input('text-area', (context, node) => TextFieldView(node, isArea: true))
+    ..input('date-field', (context, node) => DateFieldView(node))
     ..input('toggle', initial: (_) => 'false', (context, node) => ToggleView(node))
     ..input(
       'picker',
@@ -152,6 +156,7 @@ void registerCore(Registry registry) {
           picker.children.where((child) => child.tag == 'option').firstOrNull?['value'] ?? '',
       (context, node) => PickerView(node),
     )
+    ..input('multi-picker', (context, node) => MultiPickerView(node))
     ..input('stepper', initial: (stepper) => stepper['min'] ?? '0', (context, node) => StepperView(node));
 }
 

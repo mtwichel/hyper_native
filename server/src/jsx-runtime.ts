@@ -46,7 +46,7 @@ export function jsx(tag: string | Component, props: Props, key?: string): Markup
   let attributes = "";
   for (const [name, value] of Object.entries(props)) {
     if (name === "children" || value === undefined || value === null || value === false) continue;
-    attributes += ` ${name}="${escape(String(value))}"`;
+    attributes += ` ${name}="${escape(Array.isArray(value) ? value.join("\n") : String(value))}"`;
   }
   const children = render(props.children);
   return new Markup(children.length ? joined([`<${tag}${attributes}>`, ...children, `</${tag}>`]) : `<${tag}${attributes}/>`);
@@ -79,7 +79,9 @@ function escape(text: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
-    .replace(/\n/g, "&#10;");
+    // Unescaped, these become spaces in an attribute.
+    .replace(/\r\n?|\n/g, "&#10;")
+    .replace(/\t/g, "&#9;");
 }
 
 type Open = "push" | "sheet" | "cover" | "replace" | "browser";
@@ -107,6 +109,17 @@ interface Field extends Control {
   name?: string;
   label?: string;
   error?: string;
+}
+
+/** What helps the user type. Anything left out depends on the `kind`. */
+interface TextHints {
+  value?: string;
+  placeholder?: string;
+  /** As JavaScript's `length` counts. */
+  "max-length"?: number;
+  autofocus?: boolean;
+  autocapitalize?: "none" | "sentences" | "words" | "characters";
+  autocorrect?: "on" | "off";
 }
 
 type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
@@ -180,9 +193,27 @@ export namespace JSX {
     "swipe-actions": { edge?: "leading" | "trailing"; children?: Child };
 
     form: Control;
-    "text-field": Field & { value?: string; placeholder?: string; kind?: "text" | "email" | "number" | "password" };
+    "text-field": Field & TextHints & { kind?: "text" | "email" | "number" | "password" | "code" | "url" | "username" };
+    "text-area": Field & TextHints & { "min-lines"?: number; "max-lines"?: number };
+    /** Values are local, such as `2027-01-10`, `18:00` or `2027-01-10T18:00`. The time zone is up to the server. */
+    "date-field": Field & {
+      kind?: "date" | "time" | "datetime";
+      value?: string;
+      min?: string;
+      max?: string;
+      placeholder?: string;
+      clearable?: boolean;
+    };
     toggle: Field & { value?: boolean };
     picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
+    /** `value` is a list, or has one value on each line. */
+    "multi-picker": Field & {
+      value?: string | string[];
+      search?: boolean;
+      custom?: boolean;
+      max?: number;
+      placeholder?: string;
+    };
     option: { value: string; label: string };
     stepper: Field & { value?: number; min?: number; max?: number };
   }

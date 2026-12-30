@@ -143,7 +143,94 @@ an input that saves itself with its own `post`, `put` or `patch`: once that requ
 a refresh shows what the server has.
 
 A failed form is an ordinary response: status 422 with a `<screen>` or fragment that shows
-the errors. The client applies markup whatever its status code.
+the errors. The client applies markup whatever its status code. Every input shows its `error`
+under itself, and a screen reader reads it with the input.
+
+### Several lines
+
+A `text-area` is a `text-field` for several lines. It grows with its text from `min-lines` (3) to
+`max-lines` (8), and then scrolls. The Return key adds a line and never sends the form. Line breaks are
+sent as `\n`. In markup, write one in `value` as `&#10;`, since XML turns any other into a space. The TypeScript
+server does so by itself.
+
+### Help with typing
+
+A `text-field` has a `kind`, which brings up the right keyboard and tells the system what it can fill in:
+`text`, `email`, `number`, `password`, `code` (a one-time code of digits), `url` or `username`. A client treats a
+kind it doesn't know as `text`. A `text-area` has no kind, but takes the rest of these:
+
+| Attribute | Meaning |
+| --- | --- |
+| `max-length` | The most the user can type, counted as JavaScript's `length` does. The server must check it too. |
+| `autofocus="true"` | The field has the focus when it first appears. Use it once on a screen. |
+| `autocapitalize` | `none`, `sentences`, `words` or `characters`. `sentences` for `text`, and `none` for every other kind. |
+| `autocorrect` | `on` or `off`. `on` for `text`, and `off` for every other kind. |
+
+### Suggestions
+
+A `text-field` can hold `option`s, as a `picker` does. While the user types, up to five that fit are listed under it.
+Choosing one puts its `value` in the field. The user can always type something else.
+
+```xml
+<text-field name="roast" label="Roast">
+  <option value="Light" label="Light"/>
+  <option value="Dark" label="Dark"/>
+</text-field>
+```
+
+For a long list, let the server choose. The field asks with what was typed, such as `GET /cities?city=par`, and the
+answer takes the place of its options:
+
+```xml
+<text-field name="city" label="City" get="/cities" target="this" swap="inner"/>
+```
+
+```xml
+<response><option value="Paris" label="Paris, France"/><option value="Parma" label="Parma, Italy"/></response>
+```
+
+This is an ordinary `change` request, so an answer that comes late never replaces a newer one. All of the first five
+are shown, whether or not they contain what was typed. Choosing one sends nothing, and a failed request shows no error.
+
+With `swap="inner"`, an empty `<response/>` to a `get` empties the target. That is how to say that nothing fits.
+
+### Several choices
+
+```xml
+<multi-picker name="extra" label="Extras" value="oat&#10;cinnamon" search="true" custom="true" max="5">
+  <option value="oat" label="Oat milk"/>
+  <option value="soy" label="Soy milk"/>
+</multi-picker>
+```
+
+What is chosen is shown as chips, each with a way to remove it. A button that says `placeholder`, or "Choose", opens the
+`option`s. `search="true"` adds a search field, `custom="true"` lets the user add a value of their own, and `max` is the
+most that can be chosen. The server must check both, since anyone can send anything.
+
+`value` has one value on each line, and in the TypeScript server it can be a list. Each one is sent as a field of its own, in
+the order they were chosen: `extra=oat&extra=cinnamon`. When nothing is chosen, nothing is sent, as with checkboxes in HTML.
+That goes for one that saves itself too: its request then has an empty body.
+
+### Dates and times
+
+```xml
+<date-field name="pickup" label="Pick up" kind="datetime" min="2027-01-10T08:00" max="2027-01-31T18:00"/>
+```
+
+A `date-field` opens the platform's own picker, in the device's language and with its 12 or 24 hours.
+
+| `kind` | `value`, `min`, `max`, and what is sent |
+| --- | --- |
+| `date` (default) | `2027-01-10` |
+| `time` | `18:00` |
+| `datetime` | `2027-01-10T18:00` |
+
+That is always the form, whatever the user sees. **Values are local and have no time zone.** The client doesn't know
+which one is meant: the user's, the shop's or the airport's. The server does, so it applies the time zone.
+
+Not every picker can stop at `min` and `max`, so a client changes what lies outside them to the closest of the two. The server
+must still check. With no `value` nothing is chosen, an empty value is sent, and the field says `placeholder`, or
+"Choose". With `clearable="true"` the user can return to that. In a browser, the browser's own field says what is missing.
 
 ## Where a response goes
 
@@ -435,7 +522,7 @@ registered for it. The `core` catalog has these.
 - **Layout**: `column` `row` `card` `list` `section` `spacer` `divider`
 - **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
-- **Input**: `form` `text-field` `toggle` `picker` `stepper`
+- **Input**: `form` `text-field` `text-area` `date-field` `toggle` `picker` `multi-picker` `stepper`
 
 A `column` aligns what is in it, and also the lines of each `text` in it, to its `align`: `leading`
 (the default), `center` or `trailing`. The nearest `column`, `section`, `card` or `banner` counts, and all but the first are always leading.

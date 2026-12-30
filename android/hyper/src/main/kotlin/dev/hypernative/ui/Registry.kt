@@ -96,6 +96,8 @@ class Node internal constructor(
         get() = session.app.value(element, screen)
         set(value) = session.app.enter(value, element, screen)
 
+    internal fun fillIn(value: String) = session.app.fillIn(value, element, screen)
+
     /** Sets the value, and waits [delay] for another one before it saves itself. */
     fun enter(value: String, delay: Duration = Duration.ZERO) = session.app.enter(value, element, screen, delay)
 

@@ -317,11 +317,24 @@
     width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--hyper-line); border-radius: 10px; scroll-margin-block: 40px;
     background: color-mix(in srgb, var(--hyper-text) 3%, var(--hyper-surface));
   }
+  .h-app .h-area {
+    display: block; field-sizing: content; resize: none; line-height: 1.4; overflow-y: auto;
+    min-height: calc(var(--h-least) * 1lh + 18px); max-height: calc(var(--h-most) * 1lh + 18px);
+  }
   .h-input::placeholder { color: var(--hyper-muted); }
   .h-app .h-input:focus-visible { outline-offset: -1px; }
   .h-input[aria-invalid] { border-color: var(--hyper-danger); }
   .h-app .h-error { margin-top: 6px; font-size: 14px; color: var(--hyper-danger); }
   .h-select { width: auto; max-width: 60%; min-height: 36px; padding: 4px 8px; }
+  .h-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 4px; }
+  .h-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; padding: 4px 12px; border: 0; border-radius: 18px; cursor: pointer; background: color-mix(in srgb, var(--hyper-text) 9%, transparent); }
+  .h-chip .h-icon { flex: none; width: 16px; height: 16px; }
+  .h-options { max-height: min(320px, 40dvh); margin-top: 8px; overflow-y: auto; }
+  .h-options label:has(:disabled) { opacity: .45; cursor: default; }
+  .h-suggestions { margin: 4px 0 0; padding: 4px; border: 1px solid var(--hyper-line); border-radius: 10px; list-style: none; }
+  .h-choice[aria-selected="true"] { background: color-mix(in srgb, var(--hyper-text) 7%, transparent); }
+  .h-spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .h-app .h-date { width: auto; max-width: 65%; min-height: 36px; padding: 4px 8px; }
   .h-switch {
     appearance: none; flex: none; width: 46px; height: 28px; margin: 0; border-radius: 14px; cursor: pointer; transition: background .15s;
     background: color-mix(in srgb, var(--hyper-text) 24%, transparent);

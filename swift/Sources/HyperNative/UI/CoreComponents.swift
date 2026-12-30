@@ -70,16 +70,19 @@
       // Input
       component("form") { $0.children }
       input("text-field") { TextFieldView(node: $0) }
+      input("text-area") { TextFieldView(node: $0, isArea: true) }
+      input("date-field") { DateFieldView(node: $0) }
       input("toggle", default: { _ in "false" }) { node in
         Toggle(
-          node.string("label") ?? "",
           isOn: Binding {
             node.value.wrappedValue == "true"
           } set: {
             node.value.wrappedValue = $0 ? "true" : "false"
-          })
+          }
+        ) { InputLabel(node: node) }
       }
       input("picker", default: { $0.children.first { $0.tag == "option" }?["value"] ?? "" }) { PickerView(node: $0) }
+      input("multi-picker") { MultiPickerView(node: $0) }
       input("stepper", default: { $0["min"] ?? "0" }) { node in
         let value = Int(node.value.wrappedValue) ?? 0
         Stepper(
@@ -89,7 +92,7 @@
             node.value.wrappedValue = String($0)
           }, in: node.stepperRange
         ) {
-          LabeledContent(node.string("label") ?? "", value: "\(value)")
+          LabeledContent { Text("\(value)") } label: { InputLabel(node: node) }
         }
       }
     }
@@ -310,36 +313,49 @@
 
   private struct TextFieldView: View {
     let node: Node
+    /// Whether it holds several lines, and grows with them.
+    var isArea = false
+    @FocusState private var focus: TextFocus?
+    /// Whether the user is typing, rather than done with it.
+    @State private var isSuggesting = false
 
     var body: some View {
-      let text = node.value(delay: Node.typingDelay)
+      let value = node.limitedValue(delay: Node.typingDelay)
+      let text = Binding {
+        value.wrappedValue
+      } set: {
+        // SwiftUI also sets the text that is already there, such as when the field gets the focus.
+        if $0 != value.wrappedValue { isSuggesting = true }
+        value.wrappedValue = $0
+      }
+      let suggestions = isSuggesting && !isArea ? node.element.suggestions(for: value.wrappedValue) : []
       VStack(alignment: .leading, spacing: 4) {
         if let label = node.string("label") {
           Text(label).font(.caption).foregroundStyle(.secondary)
         }
         Group {
-          if node.string("kind") == "password" {
+          if isArea {
+            let least = max(1, node.int("min-lines") ?? 3)
+            // The Return key adds a line, since the axis is vertical.
+            TextField(node.string("placeholder") ?? "", text: text, axis: .vertical)
+              .lineLimit(least...max(least, node.int("max-lines") ?? 8))
+          } else if node.string("kind") == "password" {
             SecureField(node.string("placeholder") ?? "", text: text)
           } else {
             TextField(node.string("placeholder") ?? "", text: text)
-              .keyboardType(keyboard)
-              .textInputAutocapitalization(node.string("kind") == "email" ? .never : nil)
           }
         }
-        .accessibilityLabel(node.string("label") ?? node.string("placeholder") ?? "")
-        if let error = node.string("error") {
-          Label(error, systemImage: "exclamationmark.circle").font(.footnote)
-            .foregroundStyle(node.theme.danger ?? .red)
+        .textHints(node, isArea: isArea, focus: $focus)
+        .accessibilityLabel(node.spokenLabel)
+        if !suggestions.isEmpty {
+          SuggestionList(suggestions: suggestions, focus: $focus) {
+            isSuggesting = false
+            node.fillIn($0.value)
+          }
         }
+        ErrorText(node: node).accessibilityHidden(true)
       }
-    }
-
-    private var keyboard: UIKeyboardType {
-      switch node.string("kind") {
-      case "email": .emailAddress
-      case "number": .decimalPad
-      default: .default
-      }
+      .onChange(of: focus) { if focus == nil { isSuggesting = false } }
     }
   }
 
@@ -352,10 +368,22 @@
           Text(option["label"] ?? "").tag(option["value"] ?? "")
         }
       }
+      let error = ErrorText(node: node)
       switch node.string("style") {
-      case "segmented": picker.pickerStyle(.segmented)
-      case "inline": picker.pickerStyle(.inline)
-      default: picker.pickerStyle(.menu)
+      case "segmented":
+        VStack(alignment: .leading, spacing: 6) {
+          picker.pickerStyle(.segmented)
+          error
+        }
+      case "inline":
+        // Not in a stack, where it would become a wheel.
+        picker.pickerStyle(.inline)
+        error
+      default:
+        VStack(alignment: .leading, spacing: 4) {
+          picker.pickerStyle(.menu).accessibilityLabel(node.spokenLabel)
+          error.accessibilityHidden(true)
+        }
       }
     }
   }

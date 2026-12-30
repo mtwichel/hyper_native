@@ -1,0 +1,99 @@
+import { contains, customValue, optionsOf, valuesOf } from "../core/options.ts";
+import { h, setAttribute, setText } from "./dom.ts";
+import { errorText, newId, typingDelay } from "./inputs.ts";
+import type { Component } from "./registry.ts";
+
+/** Chips for what is chosen, and a list that opens under them. */
+export const multiPicker: Component = (node) => {
+  const chosen = () => valuesOf(node.element, node.value);
+  const isFull = () => chosen().length >= (node.number("max") ?? Infinity);
+  const choose = (value: string, isOn: boolean) => {
+    const others = chosen().filter((each) => each !== value);
+    if (isOn && isFull()) return;
+    node.enter((isOn ? [...others, value] : others).join("\n"), typingDelay);
+    update();
+  };
+
+  const label = h("span", { class: "h-input-label", id: newId() });
+  const chips = h("div", { class: "h-chips" });
+  const field = h("input", {
+    class: "h-input", autocomplete: "off", enterkeyhint: "done",
+    oninput: () => update(),
+    onkeydown: (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      addTyped();
+    },
+  });
+  const add = h("button", { type: "button", class: "h-button", onclick: () => addTyped() });
+  const list = h("div", { class: "h-inline h-options" });
+  const panel = h("div", { class: "h-panel", id: newId() }, field, add, list);
+  const open = h("button", {
+    type: "button", class: "h-button", "aria-controls": panel.id,
+    onclick: () => {
+      isOpen = !isOpen;
+      update();
+      if (isOpen && !field.hidden) field.focus();
+    },
+  });
+  const group = h("div", { role: "group", "aria-labelledby": label.id }, label, chips, open, panel);
+  const error = errorText(node, group);
+  let isOpen = false;
+  let [chipsShow, listShows] = ["", ""];
+
+  function addTyped() {
+    const value = customValue(node.element, field.value, chosen());
+    if (value === undefined || isFull()) return;
+    field.value = "";
+    field.focus();
+    choose(value, true);
+  }
+
+  const update = () => {
+    const options = optionsOf(node.element);
+    const values = chosen();
+    setText(label, node.string("label") ?? "");
+    label.hidden = !node.string("label");
+
+    const chipsNow = JSON.stringify([values, options]);
+    if (chipsNow !== chipsShow) {
+      const hadFocus = [...chips.children].indexOf(document.activeElement!);
+      chipsShow = chipsNow;
+      chips.replaceChildren(...values.map((value) => {
+        const name = options.find((option) => option.value === value)?.label ?? value;
+        return h("button", { type: "button", class: "h-chip", "aria-label": `Remove ${name}`, onclick: () => choose(value, false) },
+          name, node.context.registry.iconNamed("close"));
+      }));
+      if (hadFocus >= 0) ((chips.children[hadFocus] ?? chips.lastElementChild ?? open) as HTMLElement).focus();
+    }
+    chips.hidden = !values.length;
+
+    setText(open, isOpen ? "Done" : (node.string("placeholder") ?? "Choose"));
+    setAttribute(open, "aria-expanded", String(isOpen));
+    panel.hidden = !isOpen;
+    field.hidden = !node.boolean("search") && !node.boolean("custom");
+    setAttribute(field, "aria-label", node.boolean("search") ? "Search" : "Add");
+    setAttribute(field, "placeholder", node.boolean("search") ? "Search" : "Add");
+    const custom = customValue(node.element, field.value, values);
+    add.hidden = custom === undefined;
+    add.disabled = isFull();
+    setText(add, custom === undefined ? "" : `Add “${custom}”`);
+
+    const shown = node.boolean("search") ? options.filter((option) => contains(option, field.value)) : options;
+    const listNow = JSON.stringify(shown);
+    if (listNow !== listShows) {
+      listShows = listNow;
+      list.replaceChildren(...shown.map(({ value, label }) => {
+        const box: HTMLInputElement = h("input", { type: "checkbox", value, onchange: () => choose(value, box.checked) });
+        return h("label", {}, box, h("span", {}, label));
+      }));
+    }
+    for (const box of list.querySelectorAll("input")) {
+      box.checked = values.includes(box.value);
+      box.disabled = !box.checked && isFull();
+    }
+    error.update();
+  };
+  update();
+  return { element: h("div", { class: "h-field h-pad" }, group, error.element), update };
+};
