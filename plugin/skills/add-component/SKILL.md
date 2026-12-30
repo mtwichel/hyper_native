@@ -112,7 +112,7 @@ All also have `text` and `isBusy`, and `children`, which on the web is `node.fil
 | Icon that attribute `icon` names | `icon("icon")`, an `Image` | `icon("icon")`, an `ImageVector` | `icon('icon')`, an `IconData` | `icon("icon")`, an `SVGElement` |
 | Registered icon of your choice | `iconNamed("plane")` | `iconNamed("plane")` | `iconNamed('plane')` | `iconNamed("plane")` |
 | Address in `src`, from the screen's own | `url("src")` | `url("src")` | `url('src')` | `url("src")` |
-| Image from it | `AsyncImage(url: node.url("src"))` | `RemoteImage(node.url("src"), label, modifier)` | `Image.network('$url')` | `h("img", { src: url.href })` |
+| Image from it | `RemoteImage(url: node.url("src")) { $0.resizable() } placeholder: { hasFailed in … }` | `RemoteImage(node.url("src"), label, modifier)` | `RemoteImage(node.url('src'), placeholder: (context, {required hasFailed}) => …)` | `h("img", { src: url.href })` |
 | Wait while the user types | `value(delay: Node.typingDelay)`, a `Binding` | `enter(text, Node.typingDelay)` | `enter(text, delay: Node.typingDelay)` | `enter(text, Node.typingDelay)` |
 | Is it a row of a list itself? | `isRow` | `isRow` | `isRow` | `isRow` |
 

@@ -132,7 +132,7 @@ export class Node {
 
   /**
    * Draws the elements inside this one into `container`, and keeps them up to date. Call it in `update` too.
-   * `prefix` keeps those of different containers apart.
+   * With several containers, a `prefix` for each keeps their elements apart.
    */
   fill(container: HTMLElement, elements: readonly HyperElement[] = this.element.children, prefix = "") {
     this.children?.fill(container, elements, { prefix });
@@ -145,6 +145,11 @@ export class Node {
   /** The same with keys, for a part of a longer list. */
   fillKeyedRows(container: HTMLElement, rows: readonly Keyed[], prefix: string) {
     this.children?.fillKeyed(container, rows, { areRows: true, prefix });
+  }
+
+  /** The same for the parts of a sentence. */
+  fillInline(container: HTMLElement) {
+    this.children?.fill(container, this.element.children, { isInline: true });
   }
 
   /** The same for another element of this screen. */
@@ -162,6 +167,10 @@ export class Node {
   /** How long `text-field` waits for the next key, in milliseconds. */
   static readonly typingDelay = typingDelay;
 
+  /** Sets the value to a suggestion of this element's. */
+  fillIn(value: string) {
+    this.context.app.fillIn(value, this.element, this.screen);
+  }
   /** Sets the value, and waits `delay` milliseconds for another one before it saves itself. */
   enter(value: string, delay = 0) {
     this.context.app.enter(value, this.element, this.screen, delay);

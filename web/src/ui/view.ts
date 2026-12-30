@@ -1,6 +1,7 @@
 import type { HyperElement } from "../core/element.ts";
 import type { Screen } from "../core/navigation.ts";
 import { h, setAttribute } from "./dom.ts";
+import { inlineComponent } from "./inline.ts";
 import { holdsControl, nameOf } from "./nested.ts";
 import { Node, type Component, type Context, type Drawn } from "./registry.ts";
 import { drawn, keyed, type Keyed } from "./slot.ts";
@@ -11,6 +12,8 @@ interface FillOptions {
   prefix?: string;
   /** Draws parts too. */
   hasParts?: boolean;
+  /** Draws what can be inside a `text`. */
+  isInline?: boolean;
 }
 
 /** Everything drawn inside one component. Ids keep the state of what is drawn across swaps. */
@@ -36,7 +39,7 @@ export class Children {
     this.fillKeyed(container, keyed(elements, options.hasParts), options);
   }
 
-  fillKeyed(container: HTMLElement, elements: readonly Keyed[], { areRows = false, prefix = "" }: FillOptions = {}) {
+  fillKeyed(container: HTMLElement, elements: readonly Keyed[], { areRows = false, prefix = "", isInline = false }: FillOptions = {}) {
     const wanted = new Map(elements.map(([key, element]) => [prefix + key, element]));
     // First, so that the ones that stay don't have to move, which would end their animations.
     for (const [key, { view, container: current }] of this.views) {
@@ -47,7 +50,7 @@ export class Children {
       this.used?.add(key);
       let view = this.views.get(key)?.view;
       if (view) view.set(element);
-      else view = new View(this.context, this.screen, element, areRows);
+      else view = new View(this.context, this.screen, element, areRows, isInline);
       this.views.set(key, { view, container });
       const there = container.children[index++];
       if (there !== view.outer) container.insertBefore(view.outer, there ?? null);
@@ -85,7 +88,7 @@ class View {
   private timer?: ReturnType<typeof setTimeout>;
   private observer?: IntersectionObserver;
 
-  constructor(private context: Context, private screen: Screen, element: HyperElement, private isRow: boolean) {
+  constructor(private context: Context, private screen: Screen, element: HyperElement, private isRow: boolean, private isInline: boolean) {
     this.children = new Children(context, screen);
     this.node = new Node(element, screen, context, isRow, this.children);
     this.remember();
@@ -170,7 +173,7 @@ class View {
   }
 
   private get component() {
-    return this.context.registry.lookUp(this.element.tag);
+    return this.isInline ? inlineComponent(this.element.tag) : this.context.registry.lookUp(this.element.tag);
   }
 
   /** A link, so that it opens in a new tab too, if it leads to a screen or a page. */

@@ -105,6 +105,8 @@
     /// An input's value, as the server will get it.
     public var value: Binding<String> { value(delay: .zero) }
 
+    func fillIn(_ value: String) { app.fillIn(value, into: element, on: screen) }
+
     /// How long `text-field` waits for the next key.
     nonisolated public static let typingDelay = Duration.milliseconds(300)
 

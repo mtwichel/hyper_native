@@ -35,6 +35,14 @@ class _Row extends _Line {
   final bool isLast;
 }
 
+/// In either mode, a row is lighter than what is behind it.
+Color rowColor(BuildContext context) {
+  final ThemeData(:colorScheme, :brightness) = Theme.of(context);
+  return brightness == Brightness.dark
+      ? colorScheme.surfaceContainerHigh
+      : colorScheme.surfaceContainerLowest;
+}
+
 List<_Line> _linesOf(List<Element> elements) {
   final lines = <_Line>[];
   for (final part in listParts(elements)) {
@@ -129,9 +137,6 @@ class _LineView extends StatelessWidget {
   }
 
   Widget _row(BuildContext context, _Row row) {
-    final ThemeData(:colorScheme, :brightness) = Theme.of(context);
-    // In either mode, a row is lighter than what is behind it.
-    final isDark = brightness == Brightness.dark;
     final top = Radius.circular(row.isFirst ? 20 : 4);
     final bottom = Radius.circular(row.isLast ? 20 : 4);
     final shape = BorderRadius.vertical(top: top, bottom: bottom);
@@ -143,7 +148,7 @@ class _LineView extends StatelessWidget {
           row.element,
           screen,
           child: Material(
-            color: isDark ? colorScheme.surfaceContainerHigh : colorScheme.surfaceContainerLowest,
+            color: rowColor(context),
             borderRadius: shape,
             clipBehavior: Clip.antiAlias,
             child: RowScope(

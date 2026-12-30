@@ -204,6 +204,6 @@ private fun Swipeable(row: Element, screen: Screen, shape: Shape, content: @Comp
 
 /** In either mode, a row is lighter than what is behind it. */
 @Composable
-private fun rowColor() = MaterialTheme.colorScheme.run {
+internal fun rowColor() = MaterialTheme.colorScheme.run {
     if (surface.luminance() < 0.5f) surfaceContainerHigh else surfaceContainerLowest
 }
