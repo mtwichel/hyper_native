@@ -46,7 +46,8 @@ The first Android or Flutter build takes a few minutes.
 
 Read the `build-feature` skill first. Then replace the sample: `store.ts` for the data,
 `views.tsx` for the screens, `app.tsx` for the routes, and the tests with them. Remove what is
-left of the Items sample. Set the theme in each client.
+left of the Items sample. Set the theme in each client. For more than two or three features, use a
+folder for each: "An app with many features" in the patterns of `build-feature`.
 
 Sample data lives in memory. Ask before you add a database, sign-in or hosting: the starter has
 none of them, and the server has no idea who is asking. For sign-in, use the `add-auth` skill.

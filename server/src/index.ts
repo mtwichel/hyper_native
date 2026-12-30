@@ -174,13 +174,14 @@ export class HyperServer<User = undefined> extends Routes<User> {
     }
   }
 
-  private async failed(error: unknown, request: Request<User | undefined>): Promise<Reply> {
+  private async failed(error: unknown, request: Request<User | undefined>): Promise<{ result: Reply; xml?: string }> {
     try {
       const answer = asReply((await this.onError?.(error, request)) ?? {});
-      return { ...answer, status: answer.status ?? 500 };
+      const xml = await answer.markup?.render();
+      return { result: { ...answer, status: answer.status ?? 500 }, xml };
     } catch (another) {
       console.error(another);
-      return { status: 500 };
+      return { result: { status: 500 } };
     }
   }
 
@@ -193,6 +194,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
       ...credentials, user: undefined, method, path, params: {}, query, form: new URLSearchParams(body),
     };
     let result: Reply;
+    let xml: string | undefined;
     try {
       const match = this.match(method, path);
       if (!match) result = { status: 404 };
@@ -211,13 +213,13 @@ export class HyperServer<User = undefined> extends Routes<User> {
           result = asReply(await route.handler(request));
         }
       }
+      xml = await result.markup?.render();
     } catch (error) {
       console.error(error);
-      result = await this.failed(error, request);
+      ({ result, xml } = await this.failed(error, request));
     }
 
     const status = result.status ?? (result.markup ? 200 : 204);
-    const xml = result.markup?.xml;
     const sent: RawResponse["headers"] = { "Cache-Control": "no-cache" };
     let isUnchanged = false;
     if (result.cache && method === "GET" && status === 200 && xml !== undefined) {

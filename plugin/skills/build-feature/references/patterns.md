@@ -175,6 +175,77 @@ Only answer with a `<screen>` when `hyper-request` is `screen`. For a tap it wou
 the user typed, and the shell needs an `<app>`. Keep a status of 500 or more: a screen with `cache` then
 shows its copy instead. A mistake in a form is not an error: answer it with 422.
 
+## A component that loads its own data
+
+A component may be `async`. Use it like any other, anywhere in the markup:
+
+```tsx
+const Weather = async ({ place }: { place: string }) => {
+  const { summary } = await forecast(place);
+  return <text tone="secondary">{summary}</text>;
+};
+
+<list>{trips.map((trip) => <section header={trip.name}><Weather place={trip.place} /></section>)}</list>
+```
+
+Those next to each other load at the same time, and stay in order. One inside another's markup starts
+when that one has loaded. The answer waits for all of them, so for something slow use `trigger="appear"`
+as above. If one throws, the whole answer is an error, as if the handler threw. A component can't set
+the status, so look up in the route what may not exist, and answer 404 there.
+
+Outside a route, such as in a test, `await markup.render()` gives the XML. `markup.xml` is only for
+markup with nothing async in it.
+
+## An app with many features
+
+Give each feature a folder with its markup, its routes and its data, and one function that adds the routes:
+
+```
+server/src/
+  app.tsx              creates the server, and adds every feature
+  shared/views.tsx     what several features show, such as NotFound
+  trips/routes.tsx     addTrips(app, store)
+  trips/views.tsx      TripsScreen, TripScreen, TripRow
+  trips/store.ts
+  packing/…
+```
+
+```tsx
+// trips/views.tsx
+export const TripScreen = async ({ store, trip }: { store: Store; trip: Trip }) => (
+  <screen title={trip.name}>
+    <list>
+      {(await store.trips.days(trip.id)).map((day) => <item title={day.title} />)}
+      <PackingSection store={store} tripId={trip.id} />   {/* async, from packing/views.tsx */}
+    </list>
+  </screen>
+);
+
+// trips/routes.tsx
+export function addTrips(app: HyperServer<User>, store: Store) {
+  app.get("/trips/:id", async ({ params, user }) => {
+    const trip = await store.trips.find(params.id, user.id);
+    if (!trip) return reply(<NotFound />, { status: 404 });
+    return reply(<TripScreen store={store} trip={trip} />, { groups: [`trip-${trip.id}`, "packing"] });
+  });
+}
+
+// app.tsx
+export function createApp(store: Store) {
+  const app = new HyperServer<User>({ auth, onError });
+  app.get("/", () => <Shell />);
+  addTrips(app, store);
+  addPacking(app, store);
+  return app;
+}
+```
+
+- Start a feature's addresses, ids and cache groups with its name, so that two never collide. The first
+  route that matches wins, in the order they were added.
+- A feature may use another's components, but not its routes. A screen that shows another feature's data
+  is also in that feature's group, as `packing` above.
+- `app.public` works in these functions too, for a feature with routes that need no user.
+
 ## The wrong way, and the right way
 
 | Wrong | Right |
