@@ -9,6 +9,7 @@ import 'links.dart';
 import 'message.dart';
 import 'navigation.dart';
 import 'screen_cache.dart';
+import 'sign_in.dart';
 import 'swap.dart';
 import 'transport.dart';
 
@@ -36,6 +37,7 @@ class HyperApp extends ChangeNotifier {
     this.openExternally,
     this.share,
     this.copy,
+    this.signIn,
     Set<String> schemes = const {},
     this.token,
     required this._cache,
@@ -58,6 +60,10 @@ class HyperApp extends ChangeNotifier {
 
   /// False if it didn't work.
   final Future<bool> Function(String text)? copy;
+
+  /// Opens a page for signing in. Without an address, waits for the one that [save] told about.
+  final Future<SignInResult> Function(Uri? page)? signIn;
+  SignIn? _signingIn;
   final Schemes _schemes;
   final BearerToken? token;
   final String _catalogs;
@@ -244,6 +250,8 @@ class HyperApp extends ChangeNotifier {
   }
 
   void _build(Element shell, Uri base, {_Json? restoring}) {
+    // Also when the shell is only a way to sign in. That is where it began.
+    final waiting = _readSaved();
     _saved = null;
     _shellVersion++;
     Layer layer(Uri url, {String? tab, String? title}) {
@@ -264,6 +272,8 @@ class HyperApp extends ChangeNotifier {
       final old = restoring?['tab'];
       selectedTab = ids.contains(old) ? '$old' : ids.firstOrNull ?? '';
     });
+    final signIn = SignIn.restored(_resolve(waiting?['callback'] as String?, home), waiting?['state']);
+    if (signIn != null) unawaited(_signIn(signIn));
   }
 
   List<(String, Uri, Element)> _tabsIn(Element shell, Uri base) {
@@ -531,6 +541,7 @@ class HyperApp extends ChangeNotifier {
     };
     return jsonEncode({
       'tab': selectedTab,
+      if (_signingIn case SignIn(:final callback, :final state)) ...{'callback': '$callback', 'state': state},
       'layers': [
         if (single case final layer?)
           saved(layer, null)
@@ -674,6 +685,7 @@ class HyperApp extends ChangeNotifier {
     if (request == null) return;
     final (method, address) = request;
 
+    if (control.isSignIn) return _startSignIn(address, control['callback'], screen.url, screen);
     if (control.open == OpenStyle.browser) return _leave(address, screen.url);
     var url = _resolve(address, screen.url);
     if (url == null) return _log('Not on this server: $address');
@@ -788,6 +800,9 @@ class HyperApp extends ChangeNotifier {
       final space = header.indexOf(' ');
       final open = OpenStyle.values.asNameMap()[space < 0 ? '' : header.substring(0, space)];
       final address = header.substring(space + 1);
+      if (header.split(' ') case ['auth', final callback, ...final page] when page.isNotEmpty) {
+        _startSignIn(page.join(' '), callback, response.url, screen);
+      }
       // It can take a moment to see whether that worked.
       if (open == OpenStyle.browser) unawaited(_leave(address, response.url));
       final url = _resolve(address, response.url);
@@ -819,6 +834,49 @@ class HyperApp extends ChangeNotifier {
       if (update['target'] == '#tab-${tab.id}') {
         _navigate(() => tab.element = tab.element.withAttributesOf(update));
       }
+    }
+  }
+
+  // Signing in
+
+  void _startSignIn(String address, String? callback, Uri base, Screen screen) {
+    final page = _schemes.resolve(address, base);
+    final signIn = SignIn.of(page, _resolve(callback, base));
+    if (signIn != null) {
+      unawaited(_signIn(signIn, page: page, screen: screen));
+    } else {
+      _log('Signing in needs a web address with a state, and a callback on this server: $address');
+    }
+  }
+
+  /// [page] is null if it is open already, from before this app started.
+  Future<void> _signIn(SignIn started, {Uri? page, Screen? screen}) async {
+    _signingIn = started;
+    final result = await signIn?.call(page) ?? const SignInFailed();
+    // Only the latest one counts, and only once.
+    if (_isDisposed || !identical(_signingIn, started)) return;
+    _signingIn = null;
+    if (result is SignInFailed) {
+      return _say(Message("Couldn't open the page to sign in.", tone: MessageTone.danger));
+    }
+    final url = started.answer(result);
+    if (url == null) {
+      // Someone else's link, which could sign this user in to their account.
+      return _say(Message("Signing in didn't work. Please try again.", tone: MessageTone.danger));
+    }
+    final from = screen != null && _layerOf(screen) != null ? screen : visibleScreen;
+    if (from == null) return;
+    final start = _changeCount;
+    try {
+      final response = await _send('GET', url, kind: 'fragment');
+      if (response.status < 400) _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      // A GET only because the way back is one. It changes things like a form.
+      await _apply(response, 'POST', start, Element.parse(utf8.encode('<sign-in/>')), from);
+    } on Exception catch (error) {
+      // Nobody waits for the answer to that.
+      if (result is SignInCancelled) return;
+      final message = _describe(error);
+      from.update(() => from.errorMessage = message);
     }
   }
 

@@ -66,6 +66,10 @@ export class HyperElement {
   get open() {
     return oneOf(openStyles, this.attributes.open);
   }
+  /** Whether it opens a page for signing in. */
+  get isSignIn() {
+    return this.attributes.open === "auth";
+  }
   get close() {
     return oneOf(closeScopes, this.attributes.close);
   }

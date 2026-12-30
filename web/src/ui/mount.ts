@@ -8,6 +8,7 @@ import { avoidKeyboard } from "./keyboard.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
 import { copy, share } from "./share.ts";
+import { SignInRedirect } from "./sign-in.ts";
 import { Toast } from "./toast.ts";
 
 export interface MountOptions {
@@ -36,7 +37,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   let isScheduled = false;
   const app = new HyperApp({
     home, transport, token, isDebug, inputs: registry.inputs, catalogs: registry.catalogs,
-    schemes: options.schemes, openExternally, share, copy,
+    schemes: options.schemes, openExternally, share, copy, signIn: (url) => redirect.run(url, save),
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
       if (isScheduled) return;
@@ -52,8 +53,6 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   let isStopped = false;
   const view = new AppView(host, { app, registry, isDebug });
   const isReturning = BrowserHistory.isReturning;
-  const browser = new BrowserHistory(app);
-
   const save = () => {
     const saved = app.save();
     // Storage can be full, or turned off.
@@ -68,6 +67,8 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
       return null;
     }
   };
+  const redirect = new SignInRedirect(load(), isReturning);
+  const browser = new BrowserHistory(app);
   let leftAt: number | undefined;
   const onVisibility = () => {
     if (document.hidden) {
@@ -83,7 +84,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
 
   const link = new URL(location.href);
   link.hash = "";
-  void app.start(isReturning ? { restoring: load() } : { link });
+  void app.start(isReturning || redirect.hasReturned ? { restoring: load() } : { link });
 
   return () => {
     isStopped = true;

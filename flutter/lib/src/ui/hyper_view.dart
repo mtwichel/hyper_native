@@ -11,6 +11,7 @@ import '../core/transport.dart';
 import 'external.dart';
 import 'registry.dart';
 import 'screen_view.dart';
+import 'sign_in.dart';
 
 /// A whole app, driven by the server at [url].
 ///
@@ -24,6 +25,7 @@ class HyperView extends StatefulWidget {
     this.token,
     this.transport,
     this.schemes = const {},
+    this.authScheme,
   });
 
   final Uri url;
@@ -36,12 +38,16 @@ class HyperView extends StatefulWidget {
   /// What `open="browser"` may open besides `http` and `https`, such as `{'mailto', 'webcal'}`.
   final Set<String> schemes;
 
+  /// Where a page that `open="auth"` opened comes back to on iOS, by default the app's bundle ID. On Android
+  /// the manifest has it.
+  final String? authScheme;
+
   @override
   State<HyperView> createState() => _HyperViewState();
 }
 
 class _HyperViewState extends State<HyperView> with RestorationMixin {
-  late final _app = HyperApp(
+  late final HyperApp _app = HyperApp(
     home: widget.url,
     transport: widget.transport ?? HttpTransport(),
     token: (isRejected) => widget.token?.call(isRejected),
@@ -53,7 +59,9 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     openExternally: openOutside,
     share: shareOutside,
     copy: _copy,
+    signIn: _signIn.run,
   );
+  late final SignInPage _signIn = SignInPage(scheme: widget.authScheme, save: () => _app.save());
 
   static Future<bool> _copy(String text) async {
     try {
@@ -85,7 +93,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
     registerForRestoration(_saved, 'app');
-    if (initialRestore) unawaited(_app.start(restoring: _saved.value));
+    if (initialRestore) unawaited(_app.start(restoring: _signIn.saved ?? _saved.value));
   }
 
   void _comeBack() {

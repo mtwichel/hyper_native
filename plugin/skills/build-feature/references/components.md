@@ -8,6 +8,8 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 `open="browser"` takes `http`, `https`, and the schemes that every client lists in `schemes`, such as `mailto`,
 `sms`, `webcal` or `geo`. Adding one needs a new build.
 
+`open="auth"` with `callback="/path"` opens a sign-in page and asks for the path afterwards. The skill `add-auth` has more.
+
 ## Structure
 
 | Tag | Attributes |

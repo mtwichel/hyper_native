@@ -82,7 +82,7 @@ function escape(text: string): string {
     .replace(/\n/g, "&#10;");
 }
 
-type Open = "push" | "sheet" | "cover" | "replace" | "browser";
+type Open = "push" | "sheet" | "cover" | "replace" | "browser" | "auth";
 type Swap = "outer" | "inner" | "append" | "prepend" | "before" | "after" | "delete" | "none";
 
 /** What any element can carry. */
@@ -104,6 +104,8 @@ export interface Control {
   "confirm-label"?: string;
   "loading-title"?: string;
   close?: "screen" | "sheet" | "root";
+  /** For `open="auth"`: what to ask this server for when the user is back. */
+  callback?: `/${string}`;
   /** Text, or an absolute address, for the system's share sheet. Needs no request. */
   share?: string;
   /** Text for the clipboard. Needs no request. */

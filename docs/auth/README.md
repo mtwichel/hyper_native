@@ -13,7 +13,8 @@ Release 0.1.0 has neither. You need a later one.
 | Your app needs | Use | Changes in the apps |
 | --- | --- | --- |
 | Email and password, or codes by email or text | A form and a session cookie | None |
-| Google or Apple sign-in, passkeys, or a service's own data and files on the device | The service's library and a bearer token | One component each to sign in and out |
+| Google, Apple, Discord and other pages to sign in on | That page in the browser, and a session cookie | None on iOS and the web, a manifest entry on Android |
+| Passkeys in the app, or a service's own data and files on the device | The service's library and a bearer token | One component each to sign in and out |
 
 When both would do, prefer the cookie: it works in apps that are already installed. Where the accounts
 are doesn't matter, since your server can ask Firebase or Supabase whether a password is right.
@@ -21,6 +22,7 @@ are doesn't matter, since your server can ask Firebase or Supabase whether a pas
 | Guide | For |
 | --- | --- |
 | [Cookies](cookies.md) | Sessions and a sign-in form, with accounts of your own or at a service |
+| [In the browser](browser.md) | Google, Apple and other sign-in pages, with `state` and PKCE |
 | [Firebase](firebase.md) | Firebase Auth, with a token or a cookie |
 | [Supabase](supabase.md) | Supabase Auth, with a token or a cookie |
 | [Tokens](tokens.md) | Any other service, and the sign-in component for each client |

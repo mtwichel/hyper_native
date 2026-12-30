@@ -4,6 +4,7 @@ import {
 import { Schemes } from "./links.ts";
 import { parseMessage, type Message } from "./message.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
+import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
 const mimeType = "application/vnd.hyper+xml";
@@ -33,6 +34,8 @@ export interface AppOptions {
   share?: (text: string) => Promise<boolean>;
   /** False if it didn't work. */
   copy?: (text: string) => Promise<boolean>;
+  /** Opens a page for signing in. Without an address, waits for the one that `save` told about. */
+  signIn?: (url?: URL) => Promise<SignInResult>;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -60,6 +63,7 @@ export class HyperApp {
   private options: AppOptions;
   private schemes: Schemes;
   private saved?: string;
+  private signingIn?: SignIn;
   /** A page that was opened with an address, until someone is signed in who may see it. */
   private link?: URL;
   private delays = new Map<number, ReturnType<typeof setTimeout>>();
@@ -154,6 +158,8 @@ export class HyperApp {
   }
 
   private build(shell: HyperElement, { status, url: base }: Response, restoring?: Json) {
+    // Also when the shell is only a way to sign in. That is where it began.
+    const waiting = this.readSaved()?.signIn;
     this.saved = undefined;
     const layer = (url: URL, tab: string | null, title?: string) => {
       const layer = new Layer(new Screen(url, title));
@@ -175,6 +181,7 @@ export class HyperApp {
       this.link = undefined;
     }
     this.changed();
+    if (isJson(waiting)) void this.signIn({ callback: String(waiting.callback), state: String(waiting.state) });
   }
 
   /** Shows the screen at an address: in the tab that starts there, or on top of the closest one. */
@@ -310,7 +317,7 @@ export class HyperApp {
       presented: layer.presented && saved(layer.presented, null),
     });
     const layers = this.single ? [saved(this.single, null)] : this.tabs.map((tab) => saved(tab.layer, tab.id));
-    return JSON.stringify({ tab: this.selectedTab, layers });
+    return JSON.stringify({ tab: this.selectedTab, layers, signIn: this.signingIn });
   }
 
   /** Input the server does not have. Passwords are never saved. */
@@ -495,6 +502,7 @@ export class HyperApp {
     if (!control.request) return;
     const { method, address } = control.request;
 
+    if (control.isSignIn) return this.startSignIn(address, control.get("callback"), screen);
     if (control.open === "browser") return this.leave(address, screen.url);
     const url = this.resolve(address, screen.url);
     if (!url) return this.log(`Not on this server: ${address}`);
@@ -589,6 +597,10 @@ export class HyperApp {
     const tab = response.headers.get("nav-tab");
     if (tab && this.tabs.some(({ id }) => id === tab)) this.navigate(() => (this.selectedTab = tab));
     const [, word, address] = /^(\w+) (.+)$/.exec(response.headers.get("nav-open") ?? "") ?? [];
+    if (word === "auth") {
+      const [, callback, page] = /^(\S+) (.+)$/.exec(address) ?? [];
+      this.startSignIn(page ?? "", callback, screen, response.url);
+    }
     const open = parseOpen(word);
     // It can take a moment to see whether that worked.
     if (open === "browser") void this.leave(address, response.url);
@@ -610,6 +622,44 @@ export class HyperApp {
   /** Undefined for anything that may not be opened outside the app. */
   external(address: string, base: URL) {
     return this.schemes.resolve(address, base);
+  }
+
+  // Signing in
+
+  private startSignIn(address: string, callback: string | undefined, screen: Screen, base = screen.url) {
+    const url = URL.parse(address, base);
+    const path = this.resolve(callback, base);
+    const state = url?.searchParams.get("state");
+    if (!url || !/^https?:$/.test(url.protocol) || !path || !state) {
+      return this.log(`Signing in needs a web address with a state, and a callback on this server: ${address}`);
+    }
+    void this.signIn({ callback: path.pathname + path.search, state }, url, screen);
+  }
+
+  /** `url` is undefined if the page is open already, from before this app started. */
+  private async signIn(signIn: SignIn, url?: URL, screen?: Screen) {
+    this.signingIn = signIn;
+    const result = (await this.options.signIn?.(url)) ?? "failed";
+    // Only the latest one counts, and only once.
+    if (this.signingIn !== signIn) return;
+    this.signingIn = undefined;
+    if (result === "failed") return this.say({ text: "Couldn't open the page to sign in.", tone: "danger" });
+    const address = answerAddress(signIn, result);
+    // Someone else's link, which could sign this user in to their account.
+    if (!address) return this.say({ text: "Signing in didn't work. Please try again.", tone: "danger" });
+    const from = screen && this.layerOf(screen) ? screen : this.visibleScreen;
+    if (!from) return;
+    const start = this.changeCount;
+    try {
+      const response = await this.send("GET", this.resolve(address, this.options.home)!, "fragment");
+      // A GET only because the way back is one. It changes things like a form.
+      await this.apply(response, "POST", start, HyperElement.parse("<sign-in/>"), from);
+    } catch (error) {
+      // Nobody waits for the answer to that.
+      if (result === "cancelled") return this.log(error);
+      from.errorMessage = this.describe(error);
+      this.changed();
+    }
   }
 
   private async handOver(share: string | undefined, copy: string) {

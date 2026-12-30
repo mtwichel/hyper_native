@@ -93,6 +93,7 @@ private class HyperViewModel(
 ) : ViewModel() {
     var openExternally: (URI) -> Boolean = { false }
     var share: (String) -> Unit = {}
+    var openSignIn: (URI) -> Unit = {}
     private var leftAt: Long? = null
 
     val session = Session(
@@ -101,6 +102,7 @@ private class HyperViewModel(
             scope = viewModelScope, isDebug = isDebug, log = { Log.w("HyperNative", it) },
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
             token = token, cache = cache, schemes = schemes, share = { share(it) }, copy = copy,
+            signIn = { page -> signIn(page) { openSignIn(it) } },
         ),
         registry,
         isDebug,
@@ -166,6 +168,7 @@ fun HyperView(
         }
     }
     model.share = { shareText(context, it) }
+    model.openSignIn = { openSignIn(context, it) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }

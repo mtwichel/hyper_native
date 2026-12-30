@@ -87,7 +87,7 @@ replace one toolbar button.
 | Attribute | Meaning |
 | --- | --- |
 | `get` `post` `put` `patch` `delete` | The method and URL. One per element. |
-| `open` | `push`, `sheet`, `cover` (full screen), `replace` (this screen), `browser` |
+| `open` | `push`, `sheet`, `cover` (full screen), `replace` (this screen), `browser` ([outside the app](#leaving-the-app)), `auth` ([to sign in](#signing-in-on-a-page)) |
 | `target` | `#id` in the same screen, or `this` |
 | `swap` | `outer` (default), `inner`, `append`, `prepend`, `before`, `after`, `delete`, `none` |
 | `trigger` | When to send. See below. |
@@ -114,6 +114,33 @@ inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 `confirm` alone is the whole question. With a `confirm-title`, that is the question, and `confirm` is
 the smaller text under it. `confirm-label` names the button that goes ahead, which is otherwise the control's own
 `label`. A client from before these two shows only `confirm`, so write it to make sense alone.
+
+### Signing in on a page
+
+`open="auth"` opens a page in the system's browser for signing in, and comes back from it. It is for a
+service's own sign-in page, or to connect an account there.
+
+```
+POST /sign-in/google  ->  204, Nav-Open: auth /sign-in/google/callback https://accounts.example.com/authorize?state=…
+```
+
+A control can do the same with `get` for the page, and `callback` for the path:
+`<button label="Connect" get="https://…?state=…" open="auth" callback="/connected"/>`. The header is usually
+better, since that answer can also set the cookie that the callback is checked against.
+
+- The page opens in `ASWebAuthenticationSession` on iOS and in a Custom Tab on Android. On the web, the whole page
+  goes there. It comes back to the app's own scheme, or on the web to the callback path itself.
+- The client then sends `GET` to the callback path with the query it was given, exactly as it was. The
+  answer counts like that to any control, and can be the `<app>`, a `<screen>`, updates or `Nav-` headers. It
+  goes to the screen that the user left, and its `Cache-Group-Invalidation` counts too.
+- If the user closes the page, the query is `cancelled=true`. They are back on the same screen. An error at
+  the service has that service's own query, usually `error=…`. If the server fails to answer a
+  `cancelled=true`, nobody is told.
+- The page's address must be `http` or `https` and have a `state`. A callback whose `state` is another one, or that comes
+  when no sign-in is open, is refused without a request. Each counts once, and a new sign-in ends the one before.
+- The server has to check the `state` too, and should use PKCE. See [the guide](auth/browser.md).
+
+A client from before this does nothing on such a control or header.
 
 ### Leaving the app
 
@@ -343,6 +370,8 @@ POST /sign-out  ->  200, Set-Cookie: session=; Max-Age=0,        <app href="/sig
 A session can also end by itself. Answer **401 with an `<app>`** that leads to signing in,
 whatever was asked for: the shell, a screen or a change. The client then also forgets the
 stacks it had saved. If several requests get that answer at once, only the first one counts.
+
+To sign in on a service's own page, use [`open="auth"`](#signing-in-on-a-page).
 
 To sign in with a service's own library, register a component for it. It runs the library's
 sign-in, and then its control, such as `post="/session"`. That request carries the new token, and the

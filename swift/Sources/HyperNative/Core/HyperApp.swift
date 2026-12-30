@@ -41,6 +41,8 @@ public final class HyperApp {
   @ObservationIgnored private let openExternally: @MainActor (URL) async -> Bool
   @ObservationIgnored private let share: @MainActor (String) -> Void
   @ObservationIgnored private let copy: @MainActor (String) -> Void
+  @ObservationIgnored private let signIn: @MainActor (URL) async -> SignIn.Result
+  @ObservationIgnored private var latestSignIn = 0
   @ObservationIgnored private var saved: Data?
   @ObservationIgnored private var changes: [Int: Task<Void, Never>] = [:]
   /// How many changes the server has reported, and the latest one of each cache group.
@@ -55,7 +57,8 @@ public final class HyperApp {
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
     catalogs: [String], token: BearerToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
     schemes: Set<String> = [], openExternally: @escaping @MainActor (URL) async -> Bool,
-    share: @escaping @MainActor (String) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in }
+    share: @escaping @MainActor (String) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
+    signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed }
   ) {
     self.cache = cache
     self.patience = patience
@@ -68,6 +71,7 @@ public final class HyperApp {
     self.openExternally = openExternally
     self.share = share
     self.copy = copy
+    self.signIn = signIn
   }
 
   // MARK: What is live
@@ -569,6 +573,9 @@ public final class HyperApp {
     }
     guard let (method, address) = control.request else { return }
 
+    if control.isSignIn {
+      return startSignIn(at: address, callback: control["callback"], from: screen.url, on: screen)
+    }
     if control.open == .browser { return await leave(for: address, from: screen.url) }
     guard var url = resolve(address, from: screen.url) else {
       log.error("Not on this server: \(address, privacy: .public)")
@@ -678,6 +685,11 @@ public final class HyperApp {
     if let tab = response.value(forHTTPHeaderField: "Nav-Tab"), tabs.contains(where: { $0.id == tab }) {
       selectedTab = tab
     }
+    if let parts = response.value(forHTTPHeaderField: "Nav-Open")?.split(separator: " ", maxSplits: 2),
+      parts.count == 3, parts[0] == "auth"
+    {
+      startSignIn(at: String(parts[2]), callback: String(parts[1]), from: response.url ?? screen.url, on: screen)
+    }
     if let parts = response.value(forHTTPHeaderField: "Nav-Open")?.split(separator: " ", maxSplits: 1),
       parts.count == 2, let style = OpenStyle(rawValue: String(parts[0]))
     {
@@ -709,6 +721,43 @@ public final class HyperApp {
       for (name, value) in update.attributes where name != "target" {
         tab.element.attributes[name] = value.isEmpty ? nil : value
       }
+    }
+  }
+
+  // MARK: Signing in
+
+  private func startSignIn(at address: String, callback: String?, from base: URL, on screen: Screen) {
+    let page = URL(string: address, relativeTo: base)?.absoluteURL
+    guard let page, let started = SignIn(page: page, callback: callback.flatMap { resolve($0, from: base) }) else {
+      log.error("Signing in needs a web address with a state, and a callback on this server: \(address)")
+      return
+    }
+    latestSignIn += 1
+    let number = latestSignIn
+    // On its own, since it can take minutes.
+    Task {
+      let result = await signIn(page)
+      if number == latestSignIn { await finish(started, with: result, on: screen) }
+    }
+  }
+
+  private func finish(_ started: SignIn, with result: SignIn.Result, on screen: Screen) async {
+    if case .failed = result { return say(Message("Couldn't open the page to sign in.", tone: .danger)) }
+    guard let url = started.answer(to: result) else {
+      // Someone else's link, which could sign this user in to their account.
+      return say(Message("Signing in didn't work. Please try again.", tone: .danger))
+    }
+    guard let screen = layer(of: screen) == nil ? visibleScreen : screen else { return }
+    let start = changeCount
+    do {
+      let (data, response) = try await send("GET", url, kind: "fragment")
+      if response.statusCode < 400 { cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url) }
+      // A GET only because the way back is one. It changes things like a form.
+      try await apply(data, response, method: "POST", sentAt: start, from: Element(tag: "sign-in", attributes: [:], children: [], text: "", uid: 0), on: screen)
+    } catch {
+      // Nobody waits for the answer to that.
+      if case .cancelled = result { return }
+      screen.errorMessage = describe(error)
     }
   }
 
@@ -911,7 +960,7 @@ extension Element {
 }
 
 extension URL {
-  fileprivate func adding(query: String) -> URL {
+  func adding(query: String) -> URL {
     guard var parts = URLComponents(url: self, resolvingAgainstBaseURL: true) else { return self }
     parts.percentEncodedQuery = [parts.percentEncodedQuery, query].compactMap { $0 }.joined(separator: "&")
     return parts.url ?? self

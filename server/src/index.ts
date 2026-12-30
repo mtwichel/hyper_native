@@ -7,6 +7,7 @@ import { messageHeader, type Message } from "./message.ts";
 export type { Cookie } from "./cookies.ts";
 export { Markup, type Child, type Control } from "./jsx-runtime.ts";
 export type { Message } from "./message.ts";
+export { returnTo } from "./return-to.ts";
 
 const contentType = "application/vnd.hyper+xml; charset=utf-8";
 const maxBodyBytes = 1_000_000;
@@ -53,8 +54,11 @@ export interface ReplyOptions {
   invalidates?: string[];
   close?: "screen" | "sheet" | "root";
   tab?: string;
-  /** For example `push /orders/7`, or `browser https://example.com/connect` to leave the app. */
-  open?: `${"push" | "sheet" | "cover" | "replace"} /${string}` | `browser ${string}`;
+  /**
+   * For example `push /orders/7`, or `browser https://example.com/connect` to leave the app.
+   * `auth /sign-in/callback https://…` opens a page for signing in, and asks for that path afterwards.
+   */
+  open?: `${"push" | "sheet" | "cover" | "replace"} /${string}` | `browser ${string}` | `auth /${string} ${string}`;
   /** Shown briefly, whatever the status and wherever the user ends up. */
   message?: Message;
   /** Cookies to set, by name. Null deletes one. */

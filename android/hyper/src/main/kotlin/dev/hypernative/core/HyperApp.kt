@@ -49,6 +49,8 @@ internal class HyperApp(
     private val share: (String) -> Unit = {},
     /** False if the system has told the user already. */
     private val copy: (String) -> Boolean = { true },
+    /** Opens a page for signing in. Without an address, waits for the one that [save] told about. */
+    private val signIn: suspend (URI?) -> SignIn.Result = { SignIn.Result.Failed },
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -72,6 +74,9 @@ internal class HyperApp(
     /** How many changes the server has reported, and the latest one of each cache group. */
     private var changeCount = 0
     private val changedGroups = mutableMapOf<String, Int>()
+
+    private var signingIn: SignIn? = null
+    private var signInJob: Job? = null
 
     /** The change that made everything out of date. */
     private var expiry = 0
@@ -205,6 +210,8 @@ internal class HyperApp(
     }
 
     private fun build(shell: Element, base: URI, old: Element? = null) {
+        // Also when the shell is only a way to sign in. That is where it began.
+        val waiting = saved?.let(::readSaved)
         saved = null
         shellVersion++
         fun layer(url: URI, tab: String?, title: String? = null): Layer {
@@ -219,6 +226,7 @@ internal class HyperApp(
             AppTab(element.id!!, url, element, layer(url, tab = element.id, title = element["title"]))
         }
         selectedTab = (tabs.find { it.id == old?.get("tab") } ?: tabs.firstOrNull())?.id.orEmpty()
+        SignIn.restored(waiting?.get("callback")?.let { resolve(it, home) }, waiting?.get("state"))?.let { signIn(it) }
     }
 
     private fun tabsIn(shell: Element, base: URI): List<Pair<Element, URI>> =
@@ -281,7 +289,7 @@ internal class HyperApp(
         // Not restored yet, such as when the server could not be reached.
         if (baseLayers.isEmpty()) return saved
         val layers = single?.let { listOf(it.saved(tab = null, ::unsent)) } ?: tabs.map { it.layer.saved(it.id, ::unsent) }
-        return element("saved", mapOf("tab" to selectedTab), layers).toXml()
+        return element("saved", mapOf("tab" to selectedTab, "callback" to signingIn?.callback?.toString(), "state" to signingIn?.state), layers).toXml()
     }
 
     /** Input the server does not have. Passwords are never saved. */
@@ -564,6 +572,7 @@ internal class HyperApp(
         }
         val (method, address) = control.request ?: return
 
+        if (control.isSignIn) return startSignIn(address, control["callback"], screen.url, screen)
         if (control.open == OpenStyle.Browser) return leave(address, screen.url)
         var url = resolve(address, screen.url) ?: return log("Not on this server: $address")
 
@@ -651,6 +660,9 @@ internal class HyperApp(
         say(message)
         CloseScope.of(response.headers["nav-close"])?.let { close(it, screen) }
         response.headers["nav-tab"]?.let { tab -> if (tabs.any { it.id == tab }) selectedTab = tab }
+        response.headers["nav-open"]?.split(" ", limit = 3)?.takeIf { it.size == 3 && it[0] == "auth" }?.let { (_, callback, page) ->
+            startSignIn(page, callback, response.url, screen)
+        }
         response.headers["nav-open"]?.split(" ", limit = 2)?.takeIf { it.size == 2 }?.let { (name, address) ->
             val open = OpenStyle.of(name)
             if (open == OpenStyle.Browser) leave(address, response.url)
@@ -680,6 +692,46 @@ internal class HyperApp(
     private fun applyEverywhere(update: Element) {
         for (screen in liveScreens) screen.content?.apply(update)?.let { change(screen, it) }
         tabs.find { "#tab-${it.id}" == update["target"] }?.let { it.element = it.element.withAttributesOf(update) }
+    }
+
+    // Signing in
+
+    private fun startSignIn(address: String, callback: String?, base: URI, screen: Screen) {
+        val page = schemes.resolve(address, base)
+        val started = SignIn.of(page, callback?.let { resolve(it, base) })
+            ?: return log("Signing in needs a web address with a state, and a callback on this server: $address")
+        signIn(started, page, screen)
+    }
+
+    /** [page] is null if it is open already, from before this app started. */
+    private fun signIn(started: SignIn, page: URI? = null, screen: Screen? = null) {
+        signingIn = started
+        // Only the latest one counts, and only once.
+        signInJob?.cancel()
+        signInJob = scope.launch {
+            val result = signIn(page)
+            signingIn = null
+            finish(started, result, screen)
+        }
+    }
+
+    private suspend fun finish(started: SignIn, result: SignIn.Result, screen: Screen?) {
+        if (result == SignIn.Result.Failed) return say(Message("Couldn't open the page to sign in.", Message.Tone.Danger))
+        // Without one, it is someone else's link, which could sign this user in to their account.
+        val url = started.answer(result) ?: return say(Message("Signing in didn't work. Please try again.", Message.Tone.Danger))
+        val from = screen?.takeIf { layerOf(it) != null } ?: visibleScreen ?: return
+        val start = changeCount
+        try {
+            val response = send("GET", url, kind = "fragment")
+            if (response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
+            // A GET only because the way back is one. It changes things like a form.
+            apply(response, "POST", start, element("sign-in", emptyMap()), from)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Nobody waits for the answer to that.
+            if (result != SignIn.Result.Cancelled) from.errorMessage = describe(e)
+        }
     }
 
     // Navigation
