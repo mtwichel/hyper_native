@@ -153,6 +153,8 @@ export namespace JSX {
     card: Control & { spacing?: number; padding?: number };
     list: Control;
     section: Control & { header?: string; footer?: string };
+    /** A place to fill later. It draws only what is in it. */
+    slot: { id: string; children?: Child };
     spacer: {};
     divider: {};
 
@@ -177,6 +179,9 @@ export namespace JSX {
     avatar: Control & { name: string; src?: string; size?: "small" | "medium" | "large" };
     "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     item: Control & { title: string; subtitle?: string; detail?: string; icon?: string };
+    /** What an `item` has in front, and at its end. */
+    leading: { id?: string; children?: Child };
+    trailing: { id?: string; children?: Child };
     badge: Control & { tone?: Tone };
     chip: Control & { icon?: string; tone?: Tone };
     banner: Control & { tone?: Tone; title?: string; message?: string; icon?: string };

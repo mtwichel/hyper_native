@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.drawn
 import dev.hypernative.core.isTappable
 
 @Composable
@@ -85,7 +86,7 @@ internal fun BannerView(node: Node) {
                 node.string("message")?.let { Text(it, color = scheme.onSurface, style = MaterialTheme.typography.bodyMedium) }
             }
         }
-        if (node.element.children.isNotEmpty()) {
+        if (node.element.children.drawn().isNotEmpty()) {
             CompositionLocalProvider(LocalTextAlign provides TextAlign.Start) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { node.Children() }
             }

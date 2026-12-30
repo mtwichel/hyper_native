@@ -64,7 +64,7 @@
           }
           .accessibilityElement(children: .combine)
         }
-        if !node.element.children.isEmpty { FlowLayout { node.children } }
+        if !node.element.children.drawn.isEmpty { FlowLayout { node.children } }
       }
       .environment(\.textAlignment, .leading)
       .multilineTextAlignment(.leading)

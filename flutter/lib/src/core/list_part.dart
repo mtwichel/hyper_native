@@ -1,0 +1,74 @@
+import 'element.dart';
+import 'slot.dart';
+
+/// A piece of a screen that has a list, all of which scrolls as one.
+sealed class ListPart {
+  const ListPart(this.key);
+  final String key;
+}
+
+/// An element beside a list, which is not a row.
+class ContentPart extends ListPart {
+  const ContentPart(super.key, this.element);
+  final Element element;
+}
+
+/// Rows that belong together. Those outside a [section] form groups of their own.
+class GroupPart extends ListPart {
+  const GroupPart(super.key, this.section, this.rows);
+  final Element? section;
+  final List<(String, Element)> rows;
+}
+
+/// Whether it is a list that scrolls with the screen, or a form or slot around one.
+bool holdsList(Element element) =>
+    element.tag == 'list' ||
+    ((element.tag == 'form' || element.tag == 'slot') && element.children.any(holdsList));
+
+const misplacedList =
+    'A <list> scrolls with its screen, and draws only the rows in view, if it is a child of the '
+    '<screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once.';
+
+List<ListPart> listParts(List<Element> elements) {
+  final parts = <ListPart>[];
+
+  void addRows(String prefix, Element list) {
+    List<(String, Element)>? loose;
+    var looseCount = 0;
+    for (final (key, element) in keyed(list.children)) {
+      if (isEmptySection(element)) continue;
+      if (element.tag == 'section') {
+        loose = null;
+        parts.add(
+          GroupPart('$prefix$key', element, [
+            for (final (row, child) in keyed(element.children)) ('$prefix$key/$row', child),
+          ]),
+        );
+        continue;
+      }
+      if (loose == null) parts.add(GroupPart('${prefix}loose/${++looseCount}', null, loose = []));
+      loose.add(('$prefix$key', element));
+    }
+  }
+
+  void collect(String prefix, List<Element> elements) {
+    for (final (key, element) in keyed(elements)) {
+      if (element.tag == 'list') {
+        addRows('$prefix$key/', element);
+      } else if (holdsList(element)) {
+        collect('$prefix$key/', element.children);
+      } else {
+        parts.add(ContentPart('$prefix$key', element));
+      }
+    }
+  }
+
+  collect('', elements);
+  return parts;
+}
+
+/// The lists and forms that [listParts] takes apart, which may still have a trigger.
+List<Element> takenApart(List<Element> elements) => [
+  for (final element in drawn(elements))
+    if (holdsList(element)) ...[element, if (element.tag == 'form') ...takenApart(element.children)],
+];

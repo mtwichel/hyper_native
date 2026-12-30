@@ -1,5 +1,6 @@
 import { h } from "./dom.ts";
 import type { Node } from "./registry.ts";
+import { drawn } from "./slot.ts";
 
 /** A button that opens a menu. `items` is read when it opens. */
 export function menuButton(label: string, icon: SVGElement, items: () => Node[]) {
@@ -15,7 +16,7 @@ export function menuButton(label: string, icon: SVGElement, items: () => Node[])
 
 function openMenu(button: HTMLElement, items: Node[]) {
   // A menu inside a menu becomes part of it.
-  const flat = items.flatMap((item) => (item.element.tag === "menu" ? item.element.children.map((child) => item.at(child)) : [item]));
+  const flat = items.flatMap((item) => (item.element.tag === "menu" ? drawn(item.element.children).map((child) => item.at(child)) : [item]));
   const choices = flat.map((item) => h("button", {
     type: "button", role: "menuitem", tabindex: -1,
     class: `h-choice${item.string("role") === "destructive" ? " h-destructive" : ""}`,

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/slot.dart';
 import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
@@ -9,6 +10,7 @@ import 'empty_view.dart';
 import 'image_view.dart';
 import 'inline_text.dart';
 import 'inputs.dart';
+import 'item.dart';
 import 'list_view.dart';
 import 'multi_picker.dart';
 import 'registry.dart';
@@ -23,7 +25,7 @@ void registerCore(Registry registry) {
       (context, node) => Padding(
         padding: EdgeInsets.all(node.number('padding') ?? 0),
         child: SizedBox(
-          width: double.infinity,
+          width: isCompact(context) ? null : double.infinity,
           child: Column(
             spacing: node.number('spacing') ?? 8,
             crossAxisAlignment: switch (node.string('align')) {
@@ -73,7 +75,8 @@ void registerCore(Registry registry) {
               ),
       ),
     )
-    ..component('list', (context, node) => ListComponent(node))
+    // Those in a place where they can scroll are drawn by the screen.
+    ..component('list', (context, node) => MisplacedList(node))
     ..component('section', (context, node) {
       final text = Theme.of(context).textTheme;
       return Column(
@@ -86,6 +89,8 @@ void registerCore(Registry registry) {
         ],
       );
     })
+    // Whatever draws elements puts what is in a slot in its place.
+    ..component('slot', (context, node) => Column(children: node.children))
     ..component('card', (context, node) => CardView(node))
     ..component('spacer', (context, node) => const SizedBox.square(dimension: 8))
     ..component('divider', (context, node) => const Divider(height: 1))
@@ -106,7 +111,7 @@ void registerCore(Registry registry) {
     ..component('image', (context, node) => ImageView(node))
     ..component('avatar', (context, node) => AvatarView(node))
     ..component('avatar-stack', (context, node) => AvatarStackView(node))
-    ..component('item', (context, node) => _Item(node))
+    ..component('item', (context, node) => ItemComponent(node))
     ..component('badge', (context, node) {
       final color = toneOf(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;
       return DecoratedBox(
@@ -136,7 +141,7 @@ void registerCore(Registry registry) {
       'menu',
       handlesTaps: true,
       (context, node) => OverflowMenu(node.label, node.icon('icon') ?? Icons.adaptive.more, [
-        for (final item in node.element.children) node.at(item),
+        for (final item in drawn(node.element.children)) node.at(item),
       ]),
     )
     // Input
@@ -205,48 +210,6 @@ class _Text extends StatelessWidget {
             'bold' => FontWeight.bold,
             _ => null,
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _Item extends StatelessWidget {
-  const _Item(this.node);
-  final Node node;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    final muted = textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant);
-    return MergeSemantics(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: rowPadding,
-          child: Row(
-            spacing: 16,
-            children: [
-              if (node.icon('icon') case final icon?) Icon(icon, color: colorScheme.primary),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(node.string('title') ?? '', style: textTheme.bodyLarge),
-                    if (node.string('subtitle') case final subtitle?) Text(subtitle, style: muted),
-                  ],
-                ),
-              ),
-              if (node.isBusy)
-                const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                )
-              else if (node.string('detail') case final detail?)
-                Text(detail, style: textTheme.bodyLarge?.copyWith(color: colorScheme.onSurfaceVariant)),
-            ],
-          ),
         ),
       ),
     );

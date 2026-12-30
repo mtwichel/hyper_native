@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.keyed
 import dev.hypernative.core.limited
 import dev.hypernative.core.suggestions
 
@@ -61,7 +63,7 @@ internal fun Registry.registerCore() {
     // Layout
     component("column") { node ->
         Column(
-            Modifier.fillMaxWidth().padding((node.float("padding") ?: 0f).dp),
+            (if (LocalIsCompact.current) Modifier else Modifier.fillMaxWidth()).padding((node.float("padding") ?: 0f).dp),
             verticalArrangement = Arrangement.spacedBy((node.float("spacing") ?: 8f).dp),
             horizontalAlignment = when (node.string("align")) {
                 "center" -> Alignment.CenterHorizontally
@@ -89,7 +91,7 @@ internal fun Registry.registerCore() {
                 else -> Alignment.CenterVertically
             },
         ) {
-            for (child in node.element.children) {
+            for ((key, child) in node.element.children.keyed()) key(key) {
                 if (child.tag == "spacer") {
                     Spacer(Modifier.weight(1f))
                 } else {
@@ -98,7 +100,8 @@ internal fun Registry.registerCore() {
             }
         }
     }
-    component("list") { ListView(it) }
+    // Those in a place where they can scroll are drawn by the screen.
+    component("list") { MisplacedList(it) }
     component("section") { node ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             node.string("header")?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
@@ -106,6 +109,8 @@ internal fun Registry.registerCore() {
             node.string("footer")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
+    // Whatever draws elements puts what is in a slot in its place.
+    component("slot") { it.Children() }
     component("card") { CardView(it) }
     component("spacer") { Spacer(Modifier.size(8.dp)) }
     component("divider") { HorizontalDivider() }
@@ -197,32 +202,6 @@ private fun TextView(node: Node) {
 }
 
 @Composable
-private fun ItemView(node: Node) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).then(rowPadding).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        node.icon("icon")?.let {
-            Icon(it, contentDescription = null, tint = scheme.primary)
-            Spacer(Modifier.width(16.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(node.string("title").orEmpty(), style = MaterialTheme.typography.bodyLarge)
-            node.string("subtitle")?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.width(16.dp))
-        if (node.isBusy) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        } else {
-            node.string("detail")?.let { Text(it, color = scheme.onSurfaceVariant) }
-        }
-    }
-}
-
-@Composable
 private fun TextFieldView(node: Node, isArea: Boolean = false) {
     // Whether the user is typing, rather than done with it.
     var isSuggesting by remember { mutableStateOf(false) }
@@ -251,7 +230,9 @@ private fun TextInput(node: Node, isArea: Boolean, onType: () -> Unit) {
             onType()
             node.enter(it.limited(node.int("max-length"), old = node.value), delay = Node.typingDelay)
         },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).textHints(node, kind),
+        modifier = Modifier.fillMaxWidth()
+            .then(if (LocalIsCompact.current) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            .textHints(node, kind),
         label = (node.string("label") ?: node.string("placeholder"))?.let { { Text(it) } },
         placeholder = node.string("placeholder")?.takeIf { node.string("label") != null }?.let { { Text(it) } },
         isError = error != null,
@@ -266,6 +247,7 @@ private fun TextInput(node: Node, isArea: Boolean, onType: () -> Unit) {
 
 @Composable
 private fun ToggleView(node: Node) {
+    if (LocalIsCompact.current) return CompactToggle(node)
     val isOn = node.value == "true"
     Row(
         Modifier.fillMaxWidth()
@@ -309,6 +291,7 @@ private fun PickerView(node: Node) {
             ErrorText(node, rowPadding)
         }
         else -> {
+            if (LocalIsCompact.current) return CompactPicker(node, options)
             var isOpen by remember { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { isOpen = true }
@@ -336,11 +319,12 @@ private fun PickerView(node: Node) {
 private fun StepperView(node: Node) {
     val value = node.value.toIntOrNull() ?: 0
     val label = node.string("label").orEmpty()
+    val isCompact = LocalIsCompact.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
+        if (isCompact) Modifier else Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        InputLabel(node, Modifier.weight(1f).semantics(mergeDescendants = true) {})
+        if (!isCompact) InputLabel(node, Modifier.weight(1f).semantics(mergeDescendants = true) {})
         FilledTonalIconButton(
             onClick = { node.value = (value - 1).toString() }, enabled = value > (node.int("min") ?: 0),
             modifier = Modifier.semantics { contentDescription = "Decrease $label" },
