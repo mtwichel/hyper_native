@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
 import { parseCookies, serializeCookie, type Cookie } from "./cookies.ts";
 import { Markup } from "./jsx-runtime.ts";
+import { messageHeader, type Message } from "./message.ts";
 
 export type { Cookie } from "./cookies.ts";
 export { Markup, type Child, type Control } from "./jsx-runtime.ts";
+export type { Message } from "./message.ts";
 
 const contentType = "application/vnd.hyper+xml; charset=utf-8";
 const maxBodyBytes = 1_000_000;
@@ -52,6 +54,8 @@ export interface ReplyOptions {
   tab?: string;
   /** For example `push /orders/7`. */
   open?: `${"push" | "sheet" | "cover" | "replace"} /${string}`;
+  /** Shown briefly, whatever the status and wherever the user ends up. */
+  message?: Message;
   /** Cookies to set, by name. Null deletes one. */
   cookies?: Record<string, Cookie | null>;
 }
@@ -202,6 +206,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
     if (result.close) sent["Nav-Close"] = result.close;
     if (result.tab) sent["Nav-Tab"] = result.tab;
     if (result.open) sent["Nav-Open"] = result.open;
+    if (result.message) sent["Nav-Message"] = messageHeader(result.message);
     // A proxy, as every host has, says what the app used to reach it.
     const isSecure = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() === "https";
     const cookies = Object.entries(result.cookies ?? {});

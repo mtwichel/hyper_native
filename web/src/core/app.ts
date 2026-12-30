@@ -1,6 +1,7 @@
 import {
   HyperElement, parseClose, parseOpen, parseSwap, parseTarget, ProtocolError, type CloseScope, type OpenStyle,
 } from "./element.ts";
+import { parseMessage, type Message } from "./message.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
@@ -45,6 +46,8 @@ export class HyperApp {
   single?: Layer;
   shellError?: string;
   selectedTab = "";
+  /** The latest thing to tell the user briefly. Each one is a new object. */
+  message?: Message;
 
   private options: AppOptions;
   private saved?: string;
@@ -73,6 +76,11 @@ export class HyperApp {
 
   private changed() {
     this.options.onChange?.();
+  }
+  private say(message: Message | undefined) {
+    if (!message) return;
+    this.message = message;
+    this.changed();
   }
   private log(message: unknown) {
     console.warn("HyperNative:", message);
@@ -408,9 +416,9 @@ export class HyperApp {
 
   // What the user does
 
-  /** Runs a control, asking its `confirm` question first. */
+  /** Runs a control, asking its question first. */
   async tap(element: HyperElement, screen: Screen) {
-    if (element.get("confirm") === undefined) return this.perform(element, screen);
+    if (!element.question) return this.perform(element, screen);
     screen.confirming = element;
     this.changed();
   }
@@ -525,16 +533,20 @@ export class HyperApp {
     const updates: HyperElement[] = [];
     const content: HyperElement[] = [];
     let newScreen: HyperElement | undefined;
+    const message = parseMessage(response.headers.get("nav-message"));
 
     if (response.body) {
       const root = this.document(response);
       if (root.tag === "app") {
-        if (response.status !== 401 || this.layerOf(screen)) await this.replace(root, response);
+        if (response.status !== 401 || this.layerOf(screen)) {
+          this.say(message);
+          await this.replace(root, response);
+        }
         return;
       }
       if (root.tag === "screen") newScreen = root;
       else flatten([root], updates, content);
-    } else if (!succeeded) throw new Error(`Status ${response.status}`);
+    } else if (!succeeded && !navigates(response)) throw new Error(`Status ${response.status}`);
 
     // 1. The control's own target, then out-of-band updates.
     const style = parseSwap(control.get("swap")) ?? "outer";
@@ -563,7 +575,8 @@ export class HyperApp {
       this.display(newScreen, destination, response, start, false);
     }
 
-    // 3. Navigation: close, tab, open.
+    // 3. The message, and navigation: close, tab, open.
+    this.say(message);
     const scope = parseClose(response.headers.get("nav-close"));
     if (scope) this.close(scope, screen, true);
     const tab = response.headers.get("nav-tab");
@@ -747,6 +760,9 @@ export class HyperApp {
 /** The server was reached, but can't do its work now. */
 class OutageError extends Error {}
 const isOutage = (error: unknown) => error instanceof OutageError || error instanceof UnreachableError;
+
+/** Whether a response without markup still says what should happen. */
+const navigates = ({ headers }: Response) => ["nav-close", "nav-tab", "nav-open", "nav-message"].some((name) => headers.has(name));
 
 /** A `<response>` may hold others, so servers can compose them. */
 function flatten(elements: readonly HyperElement[], updates: HyperElement[], content: HyperElement[]) {

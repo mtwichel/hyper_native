@@ -58,7 +58,11 @@ export interface Control {
   target?: `#${string}` | "this";
   swap?: Swap;
   trigger?: "tap" | "change" | "appear" | `every ${number}s`;
+  /** Asks first. With a `confirm-title`, this is the smaller text under it. */
   confirm?: string;
+  "confirm-title"?: string;
+  /** The name of the button that goes ahead. By default, the control's own `label`. */
+  "confirm-label"?: string;
   "loading-title"?: string;
   close?: "screen" | "sheet" | "root";
   children?: Child;
@@ -71,7 +75,7 @@ interface Field extends Control {
 }
 
 type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
-type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
+export type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
 
 export namespace JSX {
   export type Element = Markup;

@@ -114,7 +114,8 @@
   .h-sheet { --h-top: 0px; width: 100%; max-width: none; height: 94dvh; max-height: none; margin: auto 0 0; border-radius: 20px 20px 0 0; animation: h-rise .26s ease-out; }
   .h-cover { width: 100vw; height: 100dvh; max-width: none; max-height: none; animation: h-rise .26s ease-out; }
   .h-app dialog.h-alert { width: min(320px, 100vw - 48px); padding: 24px 20px 12px; border-radius: 20px; background: var(--hyper-surface); box-shadow: 0 12px 48px rgb(0 0 0 / .3); }
-  .h-app .h-alert p { font-weight: 600; font-size: 17px; }
+  .h-app .h-alert .h-alert-title { font-weight: 600; font-size: 17px; }
+  .h-app .h-alert .h-alert-message { margin-top: 8px; white-space: pre-line; overflow-wrap: anywhere; }
   .h-alert-buttons { display: flex; justify-content: end; gap: 4px; margin-top: 16px; }
   @keyframes h-rise { from { transform: translateY(40px); opacity: 0; } }
   @media (min-width: 800px) {
@@ -133,7 +134,13 @@
   .h-toast {
     position: absolute; z-index: 3; left: 16px; right: 16px; bottom: 20px; margin: auto; width: fit-content; max-width: calc(100% - 32px);
     padding: 12px 18px; border-radius: 12px; color: var(--hyper-background); background: var(--hyper-text); box-shadow: 0 4px 20px rgb(0 0 0 / .25);
+    overflow-wrap: anywhere;
   }
+  .h-toast-accent { color: var(--hyper-on-accent); background: var(--hyper-accent); }
+  .h-toast-secondary { color: var(--hyper-text); background: var(--hyper-surface); }
+  .h-toast-success { color: light-dark(#fff, #06210f); background: var(--hyper-success); }
+  .h-toast-warning { color: light-dark(#fff, #2b1500); background: var(--hyper-warning); }
+  .h-toast-danger { color: light-dark(#fff, #2a0808); background: var(--hyper-danger); }
 
   /* Lists */
   .h-list { display: flex; flex-direction: column; gap: 20px; padding: 4px 16px 0; }

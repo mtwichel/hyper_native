@@ -3,7 +3,7 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm`, `loading-title`, `close`.
+`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`.
 
 ## Structure
 

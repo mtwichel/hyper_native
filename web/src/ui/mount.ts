@@ -6,6 +6,7 @@ import { BrowserHistory } from "./history.ts";
 import { avoidKeyboard } from "./keyboard.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
+import { Toast } from "./toast.ts";
 
 export interface MountOptions {
   registry: Registry;
@@ -96,6 +97,7 @@ class AppView {
   private tabs = new Map<AppTab, HTMLElement>();
   private layers = new Map<Layer, LayerView>();
   private dialogs = new Map<Layer, HTMLDialogElement>();
+  private toast = new Toast();
   private pageTitle = document.title;
   private shown?: Screen;
   private stopAvoiding: () => void;
@@ -143,6 +145,9 @@ class AppView {
     for (const layer of visible) if (layer.parent && !this.dialogs.has(layer)) this.present(layer);
 
     const screen = app.visibleScreen;
+    const top = base?.top;
+    const bottom = (screen && top && this.layers.get(top)?.screens.get(screen)?.bottomHeight) ?? 0;
+    this.toast.update(app.message, (top && this.dialogs.get(top)) ?? this.stage, bottom);
     document.title = [screen?.title, this.pageTitle].filter(Boolean).join(" – ");
     if (screen && this.shown && screen !== this.shown) this.moveFocus(screen);
     this.shown = screen;
@@ -150,6 +155,7 @@ class AppView {
 
   remove() {
     this.stopAvoiding();
+    this.toast.remove();
     for (const dialog of this.dialogs.values()) dialog.close();
     for (const view of this.layers.values()) view.remove();
     this.root.remove();

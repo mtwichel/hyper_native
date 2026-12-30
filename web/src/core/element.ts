@@ -83,6 +83,13 @@ export class HyperElement {
     return this.request !== undefined || this.close !== undefined || this.attributes.submit !== undefined;
   }
 
+  /** What to ask before this control runs. */
+  get question(): { title: string; message?: string; button: string } | undefined {
+    const { confirm, "confirm-title": title, "confirm-label": button = this.attributes.label ?? "OK" } = this.attributes;
+    if (title) return { title, message: confirm, button };
+    return confirm === undefined ? undefined : { title: confirm, button };
+  }
+
   // Swaps
 
   /**

@@ -16,6 +16,8 @@ public final class HyperApp {
   private(set) var single: Layer?
   private(set) var shellError: String?
   private(set) var selectedTab = ""
+  /// The latest thing to tell the user briefly.
+  private(set) var message: Message?
 
   @ObservationIgnored let home: URL
   @ObservationIgnored let inputs: [String: @Sendable (Element) -> String]
@@ -70,6 +72,15 @@ public final class HyperApp {
   /// Nil once the screen has been closed.
   private func layer(of screen: Screen) -> Layer? {
     baseLayers.flatMap(\.stack).first { $0.screens.contains(screen) }
+  }
+
+  private func say(_ message: Message?) {
+    if let message { self.message = message }
+  }
+
+  /// The message has been on screen long enough.
+  func finish(_ message: Message) {
+    if self.message == message { self.message = nil }
   }
 
   // MARK: Loading
@@ -470,9 +481,9 @@ public final class HyperApp {
 
   // MARK: What the user does
 
-  /// Runs a control, asking its `confirm` question first.
+  /// Runs a control, asking its question first.
   func tap(_ element: Element, on screen: Screen) async {
-    if element["confirm"] != nil {
+    if element.question != nil {
       screen.confirming = element
     } else {
       await perform(element, on: screen)
@@ -600,14 +611,18 @@ public final class HyperApp {
     var updates: [Element] = []
     var content: [Element] = []
     var newScreen: Element?
+    let message = Message(header: response.value(forHTTPHeaderField: "Nav-Message"))
 
     if data.isEmpty {
-      guard response.statusCode < 400 else { throw URLError(.badServerResponse) }
+      guard response.statusCode < 400 || response.navigates else { throw URLError(.badServerResponse) }
     } else {
       let root = try document(data, response)
       switch root.tag {
       case "app":
-        if response.statusCode != 401 || layer(of: screen) != nil { await replace(shell: root, response: response) }
+        if response.statusCode != 401 || layer(of: screen) != nil {
+          say(message)
+          await replace(shell: root, response: response)
+        }
         return
       case "screen": newScreen = root
       case "response": flatten(root, updates: &updates, content: &content)
@@ -649,7 +664,8 @@ public final class HyperApp {
       }
     }
 
-    // 3. Navigation: close, tab, open.
+    // 3. The message, and navigation: close, tab, open.
+    say(message)
     if let scope = response.value(forHTTPHeaderField: "Nav-Close").flatMap(CloseScope.init) {
       close(scope, from: screen)
     }

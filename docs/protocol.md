@@ -91,7 +91,7 @@ replace one toolbar button.
 | `target` | `#id` in the same screen, or `this` |
 | `swap` | `outer` (default), `inner`, `append`, `prepend`, `before`, `after`, `delete`, `none` |
 | `trigger` | When to send. See below. |
-| `confirm` | Ask this question first, in a native dialog. |
+| `confirm` | Ask this question first, in a native dialog. See below. |
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
 
@@ -102,6 +102,17 @@ response decide, using updates and headers.
 inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 
 **Swaps replace the whole target by default**, unlike htmx's `innerHTML`.
+
+### Asking first
+
+```xml
+<button label="Remove" delete="/members/7" role="destructive"
+        confirm-title="Remove Zoë?" confirm="She loses access at once." confirm-label="Remove Zoë"/>
+```
+
+`confirm` alone is the whole question. With a `confirm-title`, that is the question, and `confirm` is
+the smaller text under it. `confirm-label` names the button that goes ahead, which is otherwise the control's own
+`label`. A client from before these two shows only `confirm`, so write it to make sense alone.
 
 ### Triggers
 
@@ -180,6 +191,28 @@ A link says how it opens. The response can then move the user, using headers:
 
 They always run in that order: updates, close, tab, open. "Place order" in a sheet can
 therefore dismiss the sheet, switch to Orders and push the new order in one response.
+
+They work with any status. A 410 can close the screen of something that has gone, and a 409 can open
+the newer version. An error with neither markup nor one of these headers, or the next one, shows a
+general message.
+
+### A brief message
+
+```
+Nav-Message: success Invitation%20sent
+```
+
+This shows a short text for a few seconds, over whatever the user sees once the response has been applied.
+So it is still there when the same response closes a sheet, opens a screen or replaces the whole app. A
+screen reader reads it aloud. It works on success and on an error.
+
+First comes a tone, `accent`, `secondary`, `success`, `warning` or `danger`, and one space. Both can
+be left out. The text is UTF-8 and percent-encoded, as `encodeURIComponent` does it, since a
+header can't carry every character by itself. The TypeScript server encodes it.
+
+It is for what the user may miss without harm. What they have to act on belongs on a screen, such as an
+`error` on the field it is about. Like the other `Nav-` headers, it counts in the answer to a control,
+not in one that only loads a screen.
 
 ### Back
 

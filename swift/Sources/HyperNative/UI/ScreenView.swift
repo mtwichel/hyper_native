@@ -12,6 +12,7 @@
         .safeAreaInset(edge: .top, spacing: 0) {
           if let date = screen.outdatedSince { OutdatedNotice(date: date) }
         }
+        .modifier(MessageOverlay(screen: screen))
         .navigationTitle(screen.title)
         .navigationBarTitleDisplayMode(titleDisplay)
         .toolbar { toolbar }
@@ -19,12 +20,14 @@
         .toolbarVisibility(items("bottom").isEmpty ? .automatic : .hidden, for: .tabBar)
         .modifier(Search(element: child("search"), screen: screen))
         .alert(
-          screen.confirming?["confirm"] ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming
+          screen.confirming?.question?.title ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming
         ) { element in
-          Button(element["label"] ?? "OK", role: element["role"] == "destructive" ? .destructive : nil) {
+          Button(element.question?.button ?? "OK", role: element["role"] == "destructive" ? .destructive : nil) {
             Task { await app.perform(element, on: screen) }
           }
           Button("Cancel", role: .cancel) {}
+        } message: { element in
+          if let message = element.question?.message { Text(message) }
         }
         .alert(screen.errorMessage ?? "", isPresented: isPresent(\.errorMessage)) {
           Button("OK") {}

@@ -56,6 +56,10 @@ internal class HyperApp(
     var selectedTab by mutableStateOf("")
         private set
 
+    /** The latest thing to tell the user briefly. */
+    var message by mutableStateOf<Message?>(null)
+        private set
+
     private val catalogs = catalogs.joinToString(", ")
     private val changes = mutableMapOf<Int, Job>()
 
@@ -85,6 +89,15 @@ internal class HyperApp(
 
     /** Null once the screen has been closed. */
     private fun layerOf(screen: Screen) = baseLayers.flatMap { it.stack }.find { screen in it.screens }
+
+    private fun say(message: Message?) {
+        if (message != null) this.message = message
+    }
+
+    /** The message has been on screen long enough. */
+    fun finish(message: Message) {
+        if (this.message === message) this.message = null
+    }
 
     // Loading
 
@@ -472,10 +485,10 @@ internal class HyperApp(
         }
     }
 
-    /** Runs a control, asking its `confirm` question first. */
+    /** Runs a control, asking its question first. */
     fun tap(element: Element, screen: Screen): Job {
-        if (element["confirm"] != null) screen.confirming = element
-        return scope.launch { if (element["confirm"] == null) perform(element, screen) }
+        if (element.question != null) screen.confirming = element
+        return scope.launch { if (element.question == null) perform(element, screen) }
     }
 
     fun confirm(element: Element, screen: Screen): Job {
@@ -581,14 +594,18 @@ internal class HyperApp(
         val updates = mutableListOf<Element>()
         val content = mutableListOf<Element>()
         var newScreen: Element? = null
+        val message = Message.of(response.headers["nav-message"])
 
         if (response.body.isEmpty()) {
-            if (!succeeded) throw IOException("Status ${response.status}")
+            if (!succeeded && !response.navigates) throw IOException("Status ${response.status}")
         } else {
             val root = document(response)
             when (root.tag) {
                 "app" -> {
-                    if (response.status != 401 || layerOf(screen) != null) replace(root, response)
+                    if (response.status != 401 || layerOf(screen) != null) {
+                        say(message)
+                        replace(root, response)
+                    }
                     return
                 }
                 "screen" -> newScreen = root
@@ -622,7 +639,8 @@ internal class HyperApp(
             show(newScreen, destination, origin(response).copy(etag = null), start, isLoad = false)
         }
 
-        // 3. Navigation: close, tab, open.
+        // 3. The message, and navigation: close, tab, open.
+        say(message)
         CloseScope.of(response.headers["nav-close"])?.let { close(it, screen) }
         response.headers["nav-tab"]?.let { tab -> if (tabs.any { it.id == tab }) selectedTab = tab }
         response.headers["nav-open"]?.split(" ", limit = 2)?.takeIf { it.size == 2 }?.let { (name, address) ->

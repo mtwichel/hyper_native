@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'control.dart';
 import 'element.dart';
+import 'message.dart';
 import 'navigation.dart';
 import 'screen_cache.dart';
 import 'swap.dart';
@@ -69,6 +70,9 @@ class HyperApp extends ChangeNotifier {
   String? shellError;
   String selectedTab = '';
 
+  /// The latest thing to tell the user briefly.
+  Message? message;
+
   String? _saved;
   final Map<int, Timer> _delays = {};
   final Map<int, int> _changes = {};
@@ -108,6 +112,15 @@ class HyperApp extends ChangeNotifier {
   /// Null once the screen has been closed.
   Layer? _layerOf(Screen screen) =>
       _baseLayers.expand((layer) => layer.stack).where((layer) => layer.screens.contains(screen)).firstOrNull;
+
+  void _say(Message? message) {
+    if (message != null) _navigate(() => this.message = message);
+  }
+
+  /// The message has been on screen long enough.
+  void finish(Message message) {
+    if (this.message == message) this.message = null;
+  }
 
   // Loading
 
@@ -559,9 +572,9 @@ class HyperApp extends ChangeNotifier {
 
   // What the user does
 
-  /// Runs a control, asking its `confirm` question first.
+  /// Runs a control, asking its question first.
   Future<void> tap(Element element, Screen screen) async {
-    if (element['confirm'] != null) {
+    if (element.question != null) {
       screen.update(() => screen.confirming = element);
     } else {
       await perform(element, screen);
@@ -693,14 +706,18 @@ class HyperApp extends ChangeNotifier {
     final updates = <Element>[];
     final content = <Element>[];
     Element? newScreen;
+    final message = Message.parse(response.headers['nav-message']);
 
     if (response.body.isEmpty) {
-      if (!succeeded) throw _HttpException('Status ${response.status}');
+      if (!succeeded && !response.navigates) throw _HttpException('Status ${response.status}');
     } else {
       final root = _document(response);
       switch (root.tag) {
         case 'app':
-          if (response.status != 401 || _layerOf(screen) != null) await _replace(root, response);
+          if (response.status != 401 || _layerOf(screen) != null) {
+            _say(message);
+            await _replace(root, response);
+          }
           return;
         case 'screen':
           newScreen = root;
@@ -748,7 +765,8 @@ class HyperApp extends ChangeNotifier {
       _display(newScreen, destination ?? screen, origin, start, isLoad: false);
     }
 
-    // 3. Navigation: close, tab, open.
+    // 3. The message, and navigation: close, tab, open.
+    _say(message);
     if (CloseScope.values.asNameMap()[response.headers['nav-close']] case final scope?) _close(scope, screen);
     if (response.headers['nav-tab'] case final tab? when tabs.any((each) => each.id == tab)) {
       _navigate(() => selectedTab = tab);

@@ -91,6 +91,11 @@ export class ScreenView {
     this.ask();
   }
 
+  /** How much the bottom bar covers. */
+  get bottomHeight() {
+    return this.bottom.offsetHeight;
+  }
+
   focus() {
     this.title.focus({ preventScroll: true });
   }
@@ -141,11 +146,14 @@ export class ScreenView {
       dialog.remove();
     };
     const id = `h-question-${element.uid}`;
-    const dialog = h("dialog", { class: "h-alert", role: "alertdialog", "aria-labelledby": id, oncancel: (event: Event) => {
+    const { title, message, button } = element.question!;
+    const about = message && `${id}-about`;
+    const dialog = h("dialog", { class: "h-alert", role: "alertdialog", "aria-labelledby": id, "aria-describedby": about, oncancel: (event: Event) => {
       event.preventDefault();
       close();
     } },
-      h("p", { id }, element.get("confirm")),
+      h("p", { id, class: "h-alert-title" }, title),
+      about && h("p", { id: about, class: "h-alert-message" }, message),
       h("div", { class: "h-alert-buttons" },
         h("button", { type: "button", class: "h-button", onclick: close }, "Cancel"),
         h("button", {
@@ -154,7 +162,7 @@ export class ScreenView {
             close();
             void this.context.app.perform(element, this.screen);
           },
-        }, element.get("label") ?? "OK")));
+        }, button)));
     this.element.append(dialog);
     dialog.showModal();
   }

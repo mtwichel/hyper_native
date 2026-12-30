@@ -38,6 +38,7 @@
           ProgressView()
         }
       }
+      .modifier(MessageTimer(app: app))
       .environment(app)
       .environment(\.registry, registry)
       .task { if app.tabs.isEmpty, app.single == nil { await app.start(restoring: saved) } }
