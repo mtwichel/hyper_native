@@ -167,6 +167,17 @@ void main() {
     }
   });
 
+  testWidgets('avatars in a row take the space they need, and text gets the rest', (tester) async {
+    final people = [for (final name in 'ABCDE'.split('')) '<avatar name="$name"/>'].join();
+    await show(
+      tester,
+      '<row><avatar name="F" size="small"/><avatar name="G"/><avatar name="H" size="large"/><avatar-stack max="3">$people</avatar-stack></row>'
+      '<row><icon name="heart"/><text>${'Long text ' * 20}</text></row>',
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getTopRight(find.textContaining('Long text')).dx, greaterThan(tester.getSize(find.byType(Scaffold)).width - 40));
+  });
+
   testWidgets('cards, banners and chips, which can be controls', (tester) async {
     server.on('POST /fix', '<update target="#b" title="Fixed"/>');
     server.on('POST /chip', '', status: 204);

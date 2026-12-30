@@ -69,6 +69,8 @@ void registerCore(Registry registry) {
                     else
                       Flexible(
                         key: ValueKey(key),
+                        // These have one size. The others share what is left.
+                        flex: const {'avatar', 'avatar-stack', 'icon'}.contains(child.tag) ? 0 : 1,
                         child: RowScope(isRow: false, child: ElementView(child, node.screen)),
                       ),
                 ],
