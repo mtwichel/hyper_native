@@ -33,9 +33,16 @@ internal fun ElementView(element: Element, screen: Screen) {
             Triggers(element, screen)
             val node = Node(element, screen, session, LocalIsRow.current)
             when {
-                component.handlesTaps -> OwnTaps { component.content(node) }
-                element.isTappable -> TapArea(!node.isBusy, node::perform) { component.content(node) }
-                else -> component.content(node)
+                !element.isControl(component.handlesTaps) -> component.content(node)
+                component.handlesTaps || !element.isTappable -> OwnTaps { component.content(node) }
+                else -> {
+                    val shape = when (element.tag) {
+                        "card" -> MaterialTheme.shapes.large
+                        "banner" -> MaterialTheme.shapes.medium
+                        else -> null
+                    }
+                    TapArea(!node.isBusy, shape, node::perform) { component.content(node) }
+                }
             }
         }
         fallback != null -> Elements(fallback.children, screen)

@@ -7,7 +7,8 @@ export function holdsControl(element: HyperElement, registry: Registry): boolean
   return element.children.some((child) => {
     if (child.tag === "fallback") return !registry.lookUp(element.tag) && holdsControl(child, registry);
     if (parts.has(child.tag)) return false;
-    return child.isTappable || registry.lookUp(child.tag)?.handlesTaps || holdsControl(child, registry);
+    const opens = child.tag === "image" && child.get("zoom") === "true";
+    return child.isTappable || opens || registry.lookUp(child.tag)?.handlesTaps || holdsControl(child, registry);
   });
 }
 
@@ -15,11 +16,13 @@ export function holdsControl(element: HyperElement, registry: Registry): boolean
 export function nameOf(element: HyperElement, shown: Element) {
   const title = element.get("title") ?? element.get("label");
   if (title === undefined) return textOf(shown) || undefined;
-  return [title, element.get("subtitle"), element.get("detail")].filter(Boolean).join(", ");
+  return [title, element.get("subtitle"), element.get("message"), element.get("detail")].filter(Boolean).join(", ");
 }
 
 /** All text but that of the controls inside. */
 function textOf(element: Element): string {
+  // A sentence needs the words of its links.
+  if (element.classList.contains("h-text")) return element.textContent?.trim() ?? "";
   const texts = [...element.childNodes].map((node) => {
     if (node.nodeType === 3) return node.nodeValue ?? "";
     if (node.nodeType !== 1 || (node as Element).hasAttribute("data-control")) return "";

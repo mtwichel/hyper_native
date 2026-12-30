@@ -7,14 +7,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
+import dev.hypernative.core.Element
+import dev.hypernative.core.isTappable
 
 private val LocalIsInControl = staticCompositionLocalOf { false }
 
-/** Makes the whole of a component a control, in which others keep their own taps. */
+/** Whether an element has taps of its own, given whether its component [handlesTaps]. */
+internal fun Element.isControl(handlesTaps: Boolean): Boolean = when (tag) {
+    // It handles them only if it has something to do.
+    "chip" -> isTappable
+    "image" -> isTappable || handlesTaps || this["zoom"] == "true"
+    else -> isTappable || handlesTaps
+}
+
+/** Makes the whole of a component a control, in which others keep their own taps. [shape] is what a tap lights up. */
 @Composable
-internal fun TapArea(isEnabled: Boolean, onTap: () -> Unit, content: @Composable () -> Unit) = OwnTaps {
-    Box(Modifier.clickable(enabled = isEnabled, onClick = onTap)) {
+internal fun TapArea(isEnabled: Boolean, shape: Shape?, onTap: () -> Unit, content: @Composable () -> Unit) = OwnTaps {
+    Box((if (shape == null) Modifier else Modifier.clip(shape)).clickable(enabled = isEnabled, onClick = onTap)) {
         CompositionLocalProvider(LocalIsInControl provides true, content)
     }
 }

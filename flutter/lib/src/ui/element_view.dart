@@ -7,6 +7,7 @@ import '../core/control.dart';
 import '../core/element.dart';
 import '../core/navigation.dart';
 import '../core/slot.dart';
+import 'card_view.dart';
 import 'nested.dart';
 import 'registry.dart';
 
@@ -81,9 +82,14 @@ class ElementView extends StatelessWidget {
     final node = Node(element, screen, scope, isRow: RowScope.isRow(context));
     Widget child = Builder(builder: (context) => component.build(context, node));
     if (element.isTappable && !component.handlesTaps) {
-      child = TapArea(onTap: node.isBusy ? null : node.perform, child: child);
+      final radius = switch (element.tag) {
+        'card' => cardRadius,
+        'banner' => bannerRadius,
+        _ => null,
+      };
+      child = TapArea(onTap: node.isBusy ? null : node.perform, radius: radius, child: child);
     }
-    if (element.isTappable || component.handlesTaps) child = OwnTaps(child: child);
+    if (isControl(element, handlesTaps: component.handlesTaps)) child = OwnTaps(child: child);
     return withTriggers(element, screen, child);
   }
 

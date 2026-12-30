@@ -2,6 +2,7 @@ package dev.hypernative.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -46,7 +47,13 @@ internal fun ItemEdge(elements: List<Element>, node: Node, modifier: Modifier = 
                     // What fills any width would leave none for the title.
                     else -> Modifier.widthIn(max = 160.dp)
                 }
-                Box(width) { ElementView(element, node.screen) }
+                Column(width) {
+                    ElementView(element, node.screen)
+                    // Outside an item, these have it next to their label.
+                    if (element.tag in setOf("toggle", "picker", "stepper") && element["style"].let { it != "inline" && it != "segmented" }) {
+                        ErrorText(Node(element, node.screen, node.session))
+                    }
+                }
             }
         }
     }

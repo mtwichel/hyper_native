@@ -22,7 +22,9 @@
           case "stepper":
             // Its label holds the value too.
             Text(node.app.value(of: child.element, on: node.screen)).monospacedDigit().accessibilityHidden(true)
-            view
+            withError(view, child.element)
+          case "toggle":
+            withError(view, child.element)
           default: view
           }
         }
@@ -31,6 +33,15 @@
       .labelsHidden()
       .environment(\.isCompact, true)
       .environment(\.isRow, false)
+    }
+
+    /// For those that have their error in their label, which doesn't show here.
+    private func withError(_ view: some View, _ element: Element) -> some View {
+      VStack(alignment: .trailing, spacing: 4) {
+        view
+        ErrorText(node: Node(element: element, screen: node.screen, app: node.app, registry: node.registry))
+          .accessibilityHidden(true)
+      }
     }
   }
 

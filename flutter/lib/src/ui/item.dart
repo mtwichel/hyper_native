@@ -4,6 +4,7 @@ import '../core/element.dart';
 import '../core/slot.dart';
 import 'core_components.dart';
 import 'element_view.dart';
+import 'input_error.dart';
 import 'nested.dart';
 import 'registry.dart';
 import 'warning.dart';
@@ -78,6 +79,20 @@ class ItemEdge extends StatelessWidget {
   final List<Element> elements;
   final Node node;
 
+  /// Outside an item, these inputs have their error next to their label.
+  Widget _withError(Element element) {
+    final view = ElementView(element, node.screen);
+    final isCompact = switch (element.tag) {
+      'toggle' || 'stepper' => true,
+      'picker' => element['style'] != 'inline' && element['style'] != 'segmented',
+      _ => false,
+    };
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [view, if (isCompact) ?ErrorText.of(node.at(element))],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => _Compact(
     child: RowScope(
@@ -99,7 +114,7 @@ class ItemEdge extends StatelessWidget {
                   // What fills any width would leave none for the title.
                   _ => const BoxConstraints(maxWidth: 160),
                 },
-                child: ElementView(element, node.screen),
+                child: _withError(element),
               ),
           ],
         ),

@@ -35,8 +35,9 @@ extension Element {
   /// What is inside an `empty`: whatever comes before the first button takes the icon's place, and the rest
   /// goes below the words.
   var emptyParts: (picture: [Element], actions: [Element]) {
-    let start = children.firstIndex { $0.tag == "button" } ?? children.endIndex
-    return (Array(children[..<start]), Array(children[start...]))
+    let start = children.firstIndex { [$0].drawn.first?.tag == "button" } ?? children.endIndex
+    let picture = Array(children[..<start])
+    return (picture.drawn.isEmpty ? [] : picture, Array(children[start...]))
   }
 }
 

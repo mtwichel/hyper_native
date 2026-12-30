@@ -5,17 +5,25 @@ extension Element {
       switch child.tag {
       case "fallback": handlesTaps(tag) == nil && child.holdsControl(handlesTaps)
       case _ where child.isPart: false
-      default: child.isTappable || handlesTaps(child.tag) == true || child.holdsControl(handlesTaps)
+      default: child.isControl(handlesTaps) || child.holdsControl(handlesTaps)
       }
     }
   }
 
+  private func isControl(_ handlesTaps: (String) -> Bool?) -> Bool {
+    isTappable || handlesTaps(tag) == true || (tag == "image" && self["zoom"] == "true")
+  }
+
+  /// All that a `text` says, with the words of its links.
+  private var sentence: String { children.isEmpty ? text : children.map(\.sentence).joined() }
+
   /// What VoiceOver calls a control that has others inside, which it reads by themselves.
   func spokenName(_ handlesTaps: (String) -> Bool?) -> String {
     if let title = self["title"] ?? self["label"] ?? self["name"] {
-      return [title, self["subtitle"], self["detail"]].compactMap { $0 }.joined(separator: ", ")
+      return [title, self["subtitle"], self["message"], self["detail"]].compactMap { $0 }.joined(separator: ", ")
     }
-    let inside = children.filter { !$0.isPart && !$0.isTappable && handlesTaps($0.tag) != true }
+    if tag == "text" { return sentence }
+    let inside = children.filter { !$0.isPart && !$0.isControl(handlesTaps) }
     return ([text] + inside.map { $0.spokenName(handlesTaps) }).filter { !$0.isEmpty }.joined(separator: ", ")
   }
 

@@ -1,5 +1,6 @@
 import { h } from "./dom.ts";
 import type { Component, Node } from "./registry.ts";
+import { drawn } from "./slot.ts";
 
 const tones = /^(accent|secondary|success|warning|danger)$/;
 export const toneClass = (node: Node) => {
@@ -29,14 +30,14 @@ export const banner: Component = (node) => {
   const element = h("div", {}, icon, h("div", { class: "h-banner-text" }, title, message, actions));
   const update = () => {
     element.className = `h-banner${toneClass(node)}`;
-    const drawn = node.icon("icon");
-    icon.replaceChildren(...(drawn ? [drawn] : []));
-    icon.hidden = !drawn;
+    const symbol = node.icon("icon");
+    icon.replaceChildren(...(symbol ? [symbol] : []));
+    icon.hidden = !symbol;
     for (const [part, name] of [[title, "title"], [message, "message"]] as const) {
       part.textContent = node.string(name) ?? "";
       part.hidden = !node.string(name);
     }
-    actions.hidden = node.element.children.length === 0;
+    actions.hidden = drawn(node.element.children).length === 0;
     node.fill(actions);
   };
   update();

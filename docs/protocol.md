@@ -155,7 +155,7 @@ A component with something to do can hold others: a row that opens a person can 
 in it. **The innermost control under the finger gets the tap**, and no other one does. A tap anywhere
 else runs the outer one.
 
-- Inputs and menus count as controls too.
+- Inputs and menus count as controls too, and so do a `link` in a `text` and an `image` with `zoom`.
 - Each is busy by itself: only the control that was tapped shows that it is loading. A tap on one that is
   busy or disabled does nothing, rather than run the one around it.
 - A screen reader and a keyboard reach each of them separately. On iOS and the web the outer one is then

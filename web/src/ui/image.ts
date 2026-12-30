@@ -6,7 +6,7 @@ const broken = "M21,5v6.59l-3,-3.01 -4,4.01 -4,-4 -4,4 -3,-3.01L3,5c0,-1.1 0.9,-
 
 export const image: Component = (node) => {
   const picture = h("img", { loading: "lazy", decoding: "async" });
-  const opener = h("button", { type: "button", class: "h-image-open", "aria-haspopup": "dialog", onclick: () => openFullScreen(picture) });
+  const opener = h("button", { type: "button", class: "h-image-open", "data-control": "true", "aria-haspopup": "dialog", onclick: () => openFullScreen(picture) });
   const element = h("div", { class: "h-image" }, picture, svgIcon(broken), opener);
   let state: "loading" | "loaded" | "failed" = "loading";
   const show = (next: typeof state) => {

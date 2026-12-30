@@ -169,7 +169,7 @@ class View {
     else this.wrapper?.replaceChildren(this.tap!, this.drawn.element);
     this.updateWrapper();
     this.inner = this.wrapper ?? this.drawn.element;
-    setAttribute(this.inner, "data-control", kind !== "" || this.component?.handlesTaps);
+    setAttribute(this.inner, "data-control", kind !== "" || (!this.isInline && this.component?.handlesTaps));
   }
 
   private get component() {

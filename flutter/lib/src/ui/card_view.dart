@@ -29,6 +29,9 @@ class WrappingRow extends StatelessWidget {
   );
 }
 
+const cardRadius = BorderRadius.all(Radius.circular(16));
+const bannerRadius = BorderRadius.all(Radius.circular(12));
+
 class CardView extends StatelessWidget {
   const CardView(this.node, {super.key});
   final Node node;
@@ -38,7 +41,7 @@ class CardView extends StatelessWidget {
   Widget build(BuildContext context) => Ink(
     width: double.infinity,
     padding: EdgeInsets.all(node.number('padding') ?? 16),
-    decoration: BoxDecoration(color: rowColor(context), borderRadius: BorderRadius.circular(16)),
+    decoration: BoxDecoration(color: rowColor(context), borderRadius: cardRadius),
     child: TextAlignScope(
       TextAlign.start,
       child: Column(
@@ -92,7 +95,7 @@ class BannerView extends StatelessWidget {
     return Ink(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: tone.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: tone.withValues(alpha: 0.15), borderRadius: bannerRadius),
       child: TextAlignScope(
         TextAlign.start,
         child: Column(
@@ -120,7 +123,7 @@ class BannerView extends StatelessWidget {
                 ),
               ],
             ),
-            if (node.element.children.isNotEmpty) Wrap(spacing: 8, children: node.children),
+            if (node.children.isNotEmpty) Wrap(spacing: 8, children: node.children),
           ],
         ),
       ),

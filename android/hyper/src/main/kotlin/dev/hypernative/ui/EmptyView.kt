@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
+import dev.hypernative.core.drawn
 
 @Composable
 internal fun EmptyView(node: Node) = BoxWithConstraints {
@@ -60,6 +61,6 @@ internal fun EmptyView(node: Node) = BoxWithConstraints {
 
 /** Whatever comes before the first button takes the icon's place, and the rest goes below the words. */
 internal fun Element.emptyParts(): Pair<List<Element>, List<Element>> {
-    val picture = children.takeWhile { it.tag != "button" }
-    return picture to children.drop(picture.size)
+    val picture = children.takeWhile { listOf(it).drawn().firstOrNull()?.tag != "button" }
+    return (if (picture.drawn().isEmpty()) emptyList() else picture) to children.drop(picture.size)
 }
