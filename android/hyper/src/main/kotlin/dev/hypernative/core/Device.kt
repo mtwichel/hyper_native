@@ -15,12 +15,13 @@ internal data class Device(
     val timeZone: String? = null,
     val languages: List<String> = emptyList(),
 ) {
-    fun headers(platform: String): Map<String, String> = buildMap {
+    fun headers(platform: String, canPush: Boolean = false): Map<String, String> = buildMap {
         val client = StringBuilder(platform)
         for ((name, value) in listOf("version" to version, "build" to build)) {
             val safe = value.orEmpty().filter { it in ' '..'~' && it != '"' && it != '\\' }
             if (safe.isNotEmpty()) client.append("; $name=\"$safe\"")
         }
+        if (canPush) client.append("; push")
         put("Hyper-Client", client.toString())
         if (timeZone != null) put("Hyper-Time-Zone", timeZone)
         if (languages.isNotEmpty()) {

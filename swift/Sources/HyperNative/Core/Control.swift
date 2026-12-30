@@ -38,11 +38,12 @@ extension Element {
 
   var open: OpenStyle? { attributes["open"].flatMap(OpenStyle.init) }
   var close: CloseScope? { attributes["close"].flatMap(CloseScope.init) }
+  var asksForPush: Bool { attributes["ask"] == "push" }
   var trigger: Trigger? { attributes["trigger"].flatMap(Trigger.init) }
 
   /// Whether a tap on this element does something.
   var isTappable: Bool {
     guard trigger == nil || trigger == .tap else { return false }
-    return tag != "form" && (request != nil || close != nil || attributes["submit"] != nil)
+    return tag != "form" && (request != nil || close != nil || asksForPush || attributes["submit"] != nil)
   }
 }

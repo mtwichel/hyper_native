@@ -16,9 +16,11 @@
     @State private var leftAt: ContinuousClock.Instant?
 
     /// `theme` sets colors and the title font. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
+    /// `push` is for notifications: it returns the device's token, and may ask for permission only when `mayAsk` is true.
     /// `controller` opens links from outside the app.
     public init(
-      url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil, controller: HyperController? = nil,
+      url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil, push: PushToken? = nil,
+      controller: HyperController? = nil,
       transport: any Transport = HTTPTransport()
     ) {
       var registry = registry
@@ -29,7 +31,7 @@
       _app = State(
         initialValue: HyperApp(
           home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
-          device: { .current }, token: token, cache: .shared(for: url), openExternally: { UIApplication.shared.open($0) }))
+          device: { .current }, token: token, push: push, cache: .shared(for: url), openExternally: { UIApplication.shared.open($0) }))
     }
 
     public var body: some View {

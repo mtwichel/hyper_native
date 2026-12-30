@@ -37,6 +37,9 @@ class HyperController with WidgetsBindingObserver {
     return true;
   }
 
+  /// Call it when the push service has a new token. The app then asks the `push` function for it.
+  void pushTokenChanged() => _app?.refreshPush();
+
   /// Someone who returns to where they were has already seen the link that first started the app.
   void attach(HyperApp app, {required bool isRestored}) {
     _app = app;

@@ -98,6 +98,7 @@ replace one toolbar button.
 | `confirm` | Ask this question first, in a native dialog. |
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
+| `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -268,6 +269,7 @@ A link says how it opens. The response can then move the user, using headers:
 | `Nav-Close: root` | Pop to the first screen, dismissing any sheets. |
 | `Nav-Tab: orders` | Switch to a tab. |
 | `Nav-Open: push /orders/7` | Then open a URL, in any `open` style. |
+| `Hyper-Ask: push` | Last, ask for permission to show [notifications](#notifications). |
 
 They always run in that order: updates, close, tab, open. "Place order" in a sheet can
 therefore dismiss the sheet, switch to Orders and push the new order in one response.
@@ -629,9 +631,10 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | `Accept` | `application/vnd.hyper+xml` |
 | `Hyper-Request` | `app`, `screen` or `fragment` |
 | `Hyper-Platform` | `ios`, `android` or `web`: the system, whichever client runs on it |
-| `Hyper-Client` | `ios; version="2.1.0"; build="45"`: the system again, and the app's own version |
+| `Hyper-Client` | `ios; version="2.1.0"; build="45"; push`: the system again, the app's own version, and whether it can have notifications |
 | `Hyper-Time-Zone` | `Europe/Paris` |
 | `Accept-Language` | `fr-CA, en;q=0.9`: the user's languages, best first |
+| `Hyper-Push-Token` | What the app registered for notifications, in every request but a `get` |
 | `Hyper-Catalogs` | `core/1, coffee/1` |
 | `If-None-Match` | The `ETag` of the client's copy, if it has one |
 | `Cookie` | What the server set earlier |
@@ -677,6 +680,32 @@ app.public.get("/update", ({ device }) => (
 This reaches an app when it opens. To stop one that is already open, give the same `<app>` as the answer to
 anything else it asks for. Give this shell no `cache`, so that the updated app starts afresh.
 
+## Notifications
+
+The server sends notifications itself, through a push service such as Apple's or Firebase's. The protocol has
+only what surrounds that: when to ask, where the token goes, and what a tap opens. A
+[guide](https://github.com/mtwichel/hyper_native/blob/main/docs/push.md) shows one complete setup.
+
+The shell says where tokens go: `<app push="/devices">`. The app that embeds the client has a function that returns
+the device's token, and that may ask the user only when the client says so. Without either, nothing here happens.
+
+- **The server decides when to ask**, with a control, `<button label="Notify me" ask="push"/>`, or with the
+  header `Hyper-Ask: push` on the answer to a control. `confirm` works too, to explain it first. The system asks only once, ever, so ask when the reason is
+  clear, never at the start.
+- After asking, the client posts `token=…&permission=granted` to that path as a form, or `permission=denied`. The answer is
+  used like that of any control, so it can change the button. It can't ask again.
+- Without asking, the client posts the same whenever a shell arrives, the app returns, or the push service has a new token, but only if
+  this shell's server doesn't have that token yet. When the user has turned notifications off, it posts the old `token` with
+  `permission=denied`. The answer to these is ignored, and a request that failed is sent again the next time.
+- **Signing out**: every request but a `get` carries the registered token as `Hyper-Push-Token`, so the handler
+  knows which device to forget. When a shell without `push` arrives, the client forgets it as well, and after the next one with `push`
+  it registers again, for whoever is signed in then.
+- **A tap** opens the path in the notification as [an address](#opening-an-address), so it is safe with any path, works
+  when the app was closed, and waits until the user has signed in.
+
+A token only says where to send. Never take it as proof of who someone is. An app that can't have notifications has no
+`push` in `Hyper-Client`: don't show it the button.
+
 ## Security
 
 - Requests go only to the app's own origin. Any other URL opens only with
@@ -719,5 +748,5 @@ can see the picture until then, so keep it out of logs, and answer with `Cache-C
 - Every action costs a round trip.
 - After reopening, lists start at their top. Only the Compose client also tries to keep the
   scroll position.
-- Not designed yet: animation hints, server push, uploads
+- Not designed yet: animation hints, updates that the server sends to an open screen, uploads
   and changes made offline.

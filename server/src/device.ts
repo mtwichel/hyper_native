@@ -12,6 +12,10 @@ export interface Device {
   timeZone?: string;
   /** The user's languages, best first, such as `["fr-CA", "en"]`. `Intl` takes these too. */
   languages?: string[];
+  /** Whether the app can show notifications, if the user lets it. */
+  canPush: boolean;
+  /** What the app has registered for notifications. It comes with every request that is not a `get`. */
+  pushToken?: string;
 }
 
 /** Whatever is missing or makes no sense is undefined. */
@@ -25,6 +29,9 @@ export function parseDevice(headers: IncomingHttpHeaders): Device {
     build: parameter("build"),
     timeZone: timeZone(text(headers["hyper-time-zone"])),
     languages: languages(text(headers["accept-language"])),
+    // Not in quotes, where the app's version is.
+    canPush: /; *push *(;|$)/.test(client.replace(/"[^"]*"/g, "")),
+    pushToken: text(headers["hyper-push-token"]) || undefined,
   };
 }
 

@@ -19,6 +19,9 @@ public final class HyperController {
 
   public func open(_ link: URL) { open(link.absoluteString) }
 
+  /// Call it when the push service has a new token. The app then asks the `push` function for it.
+  public func pushTokenChanged() { app?.refreshPush() }
+
   func attach(_ app: HyperApp) {
     self.app = app
     if let link { open(link) }

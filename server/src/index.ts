@@ -56,6 +56,8 @@ export interface ReplyOptions {
   tab?: string;
   /** For example `push /orders/7`. */
   open?: `${"push" | "sheet" | "cover" | "replace"} /${string}`;
+  /** Asks for permission to show notifications, after everything else. */
+  ask?: "push";
   /** Cookies to set, by name. Null deletes one. */
   cookies?: Record<string, Cookie | null>;
 }
@@ -237,6 +239,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
     if (result.close) sent["Nav-Close"] = result.close;
     if (result.tab) sent["Nav-Tab"] = result.tab;
     if (result.open) sent["Nav-Open"] = result.open;
+    if (result.ask) sent["Hyper-Ask"] = result.ask;
     // A proxy, as every host has, says what the app used to reach it.
     const isSecure = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() === "https";
     const cookies = Object.entries(result.cookies ?? {});

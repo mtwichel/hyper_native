@@ -19,12 +19,13 @@ class Device {
   /// Best first, such as `fr-CA`.
   final List<String> languages;
 
-  Map<String, String> headers(String platform) {
+  Map<String, String> headers(String platform, {bool canPush = false}) {
     var client = platform;
     for (final (name, value) in [('version', version), ('build', build)]) {
       final safe = (value ?? '').replaceAll(RegExp(r'[^ -~]|["\\]'), '');
       if (safe.isNotEmpty) client += '; $name="$safe"';
     }
+    if (canPush) client += '; push';
     return {
       'Hyper-Client': client,
       'Hyper-Time-Zone': ?timeZone,

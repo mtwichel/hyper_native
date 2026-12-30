@@ -24,6 +24,7 @@ class HyperView extends StatefulWidget {
     required this.url,
     required this.registry,
     this.token,
+    this.push,
     this.controller,
     this.transport,
   });
@@ -33,6 +34,9 @@ class HyperView extends StatefulWidget {
 
   /// For signing in with a library such as Firebase or Supabase. Cookies need nothing.
   final BearerToken? token;
+
+  /// For notifications. Returns the device's token, and may ask for permission only when `mayAsk` is true.
+  final PushToken? push;
 
   /// Opens links from outside the app.
   final HyperController? controller;
@@ -49,6 +53,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     home: widget.url,
     transport: widget.transport ?? HttpTransport(),
     token: (isRejected) => widget.token?.call(isRejected),
+    push: widget.push == null ? null : (mayAsk) => widget.push?.call(mayAsk),
     cache: ScreenCache.shared(widget.url),
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,

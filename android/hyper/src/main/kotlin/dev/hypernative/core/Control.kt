@@ -43,9 +43,10 @@ internal val Element.request: Pair<String, String>?
 
 internal val Element.open get() = OpenStyle.of(this["open"])
 internal val Element.close get() = CloseScope.of(this["close"])
+internal val Element.asksForPush get() = this["ask"] == "push"
 internal val Element.trigger get() = Trigger.of(this["trigger"])
 
 /** Whether a tap on this element does something. */
 internal val Element.isTappable: Boolean
     get() = (trigger == null || trigger == Trigger.Tap) && tag != "form" &&
-        (request != null || close != null || this["submit"] != null)
+        (request != null || close != null || asksForPush || this["submit"] != null)

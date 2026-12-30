@@ -32,6 +32,11 @@ class HyperController {
         (intent.dataString ?: intent.getStringExtra("path"))?.let(::open)
     }
 
+    /** Call it when the push service has a new token. The app then asks the `push` function for it. */
+    fun pushTokenChanged() {
+        app?.refreshPush()
+    }
+
     internal fun attach(app: HyperApp) {
         this.app = app
         link?.let(::open)

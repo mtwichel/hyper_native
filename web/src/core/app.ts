@@ -17,6 +17,14 @@ const outages = [500, 502, 503, 504];
  */
 export type BearerToken = (isRejected: boolean) => string | null | undefined | Promise<string | null | undefined>;
 
+/**
+ * Returns the token that the server needs to send this device a notification, or nothing without the
+ * user's permission.
+ *
+ * Only when `mayAsk` is true may it ask the user for that.
+ */
+export type PushToken = (mayAsk: boolean) => string | null | undefined | Promise<string | null | undefined>;
+
 export interface AppOptions {
   home: URL;
   transport: Transport;
@@ -26,6 +34,7 @@ export interface AppOptions {
   version?: string;
   build?: string;
   token?: BearerToken;
+  push?: PushToken;
   isDebug?: boolean;
   openExternally?: (url: URL) => void;
   /** Runs after anything that a user can see has changed. */
@@ -65,6 +74,9 @@ export class HyperApp {
   private closed = new Map<string, Screen>();
   /** Screens that a response closed. The user is done with them. */
   private done = new Set<string>();
+  /** Where this shell takes the token for notifications, and the one it has. */
+  private pushTo?: URL;
+  private pushToken?: string;
 
   constructor(options: AppOptions) {
     this.options = options;
@@ -163,6 +175,9 @@ export class HyperApp {
     // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
     if (this.link && (status < 400 || !this.link.isRefused)) this.follow(this.link.url);
     else if (start && !this.link && !restoring) this.follow(start);
+    this.pushTo = this.resolve(shell.get("push"), base);
+    this.pushToken = undefined;
+    this.refreshPush();
     this.changed();
   }
 
@@ -230,6 +245,8 @@ export class HyperApp {
    * have changed things that no response told this app about.
    */
   async comeBack(after: number) {
+    // The user may have been in the settings.
+    this.refreshPush();
     if (after >= 60_000) {
       this.expiry = ++this.changeCount;
       for (const screen of this.liveScreens) screen.isStale = true;
@@ -519,6 +536,7 @@ export class HyperApp {
       this.close(element.close, screen);
       return this.settle();
     }
+    if (element.asksForPush) return this.askForPush(element, screen);
 
     let control = element;
     const id = element.get("submit");
@@ -560,7 +578,11 @@ export class HyperApp {
     const start = this.changeCount;
     try {
       const response = await this.send(method, url, "fragment", method === "GET" ? undefined : values);
-      if (isLatest()) await this.apply(response, method, start, control, screen);
+      if (!isLatest()) return;
+      await this.apply(response, method, start, control, screen);
+      if (response.headers.get("hyper-ask") === "push" && this.visibleScreen) {
+        await this.askForPush(HyperElement.parse("<button/>"), this.visibleScreen);
+      }
     } catch (error) {
       const message = this.describe(error);
       // A failed poll will try again by itself, and suggestions only help.
@@ -571,6 +593,53 @@ export class HyperApp {
         screen.busy.delete(element.uid);
       }
       this.changed();
+    }
+  }
+
+  // Notifications
+
+  /** Gives the server the token, if it is another one than it has. Never asks the user. */
+  refreshPush() {
+    if (this.options.push && this.pushTo) this.register(false).catch((error) => this.log(error));
+  }
+
+  private async askForPush(element: HyperElement, screen: Screen) {
+    if (screen.busy.has(element.uid)) return;
+    screen.busy.add(element.uid);
+    this.changed();
+    const start = this.changeCount;
+    try {
+      const response = await this.register(true);
+      if (response) await this.apply(response, "POST", start, element, screen);
+    } catch (error) {
+      screen.errorMessage = this.describe(error);
+    } finally {
+      screen.busy.delete(element.uid);
+      this.changed();
+    }
+  }
+
+  /** Undefined if there was nothing to tell the server. */
+  private async register(mayAsk: boolean): Promise<Response | undefined> {
+    const { push } = this.options;
+    const { pushTo: url } = this;
+    if (!push || !url) return void this.log("Notifications need a push function, and an <app push>.");
+    const token = (await push(mayAsk)) || undefined;
+    // Someone has signed in or out meanwhile.
+    if (url !== this.pushTo) return void this.refreshPush();
+    const old = this.pushToken;
+    if (!mayAsk && token === old) return;
+    this.pushToken = token;
+    const known = token ?? old;
+    const body = new URLSearchParams({ ...(known ? { token: known } : {}), permission: token ? "granted" : "denied" });
+    let isDone = false;
+    try {
+      const response = await this.send("POST", url, "fragment", body.toString());
+      isDone = response.status < 400;
+      return response;
+    } finally {
+      // It is sent again next time.
+      if (!isDone && url === this.pushTo) this.pushToken = old;
     }
   }
 
@@ -757,6 +826,7 @@ export class HyperApp {
         "Hyper-Platform": "web",
         "Hyper-Catalogs": catalogs.join(", "),
         ...deviceHeaders(this.options),
+        ...(method !== "GET" && this.pushToken && /^[!-~]+$/.test(this.pushToken) ? { "Hyper-Push-Token": this.pushToken } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),
       },
     });

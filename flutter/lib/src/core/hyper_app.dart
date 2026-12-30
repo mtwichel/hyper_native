@@ -22,6 +22,12 @@ const _outages = {500, 502, 503, 504};
 /// [isRejected] is true after a 401. Then get a new one, even if the old one looks valid.
 typedef BearerToken = FutureOr<String?> Function(bool isRejected);
 
+/// Returns the token that the server needs to send this device a notification, or null without the user's
+/// permission.
+///
+/// Only when [mayAsk] is true may it ask the user for that.
+typedef PushToken = FutureOr<String?> Function(bool mayAsk);
+
 /// The whole app: its shell, every live screen, and the rules in docs/protocol.md for what a
 /// response does to them.
 ///
@@ -35,6 +41,7 @@ class HyperApp extends ChangeNotifier {
     this.platform = 'android',
     this.openExternally,
     this.token,
+    this.push,
     required this._cache,
     this.patience = const Duration(seconds: 5),
     this._device = _noDevice,
@@ -48,6 +55,7 @@ class HyperApp extends ChangeNotifier {
   final String platform;
   final void Function(Uri)? openExternally;
   final BearerToken? token;
+  final PushToken? push;
   final String _catalogs;
   final Device Function() _device;
   static Device _noDevice() => const Device();
@@ -66,6 +74,10 @@ class HyperApp extends ChangeNotifier {
 
   /// Where [single] started.
   Uri? _singleUrl;
+
+  /// Where this shell takes the token for notifications, and the one it has.
+  Uri? _pushUrl;
+  String? _pushToken;
 
   List<AppTab> tabs = const [];
 
@@ -257,6 +269,9 @@ class HyperApp extends ChangeNotifier {
         if (_resolve(shell['start'], base) case final start?) _follow(start);
       }
     });
+    _pushUrl = _resolve(shell['push'], base);
+    _pushToken = null;
+    refreshPush();
   }
 
   List<(String, Uri, Element)> _tabsIn(Element shell, Uri base) {
@@ -288,6 +303,12 @@ class HyperApp extends ChangeNotifier {
         ];
         if (!tabs.any((tab) => tab.id == selectedTab)) selectedTab = tabs.firstOrNull?.id ?? '';
       });
+    }
+    final push = _resolve(shell['push'], base);
+    if (push != _pushUrl) {
+      _pushUrl = push;
+      _pushToken = null;
+      refreshPush();
     }
     await _settle();
   }
@@ -365,7 +386,7 @@ class HyperApp extends ChangeNotifier {
   // Copies
 
   /// Everything the server may have made an answer for. A copy for another is not shown.
-  String get _reader => [_catalogs, ..._device().headers(platform).values].join('\n');
+  String get _reader => [_catalogs, ..._device().headers(platform, canPush: push != null).values].join('\n');
 
   /// What the cache has, unless the user it was for has gone.
   Future<Found?> _copy(String kind, Uri url) async {
@@ -410,6 +431,8 @@ class HyperApp extends ChangeNotifier {
   /// Pass how long the app was in the background. After a while, other people and devices have
   /// changed things that no response told this app about.
   Future<void> comeBack({required Duration after}) async {
+    // The user may have been in the settings.
+    refreshPush();
     if (after >= const Duration(minutes: 1)) {
       _expiry = ++_changeCount;
       for (final screen in _liveScreens) {
@@ -750,6 +773,7 @@ class HyperApp extends ChangeNotifier {
       _close(scope, screen);
       return _settle();
     }
+    if (element.asksForPush) return _askForPush(element, screen);
 
     var control = element;
     if (element['submit'] case final id?) {
@@ -790,7 +814,11 @@ class HyperApp extends ChangeNotifier {
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
       }
-      if (change == _changes[element.uid]) await _apply(response, method, start, control, screen);
+      if (change != _changes[element.uid]) return;
+      await _apply(response, method, start, control, screen);
+      if ((response.headers['hyper-ask'], visibleScreen) case ('push', final screen?)) {
+        await _askForPush(Element.parse(utf8.encode('<button/>')), screen);
+      }
     } on Exception catch (error) {
       final message = _describe(error);
       // A failed poll will try again by itself, and suggestions only help.
@@ -803,6 +831,64 @@ class HyperApp extends ChangeNotifier {
         _changes.remove(element.uid);
         screen.update(() => screen.busy.remove(element.uid));
       }
+    }
+  }
+
+  // Notifications
+
+  /// Gives the server the token, if it is another one than it has. Never asks the user.
+  void refreshPush() {
+    if (push == null || _pushUrl == null || _isDisposed) return;
+    unawaited(_register(mayAsk: false).then((_) {}, onError: (Object error) => _log('$error')));
+  }
+
+  Future<void> _askForPush(Element element, Screen screen) async {
+    if (screen.busy.contains(element.uid)) return;
+    screen.update(() => screen.busy.add(element.uid));
+    final start = _changeCount;
+    try {
+      final response = await _register(mayAsk: true);
+      if (response != null) await _apply(response, 'POST', start, element, screen);
+    } on Exception catch (error) {
+      final message = _describe(error);
+      screen.update(() => screen.errorMessage = message);
+    } finally {
+      screen.update(() => screen.busy.remove(element.uid));
+    }
+  }
+
+  /// Null if there was nothing to tell the server.
+  Future<Response?> _register({required bool mayAsk}) async {
+    final (push, url) = (this.push, _pushUrl);
+    if (push == null || url == null) {
+      _log('Notifications need a push function, and an <app push>.');
+      return null;
+    }
+    final shell = _shellVersion;
+    bool isSame() => shell == _shellVersion && url == _pushUrl;
+    final token = await push(mayAsk);
+    // Someone has signed in or out meanwhile.
+    if (!isSame()) {
+      refreshPush();
+      return null;
+    }
+    final old = _pushToken;
+    if (!mayAsk && token == old) return null;
+    _pushToken = token;
+    var isDone = false;
+    try {
+      final known = token ?? old;
+      final body = encodeForm([
+        if (known != null) ('token', known),
+        ('permission', token == null ? 'denied' : 'granted'),
+      ]);
+      final response = await _send('POST', url, kind: 'fragment', body: body);
+      isDone = response.status < 400;
+      if (isDone) _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      return response;
+    } finally {
+      // It is sent again next time.
+      if (!isDone && isSame()) _pushToken = old;
     }
   }
 
@@ -1040,7 +1126,9 @@ class HyperApp extends ChangeNotifier {
         'Hyper-Request': kind,
         'Hyper-Platform': platform,
         'Hyper-Catalogs': _catalogs,
-        ..._device().headers(platform),
+        ..._device().headers(platform, canPush: push != null),
+        if (_pushToken case final token? when method != 'GET' && RegExp(r'^[!-~]+$').hasMatch(token))
+          'Hyper-Push-Token': token,
         'If-None-Match': ?etag,
         if (body != null) 'Content-Type': 'application/x-www-form-urlencoded',
       }, body);

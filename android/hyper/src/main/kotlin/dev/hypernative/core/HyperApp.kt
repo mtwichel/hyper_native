@@ -28,7 +28,7 @@ private val OUTAGES = setOf(500, 502, 503, 504)
  * response does to them. Everything here runs on one thread, [scope]'s.
  *
  * [inputs] maps each input's tag to the value it has when the server gave none. [saved] is
- * what [save] returned before the system ended the app. [token] is `HyperView`'s.
+ * what [save] returned before the system ended the app. [token] and [push] are `HyperView`'s.
  */
 internal class HyperApp(
     private val home: URI,
@@ -41,6 +41,7 @@ internal class HyperApp(
     private val openExternally: (URI) -> Unit = {},
     private var saved: String? = null,
     var token: (suspend (isRejected: Boolean) -> String?)? = null,
+    var push: (suspend (mayAsk: Boolean) -> String?)? = null,
     private val cache: ScreenCache,
     /** How long to wait for the server before a copy is shown instead. */
     private val patience: Duration = 5.seconds,
@@ -80,6 +81,10 @@ internal class HyperApp(
 
     /** Where [single] started. */
     private var singleUrl: URI? = null
+
+    /** Where this shell takes the token for notifications, and the one it has. */
+    private var pushUrl: URI? = null
+    private var pushToken: String? = null
 
     // What is live
 
@@ -214,6 +219,9 @@ internal class HyperApp(
         } else if (old == null) {
             shell["start"]?.let { resolve(it, base) }?.let(::follow)
         }
+        pushUrl = shell["push"]?.let { resolve(it, base) }
+        pushToken = null
+        refreshPush()
     }
 
     private fun tabsIn(shell: Element, base: URI): List<Pair<Element, URI>> =
@@ -238,6 +246,12 @@ internal class HyperApp(
                     ?: AppTab(element.id!!, url, element, Layer(Screen(url, element["title"])))
             }
             if (tabs.none { it.id == selectedTab }) selectedTab = tabs.firstOrNull()?.id.orEmpty()
+        }
+        val push = shell["push"]?.let { resolve(it, base) }
+        if (push != pushUrl) {
+            pushUrl = push
+            pushToken = null
+            refreshPush()
         }
         settle()
     }
@@ -305,7 +319,7 @@ internal class HyperApp(
     // Copies
 
     /** Everything the server may have made an answer for. A copy for another is not shown. */
-    private val reader get() = (listOf(catalogs) + device().headers("android").values).joinToString("\n")
+    private val reader get() = (listOf(catalogs) + device().headers("android", canPush = push != null).values).joinToString("\n")
 
     /** What the cache has, unless the user it was for has gone. */
     private suspend fun copy(kind: String, url: URI): Found? {
@@ -390,6 +404,8 @@ internal class HyperApp(
      * changed things that no response told this app about.
      */
     fun comeBack(after: Duration): Job? {
+        // The user may have been in the settings.
+        refreshPush()
         if (after >= 1.minutes) {
             expiry = ++changeCount
             liveScreens.forEach { it.isStale = true }
@@ -627,6 +643,7 @@ internal class HyperApp(
             settle()
             return
         }
+        if (element.asksForPush) return askForPush(element, screen)
 
         val control = when (val id = element["submit"]) {
             null -> element
@@ -659,6 +676,9 @@ internal class HyperApp(
             val response = send(method, url, kind = "fragment", body = values.takeIf { method != "GET" })
             if (method != "GET" && response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
             apply(response, method, start, control, screen)
+            if (response.headers["hyper-ask"] == "push") {
+                visibleScreen?.let { askForPush(Element("button", emptyMap(), emptyList(), ""), it) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -667,6 +687,70 @@ internal class HyperApp(
             if (control.trigger !is Trigger.Every && !control.fetchesSuggestions) screen.errorMessage = message
         } finally {
             screen.busy -= element.uid
+        }
+    }
+
+    // Notifications
+
+    /** Gives the server the token, if it is another one than it has. Never asks the user. */
+    fun refreshPush() {
+        if (push == null || pushUrl == null) return
+        scope.launch {
+            try {
+                register(mayAsk = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log(e.toString())
+            }
+        }
+    }
+
+    private suspend fun askForPush(element: Element, screen: Screen) {
+        if (element.uid in screen.busy) return
+        screen.busy += element.uid
+        val start = changeCount
+        try {
+            register(mayAsk = true)?.let { apply(it, "POST", start, element, screen) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            screen.errorMessage = describe(e)
+        } finally {
+            screen.busy -= element.uid
+        }
+    }
+
+    /** Null if there was nothing to tell the server. */
+    private suspend fun register(mayAsk: Boolean): Response? {
+        val push = push
+        val url = pushUrl
+        if (push == null || url == null) {
+            log("Notifications need a push function, and an <app push>.")
+            return null
+        }
+        val shell = shellVersion
+        fun isSame() = shell == shellVersion && url == pushUrl
+        val token = push(mayAsk)
+        // Someone has signed in or out meanwhile.
+        if (!isSame()) {
+            refreshPush()
+            return null
+        }
+        val old = pushToken
+        if (!mayAsk && token == old) return null
+        pushToken = token
+        var isDone = false
+        try {
+            val permission = "permission" to if (token == null) "denied" else "granted"
+            val body = encodeForm(listOfNotNull((token ?: old)?.let { "token" to it }, permission))
+            val response = send("POST", url, kind = "fragment", body = body)
+            isDone = response.status < 400
+            if (isDone) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
+            return response
+        } finally {
+            // It is sent again next time.
+            if (!isDone && isSame()) pushToken = old
         }
     }
 
@@ -867,7 +951,8 @@ internal class HyperApp(
             put("Hyper-Request", kind)
             put("Hyper-Platform", "android")
             put("Hyper-Catalogs", catalogs)
-            putAll(device().headers("android"))
+            putAll(device().headers("android", canPush = push != null))
+            pushToken?.takeIf { method != "GET" && it.all { char -> char in '!'..'~' } }?.let { put("Hyper-Push-Token", it) }
             if (etag != null) put("If-None-Match", etag)
             if (body != null) put("Content-Type", "application/x-www-form-urlencoded")
         }

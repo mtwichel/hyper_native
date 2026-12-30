@@ -3,13 +3,13 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm`, `loading-title`, `close`.
+`confirm`, `loading-title`, `close`, `ask`.
 
 ## Structure
 
 | Tag | Attributes |
 | --- | --- |
-| `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. `start` is a screen to begin with, such as a welcome. |
+| `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. `start` is a screen to begin with, such as a welcome. `push` is where the app posts its token for notifications. |
 | `tab` | `id`, `title`, `icon`, `href`, `badge`. Use two to five. |
 | `screen` | `title`, `title-display` (`large`, `inline`), `tab` (the id of its tab, for when it is opened by its address) |
 | `toolbar` | Holds `button`s and `menu`s with a `placement` |

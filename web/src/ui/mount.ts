@@ -1,4 +1,4 @@
-import { HyperApp, type BearerToken } from "../core/app.ts";
+import { HyperApp, type BearerToken, type PushToken } from "../core/app.ts";
 import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
 import type { HyperController } from "./controller.ts";
@@ -17,6 +17,8 @@ export interface MountOptions {
   build?: string;
   /** For signing in with a library such as Firebase or Supabase. Cookies need nothing. */
   token?: BearerToken;
+  /** For notifications. Returns this browser's token, and may ask for permission only when `mayAsk` is true. */
+  push?: PushToken;
   /** For opening links from the page around the app. */
   controller?: HyperController;
   /** Replaces `fetch`. */
@@ -33,7 +35,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const storageKey = `hyper ${home}`;
   let isScheduled = false;
   const app = new HyperApp({
-    home, transport, token, isDebug, version: options.version, build: options.build, inputs: registry.inputs, catalogs: registry.catalogs,
+    home, transport, token, push: options.push, isDebug, version: options.version, build: options.build, inputs: registry.inputs, catalogs: registry.catalogs,
     openExternally: (url) => void window.open(url, "_blank", "noopener"),
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.

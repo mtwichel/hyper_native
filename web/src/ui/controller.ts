@@ -18,6 +18,11 @@ export class HyperController {
     else this.link = link;
   }
 
+  /** Call it when the push service has a new token. The app then asks the `push` function for it. */
+  pushTokenChanged() {
+    this.app?.refreshPush();
+  }
+
   /** @internal */
   attach(app: HyperApp | undefined) {
     this.app = app;

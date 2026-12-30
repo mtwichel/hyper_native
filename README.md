@@ -80,6 +80,7 @@ To add a package to a project you have, take the version from the latest
 | [`docs/protocol.md`](docs/protocol.md) | The protocol, and why it is the way it is. Start here. |
 | [`docs/auth/`](docs/auth/README.md) | Guides to signing in: your own accounts, Firebase, Supabase and others. |
 | [`docs/links.md`](docs/links.md) | How a link to your domain opens the right screen in the installed app. |
+| [`docs/push.md`](docs/push.md) | Push notifications, with a complete Firebase setup. |
 | `server/` | A small TypeScript server library with type-checked JSX. Any language that can write XML would do. |
 | `swift/` | The SwiftUI client. It never mentions coffee. iOS 18 and later, no dependencies. |
 | `android/` | The Jetpack Compose client, with the same rules and the same tests. Android 8 and later. |

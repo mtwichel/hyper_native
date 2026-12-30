@@ -173,6 +173,12 @@ Every screen's URL works as a link, on the web at once. Two attributes say where
 it belongs to, and `<app start="/welcome">` for where to begin without a link. For links that open the installed
 iOS or Android app, follow [this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/links.md).
 
+## Notifications
+
+`<app push="/devices">` takes the tokens, and `<button label="Notify me" ask="push" />` asks for permission. Show it only if
+`device.canPush`. When someone signs out, forget `device.pushToken`. The apps need a push library: follow
+[this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/push.md).
+
 ## When something breaks
 
 `onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is

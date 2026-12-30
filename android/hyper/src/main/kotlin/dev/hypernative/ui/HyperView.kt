@@ -87,6 +87,7 @@ private class HyperViewModel(
     registry: Registry,
     transport: Transport,
     token: (suspend (Boolean) -> String?)?,
+    push: (suspend (Boolean) -> String?)?,
     isDebug: Boolean,
     cache: ScreenCache,
     device: () -> Device,
@@ -100,7 +101,7 @@ private class HyperViewModel(
             home = URI(url), transport = transport, inputs = registry.inputs, catalogs = registry.catalogs,
             scope = viewModelScope, isDebug = isDebug, log = { Log.w("HyperNative", it) },
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
-            token = token, cache = cache, device = device,
+            token = token, push = push, cache = cache, device = device,
         ),
         registry,
         isDebug,
@@ -132,6 +133,9 @@ private class HyperViewModel(
  * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true
  * after a 401: then get a new one, even if the old one looks valid. Runs on the main thread.
  *
+ * [push] is for notifications. It returns the token that the server needs to send this device one, or null
+ * without the user's permission. Only when `mayAsk` is true may it ask the user for that.
+ *
  * [controller] opens links from outside the app.
  *
  * Cookies need nothing. The default [transport] keeps them in `CookieJar.shared`.
@@ -143,6 +147,7 @@ fun HyperView(
     token: (suspend (isRejected: Boolean) -> String?)? = null,
     transport: Transport? = null,
     controller: HyperController? = null,
+    push: (suspend (mayAsk: Boolean) -> String?)? = null,
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -150,10 +155,11 @@ fun HyperView(
     val model = viewModel(key = url) {
         val sender = transport ?: HttpTransport(CookieJar.shared(context.applicationContext))
         val cache = ScreenCache.shared(context.applicationContext, url)
-        HyperViewModel(url, registry, sender, token, isDebug, cache, Device.reader(context.applicationContext), createSavedStateHandle())
+        HyperViewModel(url, registry, sender, token, push, isDebug, cache, Device.reader(context.applicationContext), createSavedStateHandle())
     }
     // The newest one, since the first may hold on to an activity that has gone.
     model.session.app.token = token
+    model.session.app.push = push
     model.openExternally = {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))

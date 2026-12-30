@@ -7,6 +7,12 @@ import Observation
 /// `isRejected` is true after a 401. Then get a new one, even if the old one looks valid.
 public typealias BearerToken = @MainActor (_ isRejected: Bool) async throws -> String?
 
+/// Returns the token that the server needs to send this device a notification, or nil without the user's
+/// permission.
+///
+/// Only when `mayAsk` is true may it ask the user for that.
+public typealias PushToken = @MainActor (_ mayAsk: Bool) async throws -> String?
+
 /// The whole app: its shell, every live screen, and the rules in docs/protocol.md for
 /// what a response does to them.
 @MainActor @Observable
@@ -23,6 +29,10 @@ public final class HyperApp {
   @ObservationIgnored private let device: @MainActor () -> Device
   @ObservationIgnored private let transport: any Transport
   @ObservationIgnored private let token: BearerToken?
+  @ObservationIgnored private let push: PushToken?
+  /// Where this shell takes the token for notifications, and the one it has.
+  @ObservationIgnored private var pushURL: URL?
+  @ObservationIgnored private var pushToken: String?
   @ObservationIgnored private let cache: ScreenCache
   /// How long to wait for the server before a copy is shown instead.
   @ObservationIgnored private let patience: Duration
@@ -50,12 +60,13 @@ public final class HyperApp {
   /// `inputs` maps each input's tag to the value it has when the server gave none.
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
-    catalogs: [String], device: @escaping @MainActor () -> Device = { Device() }, token: BearerToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
+    catalogs: [String], device: @escaping @MainActor () -> Device = { Device() }, token: BearerToken? = nil, push: PushToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
     openExternally: @escaping @MainActor (URL) -> Void
   ) {
     self.cache = cache
     self.patience = patience
     self.token = token
+    self.push = push
     self.device = device
     self.home = home
     self.transport = transport
@@ -191,6 +202,9 @@ public final class HyperApp {
     } else if old == nil, let start = shell["start"].flatMap({ resolve($0, from: base) }) {
       follow(start)
     }
+    pushURL = shell["push"].flatMap { resolve($0, from: base) }
+    pushToken = nil
+    refreshPush()
   }
 
   private func tabs(in shell: Element, from base: URL) -> [(String, Element, URL)] {
@@ -217,6 +231,12 @@ public final class HyperApp {
         return AppTab(id: id, url: url, element: element, layer: Layer(root: Screen(url: url, loadingTitle: element["title"])))
       }
       if !tabs.contains(where: { $0.id == selectedTab }) { selectedTab = tabs.first?.id ?? "" }
+    }
+    let push = shell["push"].flatMap { resolve($0, from: base) }
+    if push != pushURL {
+      pushURL = push
+      pushToken = nil
+      refreshPush()
     }
     await settle()
   }
@@ -292,7 +312,7 @@ public final class HyperApp {
 
   /// Everything the server may have made an answer for. A copy for another is not shown.
   private var reader: String {
-    let headers = device().headers(platform: "ios").sorted { $0.key < $1.key }
+    let headers = device().headers(platform: "ios", canPush: push != nil).sorted { $0.key < $1.key }
     return ([catalogs] + headers.map(\.value)).joined(separator: "\n")
   }
 
@@ -391,6 +411,8 @@ public final class HyperApp {
   /// Pass how long the app was in the background. After a while, other people and devices have
   /// changed things that no response told this app about.
   func comeBack(after time: Duration) async {
+    // The user may have been in the settings.
+    refreshPush()
     if time >= .seconds(60) {
       changeCount += 1
       expiry = changeCount
@@ -633,6 +655,7 @@ public final class HyperApp {
       await settle()
       return
     }
+    if element.asksForPush { return await askForPush(from: element, on: screen) }
 
     var control = element
     if let id = element["submit"] {
@@ -683,6 +706,9 @@ public final class HyperApp {
       }
       try Task.checkCancellation()
       try await apply(data, response, method: method, sentAt: start, from: control, on: screen)
+      if response.value(forHTTPHeaderField: "Hyper-Ask") == "push", let screen = visibleScreen {
+        await askForPush(from: try Element.parse(Data("<button/>".utf8)), on: screen)
+      }
     } catch is CancellationError {
     } catch let error as URLError where error.code == .cancelled {
     } catch {
@@ -691,6 +717,56 @@ public final class HyperApp {
       if control.fetchesSuggestions { return }
       screen.errorMessage = describe(error)
     }
+  }
+
+  // MARK: Notifications
+
+  /// Gives the server the token, if it is another one than it has. Never asks the user.
+  func refreshPush() {
+    guard push != nil, pushURL != nil else { return }
+    Task {
+      do { _ = try await register(mayAsk: false) } catch { log.error("\(error, privacy: .public)") }
+    }
+  }
+
+  private func askForPush(from element: Element, on screen: Screen) async {
+    guard screen.busy.insert(element.uid).inserted else { return }
+    defer { screen.busy.remove(element.uid) }
+    let start = changeCount
+    do {
+      guard let (data, response) = try await register(mayAsk: true) else { return }
+      try await apply(data, response, method: "POST", sentAt: start, from: element, on: screen)
+    } catch is CancellationError {
+    } catch {
+      screen.errorMessage = describe(error)
+    }
+  }
+
+  /// Nil if there was nothing to tell the server.
+  private func register(mayAsk: Bool) async throws -> (Data, HTTPURLResponse)? {
+    guard let push, let url = pushURL else {
+      log.error("Notifications need a push function, and an <app push>.")
+      return nil
+    }
+    let shell = shellVersion
+    let token = try await push(mayAsk)
+    // Someone has signed in or out meanwhile.
+    guard shell == shellVersion, url == pushURL else {
+      refreshPush()
+      return nil
+    }
+    let old = pushToken
+    if !mayAsk, token == old { return nil }
+    pushToken = token
+    var isDone = false
+    // If not, it is sent again next time.
+    defer { if !isDone, shell == shellVersion, url == pushURL { pushToken = old } }
+    let known = (token ?? old).map { [(name: "token", value: $0)] } ?? []
+    let body = FormEncoding.encode(known + [(name: "permission", value: token == nil ? "denied" : "granted")])
+    let (data, response) = try await send("POST", url, kind: "fragment", body: body)
+    isDone = response.statusCode < 400
+    if isDone { cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url) }
+    return (data, response)
   }
 
   private func apply(
@@ -910,10 +986,13 @@ public final class HyperApp {
     request.setValue(kind, forHTTPHeaderField: "Hyper-Request")
     request.setValue("ios", forHTTPHeaderField: "Hyper-Platform")
     request.setValue(catalogs, forHTTPHeaderField: "Hyper-Catalogs")
-    for (name, value) in device().headers(platform: "ios") { request.setValue(value, forHTTPHeaderField: name) }
+    for (name, value) in device().headers(platform: "ios", canPush: push != nil) { request.setValue(value, forHTTPHeaderField: name) }
     if let body {
       request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
       request.httpBody = Data(body.utf8)
+    }
+    if method != "GET", let pushToken, pushToken.allSatisfy({ $0 > " " && $0 < "\u{7F}" && $0.isASCII }) {
+      request.setValue(pushToken, forHTTPHeaderField: "Hyper-Push-Token")
     }
     request.setValue(etag, forHTTPHeaderField: "If-None-Match")
     let token: String?

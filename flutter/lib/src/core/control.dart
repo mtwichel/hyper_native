@@ -54,11 +54,12 @@ extension Control on Element {
 
   OpenStyle? get open => OpenStyle.values.asNameMap()[this['open']];
   CloseScope? get close => CloseScope.values.asNameMap()[this['close']];
+  bool get asksForPush => this['ask'] == 'push';
   Trigger? get trigger => Trigger.parse(this['trigger']);
 
   /// Whether a tap on this element does something.
   bool get isTappable =>
       (trigger == null || trigger is TapTrigger) &&
       tag != 'form' &&
-      (request != null || close != null || this['submit'] != null);
+      (request != null || close != null || asksForPush || this['submit'] != null);
 }
