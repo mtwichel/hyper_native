@@ -142,6 +142,7 @@ internal fun Registry.registerCore() {
     input("date-field") { DateFieldView(it) }
     input("toggle", default = { "false" }) { ToggleView(it) }
     input("picker", default = { picker -> picker.children.find { it.tag == "option" }?.get("value").orEmpty() }) { PickerView(it) }
+    input("multi-picker") { MultiPickerView(it) }
     input("stepper", default = { it["min"] ?: "0" }) { StepperView(it) }
 }
 

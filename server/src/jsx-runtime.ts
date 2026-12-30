@@ -46,7 +46,7 @@ export function jsx(tag: string | Component, props: Props, key?: string): Markup
   let attributes = "";
   for (const [name, value] of Object.entries(props)) {
     if (name === "children" || value === undefined || value === null || value === false) continue;
-    attributes += ` ${name}="${escape(String(value))}"`;
+    attributes += ` ${name}="${escape(Array.isArray(value) ? value.join("\n") : String(value))}"`;
   }
   const children = render(props.children);
   return new Markup(children.length ? joined([`<${tag}${attributes}>`, ...children, `</${tag}>`]) : `<${tag}${attributes}/>`);
@@ -190,6 +190,14 @@ export namespace JSX {
     };
     toggle: Field & { value?: boolean };
     picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
+    /** `value` is a list, or has one value on each line. */
+    "multi-picker": Field & {
+      value?: string | string[];
+      search?: boolean;
+      custom?: boolean;
+      max?: number;
+      placeholder?: string;
+    };
     option: { value: string; label: string };
     stepper: Field & { value?: number; min?: number; max?: number };
   }

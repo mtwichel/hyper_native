@@ -165,4 +165,33 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 350));
     expect(find.text('Paris, France'), findsNothing);
   });
+
+  testWidgets('a multi-picker sends repeated fields, above the keyboard', (tester) async {
+    await pump(tester, '''
+      <multi-picker name="x" label="Extras" value="oat" search="true" custom="true" max="3">
+        <option value="oat" label="Oat milk"/><option value="soy" label="Soy milk"/><option value="ice" label="Ice"/>
+      </multi-picker>''');
+    await tester.tap(find.text('Choose'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.enterText(find.byType(TextField), 'SOY');
+    await tester.pumpAndSettle();
+    expect(find.text('Ice'), findsNothing);
+    await tester.tap(find.text('Soy milk').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), ' Sugar ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final ice = tester.widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, 'Ice'));
+    expect(ice.onChanged, isNull);
+    tester.view.resetViewInsets();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove Oat milk'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(server.requests.last, 'POST /send x=soy&x=Sugar');
+  });
 }

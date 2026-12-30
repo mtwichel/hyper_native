@@ -22,3 +22,15 @@ export function suggestions(element: HyperElement, text: string): Option[] {
   const options = optionsOf(element);
   return (fetchesSuggestions(element) ? options : options.filter((option) => contains(option, text))).slice(0, 5);
 }
+
+/** What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line. */
+export const valuesOf = (element: HyperElement, value: string): string[] =>
+  element.tag === "multi-picker" ? value.split("\n").filter(Boolean) : [value];
+
+/** What the user typed, if it may be added to a `multi-picker` as a value of their own. */
+export function customValue(element: HyperElement, text: string, chosen: readonly string[]): string | undefined {
+  const typed = text.trim();
+  const isKnown = [...optionsOf(element).flatMap(({ value, label }) => [value, label]), ...chosen]
+    .some((each) => each.toLowerCase() === typed.toLowerCase());
+  return element.get("custom") === "true" && typed && !isKnown ? typed : undefined;
+}

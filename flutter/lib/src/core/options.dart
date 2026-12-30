@@ -23,3 +23,19 @@ extension Options on Element {
     return (fetchesSuggestions ? options : options.where((option) => option.contains(text))).take(5).toList();
   }
 }
+
+extension Choices on Element {
+  /// What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line.
+  List<String> valuesOf(String value) =>
+      tag == 'multi-picker' ? value.split('\n').where((line) => line.isNotEmpty).toList() : [value];
+
+  /// What the user typed, if it may be added to a `multi-picker` as a value of their own.
+  String? customValue(String text, List<String> chosen) {
+    final typed = text.trim();
+    final known = {
+      for (final option in options) ...[option.value.toLowerCase(), option.label.toLowerCase()],
+      for (final value in chosen) value.toLowerCase(),
+    };
+    return this['custom'] == 'true' && typed.isNotEmpty && !known.contains(typed.toLowerCase()) ? typed : null;
+  }
+}

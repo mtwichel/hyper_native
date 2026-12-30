@@ -90,6 +90,7 @@
         ) { InputLabel(node: node) }
       }
       input("picker", default: { $0.children.first { $0.tag == "option" }?["value"] ?? "" }) { PickerView(node: $0) }
+      input("multi-picker") { MultiPickerView(node: $0) }
       input("stepper", default: { $0["min"] ?? "0" }) { node in
         let value = Int(node.value.wrappedValue) ?? 0
         Stepper(

@@ -880,7 +880,7 @@ class HyperApp extends ChangeNotifier {
 
   List<(String, String)> _submitted(Element control, Screen screen) => [
     for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
-      (field.name, value(field.element, screen)),
+      for (final value in field.element.valuesOf(value(field.element, screen))) (field.name, value),
   ];
 
   /// The form with an id, or the closest one around an element when [id] is empty or "true".

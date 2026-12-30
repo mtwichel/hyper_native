@@ -1,7 +1,7 @@
 import {
   HyperElement, parseClose, parseOpen, parseSwap, parseTarget, ProtocolError, type CloseScope, type OpenStyle,
 } from "./element.ts";
-import { fetchesSuggestions } from "./options.ts";
+import { fetchesSuggestions, valuesOf } from "./options.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
@@ -667,7 +667,7 @@ export class HyperApp {
 
   private submitted(control: HyperElement, screen: Screen) {
     const fields = this.fields(control.tag === "form" ? control : control.with({ children: [] }));
-    return new URLSearchParams(fields.map(({ element, name }) => [name, this.value(element, screen)]));
+    return new URLSearchParams(fields.flatMap(({ element, name }) => valuesOf(element, this.value(element, screen)).map((value) => [name, value])));
   }
 
   /** The form with an id, or the closest one around an element when `id` is empty or "true". */

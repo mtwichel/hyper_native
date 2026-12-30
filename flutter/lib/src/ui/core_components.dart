@@ -5,6 +5,7 @@ import 'date_field.dart';
 import 'element_view.dart';
 import 'inputs.dart';
 import 'list_view.dart';
+import 'multi_picker.dart';
 import 'registry.dart';
 
 const rowPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 10);
@@ -132,6 +133,7 @@ void registerCore(Registry registry) {
           picker.children.where((child) => child.tag == 'option').firstOrNull?['value'] ?? '',
       (context, node) => PickerView(node),
     )
+    ..input('multi-picker', (context, node) => MultiPickerView(node))
     ..input('stepper', initial: (stepper) => stepper['min'] ?? '0', (context, node) => StepperView(node));
 }
 

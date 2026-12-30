@@ -77,4 +77,14 @@ class InputTest {
             assertEquals("POST /send city=parx", send())
         }
     }
+
+    @Test fun severalChoices() =
+        test("<multi-picker name=\"x\" value=\"oat&#10;soy\" custom=\"true\"><option value=\"oat\" label=\"Oat milk\"/></multi-picker>") {
+            assertEquals("POST /send x=oat&x=soy", send())
+            assertEquals("Sugar", input.customValue(" Sugar ", listOf("oat")))
+            assertEquals(null, input.customValue("oat MILK", emptyList()))
+            assertEquals(null, input.customValue("sugar", listOf("Sugar")))
+            app.enter("", input, screen)
+            assertEquals("POST /send", send())
+        }
 }

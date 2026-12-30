@@ -737,7 +737,7 @@ internal class HyperApp(
 
     private fun submitted(control: Element, screen: Screen): List<Pair<String, String>> =
         fields(if (control.tag == "form") control else control.with(children = emptyList()))
-            .map { it.name to value(it.element, screen) }
+            .flatMap { field -> field.element.valuesOf(value(field.element, screen)).map { field.name to it } }
 
     /** The form with an id, or the closest one around an element when [id] is empty or "true". */
     private fun formFor(id: String, element: Element, screen: Screen): Element? {

@@ -194,6 +194,23 @@ are shown, whether or not they contain what was typed. Choosing one sends nothin
 
 With `swap="inner"`, an empty `<response/>` to a `get` empties the target. That is how to say that nothing fits.
 
+### Several choices
+
+```xml
+<multi-picker name="extra" label="Extras" value="oat&#10;cinnamon" search="true" custom="true" max="5">
+  <option value="oat" label="Oat milk"/>
+  <option value="soy" label="Soy milk"/>
+</multi-picker>
+```
+
+What is chosen is shown as chips, each with a way to remove it. A button that says `placeholder`, or "Choose", opens the
+`option`s. `search="true"` adds a search field, `custom="true"` lets the user add a value of their own, and `max` is the
+most that can be chosen. The server must check both, since anyone can send anything.
+
+`value` has one value on each line, and in the TypeScript server it can be a list. Each one is sent as a field of its own, in
+the order they were chosen: `extra=oat&extra=cinnamon`. When nothing is chosen, nothing is sent, as with checkboxes in HTML.
+That goes for one that saves itself too: its request then has an empty body.
+
 ### Dates and times
 
 ```xml
@@ -505,7 +522,7 @@ registered for it. The `core` catalog has these.
 - **Layout**: `column` `row` `list` `section` `spacer` `divider`
 - **Content**: `text` `icon` `image` `item` `badge` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
-- **Input**: `form` `text-field` `text-area` `date-field` `toggle` `picker` `stepper`
+- **Input**: `form` `text-field` `text-area` `date-field` `toggle` `picker` `multi-picker` `stepper`
 
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen

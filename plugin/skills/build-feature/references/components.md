@@ -63,6 +63,7 @@ itself when it changes.
 | `date-field` * | `kind` (`date`, `time`, `datetime`), `min`, `max`, `placeholder`, `clearable`. Values are local, such as `2027-01-10T18:00`: the server applies the time zone. |
 | `toggle` * | |
 | `picker` * | `style` (`menu`, `segmented`, `inline`). Holds `option`s with a `value` and `label`. |
+| `multi-picker` * | `search`, `custom`, `max`, `placeholder`. Holds `option`s. `value` is a list. Read what is sent with `form.getAll(name)`; it is empty when nothing is chosen. |
 | `stepper` * | `min`, `max` |
 
 ## Icons

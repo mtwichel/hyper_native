@@ -167,3 +167,29 @@ test("late suggestions never replace newer ones, and a failure is quiet", async 
   await wait(330);
   assert.equal(all(".h-toast").length, 0);
 });
+
+test("a multi-picker sends repeated fields, with a search, values of the user's own, and a maximum", async () => {
+  await open(`<multi-picker name="x" label="Extras" value="oat" search="true" custom="true" max="3">
+    <option value="oat" label="Oat milk"/><option value="soy" label="Soy milk"/><option value="ice" label="Ice"/></multi-picker>`);
+  const labels = () => all(".h-options label").map((each) => each.textContent);
+  button("Choose").click();
+  const search = one(".h-panel .h-input");
+  assert.equal(document.activeElement, search);
+  type(search, "SOY");
+  assert.deepEqual(labels(), ["Soy milk"]);
+  one(".h-options input").click();
+  type(search, "soy milk");
+  assert.equal(all(".h-panel > button").length, 0);
+  type(search, " Sugar ");
+  search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+  assert.deepEqual(all(".h-chip").map((each) => each.getAttribute("aria-label")), ["Remove Oat milk", "Remove Soy milk", "Remove Sugar"]);
+  assert.deepEqual(all<HTMLInputElement>(".h-options input").map((each) => each.disabled), [false, false, true]);
+  assert.equal(await send(), "POST /send x=oat&x=soy&x=Sugar");
+  dispatchEvent(new Event("pagehide"));
+  await reopen();
+  button("Remove Oat milk").click();
+  assert.equal(await send(), "POST /send x=soy&x=Sugar");
+  button("Remove Soy milk").click();
+  button("Remove Sugar").click();
+  assert.equal(await send(), "POST /send");
+});

@@ -17,3 +17,15 @@ internal fun Element.suggestions(text: String): List<Option> = when {
     fetchesSuggestions -> options
     else -> options.filter { text in it }
 }.take(5)
+
+/** What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line. */
+internal fun Element.valuesOf(value: String): List<String> =
+    if (tag == "multi-picker") value.split("\n").filter { it.isNotEmpty() } else listOf(value)
+
+/** What the user typed, if it may be added to a `multi-picker` as a value of their own. */
+internal fun Element.customValue(text: String, chosen: List<String>): String? {
+    val known = options.flatMap { listOf(it.value, it.label) } + chosen
+    return text.trim().takeIf { typed ->
+        this["custom"] == "true" && typed.isNotEmpty() && known.none { it.equals(typed, ignoreCase = true) }
+    }
+}

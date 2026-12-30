@@ -23,4 +23,17 @@ extension Element {
     guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
     return Array((fetchesSuggestions ? options : options.filter { $0.contains(text) }).prefix(5))
   }
+
+  /// What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line.
+  func values(of value: String) -> [String] {
+    tag == "multi-picker" ? value.split(separator: "\n").map(String.init) : [value]
+  }
+
+  /// What the user typed, if it may be added to a `multi-picker` as a value of their own.
+  func customValue(_ text: String, chosen: [String]) -> String? {
+    let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let known = options.flatMap { [$0.value, $0.label] } + chosen
+    let isKnown = known.contains { $0.caseInsensitiveCompare(typed) == .orderedSame }
+    return self["custom"] == "true" && !typed.isEmpty && !isKnown ? typed : nil
+  }
 }

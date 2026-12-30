@@ -84,4 +84,14 @@ struct InputTests {
     #expect(try input(screen).options.isEmpty)
     #expect(try await send(screen) == "POST /send city=parx")
   }
+
+  @Test func severalChoices() async throws {
+    let screen = try await open("<multi-picker name=\"x\" value=\"oat&#10;soy\" custom=\"true\"><option value=\"oat\" label=\"Oat milk\"/></multi-picker>")
+    #expect(try await send(screen) == "POST /send x=oat&x=soy")
+    #expect(try input(screen).customValue(" Sugar ", chosen: ["oat"]) == "Sugar")
+    #expect(try input(screen).customValue("oat MILK", chosen: []) == nil)
+    #expect(try input(screen).customValue("sugar", chosen: ["Sugar"]) == nil)
+    app.enter("", into: try input(screen), on: screen)
+    #expect(try await send(screen) == "POST /send")
+  }
 }

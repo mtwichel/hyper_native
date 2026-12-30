@@ -1,5 +1,6 @@
 import { dateField } from "./date-field.ts";
 import { h, setAttribute, setText } from "./dom.ts";
+import { multiPicker } from "./multi-picker.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 import { suggestionList } from "./suggestions.ts";
 import { focusFirst, setHints } from "./text-hints.ts";
@@ -183,5 +184,6 @@ export function registerInputs(registry: Registry) {
     .input("date-field", dateField)
     .input("toggle", toggle, () => "false")
     .input("picker", picker, (picker) => picker.children.find((child) => child.tag === "option")?.get("value") ?? "")
+    .input("multi-picker", multiPicker)
     .input("stepper", stepper, (stepper) => stepper.get("min") ?? "0");
 }
