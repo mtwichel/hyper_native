@@ -29,6 +29,7 @@ void main() {
 
   Screen visible() => app.visibleScreen!;
   Element find(String id) => visible().content!.first((each) => each.id == id)!;
+  Element named(String name) => visible().content!.first((each) => each['name'] == name)!;
   Future<void> tap(String id) => app.tap(find(id), visible());
 
   test('a hidden value is sent, and an update can change it', () async {
@@ -40,5 +41,77 @@ void main() {
     await tap('save');
     expect(server.requests.skip(2), ['POST /save version=7&name=', 'POST /save version=8&name=']);
     expect(app.save(), isNot(contains('version')));
+  });
+
+  Future<void> wait(int time) => Future<void>.delayed(Duration(milliseconds: time));
+  const pause = Duration(milliseconds: 20);
+
+  test('an input can send its whole form', () async {
+    await start('''
+      <screen><form post="/save"><hidden name="id" value="7"/><text-field name="start" get="/times" include="form" target="#end"/>
+      <text-field name="title"/></form><text id="end"/></screen>''');
+    server.on('GET /times?id=7&start=9&title=Tea', '<text id="end">10</text>');
+    app
+      ..enter('Tea', named('title'), visible())
+      ..enter('9', named('start'), visible());
+    await wait(20);
+    expect(server.requests.last, 'GET /times?id=7&start=9&title=Tea');
+    expect(find('end').text, '10');
+  });
+
+  test('a form asks when an input changes, once the typing pauses', () async {
+    await start(
+      '<screen><form post="/price" trigger="change" target="#price"><text-field name="a"/><text-field name="b"/></form><text id="price"/></screen>',
+    );
+    server.on('POST /price', '<text id="price">3</text>');
+    app
+      ..enter('1', named('a'), visible(), delay: pause)
+      ..enter('2', named('b'), visible(), delay: pause);
+    await wait(60);
+    expect(server.requests.skip(2), ['POST /price a=1&b=2']);
+    expect(find('price').text, '3');
+  });
+
+  test('an answer keeps what was typed while it was on its way', () async {
+    await start('''
+      <screen><form id="f"><text-field name="a" post="/calc" include="form" target="#f"/><text-field name="b"/>
+      <text-field name="p" kind="password"/></form></screen>''');
+    server.on(
+      'POST /calc',
+      '<form id="f"><text-field name="a" value="10"/><text-field name="b" value="old"/><text-field name="p" kind="password"/></form>',
+    );
+    server.during['POST /calc'] = () async => app.enter('new', named('b'), visible());
+    app
+      ..enter('secret', named('p'), visible())
+      ..enter('1', named('a'), visible());
+    await wait(20);
+    expect([for (final name in ['a', 'b', 'p']) app.value(named(name), visible())], ['10', 'new', 'secret']);
+  });
+
+  test('a change is sent even if an answer replaced its form meanwhile', () async {
+    await start(
+      '<screen><form post="/price" trigger="change" target="this"><text-field name="a"/><text-field name="b"/></form></screen>',
+    );
+    server.on(
+      'POST /price',
+      '<form post="/price" trigger="change" target="this"><text-field name="a" value="1"/><text-field name="b"/></form>',
+    );
+    server.during['POST /price'] = () async => app.enter('2', named('b'), visible(), delay: pause);
+    app.enter('1', named('a'), visible());
+    await wait(80);
+    expect(server.requests.last, 'POST /price a=1&b=2');
+    expect(server.requests, hasLength(4));
+  });
+
+  test('a submit button can have its own address', () async {
+    await start('''
+      <screen><form id="order" post="/price" trigger="change" target="#price"><text-field name="a"/></form>
+      <text id="price"/><button id="buy" submit="order" post="/orders" target="this"/></screen>''');
+    server.on('POST /orders', '<text id="buy">Thanks</text>');
+    app.enter('1', named('a'), visible(), delay: pause);
+    await tap('buy');
+    await wait(50);
+    expect(server.requests.skip(2), ['POST /orders a=1']);
+    expect(find('buy').text, 'Thanks');
   });
 }

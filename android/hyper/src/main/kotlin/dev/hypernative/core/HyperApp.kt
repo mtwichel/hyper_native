@@ -255,6 +255,8 @@ internal class HyperApp(
         return withTimeoutOrNull(1.seconds) { asked.await() } ?: false
     }
 
+    private fun savesItself(input: Element) = (input.request?.first ?: "GET") != "GET" && input["include"] != "form"
+
     // Saving
 
     /** Where the user is and what they have entered, to pass to a new [HyperApp] later. */
@@ -269,8 +271,7 @@ internal class HyperApp(
     private fun unsent(screen: Screen): Map<String, String> {
         val content = screen.content ?: return screen.restoredInput
         return fields(content).filter { field ->
-            val isSent = (field.element.request ?: ("GET" to "")).first != "GET"
-            !isSent && field.element["kind"] != "password" && field.element.tag != "hidden" && value(field.element, screen) != screen.loadedInput[field.key]
+            !savesItself(field.element) && field.element["kind"] != "password" && field.element.tag != "hidden" && value(field.element, screen) != screen.loadedInput[field.key]
         }.associate { it.key to value(it.element, screen) }
     }
 
@@ -440,7 +441,7 @@ internal class HyperApp(
         if (isLoad && old != null) {
             val byKey = fields(old).mapNotNull { field ->
                 // An input that saves itself has nothing to keep once the server has answered.
-                val isSaved = (field.element.request?.first ?: "GET") != "GET" && field.element.uid !in changes
+                val isSaved = savesItself(field.element) && field.element.uid !in changes
                 screen.drafts[field.element.uid]?.takeUnless { isSaved }?.let { field.key to it }
             }.toMap()
             for (field in fields(root)) byKey[field.key]?.let { drafts[field.element.uid] = it }
@@ -487,13 +488,38 @@ internal class HyperApp(
     fun enter(value: String, element: Element, screen: Screen, delay: Duration = Duration.ZERO) {
         if (screen.drafts[element.uid] == value) return
         screen.drafts[element.uid] = value
-        if (element.request == null || (element.trigger != null && element.trigger != Trigger.Change)) return
+        if (element.request != null && (element.trigger == null || element.trigger == Trigger.Change)) {
+            schedule(element, screen, delay)
+        }
+        formFor("", element, screen)?.let { if (it.request != null && it.trigger == Trigger.Change) schedule(it, screen, delay) }
+    }
+
+    /** Runs an input's or a form's control after a change, unless another one follows within [delay]. */
+    private fun schedule(element: Element, screen: Screen, delay: Duration) {
+        val key = keyOf(element, screen)
         changes[element.uid]?.cancel()
         changes[element.uid] = scope.launch {
             delay(delay)
-            perform(element, screen, replacesEarlier = true)
+            val current = current(element, key, screen)
+            // The new one may have been changed too, and then has a job of its own.
+            if (current != null && (current.uid == element.uid || current.uid !in changes)) {
+                perform(current, screen, replacesEarlier = true)
+            }
             changes -= element.uid
         }
+    }
+
+    private fun keyOf(element: Element, screen: Screen): String? =
+        if (element.tag == "form") element.id ?: "form" else inputsOf(screen).find { it.element.uid == element.uid }?.key
+
+    /** What stands for an element now, if it sends a form that an answer has replaced meanwhile. */
+    private fun current(element: Element, key: String?, screen: Screen): Element? {
+        val isForm = element.tag == "form"
+        if (!isForm && element["include"] != "form") return element
+        val content = screen.content ?: return null
+        content.first { it.uid == element.uid }?.let { return it }
+        if (isForm) return content.first { it.tag == "form" && (it.id ?: "form") == key }
+        return inputsOf(screen).find { it.key == key }?.element
     }
 
     fun appear(element: Element, screen: Screen) {
@@ -534,9 +560,17 @@ internal class HyperApp(
             return
         }
 
-        val control = when (val id = element["submit"]) {
-            null -> element
-            else -> formFor(id, element, screen) ?: return log("No form to submit: $id")
+        var control = element
+        // What has the values.
+        var source = element
+        val id = element["submit"]
+        if (id != null) {
+            source = formFor(id, element, screen) ?: return log("No form to submit: $id")
+            // Sending a form makes the request for its last change pointless.
+            changes.remove(source.uid)?.cancel()
+            if (element.request == null) control = source
+        } else if (element["include"] == "form") {
+            source = formFor("", element, screen) ?: element
         }
         val (method, address) = control.request ?: return
 
@@ -546,7 +580,7 @@ internal class HyperApp(
         }
         var url = resolve(address, screen.url) ?: return log("Not on this server: $address")
 
-        val values = encodeForm(submitted(control, screen))
+        val values = encodeForm(submitted(source, screen))
         if (method == "GET" && values.isNotEmpty()) {
             url = URI(url.toString().substringBefore('#') + (if (url.rawQuery == null) "?" else "&") + values)
         }
@@ -561,10 +595,11 @@ internal class HyperApp(
         if (!replacesEarlier && element.uid in screen.busy) return
         screen.busy += element.uid
         val start = changeCount
+        val sent = if (replacesEarlier) inputsOf(screen).associate { it.key to value(it.element, screen) } else null
         try {
             val response = send(method, url, kind = "fragment", body = values.takeIf { method != "GET" })
             if (method != "GET" && response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
-            apply(response, method, start, control, screen)
+            apply(response, method, start, control, screen, sent)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -576,7 +611,10 @@ internal class HyperApp(
         }
     }
 
-    private suspend fun apply(response: Response, method: String, sentAt: Int, control: Element, screen: Screen) {
+    /** [sent] is what the inputs held, if a change sent the request. */
+    private suspend fun apply(
+        response: Response, method: String, sentAt: Int, control: Element, screen: Screen, sent: Map<String, String>?,
+    ) {
         val succeeded = response.status < 400
         val updates = mutableListOf<Element>()
         val content = mutableListOf<Element>()
@@ -597,6 +635,8 @@ internal class HyperApp(
                 else -> content += root
             }
         }
+
+        val typed = sent?.let { typedSince(it, screen) }
 
         // 1. The control's own target, then out-of-band updates.
         val style = SwapStyle.of(control["swap"]) ?: SwapStyle.Outer
@@ -621,6 +661,8 @@ internal class HyperApp(
             val destination = control.open?.let { place(it, screen, response.url) } ?: screen
             show(newScreen, destination, origin(response).copy(etag = null), start, isLoad = false)
         }
+
+        if (typed != null) keep(typed, screen)
 
         // 3. Navigation: close, tab, open.
         CloseScope.of(response.headers["nav-close"])?.let { close(it, screen) }
@@ -720,6 +762,29 @@ internal class HyperApp(
             // Not on screen, since the app knows the input it stands in for.
             if (child.tag == "fallback" && root.tag in inputs) continue
             addAll(fields(child, inner))
+        }
+    }
+
+    private fun inputsOf(screen: Screen) = screen.content?.let { fields(it) }.orEmpty()
+
+    /** Input that an answer must not replace. [uids] are the inputs from before the answer. */
+    private class Typed(val uids: Set<Int>, val values: Map<String, Value>) {
+        class Value(val value: String, val isNewer: Boolean)
+    }
+
+    /** What is newer than the request, and passwords, which no answer repeats. */
+    private fun typedSince(sent: Map<String, String>, screen: Screen): Typed {
+        val inputs = inputsOf(screen)
+        val values = inputs.associate { it.key to Typed.Value(value(it.element, screen), value(it.element, screen) != sent[it.key]) }
+        val kept = inputs.filter { it.element["kind"] == "password" || values.getValue(it.key).isNewer }.map { it.key }
+        return Typed(inputs.mapTo(mutableSetOf()) { it.element.uid }, values.filterKeys { it in kept })
+    }
+
+    private fun keep(typed: Typed, screen: Screen) {
+        for ((element, key) in inputsOf(screen).map { it.element to it.key }) {
+            val old = typed.values[key] ?: continue
+            if (element.uid in typed.uids || element.tag == "hidden") continue
+            if (old.isNewer || element["value"] == null) screen.drafts[element.uid] = old.value
         }
     }
 

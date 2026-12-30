@@ -482,9 +482,11 @@ class HyperApp extends ChangeNotifier {
 
   /// An input that saves itself has nothing to keep once the server has answered.
   bool _isSaved(Element input) =>
-      (input.request?.$1 ?? 'GET') != 'GET' &&
+      _savesItself(input) &&
       !_delays.containsKey(input.uid) &&
       !_changes.containsKey(input.uid);
+
+  bool _savesItself(Element input) => (input.request?.$1 ?? 'GET') != 'GET' && input['include'] != 'form';
 
   // Saving
 
@@ -519,7 +521,7 @@ class HyperApp extends ChangeNotifier {
     if (content == null) return screen.restoredInput;
     return {
       for (final field in _fields(content))
-        if ((field.element.request?.$1 ?? 'GET') == 'GET' &&
+        if (!_savesItself(field.element) &&
             field.element['kind'] != 'password' &&
             field.element.tag != 'hidden')
           if (value(field.element, screen) case final value when value != screen.loadedInput[field.key])
@@ -575,12 +577,45 @@ class HyperApp extends ChangeNotifier {
     if (screen.drafts[element.uid] == value) return;
     screen.update(() => screen.drafts[element.uid] = value);
     final trigger = element.trigger;
-    if (element.request == null || (trigger != null && trigger is! ChangeTrigger)) return;
+    if (element.request != null && (trigger == null || trigger is ChangeTrigger)) _schedule(element, screen, delay);
+    final form = _formFor('', element, screen);
+    if (form?.request != null && form?.trigger is ChangeTrigger) _schedule(form!, screen, delay);
+  }
+
+  /// Runs an input's or a form's control after a change, unless another one follows within [delay].
+  void _schedule(Element element, Screen screen, Duration delay) {
+    final key = _keyOf(element, screen);
     _delays.remove(element.uid)?.cancel();
     _delays[element.uid] = Timer(delay, () {
       _delays.remove(element.uid);
-      unawaited(perform(element, screen, replacesEarlier: true));
+      final current = _current(element, key, screen);
+      // The new one may have been changed too, and then has a timer of its own.
+      if (current == null || _delays.containsKey(current.uid)) return;
+      unawaited(perform(current, screen, replacesEarlier: true));
     });
+  }
+
+  String? _keyOf(Element element, Screen screen) => element.tag == 'form'
+      ? element.id ?? 'form'
+      : _inputsOf(screen).where((field) => field.element.uid == element.uid).firstOrNull?.key;
+
+  /// What stands for an element now, if it sends a form that an answer has replaced meanwhile.
+  Element? _current(Element element, String? key, Screen screen) {
+    final isForm = element.tag == 'form';
+    if (!isForm && element['include'] != 'form') return element;
+    final same = screen.content?.first((each) => each.uid == element.uid);
+    if (same != null) return same;
+    if (isForm) return screen.content?.first((each) => each.tag == 'form' && (each.id ?? 'form') == key);
+    return _inputsOf(screen).where((field) => field.key == key).firstOrNull?.element;
+  }
+
+  /// Sending a form makes the request for its last change pointless.
+  void _forgetChange(Element form, Screen screen) {
+    _delays.remove(form.uid)?.cancel();
+    final change = _changes[form.uid];
+    if (change == null) return;
+    _changes[form.uid] = change + 1;
+    screen.update(() => screen.busy.remove(form.uid));
   }
 
   Future<void> appear(Element element, Screen screen) async {
@@ -637,10 +672,16 @@ class HyperApp extends ChangeNotifier {
     }
 
     var control = element;
+    // What has the values.
+    var source = element;
     if (element['submit'] case final id?) {
       final form = _formFor(id, element, screen);
       if (form == null) return _log('No form to submit: $id');
-      control = form;
+      _forgetChange(form, screen);
+      source = form;
+      if (element.request == null) control = form;
+    } else if (element['include'] == 'form') {
+      source = _formFor('', element, screen) ?? element;
     }
     final request = control.request;
     if (request == null) return;
@@ -654,7 +695,7 @@ class HyperApp extends ChangeNotifier {
     var url = _resolve(address, screen.url);
     if (url == null) return _log('Not on this server: $address');
 
-    final values = encodeForm(_submitted(control, screen));
+    final values = encodeForm(_submitted(source, screen));
     if (method == 'GET' && values.isNotEmpty) {
       url = Uri.parse('${url.removeFragment()}${url.hasQuery ? '&' : '?'}$values');
     }
@@ -670,12 +711,15 @@ class HyperApp extends ChangeNotifier {
     final change = _changes[element.uid] = (_changes[element.uid] ?? 0) + 1;
     screen.update(() => screen.busy.add(element.uid));
     final start = _changeCount;
+    final sent = replacesEarlier
+        ? {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)}
+        : null;
     try {
       final response = await _send(method, url, kind: 'fragment', body: method == 'GET' ? null : values);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
       }
-      if (change == _changes[element.uid]) await _apply(response, method, start, control, screen);
+      if (change == _changes[element.uid]) await _apply(response, method, start, control, screen, sent);
     } on Exception catch (error) {
       final message = _describe(error);
       // A failed poll will try again by itself.
@@ -690,7 +734,15 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
-  Future<void> _apply(Response response, String method, int sentAt, Element control, Screen screen) async {
+  /// [sent] is what the inputs held, if a change sent the request.
+  Future<void> _apply(
+    Response response,
+    String method,
+    int sentAt,
+    Element control,
+    Screen screen,
+    Map<String, String>? sent,
+  ) async {
     final succeeded = response.status < 400;
     final updates = <Element>[];
     final content = <Element>[];
@@ -714,6 +766,8 @@ class HyperApp extends ChangeNotifier {
           content.add(root);
       }
     }
+
+    final typed = sent == null ? null : _typedSince(sent, screen);
 
     // 1. The control's own target, then out-of-band updates.
     final style = SwapStyle.values.asNameMap()[control['swap']] ?? SwapStyle.outer;
@@ -749,6 +803,8 @@ class HyperApp extends ChangeNotifier {
       final origin = ScreenOrigin(groups: response.quotedList('cache-groups'), madeAt: _cache.now());
       _display(newScreen, destination ?? screen, origin, start, isLoad: false);
     }
+
+    if (typed != null) _keep(typed, screen);
 
     // 3. Navigation: close, tab, open.
     if (CloseScope.values.asNameMap()[response.headers['nav-close']] case final scope?) _close(scope, screen);
@@ -866,6 +922,31 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
+  Iterable<({Element element, String name, String key})> _inputsOf(Screen screen) =>
+      screen.content == null ? const [] : _fields(screen.content!);
+
+  /// Input that an answer must not replace: what is newer than the request, and passwords, which
+  /// no answer repeats.
+  _Typed _typedSince(Map<String, String> sent, Screen screen) {
+    final uids = <int>{};
+    final values = <String, ({String value, bool isNewer})>{};
+    for (final (:element, name: _, :key) in _inputsOf(screen)) {
+      uids.add(element.uid);
+      final value = this.value(element, screen);
+      final isNewer = value != sent[key];
+      if (isNewer || element['kind'] == 'password') values[key] = (value: value, isNewer: isNewer);
+    }
+    return (uids: uids, values: values);
+  }
+
+  void _keep(_Typed typed, Screen screen) => screen.update(() {
+    for (final (:element, name: _, :key) in _inputsOf(screen)) {
+      final old = typed.values[key];
+      if (old == null || typed.uids.contains(element.uid) || element.tag == 'hidden') continue;
+      if (old.isNewer || element['value'] == null) screen.drafts[element.uid] = old.value;
+    }
+  });
+
   List<(String, String)> _submitted(Element control, Screen screen) => [
     for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
       (field.name, value(field.element, screen)),
@@ -969,6 +1050,9 @@ class HyperApp extends ChangeNotifier {
     return 'Something went wrong. Please try again.';
   }
 }
+
+/// Input to keep, and the inputs from before an answer.
+typedef _Typed = ({Set<int> uids, Map<String, ({String value, bool isNewer})> values});
 
 /// The server can't be reached, or can't do its work now.
 class _Outage implements Exception {

@@ -253,6 +253,10 @@ public final class HyperApp {
     return error is Outage
   }
 
+  private func savesItself(_ input: Element) -> Bool {
+    (input.request?.method ?? "GET") != "GET" && input["include"] != "form"
+  }
+
   // MARK: Saving
 
   /// Where the user is and what they have entered, to pass to `start` later.
@@ -270,7 +274,7 @@ public final class HyperApp {
     guard let content = screen.content else { return screen.restoredInput }
     var input: [String: String] = [:]
     for (element, _, key) in fields(in: content) {
-      let isSent = element.request.map { $0.0 != "GET" } ?? false
+      let isSent = savesItself(element)
       let value = value(of: element, on: screen)
       if !isSent, element["kind"] != "password", element.tag != "hidden", value != screen.loadedInput[key] { input[key] = value }
     }
@@ -447,7 +451,7 @@ public final class HyperApp {
     if isLoad, let old = screen.content {
       let typed = fields(in: old).compactMap { field -> (String, String)? in
         // An input that saves itself has nothing to keep once the server has answered.
-        let isSaved = (field.element.request?.method ?? "GET") != "GET" && changes[field.element.uid] == nil
+        let isSaved = savesItself(field.element) && changes[field.element.uid] == nil
         return isSaved ? nil : screen.drafts[field.element.uid].map { (field.key, $0) }
       }
       let byKey = Dictionary(typed, uniquingKeysWith: { first, _ in first })
@@ -483,14 +487,42 @@ public final class HyperApp {
   func enter(_ value: String, into element: Element, on screen: Screen, delay: Duration = .zero) {
     guard screen.drafts[element.uid] != value else { return }
     screen.drafts[element.uid] = value
-    guard element.request != nil, element.trigger == nil || element.trigger == .change else { return }
+    if element.request != nil, element.trigger == nil || element.trigger == .change {
+      schedule(element, on: screen, delay: delay)
+    }
+    if let form = form("", around: element, in: screen), form.request != nil, form.trigger == .change {
+      schedule(form, on: screen, delay: delay)
+    }
+  }
+
+  /// Runs an input's or a form's control after a change, unless another one follows within `delay`.
+  private func schedule(_ element: Element, on screen: Screen, delay: Duration) {
+    let key = key(of: element, on: screen)
     changes[element.uid]?.cancel()
     changes[element.uid] = Task {
       try? await Task.sleep(for: delay)
       guard !Task.isCancelled else { return }
-      await perform(element, on: screen, replacesEarlier: true)
+      // The new one may have been changed too, and then has a task of its own.
+      if let current = current(element, key: key, on: screen), current.uid == element.uid || changes[current.uid] == nil {
+        await perform(current, on: screen, replacesEarlier: true)
+      }
       if !Task.isCancelled { changes[element.uid] = nil }
     }
+  }
+
+  private func key(of element: Element, on screen: Screen) -> String? {
+    if element.tag == "form" { return element.id ?? "form" }
+    return screen.content.flatMap { fields(in: $0).first { $0.element.uid == element.uid }?.key }
+  }
+
+  /// What stands for an element now, if it sends a form that an answer has replaced meanwhile.
+  private func current(_ element: Element, key: String?, on screen: Screen) -> Element? {
+    let isForm = element.tag == "form"
+    guard isForm || element["include"] == "form" else { return element }
+    guard let content = screen.content else { return nil }
+    if let same = content.first(where: { $0.uid == element.uid }) { return same }
+    if isForm { return content.first { $0.tag == "form" && ($0.id ?? "form") == key } }
+    return fields(in: content).first { $0.key == key }?.element
   }
 
   func appear(_ element: Element, on screen: Screen) async {
@@ -536,12 +568,19 @@ public final class HyperApp {
     }
 
     var control = element
+    /// What has the values.
+    var source = element
     if let id = element["submit"] {
       guard let form = form(id, around: element, in: screen) else {
         log.error("No form to submit: \(id, privacy: .public)")
         return
       }
-      control = form
+      // Sending a form makes the request for its last change pointless.
+      changes.removeValue(forKey: form.uid)?.cancel()
+      source = form
+      if element.request == nil { control = form }
+    } else if element["include"] == "form" {
+      source = form("", around: element, in: screen) ?? element
     }
     guard let (method, address) = control.request else { return }
 
@@ -558,7 +597,7 @@ public final class HyperApp {
       return
     }
 
-    let values = submitted(by: control, on: screen)
+    let values = submitted(by: source, on: screen)
     var body: String?
     if method != "GET" {
       body = FormEncoding.encode(values)
@@ -577,13 +616,14 @@ public final class HyperApp {
     screen.busy.insert(element.uid)
     defer { screen.busy.remove(element.uid) }
     let start = changeCount
+    let sent = replacesEarlier ? entered(on: screen) : nil
     do {
       let (data, response) = try await send(method, url, kind: "fragment", body: body)
       if method != "GET", response.statusCode < 400 {
         cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url)
       }
       try Task.checkCancellation()
-      try await apply(data, response, method: method, sentAt: start, from: control, on: screen)
+      try await apply(data, response, method: method, sentAt: start, from: control, on: screen, sent: sent)
     } catch is CancellationError {
     } catch let error as URLError where error.code == .cancelled {
     } catch {
@@ -593,9 +633,10 @@ public final class HyperApp {
     }
   }
 
+  /// `sent` is what the inputs held, if a change sent the request.
   private func apply(
     _ data: Data, _ response: HTTPURLResponse, method: String, sentAt start: Int, from control: Element,
-    on screen: Screen
+    on screen: Screen, sent: [String: String]?
   ) async throws {
     var updates: [Element] = []
     var content: [Element] = []
@@ -615,6 +656,8 @@ public final class HyperApp {
       default: content = [root]
       }
     }
+
+    let typed = sent.map { self.typed(since: $0, on: screen) }
 
     // 1. The control's own target, then out-of-band updates.
     let style = control["swap"].flatMap(SwapStyle.init) ?? .outer
@@ -648,6 +691,8 @@ public final class HyperApp {
         show(newScreen, on: screen, from: Screen.Origin(groups: response.quotedList("Cache-Groups"), madeAt: cache.now()), asOf: start, isLoad: false)
       }
     }
+
+    if let typed { keep(typed, on: screen) }
 
     // 3. Navigation: close, tab, open.
     if let scope = response.value(forHTTPHeaderField: "Nav-Close").flatMap(CloseScope.init) {
@@ -757,6 +802,37 @@ public final class HyperApp {
       found += fields(in: child, form: form)
     }
     return found
+  }
+
+  private func entered(on screen: Screen) -> [String: String] {
+    let inputs = screen.content.map { fields(in: $0) } ?? []
+    return Dictionary(inputs.map { ($0.key, value(of: $0.element, on: screen)) }, uniquingKeysWith: { _, last in last })
+  }
+
+  /// Input that an answer must not replace.
+  private struct Typed {
+    /// The inputs from before the answer.
+    var uids: Set<Int> = []
+    var values: [String: (value: String, isNewer: Bool)] = [:]
+  }
+
+  /// What is newer than the request, and passwords, which no answer repeats.
+  private func typed(since sent: [String: String], on screen: Screen) -> Typed {
+    var typed = Typed()
+    for (element, _, key) in screen.content.map({ fields(in: $0) }) ?? [] {
+      typed.uids.insert(element.uid)
+      let value = value(of: element, on: screen)
+      let isNewer = value != sent[key]
+      if isNewer || element["kind"] == "password" { typed.values[key] = (value, isNewer) }
+    }
+    return typed
+  }
+
+  private func keep(_ typed: Typed, on screen: Screen) {
+    for (element, _, key) in screen.content.map({ fields(in: $0) }) ?? [] {
+      guard let (value, isNewer) = typed.values[key], !typed.uids.contains(element.uid), element.tag != "hidden" else { continue }
+      if isNewer || element["value"] == nil { screen.drafts[element.uid] = value }
+    }
   }
 
   private func submitted(by control: Element, on screen: Screen) -> [(name: String, value: String)] {

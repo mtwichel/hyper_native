@@ -61,8 +61,26 @@ export interface Control {
   confirm?: string;
   "loading-title"?: string;
   close?: "screen" | "sheet" | "root";
+  /** Sends every value of the form around it. */
+  include?: "form";
   children?: Child;
 }
+
+type Request = "get" | "post" | "put" | "patch" | "delete";
+type Destination = "open" | "target" | "swap";
+/**
+ * Sends a form. With an address of its own, that and what comes with it stand in for the form's.
+ * Without one, the form says where the answer goes.
+ */
+type Submit = Omit<Control, Request | Destination | "trigger" | "close" | "include"> & {
+  submit: string | true;
+  trigger?: never;
+  close?: never;
+  include?: never;
+} & (
+    | { [name in Request | Destination]?: never }
+    | (Pick<Control, Destination> & { [name in Request]: { [each in name]: string } }[Request])
+  );
 
 interface Field extends Control {
   name?: string;
@@ -109,19 +127,19 @@ export namespace JSX {
     progress: Control & { value?: number };
     empty: Control & { title: string; message?: string; icon?: string };
 
-    button: Control & {
+    button: (Submit | (Control & { submit?: undefined })) & {
       label: string;
       icon?: string;
       badge?: string | number;
       style?: "primary" | "secondary" | "plain";
       role?: "destructive";
       placement?: Placement;
-      submit?: string | true;
       disabled?: boolean;
     };
     menu: Control & { label: string; icon?: string; placement?: Placement };
     "swipe-actions": { edge?: "leading" | "trailing"; children?: Child };
 
+    /** With `trigger="change"`, it sends its request whenever an input in it changes. */
     form: Control;
     /** Sent with its form, and not shown. Users can still read and change it. */
     hidden: { id?: string; name: string; value: string | number };

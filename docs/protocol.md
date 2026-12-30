@@ -94,6 +94,7 @@ replace one toolbar button.
 | `confirm` | Ask this question first, in a native dialog. |
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
+| `include` | `form`: send every value of the [form](#forms) around this element. |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -108,7 +109,7 @@ inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 | `trigger` | Fires |
 | --- | --- |
 | `tap` | The default for most components. |
-| `change` | When an input's value changes. The default for inputs and `<search>`. |
+| `change` | When an input's value changes. The default for inputs and `<search>`. On a form, when any of its inputs changes. |
 | `appear` | When the element first scrolls into view. Lazy loading, infinite scroll. |
 | `every 5s` | Repeatedly, while its screen is the visible one. |
 
@@ -140,6 +141,34 @@ else they send.
 
 An input with its own request, such as a toggle that saves at once, sends just its own name
 and value.
+
+**A submit button** has `submit`, `confirm`, `loading-title`, and what makes up its look. The form says where to
+send and where the answer goes. A button with its own `get`, `post`, `put`, `patch` or `delete` takes only the
+values from the form: then its own `open`, `target` and `swap` count, and none of the form's. That is for
+a form with two buttons. `trigger`, `close` and `include` do nothing on a submit button.
+
+### Forms that answer while they are filled in
+
+An end time may follow from the start, or a price from the size. There are two ways to ask the server:
+
+```xml
+<form post="/bookings">
+  <picker name="start" get="/bookings/times" include="form" target="#end">...</picker>
+  <picker id="end" name="end">...</picker>
+</form>
+
+<form id="order" post="/orders/price" trigger="change" target="#price">...</form>
+<button label="Order" submit="order" post="/orders"/>
+```
+
+With `include="form"`, an input's own request has every value of the form. It then counts as asking, not as
+saving. With `trigger="change"` on the form, a change of any input sends the form's request, after a short
+pause while the user is typing. Submitting the form cancels a request that is still waiting or running.
+
+The answer to such a request may replace inputs. The server's values count, except in an input that the user changed
+after the request was sent, and in a password field without a `value`. Those keep what the user typed.
+
+### When markup replaces an input
 
 When markup is swapped in, the server's `value` replaces the draft. A background refresh
 keeps drafts, so nobody loses typing because another screen changed something. The exception is

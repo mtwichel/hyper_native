@@ -1,6 +1,7 @@
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import { HyperApp } from "../src/core/app.ts";
 import { Registry } from "../src/index.ts";
 import { FakeServer } from "./fake-server.ts";
@@ -35,4 +36,57 @@ test("a hidden value is sent, and an update can change it", async () => {
   await tap("save");
   assert.deepEqual(server.requests.slice(2), ["POST /save version=7&name=", "POST /save version=8&name="]);
   assert.doesNotMatch(app.save()!, /version/);
+});
+
+test("an input can send its whole form", async () => {
+  await start(`<screen><form post="/save"><hidden name="id" value="7"/><text-field name="start" get="/times" include="form" target="#end"/>
+    <text-field name="title"/></form><text id="end"/></screen>`);
+  server.on("GET /times?id=7&start=9&title=Tea", '<text id="end">10</text>');
+  app.enter("Tea", named("title"), visible());
+  app.enter("9", named("start"), visible());
+  await wait(10);
+  assert.equal(server.requests.at(-1), "GET /times?id=7&start=9&title=Tea");
+  assert.equal(find("end").text, "10");
+});
+
+test("a form asks when an input changes, once the typing pauses", async () => {
+  await start('<screen><form post="/price" trigger="change" target="#price"><text-field name="a"/><text-field name="b"/></form><text id="price"/></screen>');
+  server.on("POST /price", '<text id="price">3</text>');
+  app.enter("1", named("a"), visible(), 20);
+  app.enter("2", named("b"), visible(), 20);
+  await wait(50);
+  assert.deepEqual(server.requests.slice(2), ["POST /price a=1&b=2"]);
+  assert.equal(find("price").text, "3");
+});
+
+test("an answer keeps what was typed while it was on its way", async () => {
+  await start(`<screen><form id="f"><text-field name="a" post="/calc" include="form" target="#f"/><text-field name="b"/>
+    <text-field name="p" kind="password"/></form></screen>`);
+  server.on("POST /calc", '<form id="f"><text-field name="a" value="10"/><text-field name="b" value="old"/><text-field name="p" kind="password"/></form>');
+  server.during.set("POST /calc", async () => app.enter("new", named("b"), visible()));
+  app.enter("secret", named("p"), visible());
+  app.enter("1", named("a"), visible());
+  await wait(10);
+  assert.deepEqual(["a", "b", "p"].map((name) => app.value(named(name), visible())), ["10", "new", "secret"]);
+});
+
+test("a change is sent even if an answer replaced its form meanwhile", async () => {
+  await start('<screen><form post="/price" trigger="change" target="this"><text-field name="a"/><text-field name="b"/></form></screen>');
+  server.on("POST /price", '<form post="/price" trigger="change" target="this"><text-field name="a" value="1"/><text-field name="b"/></form>');
+  server.during.set("POST /price", async () => app.enter("2", named("b"), visible(), 20));
+  app.enter("1", named("a"), visible());
+  await wait(60);
+  assert.equal(server.requests.at(-1), "POST /price a=1&b=2");
+  assert.equal(server.requests.length, 4);
+});
+
+test("a submit button can have its own address", async () => {
+  await start(`<screen><form id="order" post="/price" trigger="change" target="#price"><text-field name="a"/></form>
+    <text id="price"/><button id="buy" submit="order" post="/orders" target="this"/></screen>`);
+  server.on("POST /orders", '<text id="buy">Thanks</text>');
+  app.enter("1", named("a"), visible(), 20);
+  await tap("buy");
+  await wait(40);
+  assert.deepEqual(server.requests.slice(2), ["POST /orders a=1"]);
+  assert.equal(find("buy").text, "Thanks");
 });

@@ -271,7 +271,11 @@ export class HyperApp {
 
   /** An input that saves itself has nothing to keep once the server has answered. */
   private isSaved(input: HyperElement) {
-    return (input.request?.method ?? "GET") !== "GET" && !this.delays.has(input.uid) && !this.changes.has(input.uid);
+    return this.savesItself(input) && !this.delays.has(input.uid) && !this.changes.has(input.uid);
+  }
+
+  private savesItself(input: HyperElement) {
+    return (input.request?.method ?? "GET") !== "GET" && input.get("include") !== "form";
   }
 
   // Saving
@@ -300,7 +304,7 @@ export class HyperApp {
     if (!screen.content) return screen.restoredInput;
     const input: Record<string, string> = {};
     for (const { element, key } of this.fields(screen.content)) {
-      if ((element.request?.method ?? "GET") !== "GET" || element.get("kind") === "password" || element.tag === "hidden") continue;
+      if (this.savesItself(element) || element.get("kind") === "password" || element.tag === "hidden") continue;
       const value = this.value(element, screen);
       if (value !== screen.loadedInput[key]) input[key] = value;
     }
@@ -421,12 +425,46 @@ export class HyperApp {
     screen.drafts.set(element.uid, value);
     this.changed();
     const { trigger } = element;
-    if (!element.request || (trigger !== undefined && trigger !== "change")) return;
+    if (element.request && (trigger === undefined || trigger === "change")) this.schedule(element, screen, delay);
+    const form = this.formFor("", element, screen);
+    if (form?.request && form.trigger === "change") this.schedule(form, screen, delay);
+  }
+
+  /** Runs an input's or a form's control after a change, unless another one follows within `delay` ms. */
+  private schedule(element: HyperElement, screen: Screen, delay: number) {
+    const key = this.keyOf(element, screen);
     clearTimeout(this.delays.get(element.uid));
     this.delays.set(element.uid, setTimeout(() => {
       this.delays.delete(element.uid);
-      void this.perform(element, screen, true);
+      const current = this.current(element, key, screen);
+      // The new one may have been changed too, and then has a delay of its own.
+      if (current && !this.delays.has(current.uid)) void this.perform(current, screen, true);
     }, delay));
+  }
+
+  private keyOf(element: HyperElement, screen: Screen) {
+    if (element.tag === "form") return element.id ?? "form";
+    return screen.content && this.fields(screen.content).find((field) => field.element.uid === element.uid)?.key;
+  }
+
+  /** What stands for an element now, if it sends a form that an answer has replaced meanwhile. */
+  private current(element: HyperElement, key: string | undefined, screen: Screen) {
+    const isForm = element.tag === "form";
+    if (!isForm && element.get("include") !== "form") return element;
+    const same = screen.content?.first(({ uid }) => uid === element.uid);
+    if (same || !screen.content) return same;
+    if (isForm) return screen.content.first((each) => each.tag === "form" && (each.id ?? "form") === key);
+    return this.fields(screen.content).find((field) => field.key === key)?.element;
+  }
+
+  /** Sending a form makes the request for its last change pointless. */
+  private forgetChange(form: HyperElement, screen: Screen) {
+    clearTimeout(this.delays.get(form.uid));
+    this.delays.delete(form.uid);
+    const change = this.changes.get(form.uid);
+    if (change === undefined) return;
+    this.changes.set(form.uid, change + 1);
+    screen.busy.delete(form.uid);
   }
 
   async appear(element: HyperElement, screen: Screen) {
@@ -467,12 +505,16 @@ export class HyperApp {
     }
 
     let control = element;
+    /** What has the values. */
+    let source = element;
     const id = element.get("submit");
     if (id !== undefined) {
       const form = this.formFor(id, element, screen);
       if (!form) return this.log(`No form to submit: ${id}`);
-      control = form;
-    }
+      this.forgetChange(form, screen);
+      source = form;
+      if (!element.request) control = form;
+    } else if (element.get("include") === "form") source = this.formFor("", element, screen) ?? element;
     if (!control.request) return;
     const { method, address } = control.request;
 
@@ -484,7 +526,7 @@ export class HyperApp {
     const url = this.resolve(address, screen.url);
     if (!url) return this.log(`Not on this server: ${address}`);
 
-    const values = this.submitted(control, screen).toString();
+    const values = this.submitted(source, screen).toString();
     if (method === "GET" && values) {
       url.hash = "";
       url.search += (url.search ? "&" : "?") + values;
@@ -504,9 +546,10 @@ export class HyperApp {
     screen.busy.add(element.uid);
     this.changed();
     const start = this.changeCount;
+    const sent = replacesEarlier ? this.entered(screen) : undefined;
     try {
       const response = await this.send(method, url, "fragment", method === "GET" ? undefined : values);
-      if (isLatest()) await this.apply(response, method, start, control, screen);
+      if (isLatest()) await this.apply(response, method, start, control, screen, sent);
     } catch (error) {
       const message = this.describe(error);
       // A failed poll will try again by itself.
@@ -520,7 +563,10 @@ export class HyperApp {
     }
   }
 
-  private async apply(response: Response, method: string, sentAt: number, control: HyperElement, screen: Screen) {
+  /** `sent` is what the inputs held, if a change sent the request. */
+  private async apply(
+    response: Response, method: string, sentAt: number, control: HyperElement, screen: Screen, sent?: Map<string, string>,
+  ) {
     const succeeded = response.status < 400;
     const updates: HyperElement[] = [];
     const content: HyperElement[] = [];
@@ -535,6 +581,8 @@ export class HyperApp {
       if (root.tag === "screen") newScreen = root;
       else flatten([root], updates, content);
     } else if (!succeeded) throw new Error(`Status ${response.status}`);
+
+    const typed = sent && this.typedSince(sent, screen);
 
     // 1. The control's own target, then out-of-band updates.
     const style = parseSwap(control.get("swap")) ?? "outer";
@@ -562,6 +610,8 @@ export class HyperApp {
       const destination = (control.open && this.make(control.open, screen, response.url)) ?? screen;
       this.display(newScreen, destination, response, start, false);
     }
+
+    if (typed) this.keep(typed, screen);
 
     // 3. Navigation: close, tab, open.
     const scope = parseClose(response.headers.get("nav-close"));
@@ -651,6 +701,31 @@ export class HyperApp {
       // The fallback of an input is not on screen, since the app knows what it stands in for.
       ...root.children.filter((child) => !(isInput && child.tag === "fallback")).flatMap((child) => this.fields(child, inner)),
     ];
+  }
+
+  private entered(screen: Screen) {
+    return new Map(this.fields(screen.content!).map(({ element, key }) => [key, this.value(element, screen)]));
+  }
+
+  /** Input that an answer must not replace: what is newer than the request, and passwords, which no answer repeats. */
+  private typedSince(sent: Map<string, string>, screen: Screen) {
+    const inputs = screen.content ? this.fields(screen.content) : [];
+    const uids = new Set(inputs.map(({ element }) => element.uid));
+    const values = new Map<string, { value: string; isNewer: boolean }>();
+    for (const { element, key } of inputs) {
+      const value = this.value(element, screen);
+      const isNewer = value !== sent.get(key);
+      if (isNewer || element.get("kind") === "password") values.set(key, { value, isNewer });
+    }
+    return { uids, values };
+  }
+
+  private keep({ uids, values }: ReturnType<HyperApp["typedSince"]>, screen: Screen) {
+    for (const { element, key } of screen.content ? this.fields(screen.content) : []) {
+      const typed = values.get(key);
+      if (!typed || uids.has(element.uid) || element.tag === "hidden") continue;
+      if (typed.isNewer || element.get("value") === undefined) screen.drafts.set(element.uid, typed.value);
+    }
   }
 
   private submitted(control: HyperElement, screen: Screen) {

@@ -3,7 +3,7 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm`, `loading-title`, `close`.
+`confirm`, `loading-title`, `close`, `include`.
 
 ## Structure
 
@@ -48,16 +48,21 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `menu` * | `label`, `icon`, `placement`. Holds `button`s. |
 | `swipe-actions` | `edge` (`leading`, `trailing`). Holds `button`s. Works in any row of a list, also your own components. |
 
+A button with `submit` sends a form, and the form says where. Of the control attributes it can have only `id`,
+`confirm` and `loading-title`, unless it has its own method and address: then those and its `open`, `target` and `swap`
+replace the form's.
+
 `placement` is `primary`, `secondary`, `cancel`, `confirm`, `leading`, `bottom` or `title`.
 
 ## Inputs
 
 All have `name`, `label`, `error` and `value`. One with its own `post`, `put` or `patch` saves
-itself when it changes.
+itself when it changes. With `include="form"` too, it sends the whole form instead, so that the server can work
+out other fields.
 
 | Tag | Attributes |
 | --- | --- |
-| `form` * | Holds inputs, usually in a `list` |
+| `form` * | Holds inputs, usually in a `list`. With `trigger="change"`, it sends its request whenever one of them changes. |
 | `hidden` | `id`, `name`, `value`. Sent with its form, and takes no space. Users can read and change it, so check it on the server. |
 | `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`) |
 | `toggle` * | |
