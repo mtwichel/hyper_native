@@ -2,6 +2,7 @@ import {
   HyperElement, parseClose, parseOpen, parseSwap, parseTarget, ProtocolError, type CloseScope, type OpenStyle,
 } from "./element.ts";
 import { fetchesSuggestions, valuesOf } from "./options.ts";
+import { sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
@@ -245,6 +246,7 @@ export class HyperApp {
   /** `start` is the `changeCount` when the request was sent. `isLoad` keeps what the user has typed. */
   private display(root: HyperElement, screen: Screen, response: Response, start: number, isLoad: boolean) {
     const typed = new Map<string, string>();
+    const files = this.filesOn(screen);
     if (!screen.content) {
       for (const [key, value] of Object.entries(screen.restoredInput)) typed.set(key, value);
       screen.restoredInput = {};
@@ -263,6 +265,7 @@ export class HyperApp {
       if (isLoad) screen.loadedInput[key] = this.initialValue(element);
     }
     screen.content = root;
+    this.keepFiles(new Map([...files].filter(([key]) => typed.has(key))), screen);
     screen.groups = quotedList(response.headers.get("cache-groups"));
     screen.isStale = this.expiry > start || [...screen.groups].some((group) => (this.changedGroups.get(group) ?? 0) > start);
     screen.loadedAt = new Date();
@@ -306,7 +309,8 @@ export class HyperApp {
     if (!screen.content) return screen.restoredInput;
     const input: Record<string, string> = {};
     for (const { element, key } of this.fields(screen.content)) {
-      if (this.savesItself(element) || element.get("kind") === "password" || element.tag === "hidden") continue;
+      if (this.savesItself(element) || element.get("kind") === "password") continue;
+      if (element.tag === "hidden" || element.tag === "file-field") continue;
       const value = this.value(element, screen);
       if (value !== screen.loadedInput[key]) input[key] = value;
     }
@@ -439,6 +443,20 @@ export class HyperApp {
     if (element.request && (trigger === undefined || trigger === "change")) this.schedule(element, screen, delay);
     const form = this.formFor("", element, screen);
     if (form?.request && form.trigger === "change") this.schedule(form, screen, delay);
+  }
+
+  /** Stores the file that the user chose, unless it is too large. Undefined takes it away again. */
+  pick(file: File | undefined, element: HyperElement, screen: Screen) {
+    const limit = Number(element.get("max-size") || Infinity);
+    if (file && file.size > limit) {
+      screen.errorMessage = `That file is too large. Choose one of at most ${sizeText(limit)}.`;
+      return this.changed();
+    }
+    // Another file can have the same name.
+    screen.drafts.delete(element.uid);
+    screen.files.delete(element.uid);
+    if (file) screen.files.set(element.uid, file);
+    this.enter(file?.name ?? this.initialValue(element), element, screen);
   }
 
   /** Runs an input's or a form's control after a change, unless another one follows within `delay` ms. */
@@ -601,6 +619,9 @@ export class HyperApp {
     if (!url) return this.log(`Not on this server: ${address}`);
 
     const values = this.submitted(source, screen).toString();
+    // While a form is filled in, the names of its files are enough.
+    const withFiles = method !== "GET" && !(replacesEarlier && source.tag === "form")
+      ? this.fields(source).filter(({ element }) => element.tag === "file-field") : [];
     if (method === "GET" && values) {
       url.hash = "";
       url.search += (url.search ? "&" : "?") + values;
@@ -622,7 +643,11 @@ export class HyperApp {
     const start = this.changeCount;
     const sent = this.entered(screen);
     try {
-      const response = await this.send(method, url, "fragment", method === "GET" ? undefined : values);
+      const body = method === "GET" ? undefined : withFiles.length ? this.multipart(source, screen) : values;
+      const response = await this.send(method, url, "fragment", body, (sent) => {
+        for (const { element } of withFiles) if (screen.files.has(element.uid)) screen.progress.set(element.uid, sent);
+        this.changed();
+      });
       if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
       if (isLatest()) await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
     } catch (error) {
@@ -634,6 +659,7 @@ export class HyperApp {
         this.changes.delete(element.uid);
         screen.busy.delete(element.uid);
       }
+      for (const { element } of withFiles) screen.progress.delete(element.uid);
       this.changed();
     }
   }
@@ -647,7 +673,9 @@ export class HyperApp {
     const content: HyperElement[] = [];
     let newScreen: HyperElement | undefined;
     let isNothing = false;
+    const files = succeeded && !sent ? new Map<string, File>() : this.filesOn(screen);
 
+    if (response.status === 413 && !isMarkup(response)) throw new TooLargeError("Status 413");
     if (response.body) {
       const root = this.document(response);
       if (root.tag === "app") {
@@ -689,6 +717,7 @@ export class HyperApp {
     }
 
     if (typed) this.keep(typed, screen);
+    this.keepFiles(files, screen);
 
     // 3. Navigation: close, tab, open.
     const scope = parseClose(response.headers.get("nav-close"));
@@ -818,6 +847,35 @@ export class HyperApp {
     }
   }
 
+  private filesOn(screen: Screen) {
+    const fields = screen.content && screen.files.size ? this.fields(screen.content) : [];
+    return new Map(fields.flatMap(({ element, key }) => {
+      const file = screen.files.get(element.uid);
+      return file ? [[key, file] as const] : [];
+    }));
+  }
+
+  /** No answer brings a file back, so it stays chosen when markup replaces its input. */
+  private keepFiles(files: Map<string, File>, screen: Screen) {
+    const old = screen.files;
+    screen.files = new Map();
+    for (const { element, key } of screen.content && (old.size || files.size) ? this.fields(screen.content) : []) {
+      const file = old.get(element.uid) ?? files.get(key);
+      if (!file || element.tag !== "file-field") continue;
+      screen.files.set(element.uid, file);
+      screen.drafts.set(element.uid, file.name);
+    }
+  }
+
+  private multipart(control: HyperElement, screen: Screen) {
+    const data = new FormData();
+    for (const { element, name } of this.fields(control)) {
+      if (element.tag !== "file-field") for (const value of valuesOf(element, this.value(element, screen))) data.append(name, value);
+      else if (screen.files.has(element.uid)) data.append(name, screen.files.get(element.uid)!);
+    }
+    return data;
+  }
+
   private submitted(control: HyperElement, screen: Screen) {
     const fields = this.fields(control.tag === "form" ? control : control.with({ children: [] }));
     return new URLSearchParams(fields.flatMap(({ element, name }) => valuesOf(element, this.value(element, screen)).map((value) => [name, value])));
@@ -855,17 +913,19 @@ export class HyperApp {
     return url?.origin === this.options.home.origin ? url : undefined;
   }
 
-  private async send(method: string, url: URL, kind: string, body?: string): Promise<Response> {
+  private async send(method: string, url: URL, kind: string, body?: string | FormData, onProgress?: (sent: number) => void): Promise<Response> {
     const { transport, catalogs } = this.options;
     const send = (token?: string | null) => transport({
       method, url, body,
+      ...(typeof body === "object" ? { onProgress } : {}),
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         Accept: mimeType,
         "Hyper-Request": kind,
         "Hyper-Platform": "web",
         "Hyper-Catalogs": catalogs.join(", "),
-        ...(body === undefined ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),
+        // The browser says itself where the parts of a multipart body begin.
+        ...(typeof body !== "string" ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),
       },
     });
     let token: string | null | undefined;
@@ -895,8 +955,9 @@ export class HyperApp {
   }
 
   /** Markup is used whatever its status. Other bodies, such as a proxy's error page, are not. */
-  private document({ status, headers, body }: Response) {
-    if (headers.get("content-type")?.split(";")[0].trim() === mimeType) return HyperElement.parse(body);
+  private document(response: Response) {
+    const { status, body } = response;
+    if (isMarkup(response)) return HyperElement.parse(body);
     // A page that isn't from this server, such as a hotel's sign-in page.
     throw new (status < 400 ? OutageError : Error)(`Status ${status}, without markup`);
   }
@@ -905,10 +966,14 @@ export class HyperApp {
     this.log(error);
     if (error instanceof ProtocolError && this.options.isDebug) return error.message;
     if (error instanceof UnreachableError) return "Can't reach the server. Check your connection and try again.";
+    if (error instanceof TooLargeError) return "That is too large to send.";
     return "Something went wrong. Please try again.";
   }
 }
 
+const isMarkup = ({ headers }: Response) => headers.get("content-type")?.split(";")[0].trim() === mimeType;
+
+class TooLargeError extends Error {}
 /** The server was reached, but can't do its work now. */
 class OutageError extends Error {}
 const isOutage = (error: unknown) => error instanceof OutageError || error instanceof UnreachableError;

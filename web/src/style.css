@@ -321,6 +321,11 @@
     display: block; field-sizing: content; resize: none; line-height: 1.4; overflow-y: auto;
     min-height: calc(var(--h-least) * 1lh + 18px); max-height: calc(var(--h-most) * 1lh + 18px);
   }
+  .h-app .h-file { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+  .h-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .h-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .h-file:focus-within { outline: 2px solid var(--hyper-accent); outline-offset: -1px; }
+  .h-field > .h-progress { margin-top: 8px; }
   .h-input::placeholder { color: var(--hyper-muted); }
   .h-app .h-input:focus-visible { outline-offset: -1px; }
   .h-input[aria-invalid] { border-color: var(--hyper-danger); }

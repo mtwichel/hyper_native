@@ -28,6 +28,10 @@ error and the request, and answers as a handler does, with status 500 unless it 
 if it returns undefined, the answer is an empty 500. The error is logged either way. If `auth.user` throws, a public
 route still runs, with `user` undefined, and `onError` is not asked.
 
+A form with a `file-field` arrives with `files`, each with the `field`, `name`, `type` and `content` (a `Buffer`).
+A request may have 1 MB, files included, and a larger one gets a 413. For more, use
+`new HyperServer({ maxBodyBytes: 10_000_000 })`. All of it is held in memory.
+
 `reply(markup, { cache: { staleWhileRevalidate: 86400, staleIfError: 604800 } })` lets the app keep a copy
 of a screen, in seconds: it opens at once, and works with no connection. The server adds an `ETag` and
 answers 304 by itself. Every change to what such a screen shows must then name one of its `groups` in

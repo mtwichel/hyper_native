@@ -159,6 +159,19 @@ export class Node {
   set value(value: string) {
     this.enter(value);
   }
+  /** The file the user chose, in a component that takes the place of `file-field`. Its `value` is the name. */
+  get file(): File | undefined {
+    return this.screen.files.get(this.element.uid);
+  }
+  /** Chooses another file, unless it is larger than `max-size`, or none. */
+  pick(file: File | undefined) {
+    this.context.app.pick(file, this.element, this.screen);
+  }
+  /** How much of the file has been sent, from 0 to 1. Undefined while it is not being sent. */
+  get progress(): number | undefined {
+    return this.screen.progress.get(this.element.uid);
+  }
+
   /** How long `text-field` waits for the next key, in milliseconds. */
   static readonly typingDelay = typingDelay;
 

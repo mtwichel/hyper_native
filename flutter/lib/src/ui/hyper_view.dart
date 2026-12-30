@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/files.dart';
 import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/screen_cache.dart';
@@ -17,13 +18,24 @@ import 'screen_view.dart';
 /// Use it as the `home` of a `MaterialApp`, and give that a `restorationScopeId` so that the
 /// user returns to the same place after the system ends the app.
 class HyperView extends StatefulWidget {
-  const HyperView({super.key, required this.url, required this.registry, this.token, this.transport});
+  const HyperView({
+    super.key,
+    required this.url,
+    required this.registry,
+    this.token,
+    this.pickFile,
+    this.transport,
+  });
 
   final Uri url;
   final Registry registry;
 
   /// For signing in with a library such as Firebase or Supabase. Cookies need nothing.
   final BearerToken? token;
+
+  /// Opens a picker for `file-field`, which does nothing without it. Use any package, such as
+  /// `image_picker` for photos and `file_selector` for files.
+  final PickFile? pickFile;
   final Transport? transport;
 
   @override
@@ -89,6 +101,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   Widget build(BuildContext context) => HyperScope(
     app: _app,
     registry: widget.registry,
+    pickFile: widget.pickFile,
     child: ListenableBuilder(
       listenable: _app,
       builder: (context, _) => PopScope(

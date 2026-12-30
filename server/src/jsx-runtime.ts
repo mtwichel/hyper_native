@@ -227,6 +227,16 @@ export namespace JSX {
       placeholder?: string;
       clearable?: boolean;
     };
+    /** Its form is sent as multipart, and the handler finds the file in `files`. */
+    "file-field": Field & {
+      /** What to show before the user chooses, such as the name of the file the server has. */
+      value?: string;
+      placeholder?: string;
+      /** Types or endings, such as `image/*,.pdf`. A user can get around it. */
+      accept?: string;
+      /** In bytes. A larger file is refused on the device. */
+      "max-size"?: number;
+    };
     toggle: Field & { value?: boolean };
     picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
     /** `value` is a list, or has one value on each line. */

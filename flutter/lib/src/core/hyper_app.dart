@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'control.dart';
 import 'element.dart';
+import 'files.dart';
 import 'navigation.dart';
 import 'options.dart';
 import 'screen_cache.dart';
@@ -465,9 +466,11 @@ class HyperApp extends ChangeNotifier {
             if (!_isSaved(field.element)) field.key: ?screen.drafts[field.element.uid],
       };
     }
+    final files = _filesOn(screen)..removeWhere((key, _) => !byKey.containsKey(key));
     screen.update(() {
       screen.drafts = {for (final field in _fields(root)) field.element.uid: ?byKey[field.key]};
       screen.content = root;
+      _keepFiles(files, screen);
       screen.isUntouched = true;
       if (isLoad) {
         screen.savedInput = {};
@@ -526,7 +529,7 @@ class HyperApp extends ChangeNotifier {
       for (final field in _fields(content))
         if (!_savesItself(field.element) &&
             field.element['kind'] != 'password' &&
-            field.element.tag != 'hidden')
+            !const {'hidden', 'file-field'}.contains(field.element.tag))
           if (value(field.element, screen) case final value when value != screen.loadedInput[field.key])
             field.key: value,
     };
@@ -584,6 +587,20 @@ class HyperApp extends ChangeNotifier {
     if (element.request != null && (trigger == null || trigger is ChangeTrigger)) _schedule(element, screen, delay);
     final form = _formFor('', element, screen);
     if (form?.request != null && form?.trigger is ChangeTrigger) _schedule(form!, screen, delay);
+  }
+
+  /// Stores the file that the user chose, unless it is too large. Null takes it away again.
+  void pick(PickedFile? file, Element element, Screen screen) {
+    final limit = int.tryParse(element['max-size'] ?? '');
+    if (file != null && limit != null && file.size > limit) {
+      final message = 'That file is too large. Choose one of at most ${sizeText(limit)}.';
+      return screen.update(() => screen.errorMessage = message);
+    }
+    // Another file can have the same name.
+    screen.drafts.remove(element.uid);
+    screen.files.remove(element.uid);
+    if (file != null) screen.files[element.uid] = file;
+    enter(file?.name ?? _initialValue(element), element, screen);
   }
 
   /// Runs an input's or a form's control after a change, unless another one follows within [delay].
@@ -766,6 +783,14 @@ class HyperApp extends ChangeNotifier {
       url = Uri.parse('${url.removeFragment()}${url.hasQuery ? '&' : '?'}$values');
     }
 
+    // While a form is filled in, the names of its files are enough.
+    final withFiles = method == 'GET' || (replacesEarlier && source.tag == 'form')
+        ? const <Element>[]
+        : [
+            for (final field in _fields(source))
+              if (field.element.tag == 'file-field') field.element,
+          ];
+
     if (method == 'GET' && (control.open != null || control['target'] == null)) {
       // A second tap while the first is still animating.
       if (!identical(screen, visibleScreen)) return;
@@ -779,7 +804,21 @@ class HyperApp extends ChangeNotifier {
     final start = _changeCount;
     final sent = {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)};
     try {
-      final response = await _send(method, url, kind: 'fragment', body: method == 'GET' ? null : values);
+      void onProgress(double sent) {
+        if (change != _changes[element.uid]) return;
+        screen.update(() {
+          for (final field in withFiles) {
+            if (screen.files.containsKey(field.uid)) screen.progress[field.uid] = sent;
+          }
+        });
+      }
+
+      final body = method == 'GET'
+          ? null
+          : withFiles.isEmpty
+          ? RequestBody.form(values)
+          : await RequestBody.multipart(_parts(source, screen), onProgress);
+      final response = await _send(method, url, kind: 'fragment', body: body);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
       }
@@ -797,7 +836,12 @@ class HyperApp extends ChangeNotifier {
     } finally {
       if (change == _changes[element.uid]) {
         _changes.remove(element.uid);
-        screen.update(() => screen.busy.remove(element.uid));
+        screen.update(() {
+          screen.busy.remove(element.uid);
+          for (final field in withFiles) {
+            screen.progress.remove(field.uid);
+          }
+        });
       }
     }
   }
@@ -816,7 +860,9 @@ class HyperApp extends ChangeNotifier {
     final content = <Element>[];
     Element? newScreen;
     var isNothing = false;
+    final files = succeeded && sent == null ? <String, PickedFile>{} : _filesOn(screen);
 
+    if (response.status == 413 && !_isMarkup(response)) throw _TooLarge();
     if (response.body.isEmpty) {
       if (!succeeded) throw _HttpException('Status ${response.status}');
     } else {
@@ -878,6 +924,7 @@ class HyperApp extends ChangeNotifier {
     }
 
     if (typed != null) _keep(typed, screen);
+    screen.update(() => _keepFiles(files, screen));
 
     // 3. Navigation: close, tab, open.
     if (CloseScope.values.asNameMap()[response.headers['nav-close']] case final scope?) _close(scope, screen);
@@ -1032,6 +1079,30 @@ class HyperApp extends ChangeNotifier {
     }
   });
 
+  Map<String, PickedFile> _filesOn(Screen screen) => {
+    if (screen.files.isNotEmpty)
+      for (final field in _inputsOf(screen)) field.key: ?screen.files[field.element.uid],
+  };
+
+  /// No answer brings a file back, so it stays chosen when markup replaces its input.
+  void _keepFiles(Map<String, PickedFile> files, Screen screen) {
+    final old = screen.files;
+    if (files.isEmpty && old.isEmpty) return;
+    screen.files = {
+      for (final (:element, name: _, :key) in _inputsOf(screen))
+        if (element.tag == 'file-field') element.uid: ?old[element.uid] ?? files[key],
+    };
+    screen.files.forEach((uid, file) => screen.drafts[uid] = file.name);
+  }
+
+  List<(String, Object)> _parts(Element source, Screen screen) => [
+    for (final (:element, :name, key: _) in _fields(source))
+      if (element.tag == 'file-field')
+        if (screen.files[element.uid] case final file?) (name, file) else ...const <(String, Object)>[]
+      else
+        for (final value in element.valuesOf(value(element, screen))) (name, value),
+  ];
+
   List<(String, String)> _submitted(Element control, Screen screen) => [
     for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
       for (final value in field.element.valuesOf(value(field.element, screen))) (field.name, value),
@@ -1070,7 +1141,7 @@ class HyperApp extends ChangeNotifier {
     return isHere ? url : null;
   }
 
-  Future<Response> _send(String method, Uri url, {required String kind, String? body, String? etag}) async {
+  Future<Response> _send(String method, Uri url, {required String kind, RequestBody? body, String? etag}) async {
     Future<Response> send(String? token) async {
       _sentToken = token != null;
       final request = Request(method, url, {
@@ -1080,8 +1151,8 @@ class HyperApp extends ChangeNotifier {
         'Hyper-Platform': platform,
         'Hyper-Catalogs': _catalogs,
         'If-None-Match': ?etag,
-        if (body != null) 'Content-Type': 'application/x-www-form-urlencoded',
-      }, body);
+        'Content-Type': ?body?.type,
+      }, body?.text, bytes: body?.bytes, onProgress: body?.onProgress);
       try {
         return await transport.send(request);
       } on UnreachableException catch (error) {
@@ -1118,8 +1189,11 @@ class HyperApp extends ChangeNotifier {
   }
 
   /// Markup is used whatever its status. Other bodies, such as a proxy's error page, are not.
+  static bool _isMarkup(Response response) =>
+      response.headers['content-type']?.split(';').first.trim() == _mimeType;
+
   Element _document(Response response) {
-    if (response.headers['content-type']?.split(';').first.trim() != _mimeType) {
+    if (!_isMarkup(response)) {
       final error = _HttpException('Status ${response.status}, without markup');
       // A page that isn't from this server, such as a hotel's sign-in page.
       throw response.status < 400 ? _Outage(error) : error;
@@ -1132,6 +1206,7 @@ class HyperApp extends ChangeNotifier {
     _log('$error');
     if (error is ProtocolException && kDebugMode) return error.message;
     if (error is UnreachableException) return "Can't reach the server. Check your connection and try again.";
+    if (error is _TooLarge) return 'That is too large to send.';
     return 'Something went wrong. Please try again.';
   }
 }
@@ -1164,3 +1239,5 @@ Map<String, String> _strings(Object? json) => {
     for (final MapEntry(:key, :value) in json.entries)
       if (value is String) key: value,
 };
+
+class _TooLarge implements Exception {}

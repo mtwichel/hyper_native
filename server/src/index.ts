@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
 import { parseCookies, serializeCookie, type Cookie } from "./cookies.ts";
 import { Markup } from "./jsx-runtime.ts";
+import { isMultipart, readForm, type UploadedFile } from "./multipart.ts";
 
+export type { UploadedFile } from "./multipart.ts";
 export type { Cookie } from "./cookies.ts";
 export { Markup, type Child, type Control } from "./jsx-runtime.ts";
 
 const contentType = "application/vnd.hyper+xml; charset=utf-8";
-const maxBodyBytes = 1_000_000;
 
 /** Who sent a request, as far as it says so itself. Nothing here has been checked. */
 export interface Credentials {
@@ -26,6 +27,8 @@ export interface Request<User = undefined> extends Credentials {
   params: Record<string, string>;
   query: URLSearchParams;
   form: URLSearchParams;
+  /** What the user chose in each `file-field`. One without a file is not there. */
+  files: UploadedFile[];
 }
 
 /**
@@ -69,7 +72,9 @@ export interface RawRequest {
   method: string;
   url: URL;
   headers: IncomingHttpHeaders;
+  /** Empty for a form with files, which only `bytes` has. */
   body: string;
+  bytes: Buffer;
 }
 
 /** A response as it will be sent. */
@@ -143,13 +148,16 @@ export class HyperServer<User = undefined> extends Routes<User> {
   private table: Route[];
   private auth?: Auth<User>;
   private onError?: OnError<User>;
+  private maxBodyBytes: number;
 
-  constructor(options: { auth?: Auth<User>; onError?: OnError<User> } = {}) {
+  /** A request with more than `maxBodyBytes`, files included, gets a 413. It is all held in memory. */
+  constructor(options: { auth?: Auth<User>; onError?: OnError<User>; maxBodyBytes?: number } = {}) {
     const table: Route[] = [];
     super(table, false);
     this.table = table;
     this.auth = options.auth;
     this.onError = options.onError;
+    this.maxBodyBytes = options.maxBodyBytes ?? 1_000_000;
     this.public = new Routes(table, true);
   }
 
@@ -186,12 +194,18 @@ export class HyperServer<User = undefined> extends Routes<User> {
   }
 
   /** Runs the route, and turns its answer into HTTP. */
-  private async respond({ method, url, headers, body }: RawRequest): Promise<RawResponse> {
+  private async respond({ method, url, headers, bytes }: RawRequest): Promise<RawResponse> {
+    let sentForm: Awaited<ReturnType<typeof readForm>>;
+    try {
+      sentForm = await readForm(headers["content-type"], bytes);
+    } catch {
+      return { status: 400, headers: {} };
+    }
     const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
     const credentials = { cookies: parseCookies(headers.cookie), token, headers };
     const { pathname: path, searchParams: query } = url;
     const request: Request<User | undefined> = {
-      ...credentials, user: undefined, method, path, params: {}, query, form: new URLSearchParams(body),
+      ...credentials, user: undefined, method, path, params: {}, query, ...sentForm,
     };
     let result: Reply;
     let xml: string | undefined;
@@ -253,11 +267,12 @@ export class HyperServer<User = undefined> extends Routes<User> {
     const server = createServer(async (incoming, outgoing) => {
       let response: RawResponse;
       try {
-        const body = await read(incoming);
-        if (body === undefined) response = { status: 413, headers: {} };
+        const bytes = await read(incoming, this.maxBodyBytes);
+        if (bytes === undefined) response = { status: 413, headers: {} };
         else {
           const url = new URL(incoming.url ?? "/", "http://localhost");
-          const request = { method: incoming.method ?? "GET", url, headers: incoming.headers, body };
+          const body = isMultipart(incoming.headers["content-type"]) ? "" : bytes.toString("utf8");
+          const request = { method: incoming.method ?? "GET", url, headers: incoming.headers, body, bytes };
           const run = this.middleware.reduceRight<() => Promise<RawResponse>>(
             (next, middleware) => async () => middleware(request, next),
             () => this.respond(request),
@@ -278,15 +293,16 @@ export class HyperServer<User = undefined> extends Routes<User> {
 }
 
 /** Undefined if the body is too large. */
-async function read(incoming: IncomingMessage) {
+async function read(incoming: IncomingMessage, limit: number) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of incoming) {
     size += chunk.length;
-    if (size > maxBodyBytes) return undefined;
-    chunks.push(chunk);
+    // The rest is read too, since most clients look for an answer only after they have sent everything.
+    if (size <= limit) chunks.push(chunk);
+    else chunks.length = 0;
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return size > limit ? undefined : Buffer.concat(chunks);
 }
 
 const asReply = (answer: Markup | Reply): Reply => (answer instanceof Markup ? { markup: answer } : answer);

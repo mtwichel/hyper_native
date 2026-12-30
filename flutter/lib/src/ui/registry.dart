@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/element.dart';
+import '../core/files.dart';
 import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import 'core_components.dart';
@@ -117,6 +118,15 @@ class Node {
   String get value => _scope.app.value(element, _screen);
   set value(String value) => enter(value);
 
+  /// The file the user chose, in a component that takes the place of `file-field`. Its [value] is the name.
+  PickedFile? get file => _screen.files[element.uid];
+
+  /// Chooses another file, unless it is larger than `max-size`, or none.
+  void pick(PickedFile? file) => _scope.app.pick(file, element, _screen);
+
+  /// How much of the file has been sent, from 0 to 1. Null while it is not being sent.
+  double? get progress => _screen.progress[element.uid];
+
   /// Sets the value to a suggestion of this element's.
   void fillIn(String value) => _scope.app.fillIn(value, element, _screen);
 
@@ -130,13 +140,14 @@ class Node {
 
 /// Gives everything below a `HyperView` its app and registry.
 class HyperScope extends InheritedWidget {
-  const HyperScope({super.key, required this.app, required this.registry, required super.child});
+  const HyperScope({super.key, required this.app, required this.registry, this.pickFile, required super.child});
 
   final HyperApp app;
   final Registry registry;
+  final PickFile? pickFile;
 
   static HyperScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<HyperScope>()!;
 
   @override
-  bool updateShouldNotify(HyperScope old) => app != old.app || registry != old.registry;
+  bool updateShouldNotify(HyperScope old) => app != old.app || registry != old.registry || pickFile != old.pickFile;
 }

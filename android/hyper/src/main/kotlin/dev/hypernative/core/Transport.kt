@@ -7,7 +7,11 @@ import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class Request(val method: String, val url: URI, val headers: Map<String, String>, val body: String?)
+/** With files, [bytes] has the body, and [onProgress] gets how much of it has been sent, from 0 to 1, on any thread. */
+class Request(
+    val method: String, val url: URI, val headers: Map<String, String>, val body: String?,
+    val bytes: ByteArray? = null, val onProgress: ((Float) -> Unit)? = null,
+)
 
 /** [headers] has lowercase names. [url] is the last one, after any redirects. */
 class Response(val status: Int, val url: URI, val headers: Map<String, String>, val body: ByteArray)
@@ -42,7 +46,7 @@ class HttpTransport(private val cookies: CookieJar = CookieJar()) : Transport {
             next = if (becomesGet) {
                 Request("GET", url, next.headers - "Content-Type", null)
             } else {
-                Request(next.method, url, next.headers, next.body)
+                Request(next.method, url, next.headers, next.body, next.bytes, next.onProgress)
             }
         }
         throw RedirectException("Too many redirects")
@@ -59,10 +63,7 @@ class HttpTransport(private val cookies: CookieJar = CookieJar()) : Transport {
             connection.useCaches = false
             request.headers.forEach(connection::setRequestProperty)
             cookies.header(request.url)?.let { connection.setRequestProperty("Cookie", it) }
-            if (request.body != null) {
-                connection.doOutput = true
-                connection.outputStream.use { it.write(request.body.toByteArray()) }
-            }
+            (request.bytes ?: request.body?.toByteArray())?.let { connection.write(it, request.onProgress) }
             val status = connection.responseCode
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
             val fields = connection.headerFields.filterKeys { it != null }.mapKeys { it.key.lowercase() }
@@ -79,7 +80,22 @@ class HttpTransport(private val cookies: CookieJar = CookieJar()) : Transport {
         }
     }
 
+    private fun HttpURLConnection.write(body: ByteArray, onProgress: ((Float) -> Unit)?) {
+        doOutput = true
+        if (onProgress == null) return outputStream.use { it.write(body) }
+        // Otherwise all of it is collected first, and sent only at the end.
+        setFixedLengthStreamingMode(body.size)
+        outputStream.use {
+            for (start in body.indices step CHUNK) {
+                val size = minOf(CHUNK, body.size - start)
+                it.write(body, start, size)
+                onProgress((start + size).toFloat() / body.size)
+            }
+        }
+    }
+
     private companion object {
+        const val CHUNK = 65536
         const val MAX_REDIRECTS = 10
         val REDIRECTS = setOf(301, 302, 303, 307, 308)
     }

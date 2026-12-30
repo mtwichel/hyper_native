@@ -276,7 +276,7 @@ public final class HyperApp {
     for (element, _, key) in fields(in: content) {
       let isSent = savesItself(element)
       let value = value(of: element, on: screen)
-      if !isSent, element["kind"] != "password", element.tag != "hidden", value != screen.loadedInput[key] { input[key] = value }
+      if !isSent, element["kind"] != "password", !["hidden", "file-field"].contains(element.tag), value != screen.loadedInput[key] { input[key] = value }
     }
     return input
   }
@@ -448,6 +448,7 @@ public final class HyperApp {
     _ root: Element, on screen: Screen, from origin: Screen.Origin, asOf start: Int, isLoad: Bool
   ) {
     var drafts: [Int: String] = [:]
+    var files: [String: PickedFile] = [:]
     if isLoad, let old = screen.content {
       let typed = fields(in: old).compactMap { field -> (String, String)? in
         // An input that saves itself has nothing to keep once the server has answered.
@@ -456,6 +457,7 @@ public final class HyperApp {
       }
       let byKey = Dictionary(typed, uniquingKeysWith: { first, _ in first })
       for field in fields(in: root) { drafts[field.element.uid] = byKey[field.key] }
+      files = self.files(on: screen).filter { byKey[$0.key] != nil }
     }
     if screen.content == nil {
       for field in fields(in: root) { drafts[field.element.uid] = screen.restoredInput[field.key] }
@@ -464,6 +466,7 @@ public final class HyperApp {
     }
     screen.drafts = drafts
     screen.content = root
+    keep(files, on: screen)
     screen.isUntouched = true
     screen.phase = .loaded
     if isLoad {
@@ -664,10 +667,10 @@ public final class HyperApp {
     }
 
     let values = submitted(by: source, on: screen)
-    var body: String?
-    if method != "GET" {
-      body = FormEncoding.encode(values)
-    } else if !values.isEmpty {
+    // While a form is filled in, the names of its files are enough.
+    let withFiles = method == "GET" || (replacesEarlier && source.tag == "form")
+      ? [] : fields(in: source).map(\.element).filter { $0.tag == "file-field" }
+    if method == "GET", !values.isEmpty {
       url = url.adding(query: FormEncoding.encode(values))
     }
 
@@ -680,10 +683,24 @@ public final class HyperApp {
 
     if !replacesEarlier, screen.busy.contains(element.uid) { return }
     screen.busy.insert(element.uid)
-    defer { screen.busy.remove(element.uid) }
+    defer {
+      screen.busy.remove(element.uid)
+      for field in withFiles { screen.progress[field.uid] = nil }
+    }
     let start = changeCount
     let sent = entered(on: screen)
     do {
+      var body = method == "GET" ? nil : RequestBody.form(values)
+      if !withFiles.isEmpty {
+        body = try await .multipart(parts(of: source, on: screen))
+        let chosen = withFiles.filter { screen.files[$0.uid] != nil }
+        body?.onProgress = { sent in
+          Task { @MainActor in
+            guard screen.busy.contains(element.uid) else { return }
+            for field in chosen { screen.progress[field.uid] = sent }
+          }
+        }
+      }
       let (data, response) = try await send(method, url, kind: "fragment", body: body)
       if method != "GET", response.statusCode < 400 {
         cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url)
@@ -711,7 +728,9 @@ public final class HyperApp {
     var content: [Element] = []
     var newScreen: Element?
     var isNothing = false
+    let files = response.statusCode < 400 && sent == nil ? [:] : files(on: screen)
 
+    if response.statusCode == 413, !response.isMarkup { throw TooLarge() }
     if data.isEmpty {
       guard response.statusCode < 400 else { throw URLError(.badServerResponse) }
     } else {
@@ -766,6 +785,7 @@ public final class HyperApp {
     }
 
     if let typed { keep(typed, on: screen) }
+    keep(files, on: screen)
 
     // 3. Navigation: close, tab, open.
     if let scope = response.value(forHTTPHeaderField: "Nav-Close").flatMap(CloseScope.init) {
@@ -870,12 +890,12 @@ public final class HyperApp {
     screen.drafts[element.uid] ?? initialValue(of: element)
   }
 
-  private func initialValue(of element: Element) -> String {
+  func initialValue(of element: Element) -> String {
     element["value"] ?? inputs[element.tag]?(element) ?? ""
   }
 
   /// Every input, with a key that is the same after the server sends the form again.
-  private func fields(in root: Element, form: String = "") -> [(element: Element, name: String, key: String)] {
+  func fields(in root: Element, form: String = "") -> [(element: Element, name: String, key: String)] {
     var found: [(element: Element, name: String, key: String)] = []
     if inputs[root.tag] != nil, let name = root["name"] {
       found.append((root, name, "\(form)/\(name)"))
@@ -952,7 +972,7 @@ public final class HyperApp {
   }
 
   private func send(
-    _ method: String, _ url: URL, kind: String, body: String? = nil, etag: String? = nil
+    _ method: String, _ url: URL, kind: String, body: RequestBody? = nil, etag: String? = nil
   ) async throws -> (Data, HTTPURLResponse) {
     var request = URLRequest(url: url)
     request.httpMethod = method
@@ -961,8 +981,8 @@ public final class HyperApp {
     request.setValue("ios", forHTTPHeaderField: "Hyper-Platform")
     request.setValue(catalogs, forHTTPHeaderField: "Hyper-Catalogs")
     if let body {
-      request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-      request.httpBody = Data(body.utf8)
+      request.setValue(body.type, forHTTPHeaderField: "Content-Type")
+      request.httpBody = body.data
     }
     request.setValue(etag, forHTTPHeaderField: "If-None-Match")
     let token: String?
@@ -975,11 +995,11 @@ public final class HyperApp {
     if token == nil, cache.hasToken { cache.clear() }
     sentToken = token != nil
     request.setValue(token.map { "Bearer \($0)" }, forHTTPHeaderField: "Authorization")
-    var (data, response) = try await transport.send(request)
+    var (data, response) = try await transport.send(request, onProgress: body?.onProgress)
     if response.statusCode == 401, let new = await newToken(), new != token {
       sentToken = true
       request.setValue("Bearer \(new)", forHTTPHeaderField: "Authorization")
-      (data, response) = try await transport.send(request)
+      (data, response) = try await transport.send(request, onProgress: body?.onProgress)
     }
     // A redirect may have led away from the app's own server.
     if let final = response.url, resolve(final.absoluteString, from: home) == nil {
@@ -1000,7 +1020,7 @@ public final class HyperApp {
 
   /// Markup is used whatever its status. Other bodies, such as a proxy's error page, are not.
   private func document(_ data: Data, _ response: HTTPURLResponse) throws -> Element {
-    guard response.mimeType == "application/vnd.hyper+xml" else {
+    guard response.isMarkup else {
       // A page that isn't from this server, such as a hotel's sign-in page.
       if response.statusCode < 400 { throw Outage() }
       throw URLError(.badServerResponse)
@@ -1010,6 +1030,7 @@ public final class HyperApp {
 
   private func describe(_ error: any Error) -> String {
     if let cause = (error as? Outage)?.cause { return describe(cause) }
+    if error is TooLarge { return "That is too large to send." }
     if let error = error as? Element.ParseError {
       log.error("\(error.message, privacy: .public)")
       #if DEBUG
@@ -1033,6 +1054,10 @@ extension Element {
     copy.children = []
     return copy
   }
+}
+
+extension HTTPURLResponse {
+  fileprivate var isMarkup: Bool { mimeType == "application/vnd.hyper+xml" }
 }
 
 extension URL {

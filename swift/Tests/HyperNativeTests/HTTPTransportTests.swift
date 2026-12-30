@@ -85,4 +85,19 @@ private final class LocalServer: @unchecked Sendable {
     await #expect(throws: URLError.self) { try await send("GET", "http://127.0.0.1:\(server.port)/away") }
     #expect(server.requests.count == 1)
   }
+
+  @Test func itTellsHowMuchOfAFileHasBeenSent() async throws {
+    let server = LocalServer()
+    await server.start()
+    defer { server.stop() }
+    var request = URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/me")!)
+    request.httpMethod = "POST"
+    request.httpBody = Data(repeating: 97, count: 300_000)
+    let (parts, progress) = AsyncStream.makeStream(of: Double.self)
+    _ = try await transport.send(request) { progress.yield($0) }
+    progress.finish()
+    var last = 0.0
+    for await part in parts { last = part }
+    #expect(last == 1)
+  }
 }

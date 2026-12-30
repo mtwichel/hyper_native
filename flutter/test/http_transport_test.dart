@@ -61,4 +61,14 @@ void main() {
   });
 
   test('redirects end', () => expectLater(send('GET', '/loop'), throwsA(isA<RedirectException>())));
+
+  test('it sends files, and tells how much has been sent', () async {
+    final progress = <double>[];
+    final url = Uri.parse('$base/me');
+    final bytes = List.filled(300000, 97);
+    await transport.send(Request('POST', url, {}, null, bytes: bytes, onProgress: progress.add));
+    expect(requests.single, 'POST /me ${'a' * 300000} [null] [null]');
+    expect(progress.length, greaterThan(1));
+    expect(progress.last, 1);
+  });
 }

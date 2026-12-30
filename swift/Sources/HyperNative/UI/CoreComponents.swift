@@ -72,6 +72,7 @@
       input("text-field") { TextFieldView(node: $0) }
       input("text-area") { TextFieldView(node: $0, isArea: true) }
       input("date-field") { DateFieldView(node: $0) }
+      input("file-field") { FileFieldView(node: $0) }
       input("toggle", default: { _ in "false" }) { node in
         Toggle(
           isOn: Binding {

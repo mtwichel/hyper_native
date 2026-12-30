@@ -33,6 +33,10 @@ public final class Screen: Identifiable, Hashable {
 
   /// What the user entered, by the input's `uid`.
   var drafts: [Int: String] = [:]
+  /// The files the user chose, by the input's `uid`. Its draft is the file's name.
+  var files: [Int: PickedFile] = [:]
+  /// How much of them has been sent, from 0 to 1, by the input's `uid`.
+  var progress: [Int: Double] = [:]
   /// Input from before the app was restored, by field key, until the inputs arrive.
   @ObservationIgnored var restoredInput: [String: String] = [:]
   /// What the inputs held when the screen loaded, by field key.

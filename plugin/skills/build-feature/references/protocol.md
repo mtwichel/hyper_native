@@ -147,6 +147,26 @@ send and where the answer goes. A button with its own `get`, `post`, `put`, `pat
 values from the form: then its own `open`, `target` and `swap` count, and none of the form's. That is for
 a form with two buttons. `trigger`, `close` and `include` do nothing on a submit button.
 
+### Files
+
+```xml
+<form post="/receipts">
+  <file-field name="photo" label="Receipt" accept="image/*,application/pdf" max-size="5000000"/>
+</form>
+```
+
+A `<file-field>` opens the device's own picker, for the photo library or for files. `accept` lists types and
+endings, as in HTML, and `max-size` is in bytes. The client refuses a larger file at once, with a message. `value` is only
+text to show before the user chooses, such as the name of the file that the server has.
+
+A form with one is sent as `multipart/form-data`, whether a file was chosen or not. A field without a file is left
+out. The file itself goes only with a request that submits the form or saves that one input. The requests
+in the next section, and any `get`, have just its name. While it is sent, the input shows how far it is.
+
+The file stays chosen when an answer with an error, or a refresh, replaces the input. It is never
+kept with unsent input after the app closes, so the user has to choose it again. If the whole request is too large for the server, the status is 413, and
+the client has a message for one without markup.
+
 ### Forms that answer while they are filled in
 
 An end time may follow from the start, or a price from the size. There are two ways to ask the server:
@@ -566,7 +586,7 @@ registered for it. The `core` catalog has these.
 - **Layout**: `column` `row` `card` `list` `section` `spacer` `divider`
 - **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
-- **Input**: `form` `hidden` `text-field` `text-area` `date-field` `toggle` `picker` `multi-picker` `stepper`
+- **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
 
 A `column` aligns what is in it, and also the lines of each `text` in it, to its `align`: `leading`
 (the default), `center` or `trailing`. The nearest `column`, `section`, `card` or `banner` counts, and all but the first are always leading.
