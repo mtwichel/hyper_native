@@ -86,6 +86,9 @@ registry.input("star-rating", starRating, () => "0");   // node.value, and node.
 registry.icon("plane", "M21,16v-2l-8,-5V3.5…");          // 24 by 24 path data
 ```
 
+An image or font of the app's own goes in `web/`, with nothing to set up: `import logo from "./logo.png"`
+gives its address for an `<img>`, and `url("./brand.woff2")` works in `app.css`.
+
 It is drawn anew after every change. To animate, or to keep focus inside it, return
 `{ element, update }`: `update` then changes that same element, and `node` always holds what is
 current. The same works for React, Vue or Lit: render in `update`, and unmount in `remove`. Use the

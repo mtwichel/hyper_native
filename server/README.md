@@ -13,7 +13,8 @@ await app.listen(4100);
 ```
 
 `app.use(web({ folder }))`, from `hyper-native/web`, also serves a
-[web client](https://github.com/mtwichel/hyper_native/tree/main/web) from the same addresses.
+[web client](https://github.com/mtwichel/hyper_native/tree/main/web) from the same addresses. It knows the
+usual types of image and font. For another, add `types: { ".mp3": "audio/mpeg" }`.
 
 `reply(markup, { cookies: { session: { value, maxAge } } })` sets a cookie, and `null` deletes one.
 `new HyperServer({ auth })` asks for a user on every route except those added to `app.public`.
