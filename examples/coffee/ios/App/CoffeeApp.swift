@@ -8,8 +8,7 @@ struct CoffeeApp: App {
 
   var body: some Scene {
     WindowGroup {
-      HyperView(url: URL(string: server)!, registry: .coffee)
-        .tint(.brown)
+      HyperView(url: URL(string: server)!, registry: .coffee, theme: Theme(accent: .brown))
     }
   }
 }
