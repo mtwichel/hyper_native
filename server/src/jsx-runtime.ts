@@ -138,6 +138,15 @@ export namespace JSX {
     form: Control;
     "text-field": Field & TextHints & { kind?: "text" | "email" | "number" | "password" | "code" | "url" | "username" };
     "text-area": Field & TextHints & { "min-lines"?: number; "max-lines"?: number };
+    /** Values are local, such as `2027-01-10`, `18:00` or `2027-01-10T18:00`. The time zone is up to the server. */
+    "date-field": Field & {
+      kind?: "date" | "time" | "datetime";
+      value?: string;
+      min?: string;
+      max?: string;
+      placeholder?: string;
+      clearable?: boolean;
+    };
     toggle: Field & { value?: boolean };
     picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
     option: { value: string; label: string };

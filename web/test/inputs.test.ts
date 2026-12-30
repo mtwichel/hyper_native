@@ -89,3 +89,24 @@ test("autofocus moves the focus once", async () => {
   await wait(20);
   assert.equal((document.activeElement as HTMLInputElement).name, "a");
 });
+
+test("a date field sends local values, saves itself, and stays within its limits", async () => {
+  server.on("PUT /when", "", { status: 204 });
+  await open(`<date-field name="a" label="Day" value="2027-01-10"/><date-field name="b" kind="time" clearable="true" value="18:00"/>
+    <date-field name="c" kind="datetime" min="2027-01-10T08:00" max="2027-01-10T18:00" put="/when"/>`);
+  const [day, time, both] = all<HTMLInputElement>("input");
+  assert.deepEqual([day.type, time.type, both.type], ["date", "time", "datetime-local"]);
+  assert.deepEqual([day.required, time.required], [true, false]);
+  type(day, "0002-02-01");
+  type(time, "");
+  type(both, "2027-01-10T17:30");
+  await wait(550);
+  assert.deepEqual(server.requests.filter((each) => each.startsWith("PUT")), ["PUT /when c=2027-01-10T17%3A30"]);
+  type(both, "2027-01-11T09:00");
+  both.dispatchEvent(new Event("blur"));
+  assert.equal(both.value, "2027-01-10T18:00");
+  await wait(20);
+  assert.equal(server.requests.at(-1), "PUT /when c=2027-01-10T18%3A00");
+  // Half a year was typed, so the last whole date counts.
+  assert.equal(await send(), "POST /send a=2027-01-10&b=&c=2027-01-10T18%3A00");
+});

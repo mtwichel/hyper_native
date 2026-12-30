@@ -1,3 +1,4 @@
+import { dateField } from "./date-field.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 import { focusFirst, setHints } from "./text-hints.ts";
@@ -13,7 +14,7 @@ function setValue(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElem
 }
 
 /** What is wrong with an input, read aloud with it. */
-function errorText(node: Node, field: HTMLElement) {
+export function errorText(node: Node, field: HTMLElement) {
   const element = h("p", { class: "h-error", id: newId() });
   const update = () => {
     const error = node.string("error");
@@ -174,6 +175,7 @@ export function registerInputs(registry: Registry) {
     .input("search", search)
     .input("text-field", textInput(false))
     .input("text-area", textInput(true))
+    .input("date-field", dateField)
     .input("toggle", toggle, () => "false")
     .input("picker", picker, (picker) => picker.children.find((child) => child.tag === "option")?.get("value") ?? "")
     .input("stepper", stepper, (stepper) => stepper.get("min") ?? "0");

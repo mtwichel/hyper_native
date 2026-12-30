@@ -133,6 +133,7 @@ internal fun Registry.registerCore() {
     component("form") { it.Children() }
     input("text-field") { TextFieldView(it) }
     input("text-area") { TextFieldView(it, isArea = true) }
+    input("date-field") { DateFieldView(it) }
     input("toggle", default = { "false" }) { ToggleView(it) }
     input("picker", default = { picker -> picker.children.find { it.tag == "option" }?.get("value").orEmpty() }) { PickerView(it) }
     input("stepper", default = { it["min"] ?: "0" }) { StepperView(it) }

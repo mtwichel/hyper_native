@@ -166,6 +166,27 @@ kind it doesn't know as `text`. A `text-area` has no kind, but takes the rest of
 | `autocapitalize` | `none`, `sentences`, `words` or `characters`. `sentences` for `text`, and `none` for every other kind. |
 | `autocorrect` | `on` or `off`. `on` for `text`, and `off` for every other kind. |
 
+### Dates and times
+
+```xml
+<date-field name="pickup" label="Pick up" kind="datetime" min="2027-01-10T08:00" max="2027-01-31T18:00"/>
+```
+
+A `date-field` opens the platform's own picker, in the device's language and with its 12 or 24 hours.
+
+| `kind` | `value`, `min`, `max`, and what is sent |
+| --- | --- |
+| `date` (default) | `2027-01-10` |
+| `time` | `18:00` |
+| `datetime` | `2027-01-10T18:00` |
+
+That is always the form, whatever the user sees. **Values are local and have no time zone.** The client doesn't know
+which one is meant: the user's, the shop's or the airport's. The server does, so it applies the time zone.
+
+Not every picker can stop at `min` and `max`, so a client changes what lies outside them to the closest of the two. The server
+must still check. With no `value` nothing is chosen, an empty value is sent, and the field says `placeholder`, or
+"Choose". With `clearable="true"` the user can return to that. In a browser, the browser's own field says what is missing.
+
 ## Where a response goes
 
 1. **`<update>`s apply everywhere.** A web page is alone; a native app keeps every screen
@@ -456,7 +477,7 @@ registered for it. The `core` catalog has these.
 - **Layout**: `column` `row` `list` `section` `spacer` `divider`
 - **Content**: `text` `icon` `image` `item` `badge` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
-- **Input**: `form` `text-field` `text-area` `toggle` `picker` `stepper`
+- **Input**: `form` `text-field` `text-area` `date-field` `toggle` `picker` `stepper`
 
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen

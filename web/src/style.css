@@ -270,6 +270,7 @@
   .h-input[aria-invalid] { border-color: var(--hyper-danger); }
   .h-app .h-error { margin-top: 6px; font-size: 14px; color: var(--hyper-danger); }
   .h-select { width: auto; max-width: 60%; min-height: 36px; padding: 4px 8px; }
+  .h-app .h-date { width: auto; max-width: 65%; min-height: 36px; padding: 4px 8px; }
   .h-switch {
     appearance: none; flex: none; width: 46px; height: 28px; margin: 0; border-radius: 14px; cursor: pointer; transition: background .15s;
     background: color-mix(in srgb, var(--hyper-text) 24%, transparent);

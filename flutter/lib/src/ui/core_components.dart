@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'buttons.dart';
+import 'date_field.dart';
 import 'element_view.dart';
 import 'inputs.dart';
 import 'list_view.dart';
@@ -117,6 +118,7 @@ void registerCore(Registry registry) {
     )
     ..input('text-field', (context, node) => TextFieldView(node))
     ..input('text-area', (context, node) => TextFieldView(node, isArea: true))
+    ..input('date-field', (context, node) => DateFieldView(node))
     ..input('toggle', initial: (_) => 'false', (context, node) => ToggleView(node))
     ..input(
       'picker',

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
+import 'package:hyper_native/src/core/local_date.dart';
 import 'package:hyper_native/src/ui/text_hints.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
@@ -85,5 +86,43 @@ void main() {
     expect(cut('xabc', old: 'abc'), 'abc');
     expect(cut('abcd', old: 'abcde'), 'abcd');
     expect(cut('ab\u{1F600}'), 'ab');
+  });
+
+  testWidgets('a date field asks for the date, then the time, and saves itself', (tester) async {
+    tester.platformDispatcher
+      ..localesTestValue = const [Locale('de')]
+      ..alwaysUse24HourFormatTestValue = true;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    server.on('PUT /when', '', status: 204);
+    await pump(tester, '''
+      <date-field name="when" label="Pick up" kind="datetime" value="2027-01-10T18:00"
+        min="2027-01-05T08:00" max="2027-01-20T17:00" put="/when"/>
+      <date-field name="day" label="Day" clearable="true" value="2027-03-01"/>''');
+    // Not "Mar", as in English.
+    expect(find.textContaining('März'), findsOneWidget);
+    await tester.tap(find.text('Pick up'));
+    await tester.pumpAndSettle();
+    expect(find.text('Abbrechen'), findsOneWidget);
+    await tester.tap(find.text('20'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    // The time was too late for the last day.
+    expect(server.requests.last, 'PUT /when when=2027-01-20T17%3A00');
+    await tester.tap(find.byTooltip('Clear Day'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose'), findsOneWidget);
+  });
+
+  test('local dates and times', () {
+    expect(DateKind.date.format(DateKind.date.parse('2028-02-29')!), '2028-02-29');
+    expect(DateKind.time.format(DateKind.time.parse('08:05:30')!), '08:05');
+    expect(DateKind.datetime.format(DateKind.datetime.parse('2027-01-10T18:00')!), '2027-01-10T18:00');
+    for (final text in ['2027-02-30', '10/01/2027', '', '2027-01-10T18:00', null]) {
+      expect(DateKind.date.parse(text), isNull);
+    }
+    expect(DateKind.time.parse('24:00'), isNull);
+    expect(DateKind.of('nope'), DateKind.date);
   });
 }
