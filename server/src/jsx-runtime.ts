@@ -81,9 +81,10 @@ export namespace JSX {
 
   /** The core catalog. Add your own components by merging into this interface. */
   export interface IntrinsicElements {
-    app: { href?: string; children?: Child };
+    app: { href?: string; start?: string; children?: Child };
     tab: { id: string; title: string; icon: string; href: string; badge?: string | number };
-    screen: { title?: string; "title-display"?: "large" | "inline"; children?: Child };
+    /** `tab` is the id of the tab that the screen belongs to, when it is opened by its address. */
+    screen: { title?: string; "title-display"?: "large" | "inline"; tab?: string; children?: Child };
     toolbar: { id?: string; children?: Child };
     search: Control & { name: string; placeholder?: string };
     response: { children?: Child };

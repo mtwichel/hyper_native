@@ -56,7 +56,7 @@ export class BrowserHistory {
   private isOpen({ tab, layers }: Place) {
     const top = layers.at(-1)!;
     if (layers.length === 1 && top.screens.length === 1) return tab ? this.app.tabs.some(({ id }) => id === tab) : !!this.app.single;
-    return this.app.isLive(top.screens.at(-1)!.key);
+    return this.app.isLive(top.screens.at(-1)!.key, tab);
   }
 
   private onMove() {

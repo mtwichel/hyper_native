@@ -51,8 +51,8 @@ export class HyperApp {
 
   private options: AppOptions;
   private saved?: string;
-  /** A page that was opened with an address, until someone is signed in who may see it. */
-  private link?: URL;
+  /** An address to open, until the server has answered it with something else than a way to sign in. */
+  private link?: { url: URL; isRefused: boolean };
   private delays = new Map<number, ReturnType<typeof setTimeout>>();
   private changes = new Map<number, number>();
   /** How many changes the server has reported, and the latest one of each cache group. */
@@ -108,7 +108,8 @@ export class HyperApp {
    */
   async start({ restoring, link }: { restoring?: string | null; link?: URL } = {}) {
     this.saved = restoring ?? this.saved;
-    this.link = link ?? this.link;
+    const waiting = link ?? this.resolve(this.readSaved()?.link, this.options.home);
+    if (waiting) this.link = { url: waiting, isRefused: false };
     this.shellError = undefined;
     this.changed();
     try {
@@ -128,6 +129,8 @@ export class HyperApp {
   private isReplaced = false;
 
   private async replace(shell: HyperElement, response: Response) {
+    // Going back must not show what someone saw before they signed in or out.
+    for (const { key } of [...this.liveScreens, ...this.closed.values()]) this.done.add(key);
     this.closed.clear();
     this.build(shell, response);
     this.isReplaced = true;
@@ -155,30 +158,44 @@ export class HyperApp {
       return [];
     });
     this.selectedTab = (this.tabs.find((tab) => tab.id === restoring?.tab) ?? this.tabs[0])?.id ?? "";
-    if (status < 400) {
-      if (this.link && !restoring) this.follow(this.link);
-      this.link = undefined;
-    }
+    const start = this.resolve(shell.get("start"), base);
+    // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
+    if (this.link && (status < 400 || !this.link.isRefused)) this.follow(this.link.url);
+    else if (start && !this.link && !restoring) this.follow(start);
     this.changed();
   }
 
   /** Shows the screen at an address: in the tab that starts there, or on top of the closest one. */
   private follow(link: URL) {
-    const address = (url: URL) => url.pathname + url.search;
-    if (address(link) === address(this.options.home)) return;
-    let layer = this.single;
-    if (!layer) {
-      const closeness = ({ url }: AppTab) =>
-        address(url) === address(link) ? Infinity : link.pathname.startsWith(url.pathname.replace(/\/?$/, "/")) ? url.pathname.length : 0;
-      const tab = this.tabs.reduce<AppTab | undefined>((best, tab) => (best && closeness(best) >= closeness(tab) ? best : tab), undefined);
-      if (!tab) return;
-      this.selectedTab = tab.id;
-      layer = tab.layer;
+    if (isSame(link, this.options.home)) return (this.link = undefined);
+    const closeness = ({ url }: AppTab) =>
+      isSame(url, link) ? Infinity : link.pathname.startsWith(url.pathname.replace(/\/?$/, "/")) ? url.pathname.length : 0;
+    const selected = this.tabs.find((tab) => tab.id === this.selectedTab);
+    const tab = this.tabs.reduce((best, tab) => (best && closeness(best) >= closeness(tab) ? best : tab), selected);
+    const layer = this.single ?? tab?.layer;
+    if (!layer) return;
+    if (tab) this.selectedTab = tab.id;
+    if (isSame(tab?.url ?? layer.root.url, link)) {
+      layer.path = [];
+      layer.presented = undefined;
+    } else if (!isSame(layer.top.visibleScreen.url, link)) {
+      const screen = new Screen(link);
+      screen.isLinked = true;
+      layer.top.path = [...layer.top.path, screen];
     }
-    if (address(layer.root.url) === address(link)) return;
-    const screen = new Screen(link);
-    screen.isLinked = true;
-    layer.path = [screen];
+  }
+
+  /** Moves a screen that was opened by its address to the tab that the server says it belongs to. */
+  private move(screen: Screen, id: string | undefined) {
+    const tab = this.tabs.find((tab) => tab.id === id);
+    const layer = this.layerOf(screen);
+    if (!tab || !layer?.path.includes(screen) || tab.layer.stack.includes(layer)) return;
+    const isVisible = screen === this.visibleScreen;
+    this.navigate(() => {
+      layer.path = layer.path.filter((each) => each !== screen);
+      tab.layer.top.path = [...tab.layer.top.path, screen];
+      if (isVisible) this.selectedTab = tab.id;
+    });
   }
 
   /**
@@ -212,11 +229,15 @@ export class HyperApp {
       this.changed();
     }
     try {
+      const isLink = this.link && isSame(this.link.url, screen.url);
       const response = await this.send("GET", screen.url, "screen");
       if (load !== screen.latestLoad) return;
+      if (isLink && response.status !== 401 && !outages.includes(response.status)) this.link = undefined;
       if (isRefresh && outages.includes(response.status)) throw new OutageError(`Status ${response.status}`);
       const root = this.document(response);
-      if (root.tag === "app" && !this.isReplaced) {
+      const isRefused = isLink && root.tag === "app" && response.status === 401;
+      if (isRefused) this.link = { url: screen.url, isRefused };
+      if (root.tag === "app" && (isRefused || !this.isReplaced)) {
         // An older screen may still be loading when the user has already signed in again.
         if (this.layerOf(screen)) await this.replace(root, response);
         return;
@@ -224,6 +245,7 @@ export class HyperApp {
       if (root.tag !== "screen") throw new ProtocolError(`${screen.url} answered with <${root.tag}>, not a <screen>.`);
       if (isRefresh && response.status >= 400) throw new Error(`Status ${response.status}`);
       screen.url = response.url;
+      if (screen.isLinked && !isRefresh) this.move(screen, root.get("tab"));
       this.display(root, screen, response, start, true);
       // Something changed on the way here.
       if (screen.isStale && screen === this.visibleScreen) return await this.load(screen);
@@ -295,7 +317,7 @@ export class HyperApp {
       presented: layer.presented && saved(layer.presented, null),
     });
     const layers = this.single ? [saved(this.single, null)] : this.tabs.map((tab) => saved(tab.layer, tab.id));
-    return JSON.stringify({ tab: this.selectedTab, layers });
+    return JSON.stringify({ tab: this.selectedTab, layers, link: this.link?.url.href });
   }
 
   /** Input the server does not have. Passwords are never saved. */
@@ -358,8 +380,10 @@ export class HyperApp {
     };
   }
 
-  isLive(key: string) {
-    return this.liveScreens.some((screen) => screen.key === key);
+  /** Whether a screen is still there, in the same tab. */
+  isLive(key: string, id: string) {
+    const base = this.single ?? this.tabs.find((tab) => tab.id === id)?.layer;
+    return !!base?.stack.some((layer) => layer.screens.some((screen) => screen.key === key));
   }
   isDone(key: string) {
     return this.done.has(key);
@@ -688,8 +712,8 @@ export class HyperApp {
   // Requests
 
   /** Undefined for anything outside the app's own origin. */
-  resolve(address: string | undefined, base: URL): URL | undefined {
-    const url = address === undefined ? null : URL.parse(address, base);
+  resolve(address: unknown, base: URL): URL | undefined {
+    const url = typeof address === "string" ? URL.parse(address, base) : null;
     return url?.origin === this.options.home.origin ? url : undefined;
   }
 
@@ -751,6 +775,9 @@ export class HyperApp {
 /** The server was reached, but can't do its work now. */
 class OutageError extends Error {}
 const isOutage = (error: unknown) => error instanceof OutageError || error instanceof UnreachableError;
+
+/** Whether two addresses on this server have the same screen. */
+const isSame = (a: URL, b: URL) => a.pathname + a.search === b.pathname + b.search;
 
 /** A `<response>` may hold others, so servers can compose them. */
 function flatten(elements: readonly HyperElement[], updates: HyperElement[], content: HyperElement[]) {

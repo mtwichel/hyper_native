@@ -9,9 +9,9 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 
 | Tag | Attributes |
 | --- | --- |
-| `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. |
+| `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. `start` is a screen to begin with, such as a welcome. |
 | `tab` | `id`, `title`, `icon`, `href`, `badge`. Use two to five. |
-| `screen` | `title`, `title-display` (`large`, `inline`) |
+| `screen` | `title`, `title-display` (`large`, `inline`), `tab` (the id of its tab, for when it is opened by its address) |
 | `toolbar` | Holds `button`s and `menu`s with a `placement` |
 | `search` * | `name`, `placeholder` |
 | `response`, `update`, `fallback` | See the protocol |

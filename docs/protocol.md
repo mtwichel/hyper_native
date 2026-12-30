@@ -50,6 +50,10 @@ The root element of a response says what it is.
 Each tab owns a stack whose first screen is its `href`, loaded when the tab is first
 shown. For an app with no tabs, use `<app href="/home"/>`.
 
+The first tab is the one that shows. To begin somewhere else, such as with a welcome after signing in, name
+the screen: `<app start="/welcome">`. It opens as [an address](#opening-an-address) does. It is left out when
+there is something better to show: an address that was opened, or the place that the user returns to.
+
 ### A screen
 
 ```xml
@@ -210,23 +214,35 @@ sees them.
 HTTP redirects work as in a browser, but only within the app's own origin. A screen's URL is
 the last one in the chain. After anything but a `get`, use 303, which always becomes a `get`.
 
+### Opening an address
+
+Every screen has a URL, so an address can open one directly.
+
+- The address of a tab selects that tab. Any other screen is pushed in the tab whose `href` is the closest one
+  above it, or else in the tab that is showing, which is the first one when the app has just opened.
+- The screen can name another tab: `<screen title="Receipt" tab="orders">`. That moves it there when it arrives.
+  It counts only for a screen that was opened by its address, and not for one that the user got to by themselves.
+- **The server decides who may see it.** An answer other than a 401 is shown, also to someone who is signed out,
+  so a public address such as `/sign-up` just works. After a 401 with an `<app>`, the address waits, and opens once an
+  `<app>` arrives without an error, which is what signing in answers.
+- An address that has been shown is done. After signing in at `/sign-in` or `/sign-up`, the user therefore gets the first tab, or the
+  `start` of the new `<app>`.
+
 ## In a browser
 
 The web client follows the same rules, and adds what people expect of a web page.
 
 **Every screen has its own address**, the same one that its markup has. A server that has a web client
 answers a request that accepts `text/html` with the page, whatever the address, and the page then asks for
-the `<app>` and the screen. Both answers need `Vary: Accept`. Opening an address selects the tab
-that starts there. Any other screen is pushed in the tab whose `href` is the closest one above it, or
-else in the first tab. The address of a sheet opens as an ordinary screen, and
-`close="sheet"` then closes that screen. If the `<app>` came with a 401, the address waits until the user has signed in.
+the `<app>` and the screen. Both answers need `Vary: Accept`. The rest is as for [any address](#opening-an-address).
+The address of a sheet opens as an ordinary screen, and `close="sheet"` then closes that screen.
 
 **Anything that opens a screen is a link**, so it can be opened in a new tab or copied. This is one more
 reason why a `get` must never change anything.
 
 **The browser's back button closes** what was opened last: a screen, a sheet, or a change of tab. The
 forward button opens it again. The app's own back button and the browser's do the same. A screen that the server closed with
-`Nav-Close`, such as a form that was sent, is skipped both ways.
+`Nav-Close`, such as a form that was sent, is skipped both ways. So is everything from before the user signed in or out.
 
 **Reloading the page is the refresh.** The user returns to the same place, with what they had
 typed, as in [Reopening](#reopening). That lasts until they close the browser's tab.
