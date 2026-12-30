@@ -1,5 +1,6 @@
 import type { HyperElement } from "../core/element.ts";
 import { h, setAttribute, setText } from "./dom.ts";
+import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
 import { menuButton } from "./menu.ts";
 import type { Component, Node, Registry } from "./registry.ts";
@@ -97,24 +98,6 @@ const text: Component = (node) => {
   if (node.element.children.length) node.fillInline(element);
   else element.textContent = node.text;
   return element;
-};
-
-const image: Component = (node) => {
-  const picture = h("img", { loading: "lazy", decoding: "async" });
-  const element = h("div", { class: "h-image" }, picture);
-  // Without a picture, the box is a placeholder.
-  picture.onload = () => (picture.hidden = false);
-  picture.onerror = () => (picture.hidden = true);
-  const update = () => {
-    const ratio = node.number("ratio") ?? 1;
-    element.style.aspectRatio = String(ratio > 0 ? ratio : 1);
-    picture.alt = node.string("label") ?? "";
-    const source = node.url("src")?.href;
-    if (picture.getAttribute("src") !== (source ?? null)) setAttribute(picture, "src", source);
-    if (!source) picture.hidden = true;
-  };
-  update();
-  return { element, update };
 };
 
 const spinner = () => h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });

@@ -190,8 +190,21 @@
   .h-tone-danger { color: var(--hyper-danger); }
   .h-icon-small .h-icon { width: 16px; height: 16px; }
   .h-icon-large .h-icon { width: 56px; height: 56px; }
-  .h-image { width: 100%; overflow: hidden; background: color-mix(in srgb, var(--hyper-text) 8%, transparent); }
+  .h-image { position: relative; width: 100%; overflow: hidden; background: color-mix(in srgb, var(--hyper-text) 8%, transparent); }
   .h-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .h-image.h-loaded { background: none; }
+  .h-image.h-contain img { object-fit: contain; }
+  .h-image.h-circle { border-radius: 50%; }
+  .h-image.h-rounded { border-radius: var(--hyper-radius); }
+  /* Not hidden, or a lazy image would never load. */
+  .h-image:not(.h-loaded) img { opacity: 0; }
+  .h-image > .h-icon { position: absolute; inset: 0; margin: auto; color: var(--hyper-muted); }
+  .h-image:not(.h-failed) > .h-icon { display: none; }
+  .h-image-open { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: zoom-in; }
+  .h-app .h-image-open:focus-visible { outline-offset: -3px; }
+  .h-app dialog.h-zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; touch-action: none; }
+  .h-zoom img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; }
+  .h-zoom-close { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); background: var(--hyper-surface) !important; }
   .h-item { display: flex; align-items: center; gap: 14px; }
   .h-item > .h-icon { color: var(--hyper-accent); }
   .h-item-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }

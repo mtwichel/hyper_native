@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'buttons.dart';
 import 'element_view.dart';
+import 'image_view.dart';
 import 'inline_text.dart';
 import 'inputs.dart';
 import 'list_view.dart';
@@ -88,7 +89,7 @@ void registerCore(Registry registry) {
         color: _tone(context, node) ?? Theme.of(context).colorScheme.onSurface,
       ),
     )
-    ..component('image', (context, node) => _RemoteImage(node))
+    ..component('image', (context, node) => ImageView(node))
     ..component('item', (context, node) => _Item(node))
     ..component('badge', (context, node) {
       final color = _tone(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;
@@ -258,31 +259,6 @@ class _Empty extends StatelessWidget {
               slivers: [SliverFillRemaining(hasScrollBody: false, child: content)],
             )
           : content,
-    );
-  }
-}
-
-class _RemoteImage extends StatelessWidget {
-  const _RemoteImage(this.node);
-  final Node node;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = node.url('src');
-    final ratio = node.number('ratio') ?? 1;
-    final placeholder = ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHigh);
-    return AspectRatio(
-      aspectRatio: ratio > 0 ? ratio : 1,
-      child: url == null || !(url.isScheme('http') || url.isScheme('https'))
-          ? placeholder
-          : Image.network(
-              '$url',
-              fit: BoxFit.cover,
-              semanticLabel: node.string('label'),
-              excludeFromSemantics: node.string('label') == null,
-              frameBuilder: (context, child, frame, _) => frame == null ? placeholder : child,
-              errorBuilder: (context, _, _) => placeholder,
-            ),
     );
   }
 }

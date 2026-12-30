@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -41,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,7 +49,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -117,7 +114,7 @@ internal fun Registry.registerCore() {
             Icon(it, contentDescription = null, Modifier.size(size), tint = node.tone() ?: MaterialTheme.colorScheme.onSurface)
         }
     }
-    component("image") { RemoteImage(it) }
+    component("image") { ImageView(it) }
     component("item") { ItemView(it) }
     component("badge") { node ->
         val color = node.tone() ?: MaterialTheme.colorScheme.onSurfaceVariant
@@ -223,27 +220,6 @@ private fun EmptyView(node: Node) {
         Text(node.string("title").orEmpty(), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         node.string("message")?.let {
             Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        }
-    }
-}
-
-@Composable
-private fun RemoteImage(node: Node) {
-    val url = node.string("src")?.let { runCatching { node.screen.url.resolve(it) }.getOrNull() }
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    val image = rememberRemoteImage(url, size)
-    val label = node.string("label")
-    Box(
-        Modifier.fillMaxWidth().aspectRatio(node.float("ratio")?.takeIf { it > 0 } ?: 1f)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .onSizeChanged { size = it }
-            .semantics { if (label != null) contentDescription = label },
-    ) {
-        if (image != null) {
-            androidx.compose.foundation.Image(
-                image, contentDescription = null, Modifier.fillMaxSize(),
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            )
         }
     }
 }

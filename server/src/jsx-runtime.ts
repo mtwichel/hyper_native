@@ -107,7 +107,14 @@ export namespace JSX {
     i: { children?: Child };
     link: Control & { trigger?: "tap" };
     icon: Control & { name: string; size?: "small" | "medium" | "large"; tone?: Tone };
-    image: Control & { src: string; label?: string; ratio?: number };
+    image: Control & {
+      src: string;
+      label?: string;
+      ratio?: number;
+      shape?: "rounded" | "circle";
+      fit?: "cover" | "contain";
+      zoom?: boolean;
+    };
     item: Control & { title: string; subtitle?: string; detail?: string; icon?: string };
     badge: Control & { tone?: Tone };
     progress: Control & { value?: number };

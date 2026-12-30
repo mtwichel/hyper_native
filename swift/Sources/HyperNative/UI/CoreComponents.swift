@@ -33,17 +33,7 @@
           .foregroundStyle(node.tone ?? .primary)
           .accessibilityHidden(true)
       }
-      component("image") { node in
-        AsyncImage(url: node.string("src").flatMap { URL(string: $0, relativeTo: node.screen.url) }) { image in
-          image.resizable().scaledToFill()
-        } placeholder: {
-          Color(.secondarySystemFill)
-        }
-        .aspectRatio(node.double("ratio") ?? 1, contentMode: .fit)
-        .clipped()
-        .accessibilityLabel(node.string("label") ?? "")
-        .accessibilityHidden(node.string("label") == nil)
-      }
+      component("image") { ImageView(node: $0) }
       component("item") { ItemView(node: $0) }
       component("badge") { node in
         Text(node.text)

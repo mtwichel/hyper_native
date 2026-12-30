@@ -448,6 +448,16 @@ there shows only its words. To change a part, replace the whole `text`.
 <text>By continuing you <b>accept</b> the <link get="/terms" open="sheet">Terms</link>.</text>
 ```
 
+An `image` is as wide as it can be, and `ratio` is its width divided by its height, 1 by default.
+
+| Attribute | |
+| --- | --- |
+| `shape` | `rounded` corners, or a `circle`, which ignores `ratio`. Square corners by default. |
+| `fit` | `cover` fills the frame and cuts off the rest. `contain` shows all of the picture. |
+| `zoom` | With `true`, a tap opens it full screen, where the user can pinch. A control on the image comes first. |
+
+A plain box shows while it loads, and a box with a broken picture if it can't be loaded.
+
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen
 reader's menu. If an action
@@ -490,11 +500,33 @@ must then list what it read in `Vary`.
   `open="browser"`. Images may come from anywhere.
 - Cookies are kept in the app's private storage, not in the system's keychain. A token is never
   stored: the app's function gives it for each request.
-- Images are loaded apart from all this. Don't count on them carrying a cookie or token: give a private
-  image a signed, short-lived URL.
+- Images are loaded apart from all this, and the client adds no cookie or token to them. See below.
 - A client may keep an image for as long as the app runs. When a picture changes, change its URL.
 - Only registered tags are ever created, and attributes are data, never code.
 - Servers must escape user content. The TypeScript server always does.
+
+### Private images
+
+An image may come from anywhere, so the client never proves who the user is when it loads one. That way no
+redirect or mistake can send a cookie or token to another origin. Only a browser adds the cookies it already has for an
+address by its own rules, and an app can't count on that.
+
+Give a private image an address that proves it by itself: signed by the server, for that one picture, and
+valid for a short time. File storage such as S3 can make these, and so can a few lines of your own:
+
+```ts
+const sign = (path: string, until: number) =>
+  createHmac("sha256", secret).update(`${path} ${until}`).digest("base64url");
+
+// While drawing a screen, after checking that this user may see the photo.
+const hour = 3600_000;
+const until = (Math.floor(Date.now() / hour) + 2) * hour;
+const src = `${path}?until=${until}&signature=${sign(path, until)}`;
+```
+
+The server's image address then checks the signature with `timingSafeEqual`, and the time. Round the time as here, so
+that the address stays the same for a while: a new one makes the client load the picture again. Whoever has the address
+can see the picture until then, so keep it out of logs, and answer with `Cache-Control: private`.
 
 ## Known limits
 

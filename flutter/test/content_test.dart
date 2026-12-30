@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
@@ -65,4 +69,92 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.requests.last, 'POST /no');
   });
+
+  Future<void> withPictures(WidgetTester tester, Future<void> Function() body) async {
+    debugNetworkImageHttpClientProvider = () => _Pictures();
+    addTearDown(PaintingBinding.instance.imageCache.clear);
+    try {
+      await body();
+    } finally {
+      debugNetworkImageHttpClientProvider = null;
+    }
+  }
+
+  /// Decoding a picture takes real time.
+  Future<void> load(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+  }
+
+  testWidgets('an image has a shape and a fit, and a look when it fails', (tester) async {
+    await withPictures(tester, () async {
+      await show(
+        tester,
+        '<row><image src="/a.png" label="A" ratio="2" shape="circle" fit="contain"/>'
+        '<image src="/bad.png" label="B" ratio="2"/></row>',
+      );
+      await load(tester);
+      final images = tester.widgetList<Image>(find.byType(Image)).toList();
+      expect([for (final image in images) image.fit], [BoxFit.contain, BoxFit.cover]);
+      expect(tester.getSize(find.byType(Image).first).aspectRatio, 1);
+      expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
+      expect(find.bySemanticsLabel('A'), findsOneWidget);
+      expect(find.bySemanticsLabel('B'), findsOneWidget);
+    });
+  });
+
+  testWidgets('an image opens full screen, where it can be enlarged', (tester) async {
+    await withPictures(tester, () async {
+      await show(tester, '<image src="/a.png" label="A" zoom="true"/>');
+      await load(tester);
+      await tester.tap(find.byType(Image));
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsNothing);
+    });
+  });
+}
+
+/// Answers with a picture of one pixel, or not at all for an address with `bad` in it.
+class _Pictures extends Fake implements HttpClient {
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async => _PictureRequest(url.path.contains('bad') ? 404 : 200);
+}
+
+class _PictureRequest extends Fake implements HttpClientRequest {
+  _PictureRequest(this.status);
+  final int status;
+  @override
+  final HttpHeaders headers = _NoHeaders();
+  @override
+  Future<HttpClientResponse> close() async => _PictureResponse(status);
+}
+
+/// Throws if anything adds a header, such as a cookie or token.
+class _NoHeaders extends Fake implements HttpHeaders {}
+
+class _PictureResponse extends Fake implements HttpClientResponse {
+  _PictureResponse(this.statusCode);
+  static final _pixel = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  );
+  @override
+  final int statusCode;
+  @override
+  int get contentLength => _pixel.length;
+  @override
+  HttpClientResponseCompressionState get compressionState => HttpClientResponseCompressionState.notCompressed;
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => Stream.value(_pixel).listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+  @override
+  Future<E> drain<E>([E? futureValue]) async => futureValue as E;
 }

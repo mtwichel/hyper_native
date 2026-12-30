@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { mount, Registry } from "../src/index.ts";
+import { zoomBy } from "../src/ui/image.ts";
 import { FakeServer } from "./fake-server.ts";
 
 // Text, pictures and people. content_test.dart checks the same.
@@ -59,4 +60,39 @@ test("a link in text opens a screen", async () => {
   await show('<text>The <link get="/terms">Terms</link></text>');
   await click(find(".h-text a"));
   assert.equal(all("h1").at(-1)!.textContent, "Terms");
+});
+
+test("an image has a shape, a fit, and a look for each state", async () => {
+  await show('<image src="/a.png" label="A" ratio="2" shape="circle" fit="contain"/><image src="/b.png" ratio="2"/><image src="file:///etc/hosts" label="C"/>');
+  const [a, b, c] = all(".h-image");
+  assert.deepEqual([...a.classList], ["h-image", "h-circle", "h-contain", "h-loading"]);
+  assert.deepEqual([a.style.aspectRatio, b.style.aspectRatio].map(parseFloat), [1, 2]);
+  a.querySelector("img")!.dispatchEvent(new Event("load"));
+  b.querySelector("img")!.dispatchEvent(new Event("error"));
+  assert.ok(a.classList.contains("h-loaded") && b.classList.contains("h-failed") && c.classList.contains("h-failed"));
+  assert.equal(c.querySelector("img")!.getAttribute("src"), null);
+  assert.equal(a.querySelector("img")!.alt, "A");
+});
+
+test("an image opens full screen, unless it does something else", async () => {
+  server.on("GET /x", '<screen title="X"/>');
+  await show('<image src="/a.png" label="A" zoom="true"/><image src="/b.png" zoom="true" get="/x"/>');
+  for (const picture of all(".h-image img")) picture.dispatchEvent(new Event("load"));
+  const [a, b] = all(".h-image-open");
+  assert.deepEqual([a.hidden, b.hidden], [false, true]);
+  assert.equal(a.getAttribute("aria-label"), "A");
+  await click(a);
+  assert.equal(find(".h-zoom img").getAttribute("alt"), "A");
+  await click(find(".h-zoom-close"));
+  assert.equal(all(".h-zoom").length, 0);
+});
+
+test("zooming keeps what is under the fingers there, and the picture on the screen", () => {
+  const screen = { width: 100, height: 200 };
+  const none = { x: 0, y: 0 };
+  const start = { scale: 1, x: 0, y: 0 };
+  assert.deepEqual(zoomBy(start, 2, { x: 50, y: 100 }, none, screen), { scale: 2, x: 0, y: 0 });
+  assert.deepEqual(zoomBy(start, 2, none, none, screen), { scale: 2, x: 50, y: 100 });
+  assert.deepEqual(zoomBy({ scale: 2, x: 0, y: 0 }, 1, none, { x: 900, y: -900 }, screen), { scale: 2, x: 50, y: -100 });
+  assert.equal(zoomBy(start, 9, none, none, screen).scale, 5);
 });
