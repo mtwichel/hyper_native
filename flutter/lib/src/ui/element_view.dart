@@ -46,6 +46,18 @@ class RowScope extends InheritedWidget {
   bool updateShouldNotify(RowScope old) => _isRow != old._isRow;
 }
 
+/// The side that lines of a `text` align to, which is that of the column around it.
+class TextAlignScope extends InheritedWidget {
+  const TextAlignScope(this.align, {super.key, required super.child});
+  final TextAlign align;
+
+  static TextAlign of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TextAlignScope>()?.align ?? TextAlign.start;
+
+  @override
+  bool updateShouldNotify(TextAlignScope old) => align != old.align;
+}
+
 /// A column in which lists and empty states take the room that is left.
 class FillingColumn extends StatelessWidget {
   const FillingColumn(this.elements, this.screen, {super.key});

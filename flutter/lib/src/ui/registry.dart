@@ -117,6 +117,9 @@ class Node {
   String get value => _scope.app.value(element, _screen);
   set value(String value) => enter(value);
 
+  /// Sets the value to a suggestion of this element's.
+  void fillIn(String value) => _scope.app.fillIn(value, element, _screen);
+
   /// How long `text-field` waits for the next key.
   static const typingDelay = Duration(milliseconds: 300);
 

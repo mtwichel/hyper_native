@@ -164,3 +164,20 @@ test("changes stay unsaved after an error, and not after a success", async () =>
   await closeSheet();
   assert.equal(visible().title, "Home");
 });
+
+test("every kind of input counts as a change, and a multi-picker sends each of its values", async () => {
+  const inputs = `<text-area id="text" name="text"/><date-field id="date" name="date"/>
+    <multi-picker id="many" name="many" value="a" post="/ask" include="form"><option value="a" label="A"/><option value="b" label="B"/></multi-picker>`;
+  server.on("POST /ask", "", { status: 204 });
+  await start(`<screen title="Home"><form id="f" post="/save" guard="Sure?">${inputs}</form></screen>`);
+  for (const [id, value] of [["text", "x"], ["date", "2027-01-10"], ["many", "a\nb"]]) {
+    const before = app.value(find(id), visible());
+    assert.equal(app.isGuarded, false);
+    app.enter(value, find(id), visible());
+    assert.equal(app.isGuarded, true, id);
+    app.enter(before, find(id), visible());
+  }
+  app.enter("a\nb", find("many"), visible());
+  await wait(10);
+  assert.equal(server.requests.at(-1), "POST /ask text=&date=&many=a&many=b");
+});

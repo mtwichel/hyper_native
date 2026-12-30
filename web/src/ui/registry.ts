@@ -129,14 +129,22 @@ export class Node {
     void this.context.app.tap(this.element, this.screen);
   }
 
-  /** Draws the elements inside this one into `container`, and keeps them up to date. Call it in `update` too. */
-  fill(container: HTMLElement, elements: readonly HyperElement[] = this.element.children) {
-    this.children?.fill(container, elements);
+  /**
+   * Draws the elements inside this one into `container`, and keeps them up to date. Call it in `update` too.
+   * With several containers, a `prefix` for each keeps their elements apart.
+   */
+  fill(container: HTMLElement, elements: readonly HyperElement[] = this.element.children, prefix = "") {
+    this.children?.fill(container, elements, { prefix });
   }
 
   /** The same for rows of a list. `prefix` keeps those of different groups apart. */
   fillRows(container: HTMLElement, elements: readonly HyperElement[], prefix: string) {
     this.children?.fill(container, elements, { areRows: true, prefix });
+  }
+
+  /** The same for the parts of a sentence. */
+  fillInline(container: HTMLElement) {
+    this.children?.fill(container, this.element.children, { isInline: true });
   }
 
   /** The same for another element of this screen. */
@@ -154,6 +162,10 @@ export class Node {
   /** How long `text-field` waits for the next key, in milliseconds. */
   static readonly typingDelay = typingDelay;
 
+  /** Sets the value to a suggestion of this element's. */
+  fillIn(value: string) {
+    this.context.app.fillIn(value, this.element, this.screen);
+  }
   /** Sets the value, and waits `delay` milliseconds for another one before it saves itself. */
   enter(value: string, delay = 0) {
     this.context.app.enter(value, this.element, this.screen, delay);

@@ -20,8 +20,9 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 
 | Tag | Attributes |
 | --- | --- |
-| `column` * | `spacing`, `align` (`leading`, `center`, `trailing`), `padding` |
-| `row` * | `spacing`, `align` (`top`, `center`, `bottom`). Not for a `text-field`, which takes the full width. |
+| `column` * | `spacing`, `align` (`leading`, `center`, `trailing`; also for the lines of `text` in it), `padding` |
+| `row` * | `spacing`, `align` (`top`, `center`, `bottom`), `wrap` (goes on below when it is full; a `spacer` then does nothing). Not for a `text-field`, which takes the full width. |
+| `card` * | `spacing`, `padding` (16 by default). Holds anything. As wide as it can be, so put it in a `column` with `padding`. |
 | `list` * | Each child is a row, or a `section` |
 | `section` * | `header`, `footer` |
 | `spacer`, `divider` | |
@@ -31,12 +32,17 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | Tag | Attributes |
 | --- | --- |
 | `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`), `weight` (`regular`, `semibold`, `bold`), `tone` |
+| `b`, `i`, `link` * | Only inside `text`, around some of its words: `<text>Read the <link get="/terms">Terms</link>.</text>`. In JSX, a line break before or after a tag drops the space there, so write `{" "}`. |
 | `icon` * | `name`, `size` (`small`, `medium`, `large`), `tone` |
-| `image` * | `src`, `label` (read aloud), `ratio` (width divided by height) |
+| `image` * | `src`, `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). |
+| `avatar` * | `name` (its initials show without a picture, and it is read aloud), `src`, `size` (`small`, `medium`, `large`) |
+| `avatar-stack` * | Holds `avatar`s. `max` (5 by default; the rest become "+3"), `size` for all of them |
 | `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`. **Draws only these**: other children are ignored, except `swipe-actions`. For more, register the whole row as a component. |
 | `badge` * | Text inside, `tone` |
+| `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
+| `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
-| `empty` * | `title`, `message`, `icon` |
+| `empty` * | `title`, `message`, `icon`. `button`s inside go below the words. An `image` or a component of yours before them takes the icon's place. |
 
 `tone` is `accent`, `secondary`, `success`, `warning` or `danger`.
 
@@ -64,9 +70,12 @@ out other fields.
 | --- | --- |
 | `form` * | Holds inputs, usually in a `list`. With `trigger="change"`, it sends its request whenever one of them changes. With `guard="Discard changes?"`, it asks that before the user closes a screen with unsaved changes. |
 | `hidden` | `id`, `name`, `value`. Sent with its form, and takes no space. Users can read and change it, so check it on the server. |
-| `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`) |
+| `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`, `code`, `url`, `username`), `max-length`, `autofocus`, `autocapitalize` (`none`, `sentences`, `words`, `characters`), `autocorrect` (`on`, `off`). The last two have good defaults for each kind. Holds `option`s to suggest, or gets them with `get`, `target="this"` and `swap="inner"`. |
+| `text-area` * | Several lines. `placeholder`, `min-lines` (3), `max-lines` (8), and all of `text-field` but `kind` |
+| `date-field` * | `kind` (`date`, `time`, `datetime`), `min`, `max`, `placeholder`, `clearable`. Values are local, such as `2027-01-10T18:00`: the server applies the time zone. |
 | `toggle` * | |
 | `picker` * | `style` (`menu`, `segmented`, `inline`). Holds `option`s with a `value` and `label`. |
+| `multi-picker` * | `search`, `custom`, `max`, `placeholder`. Holds `option`s. `value` is a list. Read what is sent with `form.getAll(name)`; it is empty when nothing is chosen. |
 | `stepper` * | `min`, `max` |
 
 ## Icons

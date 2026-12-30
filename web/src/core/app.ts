@@ -1,6 +1,7 @@
 import {
   HyperElement, parseClose, parseOpen, parseSwap, parseTarget, ProtocolError, type CloseScope, type OpenStyle,
 } from "./element.ts";
+import { fetchesSuggestions, valuesOf } from "./options.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
@@ -255,7 +256,7 @@ export class HyperApp {
       }
     }
     screen.drafts = new Map();
-    if (isLoad) screen.loadedInput = {};
+    if (isLoad) [screen.loadedInput, screen.savedInput] = [{}, {}];
     for (const { element, key } of this.fields(root)) {
       const draft = typed.get(key);
       if (draft !== undefined) screen.drafts.set(element.uid, draft);
@@ -477,6 +478,19 @@ export class HyperApp {
     screen.busy.delete(form.uid);
   }
 
+  /** Stores a suggestion that the user chose. That is no reason to ask for more of them. */
+  fillIn(value: string, element: HyperElement, screen: Screen) {
+    if (!fetchesSuggestions(element)) return this.enter(value, element, screen);
+    clearTimeout(this.delays.get(element.uid));
+    this.delays.delete(element.uid);
+    const key = this.keyOf(element, screen);
+    if (key !== undefined) screen.edited.add(key);
+    screen.drafts.set(element.uid, value);
+    this.changed();
+    const form = this.formFor("", element, screen);
+    if (form?.request && form.trigger === "change") this.schedule(form, screen, 0);
+  }
+
   async appear(element: HyperElement, screen: Screen) {
     if (screen.appeared.has(element.uid)) return;
     screen.appeared.add(element.uid);
@@ -513,7 +527,7 @@ export class HyperApp {
       const form = screen.content?.first((each) =>
         each.tag === "form" && !!each.get("guard") && this.fields(each).some(({ element, key }) =>
           screen.edited.has(key) && !this.savesItself(element)
-          && this.value(element, screen) !== (screen.loadedInput[key] ?? this.initialValue(element))));
+          && this.value(element, screen) !== (screen.savedInput[key] ?? screen.loadedInput[key] ?? this.initialValue(element))));
       if (form) return form.get("guard");
     }
   }
@@ -544,7 +558,7 @@ export class HyperApp {
       const value = this.value(element, screen);
       if (value !== sent.get(key)) continue;
       screen.edited.delete(key);
-      screen.loadedInput[key] = value;
+      screen.savedInput[key] = value;
     }
   }
 
@@ -613,8 +627,8 @@ export class HyperApp {
       if (isLatest()) await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
     } catch (error) {
       const message = this.describe(error);
-      // A failed poll will try again by itself.
-      if (isLatest() && typeof control.trigger !== "number") screen.errorMessage = message;
+      // A failed poll will try again by itself, and suggestions only help.
+      if (isLatest() && typeof control.trigger !== "number" && !fetchesSuggestions(control)) screen.errorMessage = message;
     } finally {
       if (isLatest()) {
         this.changes.delete(element.uid);
@@ -632,6 +646,7 @@ export class HyperApp {
     const updates: HyperElement[] = [];
     const content: HyperElement[] = [];
     let newScreen: HyperElement | undefined;
+    let isNothing = false;
 
     if (response.body) {
       const root = this.document(response);
@@ -641,6 +656,7 @@ export class HyperApp {
       }
       if (root.tag === "screen") newScreen = root;
       else flatten([root], updates, content);
+      isNothing = root.tag === "response" && !root.children.length;
     } else if (!succeeded) throw new Error(`Status ${response.status}`);
 
     const typed = sent && this.typedSince(sent, screen);
@@ -648,7 +664,7 @@ export class HyperApp {
     // 1. The control's own target, then out-of-band updates.
     const style = parseSwap(control.get("swap")) ?? "outer";
     const target = parseTarget(control.get("target"), control);
-    if (target && (content.length || (style === "delete" && succeeded))) {
+    if (target && (content.length || (style === "delete" && succeeded) || (style === "inner" && method === "GET" && succeeded && isNothing))) {
       const swapped = screen.content?.swap(target, style, content);
       if (swapped) screen.content = swapped;
       else this.log(`No target ${control.get("target")} on ${screen.url}`);
@@ -804,7 +820,7 @@ export class HyperApp {
 
   private submitted(control: HyperElement, screen: Screen) {
     const fields = this.fields(control.tag === "form" ? control : control.with({ children: [] }));
-    return new URLSearchParams(fields.map(({ element, name }) => [name, this.value(element, screen)]));
+    return new URLSearchParams(fields.flatMap(({ element, name }) => valuesOf(element, this.value(element, screen)).map((value) => [name, value])));
   }
 
   /** The form with an id, or the closest one around an element when `id` is empty or "true". */

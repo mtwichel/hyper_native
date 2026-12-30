@@ -1,0 +1,41 @@
+import 'control.dart';
+import 'element.dart';
+
+typedef Option = ({String value, String label});
+
+extension Matching on Option {
+  bool contains(String text) =>
+      [label, value].any((each) => each.toLowerCase().contains(text.trim().toLowerCase()));
+}
+
+extension Options on Element {
+  List<Option> get options => [
+    for (final child in children)
+      if (child.tag == 'option') (value: child['value'] ?? '', label: child['label'] ?? child['value'] ?? ''),
+  ];
+
+  /// Whether a text field asks the server for its options while the user types.
+  bool get fetchesSuggestions => tag == 'text-field' && request?.$1 == 'GET' && this['target'] == 'this';
+
+  /// The first few options that fit what was typed. Those from a `get` were chosen by the server.
+  List<Option> suggestions(String text) {
+    if (text.trim().isEmpty) return const [];
+    return (fetchesSuggestions ? options : options.where((option) => option.contains(text))).take(5).toList();
+  }
+}
+
+extension Choices on Element {
+  /// What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line.
+  List<String> valuesOf(String value) =>
+      tag == 'multi-picker' ? value.split('\n').where((line) => line.isNotEmpty).toList() : [value];
+
+  /// What the user typed, if it may be added to a `multi-picker` as a value of their own.
+  String? customValue(String text, List<String> chosen) {
+    final typed = text.trim();
+    final known = {
+      for (final option in options) ...[option.value.toLowerCase(), option.label.toLowerCase()],
+      for (final value in chosen) value.toLowerCase(),
+    };
+    return this['custom'] == 'true' && typed.isNotEmpty && !known.contains(typed.toLowerCase()) ? typed : null;
+  }
+}

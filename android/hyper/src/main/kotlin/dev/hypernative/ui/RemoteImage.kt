@@ -38,7 +38,7 @@ fun RemoteImage(
     url: URI?, contentDescription: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop,
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val image = rememberRemoteImage(url, size)
+    val image = rememberRemoteImage(url, size).bitmap
     Box(
         modifier.onSizeChanged { size = it }
             .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
@@ -49,15 +49,24 @@ fun RemoteImage(
 
 /**
  * Compose has no image loader of its own. This one is small: it keeps images in memory only, no
- * larger than they are shown. [size] is in pixels, and nothing loads until it is known.
+ * larger than they are shown. It loads apart from the app's own requests, so it carries no cookie
+ * or token. [size] is in pixels, and nothing loads until it is known.
  */
 @Composable
-internal fun rememberRemoteImage(url: URI?, size: IntSize): ImageBitmap? {
-    var image by remember(url) { mutableStateOf(url?.let(RemoteImages::cached)) }
+internal fun rememberRemoteImage(url: URI?, size: IntSize): ImageState {
+    val image = remember(url) { ImageState(url?.let(RemoteImages::cached), hasFailed = url == null) }
     LaunchedEffect(url, size) {
-        if (url != null && size.width > 0 && size.height > 0) RemoteImages.load(url, size)?.let { image = it }
+        if (url == null || size.width == 0 || size.height == 0) return@LaunchedEffect
+        val loaded = RemoteImages.load(url, size)
+        if (loaded != null) image.bitmap = loaded
+        image.hasFailed = image.bitmap == null
     }
     return image
+}
+
+internal class ImageState(bitmap: ImageBitmap?, hasFailed: Boolean) {
+    var bitmap by mutableStateOf(bitmap)
+    var hasFailed by mutableStateOf(hasFailed)
 }
 
 private object RemoteImages {
@@ -90,7 +99,6 @@ private object RemoteImages {
     }
 
     private fun fetch(url: URI): ByteArray? {
-        if (url.scheme != "http" && url.scheme != "https") return null
         val connection = url.toURL().openConnection() as HttpURLConnection
         connection.connectTimeout = 20_000
         connection.readTimeout = 20_000

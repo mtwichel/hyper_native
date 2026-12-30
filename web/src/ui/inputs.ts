@@ -1,18 +1,22 @@
+import { dateField } from "./date-field.ts";
 import { h, setAttribute, setText } from "./dom.ts";
+import { multiPicker } from "./multi-picker.ts";
 import type { Component, Node, Registry } from "./registry.ts";
+import { suggestionList } from "./suggestions.ts";
+import { focusFirst, setHints } from "./text-hints.ts";
 
 /** How long to wait for the next key before asking the server. */
 export const typingDelay = 300;
 let lastId = 0;
-const newId = () => `h-${++lastId}`;
+export const newId = () => `h-${++lastId}`;
 
-function setValue(field: HTMLInputElement | HTMLSelectElement, value: string) {
+function setValue(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
   // Even the same value would move the cursor.
   if (field.value !== value) field.value = value;
 }
 
 /** What is wrong with an input, read aloud with it. */
-function errorText(node: Node, field: HTMLElement) {
+export function errorText(node: Node, field: HTMLElement) {
   const element = h("p", { class: "h-error", id: newId() });
   const update = () => {
     const error = node.string("error");
@@ -24,34 +28,56 @@ function errorText(node: Node, field: HTMLElement) {
   return { element, update };
 }
 
-const textField: Component = (node) => {
-  const input = h("input", {
-    class: "h-input",
-    oninput: () => node.enter(input.value, typingDelay),
+/** For browsers in which a field can't grow with its text by itself. */
+function grow(area: HTMLTextAreaElement) {
+  if (globalThis.CSS?.supports?.("field-sizing", "content")) return;
+  area.style.height = "auto";
+  if (area.scrollHeight) area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`;
+}
+
+const textInput = (isArea: boolean): Component => (node) => {
+  const input: HTMLInputElement | HTMLTextAreaElement = h(isArea ? "textarea" : "input", {
+    class: `h-input${isArea ? " h-area" : ""}`,
+    oninput: () => {
+      suggestions?.open();
+      node.enter(input.value, typingDelay);
+      suggestions?.update();
+      if (isArea) grow(input as HTMLTextAreaElement);
+    },
     onkeydown: (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || event.isComposing) return;
+      if (suggestions?.handleKey(event) || isArea || event.key !== "Enter" || event.isComposing) return;
       event.preventDefault();
       node.context.app.submitFrom(node.element, node.screen);
     },
   });
   const label = h("span", { class: "h-input-label" });
+  const suggestions = isArea ? undefined : suggestionList(node, input);
   const error = errorText(node, input);
   const update = () => {
-    const kind = node.string("kind");
+    const kind = isArea ? undefined : node.string("kind");
     const [name, placeholder] = [node.string("label"), node.string("placeholder")];
-    setAttribute(input, "type", kind === "password" || kind === "email" ? kind : "text");
-    setAttribute(input, "inputmode", kind === "number" ? "decimal" : undefined);
-    setAttribute(input, "autocapitalize", kind === "email" ? "none" : undefined);
+    setHints(input, node, kind);
     setAttribute(input, "name", node.string("name"));
     setAttribute(input, "placeholder", placeholder);
     setAttribute(input, "aria-label", name === undefined ? placeholder : undefined);
     setText(label, name ?? "");
     label.hidden = !name;
-    setValue(input, node.value);
+    // An area holds every line break as \n.
+    setValue(input, isArea ? node.value.replace(/\r\n?/g, "\n") : node.value);
+    if (isArea) {
+      const least = Math.max(1, node.number("min-lines") ?? 3);
+      setAttribute(input, "rows", least);
+      input.style.setProperty("--h-least", String(least));
+      input.style.setProperty("--h-most", String(Math.max(least, node.number("max-lines") ?? 8)));
+      // It has no height until it is on the page.
+      requestAnimationFrame(() => grow(input as HTMLTextAreaElement));
+    }
+    suggestions?.update();
     error.update();
   };
   update();
-  return { element: h("div", { class: "h-field h-pad" }, h("label", {}, label, input), error.element), update };
+  if (node.boolean("autofocus")) focusFirst(input);
+  return { element: h("div", { class: "h-field h-pad" }, h("label", {}, label, input), ...(suggestions?.elements ?? []), error.element), update };
 };
 
 const toggle: Component = (node) => {
@@ -154,8 +180,11 @@ export function registerInputs(registry: Registry) {
   registry
     .input("search", search)
     .input("hidden", () => h("span"))
-    .input("text-field", textField)
+    .input("text-field", textInput(false))
+    .input("text-area", textInput(true))
+    .input("date-field", dateField)
     .input("toggle", toggle, () => "false")
     .input("picker", picker, (picker) => picker.children.find((child) => child.tag === "option")?.get("value") ?? "")
+    .input("multi-picker", multiPicker)
     .input("stepper", stepper, (stepper) => stepper.get("min") ?? "0");
 }

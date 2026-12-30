@@ -24,6 +24,8 @@ export class Screen {
   loadedInput: Record<string, string> = {};
   /** Inputs that the user has changed since the form was last saved, by field key. */
   edited = new Set<string>();
+  /** What a form held when it was last sent with success since the screen loaded, by field key. */
+  savedInput: Record<string, string> = {};
   /** What to do once the user agrees to lose that, and the button that says so. */
   leaving?: { uid: number; go: () => void };
   /** Controls with a request running, by `uid`. */

@@ -39,6 +39,8 @@ public final class Screen: Identifiable, Hashable {
   @ObservationIgnored var loadedInput: [String: String] = [:]
   /// Inputs that the user has changed since the form was last saved, by field key.
   var edited: Set<String> = []
+  /// What a form held when it was last sent with success since the screen loaded, by field key.
+  var savedInput: [String: String] = [:]
   /// What to do once the user agrees to lose that, and the button that says so.
   @ObservationIgnored var leaving: (uid: Int, go: @MainActor () -> Void)?
   /// Controls with a request running, by `uid`.

@@ -54,6 +54,9 @@ class Screen extends ChangeNotifier {
   /// Inputs that the user has changed since the form was last saved, by field key.
   Set<String> edited = {};
 
+  /// What a form held when it was last sent with success since the screen loaded, by field key.
+  Map<String, String> savedInput = {};
+
   /// What to do once the user agrees to lose that, and the button that says so.
   ({int uid, VoidCallback go})? leaving;
 

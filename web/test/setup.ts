@@ -6,6 +6,7 @@ const { window } = page;
 for (const name of ["window", "document", "DOMParser", "Node", "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLSelectElement", "HTMLDialogElement", "Event", "MouseEvent", "KeyboardEvent", "PopStateEvent", "history", "location", "sessionStorage", "getComputedStyle"]) {
   Object.defineProperty(globalThis, name, { value: (window as any)[name], configurable: true, writable: true });
 }
+globalThis.requestAnimationFrame ??= (run) => setTimeout(() => run(performance.now()), 0) as unknown as number;
 console.warn = () => {};
 
 // What jsdom does not have.

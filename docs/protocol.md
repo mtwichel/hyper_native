@@ -187,7 +187,94 @@ an input that saves itself with its own `post`, `put` or `patch`: once that requ
 a refresh shows what the server has.
 
 A failed form is an ordinary response: status 422 with a `<screen>` or fragment that shows
-the errors. The client applies markup whatever its status code.
+the errors. The client applies markup whatever its status code. Every input shows its `error`
+under itself, and a screen reader reads it with the input.
+
+### Several lines
+
+A `text-area` is a `text-field` for several lines. It grows with its text from `min-lines` (3) to
+`max-lines` (8), and then scrolls. The Return key adds a line and never sends the form. Line breaks are
+sent as `\n`. In markup, write one in `value` as `&#10;`, since XML turns any other into a space. The TypeScript
+server does so by itself.
+
+### Help with typing
+
+A `text-field` has a `kind`, which brings up the right keyboard and tells the system what it can fill in:
+`text`, `email`, `number`, `password`, `code` (a one-time code of digits), `url` or `username`. A client treats a
+kind it doesn't know as `text`. A `text-area` has no kind, but takes the rest of these:
+
+| Attribute | Meaning |
+| --- | --- |
+| `max-length` | The most the user can type, counted as JavaScript's `length` does. The server must check it too. |
+| `autofocus="true"` | The field has the focus when it first appears. Use it once on a screen. |
+| `autocapitalize` | `none`, `sentences`, `words` or `characters`. `sentences` for `text`, and `none` for every other kind. |
+| `autocorrect` | `on` or `off`. `on` for `text`, and `off` for every other kind. |
+
+### Suggestions
+
+A `text-field` can hold `option`s, as a `picker` does. While the user types, up to five that fit are listed under it.
+Choosing one puts its `value` in the field. The user can always type something else.
+
+```xml
+<text-field name="roast" label="Roast">
+  <option value="Light" label="Light"/>
+  <option value="Dark" label="Dark"/>
+</text-field>
+```
+
+For a long list, let the server choose. The field asks with what was typed, such as `GET /cities?city=par`, and the
+answer takes the place of its options:
+
+```xml
+<text-field name="city" label="City" get="/cities" target="this" swap="inner"/>
+```
+
+```xml
+<response><option value="Paris" label="Paris, France"/><option value="Parma" label="Parma, Italy"/></response>
+```
+
+This is an ordinary `change` request, so an answer that comes late never replaces a newer one. All of the first five
+are shown, whether or not they contain what was typed. Choosing one sends nothing, and a failed request shows no error.
+
+With `swap="inner"`, an empty `<response/>` to a `get` empties the target. That is how to say that nothing fits.
+
+### Several choices
+
+```xml
+<multi-picker name="extra" label="Extras" value="oat&#10;cinnamon" search="true" custom="true" max="5">
+  <option value="oat" label="Oat milk"/>
+  <option value="soy" label="Soy milk"/>
+</multi-picker>
+```
+
+What is chosen is shown as chips, each with a way to remove it. A button that says `placeholder`, or "Choose", opens the
+`option`s. `search="true"` adds a search field, `custom="true"` lets the user add a value of their own, and `max` is the
+most that can be chosen. The server must check both, since anyone can send anything.
+
+`value` has one value on each line, and in the TypeScript server it can be a list. Each one is sent as a field of its own, in
+the order they were chosen: `extra=oat&extra=cinnamon`. When nothing is chosen, nothing is sent, as with checkboxes in HTML.
+That goes for one that saves itself too: its request then has an empty body.
+
+### Dates and times
+
+```xml
+<date-field name="pickup" label="Pick up" kind="datetime" min="2027-01-10T08:00" max="2027-01-31T18:00"/>
+```
+
+A `date-field` opens the platform's own picker, in the device's language and with its 12 or 24 hours.
+
+| `kind` | `value`, `min`, `max`, and what is sent |
+| --- | --- |
+| `date` (default) | `2027-01-10` |
+| `time` | `18:00` |
+| `datetime` | `2027-01-10T18:00` |
+
+That is always the form, whatever the user sees. **Values are local and have no time zone.** The client doesn't know
+which one is meant: the user's, the shop's or the airport's. The server does, so it applies the time zone.
+
+Not every picker can stop at `min` and `max`, so a client changes what lies outside them to the closest of the two. The server
+must still check. With no `value` nothing is chosen, an empty value is sent, and the field says `placeholder`, or
+"Choose". With `clearable="true"` the user can return to that. In a browser, the browser's own field says what is missing.
 
 ## Where a response goes
 
@@ -476,10 +563,67 @@ In a browser, neither the web client nor the Flutter one keeps copies. Both alwa
 Built-in components and registered ones are the same thing: a tag, and a native view
 registered for it. The `core` catalog has these.
 
-- **Layout**: `column` `row` `list` `section` `spacer` `divider`
-- **Content**: `text` `icon` `image` `item` `badge` `progress` `empty`
+- **Layout**: `column` `row` `card` `list` `section` `spacer` `divider`
+- **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
-- **Input**: `form` `hidden` `text-field` `toggle` `picker` `stepper`
+- **Input**: `form` `hidden` `text-field` `text-area` `date-field` `toggle` `picker` `multi-picker` `stepper`
+
+A `column` aligns what is in it, and also the lines of each `text` in it, to its `align`: `leading`
+(the default), `center` or `trailing`. The nearest `column`, `section`, `card` or `banner` counts, and all but the first are always leading.
+
+A `text` can have `b`, `i` and `link` in it, also inside each other. A `link` is a control like any other, except
+that only a tap triggers it. Space is dropped at both ends of the `text`, and kept between its parts. Any other tag in
+there shows only its words. To change a part, replace the whole `text`.
+
+```xml
+<text>By continuing you <b>accept</b> the <link get="/terms" open="sheet">Terms</link>.</text>
+```
+
+An `image` is as wide as it can be, and `ratio` is its width divided by its height, 1 by default.
+
+| Attribute | |
+| --- | --- |
+| `shape` | `rounded` corners, or a `circle`, which ignores `ratio`. Square corners by default. |
+| `fit` | `cover` fills the frame and cuts off the rest. `contain` shows all of the picture. |
+| `zoom` | With `true`, a tap opens it full screen, where the user can pinch. A control on the image comes first. |
+
+A plain box shows while it loads, and a box with a broken picture if it can't be loaded.
+
+An `avatar` shows the picture at `src`, or the initials of `name` while there is none. An `avatar-stack` holds
+avatars, and shows the first `max` of them, 5 by default, and then how many more there are. Its own `size`
+counts for all of them. A screen reader reads the stack as one thing, with every name in it, so a control goes on the
+stack and not on an avatar inside.
+
+```xml
+<avatar-stack max="3" size="small" get="/trips/7/people">
+  <avatar name="Ada Lovelace" src="/people/1.jpg"/>
+  <avatar name="Alan Turing"/>
+</avatar-stack>
+```
+
+A `row` with `wrap="true"` goes on below when it is full. A `spacer` in it does nothing.
+
+A `card` puts what is in it on a surface of its own. A `banner` is a notice with a `tone`, `title`, `message` and
+`icon`, and a `button` inside is its action. A `chip` is a small label with text inside, and an `icon` and a `tone` if it needs
+them. Each can be a control, and then all of it reacts to a tap.
+
+```xml
+<banner tone="warning" icon="info" title="Your card has expired" message="Add a new one to keep your trips.">
+  <button label="Add a card" get="/cards/new" open="sheet"/>
+</banner>
+<row wrap="true"><chip icon="check" tone="success">Paid</chip><chip get="/trips?with=ada">Ada</chip></row>
+```
+
+An `empty` says that there is nothing to show, in the middle of the space there is. What is inside it before the first
+`button` takes the icon's place, such as an `image` or a component of the app's own. The first `button` and
+all that follows it go below the words. With no icon and no picture, there is only text.
+
+```xml
+<empty title="No friends yet" message="Plan a trip together.">
+  <image src="/art/friends.png" fit="contain"/>
+  <button label="Add friends" style="primary" get="/friends/new" open="sheet"/>
+</empty>
+```
 
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen
@@ -523,11 +667,33 @@ must then list what it read in `Vary`.
   `open="browser"`. Images may come from anywhere.
 - Cookies are kept in the app's private storage, not in the system's keychain. A token is never
   stored: the app's function gives it for each request.
-- Images are loaded apart from all this. Don't count on them carrying a cookie or token: give a private
-  image a signed, short-lived URL.
+- Images are loaded apart from all this, and the client adds no cookie or token to them. See below.
 - A client may keep an image for as long as the app runs. When a picture changes, change its URL.
 - Only registered tags are ever created, and attributes are data, never code.
 - Servers must escape user content. The TypeScript server always does.
+
+### Private images
+
+An image may come from anywhere, so the client never proves who the user is when it loads one. That way no
+redirect or mistake can send a cookie or token to another origin. Only a browser adds the cookies it already has for an
+address by its own rules, and an app can't count on that.
+
+Give a private image an address that proves it by itself: signed by the server, for that one picture, and
+valid for a short time. File storage such as S3 can make these, and so can a few lines of your own:
+
+```ts
+const sign = (path: string, until: number) =>
+  createHmac("sha256", secret).update(`${path} ${until}`).digest("base64url");
+
+// While drawing a screen, after checking that this user may see the photo.
+const hour = 3600_000;
+const until = (Math.floor(Date.now() / hour) + 2) * hour;
+const src = `${path}?until=${until}&signature=${sign(path, until)}`;
+```
+
+The server's image address then checks the signature with `timingSafeEqual`, and the time. Round the time as here, so
+that the address stays the same for a while: a new one makes the client load the picture again. Whoever has the address
+can see the picture until then, so keep it out of logs, and answer with `Cache-Control: private`.
 
 ## Known limits
 
