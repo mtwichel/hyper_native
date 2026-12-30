@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/device.dart';
 import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/screen_cache.dart';
@@ -31,7 +32,9 @@ class HyperView extends StatefulWidget {
 }
 
 class _HyperViewState extends State<HyperView> with RestorationMixin {
+  final _device = DeviceReader();
   late final _app = HyperApp(
+    device: _device.call,
     home: widget.url,
     transport: widget.transport ?? HttpTransport(),
     token: (isRejected) => widget.token?.call(isRejected),
@@ -62,13 +65,21 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
     registerForRestoration(_saved, 'app');
-    if (initialRestore) unawaited(_app.start(restoring: _saved.value));
+    if (initialRestore) unawaited(_start(_saved.value));
   }
 
-  void _comeBack() {
+  Future<void> _start(String? saved) async {
+    await _device.load();
+    if (mounted) await _app.start(restoring: saved);
+  }
+
+  Future<void> _comeBack() async {
     final leftAt = _leftAt;
     _leftAt = null;
-    if (leftAt != null) unawaited(_app.comeBack(after: DateTime.now().difference(leftAt)));
+    if (leftAt == null) return;
+    final after = DateTime.now().difference(leftAt);
+    await _device.load();
+    if (mounted) await _app.comeBack(after: after);
   }
 
   void _save() {

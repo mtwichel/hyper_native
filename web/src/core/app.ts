@@ -1,6 +1,7 @@
 import {
   HyperElement, parseClose, parseOpen, parseSwap, parseTarget, ProtocolError, type CloseScope, type OpenStyle,
 } from "./element.ts";
+import { deviceHeaders } from "./device.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
@@ -21,6 +22,8 @@ export interface AppOptions {
   /** Maps each input's tag to the value it has when the server gave none. */
   inputs: ReadonlyMap<string, (element: HyperElement) => string>;
   catalogs: string[];
+  version?: string;
+  build?: string;
   token?: BearerToken;
   isDebug?: boolean;
   openExternally?: (url: URL) => void;
@@ -700,6 +703,7 @@ export class HyperApp {
         "Hyper-Request": kind,
         "Hyper-Platform": "web",
         "Hyper-Catalogs": catalogs.join(", "),
+        ...deviceHeaders(this.options),
         ...(body === undefined ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),
       },
     });

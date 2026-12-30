@@ -155,6 +155,18 @@ It asks only while its screen is visible. End it by answering without the `trigg
 <column id="weather" get="/weather" trigger="appear" target="this"><progress /></column>
 ```
 
+## Times and languages
+
+```tsx
+app.get("/trips/:id", ({ params, device }) => {
+  const format = new Intl.DateTimeFormat(device.languages, { dateStyle: "medium", timeStyle: "short", timeZone: device.timeZone });
+  return <TripScreen trip={store.trip(params.id)} format={format} />;
+});
+```
+
+`device` also has the `platform`, `version` and `build`, and any of them can be undefined. For a screen that makes
+people update the app, see "Making people update" in the protocol.
+
 ## The wrong way, and the right way
 
 | Wrong | Right |

@@ -90,7 +90,7 @@ internal class ScreenCache(
     val now: () -> Long = System::currentTimeMillis,
 ) {
     private var isOpen = false
-    private var catalogs = ""
+    private var reader = ""
     private var copies = mapOf<String, Copy>()
 
     /** Whether any copy was made with a token. */
@@ -103,8 +103,8 @@ internal class ScreenCache(
     private val changed = mutableMapOf<String, Int>()
     private var clearedAt = 0
 
-    /** Reads what earlier runs kept. Other [catalogs] may get other markup. */
-    suspend fun open(catalogs: String) {
+    /** Reads what earlier runs kept. */
+    suspend fun open(reader: String) {
         if (!isOpen) {
             val data = storage.read(INDEX)
             // Another view may have been first.
@@ -114,11 +114,15 @@ internal class ScreenCache(
                 storage.keepOnly(copies.values.mapTo(mutableSetOf(INDEX)) { it.file })
             }
         }
-        if (this.catalogs != catalogs) {
-            clear()
-            this.catalogs = catalogs
-        }
+        keepFor(reader)
         remove { it.isOver(now()) }
+    }
+
+    /** Forgets everything made for another [reader]: other components, or another time zone or language. */
+    fun keepFor(reader: String) {
+        if (this.reader == reader) return
+        clear()
+        this.reader = reader
     }
 
     private fun key(kind: String, url: URI) = "$kind ${url.toString().substringBefore('#')}"
@@ -220,7 +224,7 @@ internal class ScreenCache(
                 .put("whileRevalidating", it.times.whileRevalidating).put("onError", it.times.onError)
                 .put("madeAt", it.madeAt).put("usedAt", it.usedAt)
         }
-        val index = JSONObject().put("catalogs", catalogs).put("hasToken", hasToken).put("copies", JSONArray(list))
+        val index = JSONObject().put("reader", reader).put("hasToken", hasToken).put("copies", JSONArray(list))
         storage.write(INDEX, index.toString().toByteArray())
     }
 
@@ -239,7 +243,7 @@ internal class ScreenCache(
                     it.getLong("madeAt"), it.getLong("usedAt"),
                 )
             }
-            catalogs = index.getString("catalogs")
+            reader = index.getString("reader")
             hasToken = index.getBoolean("hasToken")
             copies = read.associateBy { it.key }
         } catch (_: JSONException) {

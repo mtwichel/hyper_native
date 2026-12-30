@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import dev.hypernative.core.CookieJar
+import dev.hypernative.core.Device
 import dev.hypernative.core.HttpTransport
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.Layer
@@ -87,6 +88,7 @@ private class HyperViewModel(
     token: (suspend (Boolean) -> String?)?,
     isDebug: Boolean,
     cache: ScreenCache,
+    device: () -> Device,
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Unit = {}
@@ -97,7 +99,7 @@ private class HyperViewModel(
             home = URI(url), transport = transport, inputs = registry.inputs, catalogs = registry.catalogs,
             scope = viewModelScope, isDebug = isDebug, log = { Log.w("HyperNative", it) },
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
-            token = token, cache = cache,
+            token = token, cache = cache, device = device,
         ),
         registry,
         isDebug,
@@ -142,7 +144,7 @@ fun HyperView(
     val model = viewModel(key = url) {
         val sender = transport ?: HttpTransport(CookieJar.shared(context.applicationContext))
         val cache = ScreenCache.shared(context.applicationContext, url)
-        HyperViewModel(url, registry, sender, token, isDebug, cache, createSavedStateHandle())
+        HyperViewModel(url, registry, sender, token, isDebug, cache, Device.reader(context.applicationContext), createSavedStateHandle())
     }
     // The newest one, since the first may hold on to an activity that has gone.
     model.session.app.token = token

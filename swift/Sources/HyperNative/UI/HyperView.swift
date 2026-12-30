@@ -23,7 +23,7 @@
       _app = State(
         initialValue: HyperApp(
           home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
-          token: token, cache: .shared(for: url), openExternally: { UIApplication.shared.open($0) }))
+          device: { .current }, token: token, cache: .shared(for: url), openExternally: { UIApplication.shared.open($0) }))
     }
 
     public var body: some View {

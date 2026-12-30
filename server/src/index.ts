@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
 import { parseCookies, serializeCookie, type Cookie } from "./cookies.ts";
+import { parseDevice, type Device } from "./device.ts";
 import { Markup } from "./jsx-runtime.ts";
 
 export type { Cookie } from "./cookies.ts";
+export { parseDevice, type Device } from "./device.ts";
 export { Markup, type Child, type Control } from "./jsx-runtime.ts";
 
 const contentType = "application/vnd.hyper+xml; charset=utf-8";
@@ -14,6 +16,7 @@ export interface Credentials {
   cookies: Record<string, string>;
   /** From `Authorization: Bearer`. */
   token?: string;
+  device: Device;
   headers: IncomingHttpHeaders;
 }
 
@@ -172,7 +175,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
       else {
         const { route, params } = match;
         const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
-        const credentials = { cookies: parseCookies(headers.cookie), token, headers };
+        const credentials = { cookies: parseCookies(headers.cookie), token, device: parseDevice(headers), headers };
         const user = await this.auth?.user(credentials);
         if (this.auth && user === undefined && !route.isPublic) {
           result = { status: 401, ...asReply(await this.auth.signedOut(credentials)) };

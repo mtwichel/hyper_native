@@ -44,6 +44,7 @@ internal class HyperApp(
     private val cache: ScreenCache,
     /** How long to wait for the server before a copy is shown instead. */
     private val patience: Duration = 5.seconds,
+    private val device: () -> Device = { Device() },
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -90,7 +91,7 @@ internal class HyperApp(
 
     suspend fun start() = coroutineScope {
         shellError = null
-        cache.open(catalogs)
+        cache.open(reader)
         val found = copy("app", home)
         val use = found?.copy?.use(cache.now())
         if (found != null && (use == Copy.Use.Fresh || use == Copy.Use.WhileRevalidating) && showShell(found)) {
@@ -230,8 +231,12 @@ internal class HyperApp(
 
     // Copies
 
+    /** Everything the server may have made an answer for. A copy for another is not shown. */
+    private val reader get() = (listOf(catalogs) + device().headers("android").values).joinToString("\n")
+
     /** What the cache has, unless the user it was for has gone. */
     private suspend fun copy(kind: String, url: URI): Found? {
+        cache.keepFor(reader)
         if (!cache.contains(kind, url)) return null
         if (cache.hasToken && isTokenGone()) {
             cache.clear()
@@ -760,6 +765,7 @@ internal class HyperApp(
             put("Hyper-Request", kind)
             put("Hyper-Platform", "android")
             put("Hyper-Catalogs", catalogs)
+            putAll(device().headers("android"))
             if (etag != null) put("If-None-Match", etag)
             if (body != null) put("Content-Type", "application/x-www-form-urlencoded")
         }

@@ -317,8 +317,9 @@ With no such header nothing is stored: the client never guesses. Fragments are n
 neither is any answer to a change.
 
 A copy belongs to its URL, which after a redirect is the last one. The shell and screens are
-stored apart, so one URL can have both. An app update that changes `Hyper-Catalogs` empties the
-cache, since the server may now answer differently.
+stored apart, so one URL can have both. The whole cache is emptied when `Hyper-Catalogs`, the app's
+version or build, the time zone or the languages change, also while the app runs, since the server may
+now answer differently.
 
 ### When a copy is shown
 
@@ -465,6 +466,9 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | `Accept` | `application/vnd.hyper+xml` |
 | `Hyper-Request` | `app`, `screen` or `fragment` |
 | `Hyper-Platform` | `ios`, `android` or `web`: the system, whichever client runs on it |
+| `Hyper-Client` | `ios; version="2.1.0"; build="45"`: the system again, and the app's own version |
+| `Hyper-Time-Zone` | `Europe/Paris` |
+| `Accept-Language` | `fr-CA, en;q=0.9`: the user's languages, best first |
 | `Hyper-Catalogs` | `core/1, coffee/1` |
 | `If-None-Match` | The `ETag` of the client's copy, if it has one |
 | `Cookie` | What the server set earlier |
@@ -472,6 +476,43 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 
 One response should work everywhere. A server that wants to tailor one reads these, and
 must then list what it read in `Vary`.
+
+A client leaves out what it doesn't know, and an app from before a header existed never sends it. So
+treat a missing or odd value as unknown, never as an error. The TypeScript server gives handlers and
+`auth.user` a typed `device`, where such a value is undefined:
+
+```tsx
+app.get("/visits", ({ device }) => {
+  const format = new Intl.DateTimeFormat(device.languages, { timeStyle: "short", timeZone: device.timeZone });
+  return <VisitsScreen times={visits.map((visit) => format.format(visit.at))} />;
+});
+```
+
+A web page has no version of its own, unless the app passes one to `mount`.
+
+### Making people update
+
+Answer an app that is too old with another shell. It has nowhere else to go, and the link
+opens the store:
+
+```tsx
+const oldest: Record<string, number> = { ios: 40, android: 38 };
+/** False for an app that doesn't say, so that a mistake here locks nobody out. */
+const isTooOld = ({ platform = "", build }: Device) => Number(build) < oldest[platform];
+
+app.public.get("/", ({ device, user }) =>
+  isTooOld(device) ? <app href="/update" /> : user ? <Shell user={user} /> : reply(<app href="/sign-in" />, { status: 401 }));
+app.public.get("/update", ({ device }) => (
+  <screen title="Time to update">
+    <empty title="This version no longer works" message="The new one is in the store." icon="info" />
+    <button label="Update" style="primary" open="browser"
+      get={device.platform === "ios" ? "https://apps.apple.com/app/id123" : "https://play.google.com/store/apps/details?id=com.example.shop"} />
+  </screen>
+));
+```
+
+This reaches an app when it opens. To stop one that is already open, give the same `<app>` as the answer to
+anything else it asks for. Give this shell no `cache`, so that the updated app starts afresh.
 
 ## Security
 

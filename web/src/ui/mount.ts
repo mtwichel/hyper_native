@@ -11,6 +11,9 @@ export interface MountOptions {
   registry: Registry;
   /** Where the server answers with the `<app>`. By default, the root of this page's own server. */
   url?: string | URL;
+  /** The page's own version and build, which the server gets with every request. */
+  version?: string;
+  build?: string;
   /** For signing in with a library such as Firebase or Supabase. Cookies need nothing. */
   token?: BearerToken;
   /** Replaces `fetch`. */
@@ -27,7 +30,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const storageKey = `hyper ${home}`;
   let isScheduled = false;
   const app = new HyperApp({
-    home, transport, token, isDebug, inputs: registry.inputs, catalogs: registry.catalogs,
+    home, transport, token, isDebug, version: options.version, build: options.build, inputs: registry.inputs, catalogs: registry.catalogs,
     openExternally: (url) => void window.open(url, "_blank", "noopener"),
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.

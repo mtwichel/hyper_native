@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'control.dart';
+import 'device.dart';
 import 'element.dart';
 import 'navigation.dart';
 import 'screen_cache.dart';
@@ -35,6 +36,7 @@ class HyperApp extends ChangeNotifier {
     this.token,
     required this._cache,
     this.patience = const Duration(seconds: 5),
+    this._device = _noDevice,
   }) : _catalogs = catalogs.join(', ');
 
   final Uri home;
@@ -46,6 +48,8 @@ class HyperApp extends ChangeNotifier {
   final void Function(Uri)? openExternally;
   final BearerToken? token;
   final String _catalogs;
+  final Device Function() _device;
+  static Device _noDevice() => const Device();
   final ScreenCache _cache;
 
   /// How long to wait for the server before a copy is shown instead.
@@ -115,7 +119,7 @@ class HyperApp extends ChangeNotifier {
   Future<void> start({String? restoring}) async {
     _saved = restoring ?? _saved;
     _navigate(() => shellError = null);
-    await _cache.open(_catalogs);
+    await _cache.open(_reader);
     final found = await _copy('app', home);
     final use = found?.copy.use(_cache.now());
     if (found != null && (use == Use.fresh || use == Use.whileRevalidating) && _showShell(found)) {
@@ -274,8 +278,12 @@ class HyperApp extends ChangeNotifier {
 
   // Copies
 
+  /// Everything the server may have made an answer for. A copy for another is not shown.
+  String get _reader => [_catalogs, ..._device().headers(platform).values].join('\n');
+
   /// What the cache has, unless the user it was for has gone.
   Future<Found?> _copy(String kind, Uri url) async {
+    _cache.keepFor(_reader);
     if (!_cache.contains(kind, url)) return null;
     if (_cache.hasToken && await _isTokenGone()) {
       _cache.clear();
@@ -911,6 +919,7 @@ class HyperApp extends ChangeNotifier {
         'Hyper-Request': kind,
         'Hyper-Platform': platform,
         'Hyper-Catalogs': _catalogs,
+        ..._device().headers(platform),
         'If-None-Match': ?etag,
         if (body != null) 'Content-Type': 'application/x-www-form-urlencoded',
       }, body);

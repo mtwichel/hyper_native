@@ -20,6 +20,7 @@ public final class HyperApp {
   @ObservationIgnored let home: URL
   @ObservationIgnored let inputs: [String: @Sendable (Element) -> String]
   @ObservationIgnored private let catalogs: String
+  @ObservationIgnored private let device: @MainActor () -> Device
   @ObservationIgnored private let transport: any Transport
   @ObservationIgnored private let token: BearerToken?
   @ObservationIgnored private let cache: ScreenCache
@@ -47,12 +48,13 @@ public final class HyperApp {
   /// `inputs` maps each input's tag to the value it has when the server gave none.
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
-    catalogs: [String], token: BearerToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
+    catalogs: [String], device: @escaping @MainActor () -> Device = { Device() }, token: BearerToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
     openExternally: @escaping @MainActor (URL) -> Void
   ) {
     self.cache = cache
     self.patience = patience
     self.token = token
+    self.device = device
     self.home = home
     self.transport = transport
     self.inputs = inputs
@@ -78,7 +80,7 @@ public final class HyperApp {
   func start(restoring data: Data? = nil) async {
     if let data { saved = data }
     shellError = nil
-    await cache.open(catalogs: catalogs)
+    await cache.open(for: reader)
     let found = await copy("app", home)
     let use = found?.copy.use(at: cache.now())
     if let found, use == .fresh || use == .whileRevalidating, showShell(from: found) {
@@ -214,8 +216,15 @@ public final class HyperApp {
 
   // MARK: Copies
 
+  /// Everything the server may have made an answer for. A copy for another is not shown.
+  private var reader: String {
+    let headers = device().headers(platform: "ios").sorted { $0.key < $1.key }
+    return ([catalogs] + headers.map(\.value)).joined(separator: "\n")
+  }
+
   /// What the cache has, unless the user it was for has gone.
   private func copy(_ kind: String, _ url: URL) async -> (copy: Copy, data: Data)? {
+    cache.keep(for: reader)
     guard cache.contains(kind, url) else { return nil }
     if cache.hasToken, await isTokenGone() {
       cache.clear()
@@ -799,6 +808,7 @@ public final class HyperApp {
     request.setValue(kind, forHTTPHeaderField: "Hyper-Request")
     request.setValue("ios", forHTTPHeaderField: "Hyper-Platform")
     request.setValue(catalogs, forHTTPHeaderField: "Hyper-Catalogs")
+    for (name, value) in device().headers(platform: "ios") { request.setValue(value, forHTTPHeaderField: name) }
     if let body {
       request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
       request.httpBody = Data(body.utf8)

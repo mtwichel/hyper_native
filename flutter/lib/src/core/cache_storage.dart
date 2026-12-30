@@ -13,6 +13,9 @@ abstract interface class CacheStorage {
 /// Files in the app's own cache folder. There are none on the web.
 CacheStorage deviceStorage(String folder) => device.storage(folder);
 
+/// Whether this is a widget test, which can't wait for the system.
+bool get isTest => device.isTest;
+
 /// Keeps nothing.
 class NoStorage implements CacheStorage {
   @override

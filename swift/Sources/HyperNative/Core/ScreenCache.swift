@@ -72,7 +72,7 @@ protocol CacheStorage: Sendable {
 @MainActor
 final class ScreenCache {
   private struct Index: Codable {
-    var catalogs = ""
+    var reader = ""
     /// Whether any copy was made with a token.
     var hasToken = false
     var copies: [String: Copy] = [:]
@@ -110,8 +110,8 @@ final class ScreenCache {
 
   var hasToken: Bool { index.hasToken }
 
-  /// Reads what earlier runs kept. Other `catalogs` may get other markup.
-  func open(catalogs: String) async {
+  /// Reads what earlier runs kept.
+  func open(for reader: String) async {
     if !isOpen {
       let data = await storage.read(Self.indexFile)
       // Another window may have been first.
@@ -121,11 +121,15 @@ final class ScreenCache {
         storage.keepOnly(Set(index.copies.values.map(\.file)).union([Self.indexFile]))
       }
     }
-    if index.catalogs != catalogs {
-      clear()
-      index.catalogs = catalogs
-    }
+    keep(for: reader)
     remove { $0.isOver(at: self.now()) }
+  }
+
+  /// Forgets everything made for another `reader`: other components, or another time zone or language.
+  func keep(for reader: String) {
+    if index.reader == reader { return }
+    clear()
+    index.reader = reader
   }
 
   private func key(_ kind: String, _ url: URL) -> String {
@@ -226,7 +230,7 @@ final class ScreenCache {
     clock += 1
     clearedAt = clock
     changed = [:]
-    index = Index(catalogs: index.catalogs)
+    index = Index(reader: index.reader)
     save()
     storage.keepOnly([Self.indexFile])
   }
