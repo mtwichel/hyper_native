@@ -26,7 +26,7 @@
       Color.clear
         .aspectRatio(ratio, contentMode: .fit)
         .overlay {
-          RemoteImage(url: node.imageURL) { image in
+          RemoteImage(url: node.url("src")) { image in
             if isZoomable {
               ZoomButton(image: image, label: label) { picture(image) }
             } else {
@@ -56,24 +56,23 @@
     }
   }
 
-  extension Node {
-    /// Only the web has pictures: an address can't lead to a file on the device.
-    var imageURL: URL? {
-      guard let url = string("src").flatMap({ URL(string: $0, relativeTo: screen.url)?.absoluteURL }),
-        ["http", "https"].contains(url.scheme)
-      else { return nil }
-      return url
+  /// An image from `url`, such as from `node.url("src")`. It loads apart from the app's own requests,
+  /// so it carries no cookie or token. `placeholder` gets whether the image could not be loaded.
+  public struct RemoteImage<Picture: View, Placeholder: View>: View {
+    private let url: URL?
+    private let picture: (Image) -> Picture
+    private let placeholder: (Bool) -> Placeholder
+
+    public init(
+      url: URL?, @ViewBuilder picture: @escaping (Image) -> Picture,
+      @ViewBuilder placeholder: @escaping (_ hasFailed: Bool) -> Placeholder
+    ) {
+      self.url = url
+      self.picture = picture
+      self.placeholder = placeholder
     }
-  }
 
-  /// Loads apart from the app's own requests, so it carries no cookie or token.
-  struct RemoteImage<Picture: View, Placeholder: View>: View {
-    let url: URL?
-    @ViewBuilder let picture: (Image) -> Picture
-    /// Gets whether the image could not be loaded.
-    @ViewBuilder let placeholder: (Bool) -> Placeholder
-
-    var body: some View {
+    public var body: some View {
       if let url {
         AsyncImage(url: url) { phase in
           if let image = phase.image { picture(image) } else { placeholder(phase.error != nil) }

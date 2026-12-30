@@ -29,7 +29,7 @@ import java.net.URI
 internal fun AvatarView(node: Node) {
     val name = node.string("name").orEmpty()
     Avatar(
-        name, node.imageUrl(), node.avatarSize(),
+        name, node.url("src"), node.avatarSize(),
         Modifier.clearAndSetSemantics { if (name.isNotEmpty()) contentDescription = name },
     )
 }
@@ -47,7 +47,7 @@ internal fun AvatarStackView(node: Node) {
         horizontalArrangement = Arrangement.spacedBy(-size / 4),
     ) {
         for (person in shown) {
-            Avatar(person["name"].orEmpty(), Node(person, node.screen, node.session).imageUrl(), size, ring)
+            Avatar(person["name"].orEmpty(), Node(person, node.screen, node.session).url("src"), size, ring)
         }
         if (people.size > shown.size) AvatarCircle(size, ring) { AvatarLetters("+${people.size - shown.size}", size) }
     }

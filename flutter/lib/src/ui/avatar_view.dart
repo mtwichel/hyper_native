@@ -21,7 +21,7 @@ class AvatarView extends StatelessWidget {
       label: name,
       image: name.isNotEmpty,
       excludeSemantics: true,
-      child: _Avatar(name, node.imageUrl, _size(node)),
+      child: _Avatar(name, node.url('src'), _size(node)),
     );
   }
 }
@@ -42,7 +42,7 @@ class AvatarStackView extends StatelessWidget {
     final more = people.length - shown.length;
     final size = _size(node);
     final circles = [
-      for (final person in shown) _Avatar(person.string('name') ?? '', person.imageUrl, size),
+      for (final person in shown) _Avatar(person.string('name') ?? '', person.url('src'), size),
       if (more > 0) _Circle(size, child: _Letters('+$more', size)),
     ];
     return Semantics(

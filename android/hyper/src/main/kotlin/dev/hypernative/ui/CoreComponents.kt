@@ -50,7 +50,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlin.time.Duration.Companion.milliseconds
 
 /** The side that lines of a `text` align to, which is that of the column around it. */
 private val LocalTextAlign = compositionLocalOf { TextAlign.Start }
@@ -79,6 +78,8 @@ internal fun Registry.registerCore() {
     }
     component("row") { node ->
         Row(
+            // A list gives its rows no padding, and what is inside one gives itself none.
+            if (node.isRow) rowPadding else Modifier,
             horizontalArrangement = Arrangement.spacedBy((node.float("spacing") ?: 8f).dp),
             verticalAlignment = when (node.string("align")) {
                 "top" -> Alignment.Top
@@ -87,7 +88,11 @@ internal fun Registry.registerCore() {
             },
         ) {
             for (child in node.element.children) {
-                if (child.tag == "spacer") Spacer(Modifier.weight(1f)) else Elements(listOf(child), node.screen)
+                if (child.tag == "spacer") {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    CompositionLocalProvider(LocalIsRow provides false) { Elements(listOf(child), node.screen) }
+                }
             }
         }
     }
@@ -232,7 +237,7 @@ private fun TextFieldView(node: Node) {
     val isPassword = node.string("kind") == "password"
     OutlinedTextField(
         value = node.value,
-        onValueChange = { node.enter(it, delay = 300.milliseconds) },
+        onValueChange = { node.enter(it, delay = Node.typingDelay) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         label = (node.string("label") ?: node.string("placeholder"))?.let { { Text(it) } },
         placeholder = node.string("placeholder")?.takeIf { node.string("label") != null }?.let { { Text(it) } },

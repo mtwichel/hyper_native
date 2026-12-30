@@ -18,8 +18,9 @@ export interface Credentials {
 }
 
 export interface Request<User = undefined> extends Credentials {
-  /** What `auth.user` returned. */
+  /** What `auth.user` returned. In a public route also undefined when it failed. */
   user: User;
+  method: string;
   path: string;
   /** Values from the route's `:name` parts. */
   params: Record<string, string>;
@@ -116,12 +117,20 @@ export class Routes<User> {
 export interface Auth<User> {
   /**
    * Finds out who sent a request, from its cookies or token. Runs for every route. Return
-   * undefined for a missing, expired or forged one: an error here becomes a 500.
+   * undefined for a missing, expired or forged one. An error here goes to `onError`, except that a
+   * public route still runs, with no user.
    */
   user: (credentials: Credentials) => Awaitable<User | undefined>;
   /** The answer for someone who is not signed in, usually `<app href="/sign-in" />`. Its status is 401. */
   signedOut: (credentials: Credentials) => Awaitable<Markup | Reply>;
 }
+
+/**
+ * Answers a request whose route, or `auth.user`, threw something. The status is 500 unless the
+ * answer has one. Undefined gives an empty 500, as without this. The error is logged either way.
+ * `user` is undefined if the error came before it was known.
+ */
+export type OnError<User> = (error: unknown, request: Request<User | undefined>) => Awaitable<Markup | Reply | undefined>;
 
 /**
  * With `auth`, every route needs a user, except those added to `public`. That way, a route
@@ -133,12 +142,14 @@ export class HyperServer<User = undefined> extends Routes<User> {
   private middleware: Middleware[] = [];
   private table: Route[];
   private auth?: Auth<User>;
+  private onError?: OnError<User>;
 
-  constructor(options: { auth?: Auth<User> } = {}) {
+  constructor(options: { auth?: Auth<User>; onError?: OnError<User> } = {}) {
     const table: Route[] = [];
     super(table, false);
     this.table = table;
     this.auth = options.auth;
+    this.onError = options.onError;
     this.public = new Routes(table, true);
   }
 
@@ -163,31 +174,52 @@ export class HyperServer<User = undefined> extends Routes<User> {
     }
   }
 
+  private async failed(error: unknown, request: Request<User | undefined>): Promise<{ result: Reply; xml?: string }> {
+    try {
+      const answer = asReply((await this.onError?.(error, request)) ?? {});
+      const xml = await answer.markup?.render();
+      return { result: { ...answer, status: answer.status ?? 500 }, xml };
+    } catch (another) {
+      console.error(another);
+      return { result: { status: 500 } };
+    }
+  }
+
   /** Runs the route, and turns its answer into HTTP. */
   private async respond({ method, url, headers, body }: RawRequest): Promise<RawResponse> {
+    const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
+    const credentials = { cookies: parseCookies(headers.cookie), token, headers };
+    const { pathname: path, searchParams: query } = url;
+    const request: Request<User | undefined> = {
+      ...credentials, user: undefined, method, path, params: {}, query, form: new URLSearchParams(body),
+    };
     let result: Reply;
+    let xml: string | undefined;
     try {
-      const match = this.match(method, url.pathname);
+      const match = this.match(method, path);
       if (!match) result = { status: 404 };
       else {
         const { route, params } = match;
-        const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
-        const credentials = { cookies: parseCookies(headers.cookie), token, headers };
-        const user = await this.auth?.user(credentials);
-        if (this.auth && user === undefined && !route.isPublic) {
+        request.params = params;
+        try {
+          request.user = await this.auth?.user(credentials);
+        } catch (error) {
+          if (!route.isPublic) throw error;
+          console.error(error);
+        }
+        if (this.auth && request.user === undefined && !route.isPublic) {
           result = { status: 401, ...asReply(await this.auth.signedOut(credentials)) };
         } else {
-          const { pathname: path, searchParams: query } = url;
-          result = asReply(await route.handler({ ...credentials, user, path, params, query, form: new URLSearchParams(body) }));
+          result = asReply(await route.handler(request));
         }
       }
+      xml = await result.markup?.render();
     } catch (error) {
       console.error(error);
-      result = { status: 500 };
+      ({ result, xml } = await this.failed(error, request));
     }
 
     const status = result.status ?? (result.markup ? 200 : 204);
-    const xml = result.markup?.xml;
     const sent: RawResponse["headers"] = { "Cache-Control": "no-cache" };
     let isUnchanged = false;
     if (result.cache && method === "GET" && status === 200 && xml !== undefined) {

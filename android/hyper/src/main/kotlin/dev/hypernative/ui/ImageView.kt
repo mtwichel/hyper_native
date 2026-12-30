@@ -44,7 +44,7 @@ import java.net.URI
 
 @Composable
 internal fun ImageView(node: Node) {
-    val url = remember(node.string("src"), node.screen.url) { node.imageUrl() }
+    val url = remember(node.string("src"), node.screen.url) { node.url("src") }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val image = rememberRemoteImage(url, size)
     val bitmap = image.bitmap

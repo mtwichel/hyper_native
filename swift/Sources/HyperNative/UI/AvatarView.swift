@@ -6,7 +6,7 @@
 
     var body: some View {
       let name = node.string("name") ?? ""
-      Avatar(name: name, url: node.imageURL, size: node.avatarSize)
+      Avatar(name: name, url: node.url("src"), size: node.avatarSize)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityHidden(name.isEmpty)
@@ -23,7 +23,7 @@
       let size = node.avatarSize
       HStack(spacing: -size / 4) {
         ForEach(Array(shown.enumerated()), id: \.offset) { _, person in
-          let url = Node(element: person, screen: node.screen, app: node.app, registry: node.registry).imageURL
+          let url = Node(element: person, screen: node.screen, app: node.app, registry: node.registry).url("src")
           Avatar(name: person["name"] ?? "", url: url, size: size).modifier(Ring())
         }
         if people.count > shown.count {
@@ -80,20 +80,24 @@
   private struct AvatarCircle<Content: View>: View {
     let size: CGFloat
     @ViewBuilder let content: Content
+    @Environment(\.registry) private var registry
 
     var body: some View {
+      let accent = registry?.theme.accent ?? .accentColor
       content
-        .foregroundStyle(Color.accentColor)
+        .foregroundStyle(accent)
         .frame(width: size, height: size)
-        .background(Color.accentColor.opacity(0.15), in: .circle)
-        .background(Color(.systemBackground), in: .circle)
+        .background(accent.opacity(0.15), in: .circle)
+        .background(registry?.theme.row ?? Color(.systemBackground), in: .circle)
     }
   }
 
   /// Sets an avatar apart from the one under it.
   private struct Ring: ViewModifier {
+    @Environment(\.registry) private var registry
+
     func body(content: Content) -> some View {
-      content.padding(2).background(Color(.systemBackground), in: .circle)
+      content.padding(2).background(registry?.theme.row ?? Color(.systemBackground), in: .circle)
     }
   }
 #endif

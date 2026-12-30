@@ -23,7 +23,7 @@ class ImageView extends StatelessWidget {
           _ => BorderRadius.zero,
         },
         child: RemoteImage(
-          node.imageUrl,
+          node.url('src'),
           fit: node.string('fit') == 'contain' ? BoxFit.contain : BoxFit.cover,
           label: isZoomable ? null : label,
           placeholder: (context, {required hasFailed}) => _Placeholder(hasFailed: hasFailed, label: label),
@@ -40,7 +40,7 @@ class ImageView extends StatelessWidget {
                       picture,
                       Material(
                         type: MaterialType.transparency,
-                        child: InkWell(onTap: () => _open(context, node.imageUrl!, label)),
+                        child: InkWell(onTap: () => _open(context, node.url('src')!, label)),
                       ),
                     ],
                   ),
@@ -77,14 +77,8 @@ class ImageView extends StatelessWidget {
   );
 }
 
-extension ImageAddress on Node {
-  Uri? get imageUrl => switch (url('src')) {
-    final url? when url.isScheme('http') || url.isScheme('https') => url,
-    _ => null,
-  };
-}
-
-/// Loads apart from the app's own requests, so it carries no cookie or token.
+/// An image from [url], such as from [Node.url]. It loads apart from the app's own requests, so it carries
+/// no cookie or token. [label] is read aloud.
 class RemoteImage extends StatelessWidget {
   const RemoteImage(
     this.url, {
@@ -97,6 +91,8 @@ class RemoteImage extends StatelessWidget {
   final Uri? url;
   final BoxFit fit;
   final String? label;
+
+  /// Shows while there is no picture.
   final Widget Function(BuildContext context, {required bool hasFailed}) placeholder;
 
   /// Goes around the picture once it is there.

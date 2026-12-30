@@ -3,14 +3,22 @@ package dev.hypernative.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -22,13 +30,31 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
+ * An image from [url], such as from [Node.url]. It needs a size from [modifier], and shows nothing
+ * until it has loaded, so give it a background. [contentDescription] is read aloud.
+ */
+@Composable
+fun RemoteImage(
+    url: URI?, contentDescription: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop,
+) {
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val image = rememberRemoteImage(url, size).bitmap
+    Box(
+        modifier.onSizeChanged { size = it }
+            .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
+    ) {
+        if (image != null) Image(image, contentDescription = null, Modifier.fillMaxSize(), contentScale = contentScale)
+    }
+}
+
+/**
  * Compose has no image loader of its own. This one is small: it keeps images in memory only, no
  * larger than they are shown. It loads apart from the app's own requests, so it carries no cookie
  * or token. [size] is in pixels, and nothing loads until it is known.
  */
 @Composable
-internal fun rememberRemoteImage(url: URI?, size: IntSize): RemoteImage {
-    val image = remember(url) { RemoteImage(url?.let(RemoteImages::cached), hasFailed = url == null) }
+internal fun rememberRemoteImage(url: URI?, size: IntSize): ImageState {
+    val image = remember(url) { ImageState(url?.let(RemoteImages::cached), hasFailed = url == null) }
     LaunchedEffect(url, size) {
         if (url == null || size.width == 0 || size.height == 0) return@LaunchedEffect
         val loaded = RemoteImages.load(url, size)
@@ -38,15 +64,10 @@ internal fun rememberRemoteImage(url: URI?, size: IntSize): RemoteImage {
     return image
 }
 
-internal class RemoteImage(bitmap: ImageBitmap?, hasFailed: Boolean) {
+internal class ImageState(bitmap: ImageBitmap?, hasFailed: Boolean) {
     var bitmap by mutableStateOf(bitmap)
     var hasFailed by mutableStateOf(hasFailed)
 }
-
-/** Resolves the address of an image against the screen's own. */
-internal fun Node.imageUrl(): URI? =
-    string("src")?.let { runCatching { screen.url.resolve(it) }.getOrNull() }
-        ?.takeIf { it.scheme == "http" || it.scheme == "https" }
 
 private object RemoteImages {
     private class Entry(val bitmap: Bitmap, val isFullSize: Boolean) {
