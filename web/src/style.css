@@ -136,6 +136,7 @@
   }
 
   /* Lists */
+  .h-list, .h-section { --h-align: start; }
   .h-list { display: flex; flex-direction: column; gap: 20px; padding: 4px 16px 0; }
   .h-screen:not(.h-large) .h-search-bar[hidden] ~ .h-body > :is(.h-list, .h-form) { padding-top: 14px; }
   .h-form > .h-list { padding-top: 0; }
@@ -171,7 +172,7 @@
   .h-divider { width: 100%; height: 1px; margin: 0; border: 0; background: var(--hyper-line); }
 
   /* Content */
-  .h-text { white-space: pre-line; overflow-wrap: anywhere; }
+  .h-text { white-space: pre-line; overflow-wrap: anywhere; text-align: var(--h-align, start); }
   .h-app .h-text-title { font-size: 24px; line-height: 1.25; font-weight: 600; }
   .h-app .h-text-headline { font-size: 17px; font-weight: 600; }
   .h-app .h-text-subheadline { font-size: 14px; }

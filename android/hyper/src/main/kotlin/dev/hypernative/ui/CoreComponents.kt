@@ -33,6 +33,8 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.milliseconds
 
+/** The side that lines of a `text` align to, which is that of the column around it. */
+private val LocalTextAlign = compositionLocalOf { TextAlign.Start }
+
 private val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
 
 internal fun Registry.registerCore() {
@@ -66,7 +71,14 @@ internal fun Registry.registerCore() {
                 "trailing" -> Alignment.End
                 else -> Alignment.Start
             },
-        ) { node.Children() }
+        ) {
+            val lines = when (node.string("align")) {
+                "center" -> TextAlign.Center
+                "trailing" -> TextAlign.End
+                else -> TextAlign.Start
+            }
+            CompositionLocalProvider(LocalTextAlign provides lines) { node.Children() }
+        }
     }
     component("row") { node ->
         Row(
@@ -86,7 +98,7 @@ internal fun Registry.registerCore() {
     component("section") { node ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             node.string("header")?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-            node.Children()
+            CompositionLocalProvider(LocalTextAlign provides TextAlign.Start) { node.Children() }
             node.string("footer")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
@@ -168,6 +180,7 @@ private fun TextView(node: Node) {
             "bold" -> FontWeight.Bold
             else -> null
         },
+        textAlign = LocalTextAlign.current,
     )
 }
 

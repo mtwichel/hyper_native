@@ -24,7 +24,18 @@ void registerCore(Registry registry) {
               'trailing' => CrossAxisAlignment.end,
               _ => CrossAxisAlignment.start,
             },
-            children: node.children,
+            children: [
+              for (final child in node.children)
+                TextAlignScope(
+                  switch (node.string('align')) {
+                    'center' => TextAlign.center,
+                    'trailing' => TextAlign.end,
+                    _ => TextAlign.start,
+                  },
+                  key: child.key,
+                  child: child,
+                ),
+            ],
           ),
         ),
       ),
@@ -55,7 +66,7 @@ void registerCore(Registry registry) {
         spacing: 8,
         children: [
           if (node.string('header') case final header?) Text(header, style: text.titleSmall),
-          ...node.children,
+          for (final child in node.children) TextAlignScope(TextAlign.start, key: child.key, child: child),
           if (node.string('footer') case final footer?) Text(footer, style: text.bodySmall),
         ],
       );
@@ -158,6 +169,7 @@ class _Text extends StatelessWidget {
       padding: RowScope.isRow(context) ? rowPadding : EdgeInsets.zero,
       child: Text(
         node.text,
+        textAlign: TextAlignScope.of(context),
         style: style?.copyWith(
           color: _tone(context, node) ?? colorScheme.onSurface,
           fontWeight: switch (node.string('weight')) {

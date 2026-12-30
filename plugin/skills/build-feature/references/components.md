@@ -20,7 +20,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 
 | Tag | Attributes |
 | --- | --- |
-| `column` * | `spacing`, `align` (`leading`, `center`, `trailing`), `padding` |
+| `column` * | `spacing`, `align` (`leading`, `center`, `trailing`; also for the lines of `text` in it), `padding` |
 | `row` * | `spacing`, `align` (`top`, `center`, `bottom`). Not for a `text-field`, which takes the full width. |
 | `list` * | Each child is a row, or a `section` |
 | `section` * | `header`, `footer` |

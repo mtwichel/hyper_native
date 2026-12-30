@@ -437,6 +437,9 @@ registered for it. The `core` catalog has these.
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `text-field` `toggle` `picker` `stepper`
 
+A `column` aligns what is in it, and also the lines of each `text` in it, to its `align`: `leading`
+(the default), `center` or `trailing`. The nearest `column` or `section` counts, and a `section` is always leading.
+
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen
 reader's menu. If an action

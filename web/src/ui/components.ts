@@ -27,6 +27,8 @@ const stack = (className: string, align: string) =>
     style.gap = `${node.number("spacing") ?? 8}px`;
     style.alignItems = sides[node.string("align") ?? ""] ?? align;
     style.padding = `${node.number("padding") ?? 0}px`;
+    // For lines of text. Only a column has a say in those.
+    if (className === "h-column") style.setProperty("--h-align", style.alignItems);
   });
 
 /** Rows in groups. Those outside a section form groups of their own. */

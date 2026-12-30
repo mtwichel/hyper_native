@@ -6,6 +6,7 @@
       // Layout
       component("column") { node in
         VStack(alignment: node.horizontalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
+          .environment(\.textAlignment, node.textAlignment)
           .frame(maxWidth: .infinity, alignment: Alignment(horizontal: node.horizontalAlignment, vertical: .center))
           .padding(node.double("padding") ?? 0)
       }
@@ -19,17 +20,13 @@
           node.children
           if let footer = node.string("footer") { Text(footer).font(.footnote).foregroundStyle(.secondary) }
         }
+        .environment(\.textAlignment, .leading)
       }
       component("spacer") { _ in Spacer() }
       component("divider") { _ in Divider() }
 
       // Content
-      component("text") { node in
-        Text(node.text)
-          .font(node.font)
-          .fontWeight(node.weight)
-          .foregroundStyle(node.tone ?? .primary)
-      }
+      component("text") { TextView(node: $0) }
       component("icon") { node in
         Image(systemName: node.symbol("name") ?? "questionmark.square.dashed")
           .font(node.string("size") == "large" ? .system(size: 56) : node.string("size") == "small" ? .caption : .body)
@@ -112,6 +109,14 @@
       }
     }
 
+    fileprivate var textAlignment: TextAlignment {
+      switch string("align") {
+      case "center": .center
+      case "trailing": .trailing
+      default: .leading
+      }
+    }
+
     fileprivate var verticalAlignment: VerticalAlignment {
       switch string("align") {
       case "top": .top
@@ -155,6 +160,19 @@
     }
   }
 
+  private struct TextView: View {
+    let node: Node
+    @Environment(\.textAlignment) private var alignment
+
+    var body: some View {
+      Text(node.text)
+        .font(node.font)
+        .fontWeight(node.weight)
+        .foregroundStyle(node.tone ?? .primary)
+        .multilineTextAlignment(alignment)
+    }
+  }
+
   // Sections and rows are given to List directly, which cannot see through type-erased views.
   private struct ListView: View {
     let node: Node
@@ -195,6 +213,8 @@
 
   extension EnvironmentValues {
     @Entry fileprivate var isInSwipe = false
+    /// The side that lines of a `text` align to, which is that of the column around it.
+    @Entry fileprivate var textAlignment = TextAlignment.leading
     /// Whether a button is a list row by itself, which then reacts wherever it is tapped.
     @Entry fileprivate var isWholeRow = false
   }
