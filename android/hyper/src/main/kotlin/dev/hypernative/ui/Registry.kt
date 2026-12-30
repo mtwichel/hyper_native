@@ -7,7 +7,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import dev.hypernative.core.Element
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.Screen
+import java.net.URI
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The native views the server can name.
@@ -54,12 +56,28 @@ internal class Session(val app: HyperApp, val registry: Registry, val isDebug: B
 internal val LocalSession = staticCompositionLocalOf<Session> { error("Not inside a HyperView") }
 
 /** What a component gets: its element, and the one thing it can do. */
-class Node internal constructor(val element: Element, internal val screen: Screen, internal val session: Session) {
+class Node internal constructor(
+    val element: Element,
+    internal val screen: Screen,
+    internal val session: Session,
+    /** Whether it is a row of a list itself, rather than inside one. */
+    val isRow: Boolean = false,
+) {
     fun string(name: String): String? = element[name]
     fun int(name: String): Int? = element[name]?.toIntOrNull()
     fun float(name: String): Float? = element[name]?.toFloatOrNull()
     fun bool(name: String): Boolean = element[name] == "true"
     val text: String get() = element.text
+
+    /** Resolves an address against the screen's own. Null unless it is `http` or `https`. */
+    fun url(name: String): URI? = element[name]?.let { runCatching { screen.url.resolve(it) }.getOrNull() }
+        ?.takeIf { it.scheme?.lowercase() in setOf("http", "https") }
+
+    /** The icon that an attribute names, or a question mark if this version of the app lacks it. */
+    fun icon(name: String): ImageVector? = element[name]?.let(::iconNamed)
+
+    /** The same for a name of your own. */
+    fun iconNamed(name: String): ImageVector = session.registry.run { icons[name] ?: icons.getValue("question") }
 
     /** Whether this element's request is running. */
     val isBusy: Boolean get() = element.uid in screen.busy
@@ -78,8 +96,11 @@ class Node internal constructor(val element: Element, internal val screen: Scree
         get() = session.app.value(element, screen)
         set(value) = session.app.enter(value, element, screen)
 
-    internal fun enter(value: String, delay: Duration) = session.app.enter(value, element, screen, delay)
+    /** Sets the value, and waits [delay] for another one before it saves itself. */
+    fun enter(value: String, delay: Duration = Duration.ZERO) = session.app.enter(value, element, screen, delay)
 
-    internal fun icon(attribute: String): ImageVector? =
-        element[attribute]?.let { session.registry.icons[it] ?: session.registry.icons["question"] }
+    companion object {
+        /** How long `text-field` waits for the next key. */
+        val typingDelay: Duration = 300.milliseconds
+    }
 }

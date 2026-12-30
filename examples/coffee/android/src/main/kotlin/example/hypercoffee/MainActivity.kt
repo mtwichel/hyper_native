@@ -28,22 +28,24 @@ class MainActivity : ComponentActivity() {
 /** The coffee shop's own components, on top of the built-in ones. */
 private val coffee = Registry("coffee/1") {
     icon("cup", pathIcon("cup", "M20,3H4v10c0,2.21 1.79,4 4,4h6c2.21,0 4,-1.79 4,-4v-3h2c1.11,0 2,-0.9 2,-2V5c0,-1.11 -0.89,-2 -2,-2zM20,8h-2V5h2v3zM2,21h18v-2H2v2z"))
+    icon("bell", pathIcon("bell", "M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z"))
 
     component("drink-card") { node ->
         DrinkCard(
             name = node.string("name").orEmpty(), note = node.string("note").orEmpty(),
             price = node.string("price").orEmpty(), color = color(node.string("color")),
-            isFavorite = node.bool("favorite"),
+            cup = node.iconNamed("cup"), heart = if (node.bool("favorite")) node.iconNamed("heart-filled") else null,
         )
     }
     component("drink-hero") { node ->
-        DrinkHero(color(node.string("color")), node.string("price").orEmpty())
+        DrinkHero(color(node.string("color")), node.string("price").orEmpty(), node.iconNamed("cup"))
     }
     component("order-progress") { node ->
-        OrderProgress(node.int("step") ?: 0, node.string("label").orEmpty())
+        val icons = listOf("check", "cup", "bell", "heart-filled").map(node::iconNamed)
+        OrderProgress(node.int("step") ?: 0, node.string("label").orEmpty(), icons)
     }
     input("cup-size", default = { "m" }) { node ->
-        CupSizePicker(node.value, onSelect = { node.value = it })
+        CupSizePicker(node.value, node.iconNamed("cup"), onSelect = { node.value = it })
     }
 }
 

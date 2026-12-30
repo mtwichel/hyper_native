@@ -2,7 +2,7 @@ import { h, setAttribute, setText } from "./dom.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 
 /** How long to wait for the next key before asking the server. */
-const typingDelay = 300;
+export const typingDelay = 300;
 let lastId = 0;
 const newId = () => `h-${++lastId}`;
 

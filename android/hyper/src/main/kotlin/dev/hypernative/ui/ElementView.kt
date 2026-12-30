@@ -49,7 +49,7 @@ internal fun ElementView(element: Element, screen: Screen) {
     when {
         component != null -> {
             Triggers(element, screen)
-            val node = Node(element, screen, session)
+            val node = Node(element, screen, session, LocalIsRow.current)
             if (element.isTappable && !component.handlesTaps) {
                 Box(Modifier.clickable(enabled = !node.isBusy, onClick = node::perform)) { component.content(node) }
             } else {

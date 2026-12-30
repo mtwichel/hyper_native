@@ -67,6 +67,17 @@ function copy(from, to) {
   }
 }
 
+/** Whether this is a checkout whose plugin is no longer the one in the release. */
+function isAhead() {
+  try {
+    execFileSync("git", ["diff", "--quiet", `v${version}`, "--", "."], { cwd: join(here, "../../.."), stdio: "ignore" });
+    return false;
+  } catch (error) {
+    // Anything else means that there is no such tag here, as in an installed plugin.
+    return error.status === 1;
+  }
+}
+
 /** Stops if the result lacks `expected`, since another version of Flutter may write other files. */
 function edit(path, expected, change) {
   const file = join(dir, path);
@@ -130,6 +141,10 @@ function finishWeb() {
     .replace("await app.listen", 'app.use(web({ folder: new URL("../../web/dist", import.meta.url) }));\n$&'));
 }
 
+if (isAhead()) {
+  console.warn(`Warning: this copy of the plugin has changed since release ${version}, which the app will install.
+Its skills and templates may use what that release lacks. Use the plugin from the tag v${version} instead.`);
+}
 mkdirSync(dir, { recursive: true });
 if (clients.includes("flutter")) createFlutter();
 copy(join(here, "../template/base"), dir);

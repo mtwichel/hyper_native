@@ -123,6 +123,8 @@ private class HyperViewModel(
 
 /**
  * A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it.
+ * The page is `surfaceContainerLow`. A row is `surfaceContainerLowest`, or `surfaceContainerHigh` when
+ * `surface` is dark. The accent is `primary`.
  *
  * [token] is for signing in with a library such as Firebase or Supabase. It returns the token
  * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true

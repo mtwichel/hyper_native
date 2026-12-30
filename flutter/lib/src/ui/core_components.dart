@@ -31,20 +31,26 @@ void registerCore(Registry registry) {
     )
     ..component(
       'row',
-      (context, node) => Row(
-        spacing: node.number('spacing') ?? 8,
-        crossAxisAlignment: switch (node.string('align')) {
-          'top' => CrossAxisAlignment.start,
-          'bottom' => CrossAxisAlignment.end,
-          _ => CrossAxisAlignment.center,
-        },
-        children: [
-          for (final (key, child) in keyed(node.element.children))
-            if (child.tag == 'spacer')
-              const Spacer()
-            else
-              Flexible(key: ValueKey(key), child: ElementView(child, node.screen)),
-        ],
+      (context, node) => _padRow(
+        context,
+        Row(
+          spacing: node.number('spacing') ?? 8,
+          crossAxisAlignment: switch (node.string('align')) {
+            'top' => CrossAxisAlignment.start,
+            'bottom' => CrossAxisAlignment.end,
+            _ => CrossAxisAlignment.center,
+          },
+          children: [
+            for (final (key, child) in keyed(node.element.children))
+              if (child.tag == 'spacer')
+                const Spacer()
+              else
+                Flexible(
+                  key: ValueKey(key),
+                  child: RowScope(isRow: false, child: ElementView(child, node.screen)),
+                ),
+          ],
+        ),
       ),
     )
     ..component('list', (context, node) => ListComponent(node))
@@ -125,6 +131,10 @@ void registerCore(Registry registry) {
     )
     ..input('stepper', initial: (stepper) => stepper['min'] ?? '0', (context, node) => StepperView(node));
 }
+
+/// A list gives its rows no padding, and what is inside one gives itself none.
+Widget _padRow(BuildContext context, Widget child) =>
+    Padding(padding: RowScope.isRow(context) ? rowPadding : EdgeInsets.zero, child: child);
 
 Color? _tone(BuildContext context, Node node) {
   final ThemeData(:colorScheme, :brightness) = Theme.of(context);
@@ -260,7 +270,7 @@ class _RemoteImage extends StatelessWidget {
     final placeholder = ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHigh);
     return AspectRatio(
       aspectRatio: ratio > 0 ? ratio : 1,
-      child: url == null || !(url.isScheme('http') || url.isScheme('https'))
+      child: url == null
           ? placeholder
           : Image.network(
               '$url',
