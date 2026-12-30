@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import '../core/options.dart';
 import 'core_components.dart';
 import 'input_error.dart';
+import 'item.dart';
 import 'registry.dart';
 import 'suggestions.dart';
 import 'text_hints.dart';
@@ -48,7 +49,9 @@ class _TextFieldViewState extends State<TextFieldView> {
     final label = node.string('label');
     final placeholder = node.string('placeholder');
     final field = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: isCompact(context)
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: TextField(
         controller: _controller,
         onChanged: (text) {
@@ -108,12 +111,14 @@ class ToggleView extends StatelessWidget {
   final Node node;
 
   @override
-  Widget build(BuildContext context) => SwitchListTile.adaptive(
-    title: Text(node.string('label') ?? ''),
-    subtitle: ErrorText.of(node),
-    value: node.value == 'true',
-    onChanged: (isOn) => node.value = '$isOn',
-  );
+  Widget build(BuildContext context) => isCompact(context)
+      ? CompactToggle(node)
+      : SwitchListTile.adaptive(
+          title: Text(node.string('label') ?? ''),
+          subtitle: ErrorText.of(node),
+          value: node.value == 'true',
+          onChanged: (isOn) => node.value = '$isOn',
+        );
 }
 
 class PickerView extends StatelessWidget {
@@ -179,11 +184,20 @@ class PickerView extends StatelessWidget {
           itemBuilder: (_) => [
             for (final (value, text) in options) PopupMenuItem(value: value, child: Text(text)),
           ],
-          child: ListTile(
-            title: Text(label),
-            subtitle: ErrorText.of(node),
-            trailing: Text(current, style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary)),
-          ),
+          child: isCompact(context)
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    current,
+                    semanticsLabel: '$label, $current',
+                    style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary),
+                  ),
+                )
+              : ListTile(
+                  title: Text(label),
+                  subtitle: ErrorText.of(node),
+                  trailing: Text(current, style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary)),
+                ),
         );
     }
   }
@@ -198,29 +212,31 @@ class StepperView extends StatelessWidget {
     final value = int.tryParse(node.value) ?? 0;
     final label = node.string('label') ?? '';
     final max = node.integer('max');
+    final steps = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton.filledTonal(
+          onPressed: value > (node.integer('min') ?? 0) ? () => node.value = '${value - 1}' : null,
+          tooltip: 'Decrease $label',
+          icon: const Icon(Icons.remove),
+        ),
+        SizedBox(
+          width: 36,
+          child: Text('$value', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
+        ),
+        IconButton.filledTonal(
+          onPressed: max == null || value < max ? () => node.value = '${value + 1}' : null,
+          tooltip: 'Increase $label',
+          icon: const Icon(Icons.add),
+        ),
+      ],
+    );
+    if (isCompact(context)) return steps;
     return ListTile(
       title: Text(label),
       subtitle: ErrorText.of(node),
       contentPadding: const EdgeInsets.only(left: 16, right: 8),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton.filledTonal(
-            onPressed: value > (node.integer('min') ?? 0) ? () => node.value = '${value - 1}' : null,
-            tooltip: 'Decrease $label',
-            icon: const Icon(Icons.remove),
-          ),
-          SizedBox(
-            width: 36,
-            child: Text('$value', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
-          ),
-          IconButton.filledTonal(
-            onPressed: max == null || value < max ? () => node.value = '${value + 1}' : null,
-            tooltip: 'Increase $label',
-            icon: const Icon(Icons.add),
-          ),
-        ],
-      ),
+      trailing: steps,
     );
   }
 }

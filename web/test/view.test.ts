@@ -254,7 +254,7 @@ test("markup in text is only text", async () => {
 });
 
 test("every built-in component is there", async () => {
-  const names = "column row list section spacer divider text icon image item badge progress empty button menu form text-field text-area date-field toggle picker multi-picker stepper";
+  const names = "column row list section slot spacer divider text icon image item badge progress empty button menu form text-field text-area date-field toggle picker multi-picker stepper";
   const registry = new Registry();
   for (const name of names.split(" ")) assert.ok(registry.lookUp(name), name);
 });

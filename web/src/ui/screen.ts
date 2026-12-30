@@ -3,7 +3,10 @@ import type { Layer, Screen } from "../core/navigation.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { menuButton } from "./menu.ts";
 import { Node, type Context } from "./registry.ts";
+import { drawn } from "./slot.ts";
+import { hasMisplacedList, misplacedList } from "./list-place.ts";
 import { Children } from "./view.ts";
+import { warn } from "./warning.ts";
 
 /** One screen: its bar, its content, and what lies over them. */
 export class ScreenView {
@@ -58,12 +61,13 @@ export class ScreenView {
   update() {
     const { screen, layer } = this;
     const { content } = screen;
-    const items = (content?.children ?? []).filter((child) => child.tag === "toolbar").flatMap((toolbar) => toolbar.children);
+    const items = (content?.children ?? []).filter((child) => child.tag === "toolbar").flatMap((toolbar) => drawn(toolbar.children));
     const placed = (...placements: string[]) => items.filter((item) => placements.includes(item.get("placement") ?? "primary"));
     const [leading, title, bottom] = [placed("cancel", "leading"), placed("title").slice(0, 1), placed("bottom")];
     const search = content?.children.find((child) => child.tag === "search");
     this.secondary = placed("secondary");
 
+    if (hasMisplacedList(content?.children ?? [])) warn(this.context, misplacedList);
     this.children.pass(() => {
       this.children.fill(this.leading, leading, { prefix: "leading/" });
       this.children.fill(this.actions, placed("primary", "confirm"), { prefix: "actions/" });

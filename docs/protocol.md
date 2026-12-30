@@ -72,15 +72,46 @@ Because a placement is only a purpose, each platform draws it its own way:
 | --- | --- | --- | --- |
 | `cancel` | A text button | An X, unless the button has its own icon | A text button |
 | `secondary` | A "more" menu | An overflow menu | A "more" menu |
-| `bottom` | A bottom toolbar, which hides the tab bar | One `style="primary"` button floats. Anything else gets a bottom bar. | A bottom bar |
+| `bottom` | A bottom toolbar | One `style="primary"` button floats. Anything else gets a bottom bar. | A bottom bar |
 
 The Flutter client looks like the Android column on both systems, except that `cancel` is a
 text button on iOS.
+
+`bottom` differs the most:
+
+- **iOS** draws buttons of their own size in the middle of the toolbar, also with `style="primary"`, which only
+  fills them with color. The toolbar takes the place of the tab bar for as long as the screen shows.
+- **Android** and **Flutter** draw one lone `style="primary"` button as a floating one in the corner. Otherwise there
+  is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tab
+  bar stays below it.
+- **The web** has a bar as wide as the screen, in which a `style="primary"` button takes all the room that is
+  left. The tabs stay too.
+
+For one wide button on every platform, put it in the content instead.
 
 Don't put a `<menu>` in `secondary`, since that is already a menu.
 
 A screen may have any number of toolbars, and ids work inside them, so a fragment can
 replace one toolbar button.
+
+#### A list, and what is around it
+
+A `<list>` scrolls with its screen. What is before and after it in the `<screen>`, such as the header of a profile,
+is part of the same scrolling. It is not drawn as rows, and has the same margins as the list, so it needs none
+of its own. The same margins hold beside an `<empty>`, which often takes a list's place.
+
+```xml
+<screen title="Zoe">
+  <column align="center"><text style="title">Zoe</text><text>12 trips</text></column>
+  <list id="trips">...</list>
+  <text style="caption">Since 2024</text>
+</screen>
+```
+
+The list must be a child of the `<screen>`, or of a `<form>` or `<slot>` that is one itself. There may be several.
+The native clients then draw only the rows in view, however many there are. Anywhere else, such as in a
+`<column>`, they draw every row at once and without swipe actions on iOS, and all clients warn in the log of a
+debug build.
 
 ## Controls
 
@@ -191,6 +222,41 @@ does nothing on such a control, so put what matters on the screen too.
 - A control ignores taps while its own request is running.
 - A newer `change` request cancels the older one from the same control.
 - Different controls never wait for each other. Responses apply in the order they arrive.
+
+### Controls inside controls
+
+A component with something to do can hold others: a row that opens a person can have an Accept button
+in it. **The innermost control under the finger gets the tap**, and no other one does. A tap anywhere
+else runs the outer one.
+
+- Inputs and menus count as controls too, and so do a `link` in a `text` and an `image` with `zoom`.
+- Each is busy by itself: only the control that was tapped shows that it is loading. A tap on one that is
+  busy or disabled does nothing, rather than run the one around it.
+- A screen reader and a keyboard reach each of them separately. On iOS and the web the outer one is then
+  called by its `title` or `label`, or else by the text in it, so give a component of your own one of these.
+
+This holds for elements that the client draws inside a component. What a registered component draws by
+itself is one control, unless it handles its own taps.
+
+### A place for later
+
+A `<slot>` keeps a place for something that comes later, such as a warning or search results. It draws only
+what is in it, as if that stood there by itself: nothing while it is empty, and in a list a row for each child.
+
+```xml
+<list>
+  <slot id="warning"/>
+  <item title="Milk"/>
+</list>
+
+<update target="#warning" swap="inner"><text tone="warning">The shop closes at 6.</text></update>
+<update target="#warning" swap="inner"/>          <!-- empty again -->
+```
+
+Fill it with `swap="inner"`, `append` or `prepend`, which keep the slot for the next time. The default swap,
+`outer`, replaces the slot as it does any other target. After that nothing has the id, unless the new content
+is a `<slot>` with the same one. A slot has no request or look of its own. A client from before it draws
+nothing in its place, in a release build.
 
 ## Forms
 
@@ -621,7 +687,7 @@ In a browser, neither the web client nor the Flutter one keeps copies. Both alwa
 Built-in components and registered ones are the same thing: a tag, and a native view
 registered for it. The `core` catalog has these.
 
-- **Layout**: `column` `row` `card` `list` `section` `spacer` `divider`
+- **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
 - **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `text-field` `text-area` `date-field` `toggle` `picker` `multi-picker` `stepper`
@@ -682,6 +748,22 @@ all that follows it go below the words. With no icon and no picture, there is on
   <button label="Add friends" style="primary" get="/friends/new" open="sheet"/>
 </empty>
 ```
+
+An `item` draws its `title`, `subtitle`, `detail` and `icon`, and what is in its two slots: `<leading>`, in
+front, and `<trailing>`, at the end. Any element can be in them, also a registered one, and
+[a control there](#controls-inside-controls) gets its own taps.
+
+```xml
+<item title="Zoe" subtitle="Wants to follow you" get="/people/zoe">
+  <leading><image src="/zoe.jpg"/></leading>
+  <trailing><button label="Accept" post="/requests/zoe"/></trailing>
+</item>
+```
+
+A slot takes only the room it needs. An `image` in one is 40 wide, and the label of a `toggle`, `picker` or
+`stepper` is only read aloud, since the row says what it is for. Titles line up with those of rows with an
+`icon` as long as `<leading>` is no wider than one. Other children of an `item` are ignored, with a warning
+in the log of a debug build. A client from before the slots ignores these too.
 
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen

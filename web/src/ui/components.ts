@@ -4,8 +4,10 @@ import { banner, card, chip, toneClass } from "./card.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
+import { item } from "./item.ts";
 import { menuButton } from "./menu.ts";
 import type { Component, Node, Registry } from "./registry.ts";
+import { drawn, keyed, type Keyed } from "./slot.ts";
 
 const sides: Record<string, string> = { top: "start", leading: "start", center: "center", bottom: "end", trailing: "end" };
 const oneOf = (value: string | undefined, values: string[], fallback: string) => (values.includes(value ?? "") ? value! : fallback);
@@ -26,7 +28,7 @@ const stack = (className: string, align: string) =>
     const { style } = element;
     style.gap = `${node.number("spacing") ?? 8}px`;
     style.alignItems = sides[node.string("align") ?? ""] ?? align;
-    style.padding = `${node.number("padding") ?? 0}px`;
+    style.padding = className === "h-line" && node.isRow ? "10px 16px" : `${node.number("padding") ?? 0}px`;
     if (className === "h-line") element.classList.toggle("h-wrap", node.boolean("wrap"));
     // For lines of text. Only a column has a say in those.
     if (className === "h-column") style.setProperty("--h-align", style.alignItems);
@@ -37,15 +39,14 @@ const list: Component = (node) => {
   const element = h("div", { class: "h-list" });
   const groups = new Map<string, { group: HTMLElement; header: HTMLElement; rows: HTMLElement; footer: HTMLElement }>();
   const update = () => {
-    const wanted: { key: string; rows: readonly HyperElement[]; section?: HyperElement }[] = [];
-    let isLoose = false;
-    for (const [index, child] of node.element.children.entries()) {
+    const wanted: { key: string; rows: Keyed[]; section?: HyperElement }[] = [];
+    for (const [key, child] of keyed(node.element.children)) {
       if (child.tag === "section") {
-        const key = child.id && !wanted.some(({ key }) => key === `#${child.id}`) ? `#${child.id}` : `section/${index}`;
-        wanted.push({ key, rows: child.children, section: child });
-      } else if (isLoose) wanted.at(-1)!.rows = [...wanted.at(-1)!.rows, child];
-      else wanted.push({ key: `loose/${wanted.length}`, rows: [child] });
-      isLoose = child.tag !== "section";
+        const rows = keyed(child.children);
+        // One with nothing to show takes no space.
+        if (rows.length || child.get("header") || child.get("footer")) wanted.push({ key, rows, section: child });
+      } else if (wanted.length && !wanted.at(-1)!.section) wanted.at(-1)!.rows.push([key, child]);
+      else wanted.push({ key: `loose/${wanted.length}`, rows: [[key, child]] });
     }
     for (const [key, { group }] of groups) {
       if (wanted.some((each) => each.key === key)) continue;
@@ -65,7 +66,7 @@ const list: Component = (node) => {
         setText(part, text ?? "");
         part.hidden = !text;
       }
-      node.fillRows(parts.rows, rows, `${key}/`);
+      node.fillKeyedRows(parts.rows, rows, `${key}/`);
       if (element.children[index] !== parts.group) element.insertBefore(parts.group, element.children[index] ?? null);
     }
   };
@@ -102,13 +103,6 @@ const text: Component = (node) => {
 
 const spinner = () => h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });
 
-const item: Component = (node) => h("div", { class: "h-item h-pad" },
-  node.icon("icon"),
-  h("div", { class: "h-item-text" },
-    h("div", {}, node.string("title") ?? ""),
-    node.string("subtitle") && h("div", { class: "h-muted" }, node.string("subtitle"))),
-  node.isBusy ? spinner() : node.string("detail") && h("div", { class: "h-detail" }, node.string("detail")));
-
 const progress: Component = (node) => {
   const value = node.number("value");
   if (value === undefined) return spinner();
@@ -130,12 +124,13 @@ const empty: Component = (node) => {
   const update = () => {
     // Whatever comes before the first button takes the icon's place, and the rest goes below the words.
     const { children } = node.element;
-    const first = children.findIndex((child) => child.tag === "button");
+    const first = children.findIndex((child) => drawn([child])[0]?.tag === "button");
     const start = first < 0 ? children.length : first;
-    const drawn = start === 0 && node.icon("icon");
-    icon.replaceChildren(...(drawn ? [drawn] : []));
-    icon.hidden = !drawn;
-    picture.hidden = start === 0;
+    const hasPicture = drawn(children.slice(0, start)).length > 0;
+    const symbol = !hasPicture && node.icon("icon");
+    icon.replaceChildren(...(symbol ? [symbol] : []));
+    icon.hidden = !symbol;
+    picture.hidden = !hasPicture;
     actions.hidden = start === children.length;
     setText(title, node.string("title") ?? "");
     setText(message, node.string("message") ?? "");
@@ -171,7 +166,7 @@ const button: Component = (node) => {
 const menu: Component = (node) => {
   const icon = node.icon("icon") ?? node.context.registry.iconNamed("more")!;
   return h("div", { class: "h-menu-anchor" },
-    menuButton(node.string("label") ?? "More", icon, () => node.element.children.map((child) => node.at(child))));
+    menuButton(node.string("label") ?? "More", icon, () => drawn(node.element.children).map((child) => node.at(child))));
 };
 
 export function registerCore(registry: Registry) {
@@ -181,6 +176,8 @@ export function registerCore(registry: Registry) {
     .component("row", stack("h-line", "center"))
     .component("list", list)
     .component("section", section)
+    // Whatever draws elements puts what is in a slot in its place.
+    .component("slot", container("div", "h-column"))
     .component("card", card)
     .component("spacer", () => h("div", { class: "h-spacer" }))
     .component("divider", () => h("hr", { class: "h-divider" }))

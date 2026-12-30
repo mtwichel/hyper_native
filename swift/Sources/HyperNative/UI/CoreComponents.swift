@@ -7,7 +7,7 @@
       component("column") { node in
         VStack(alignment: node.horizontalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
           .environment(\.textAlignment, node.textAlignment)
-          .frame(maxWidth: .infinity, alignment: Alignment(horizontal: node.horizontalAlignment, vertical: .center))
+          .modifier(FullWidth(alignment: node.horizontalAlignment))
           .padding(node.double("padding") ?? 0)
       }
       component("row") { node in
@@ -17,7 +17,8 @@
           HStack(alignment: node.verticalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
         }
       }
-      component("list") { ListView(node: $0) }
+      // Those in a place where they can scroll are drawn by the screen.
+      component("list") { MisplacedList(node: $0) }
       component("section") { node in
         VStack(alignment: .leading, spacing: 8) {
           if let header = node.string("header") { Text(header).font(.headline) }
@@ -26,6 +27,8 @@
         }
         .environment(\.textAlignment, .leading)
       }
+      // Whatever draws elements puts what is in a slot in its place.
+      component("slot") { $0.children }
       component("card") { CardView(node: $0) }
       component("spacer") { _ in Spacer() }
       component("divider") { _ in Divider() }
@@ -166,53 +169,22 @@
     }
   }
 
-  // Sections and rows are given to List directly, which cannot see through type-erased views.
-  private struct ListView: View {
-    let node: Node
+  private struct FullWidth: ViewModifier {
+    let alignment: HorizontalAlignment
+    @Environment(\.isCompact) private var isCompact
 
-    var body: some View {
-      List {
-        ForEach(node.element.children.keyed, id: \.key) { child in
-          if child.element.tag == "section" {
-            Section {
-              ForEach(child.element.children.keyed, id: \.key) { row($0.element) }
-            } header: {
-              if let header = child.element["header"] { Text(header) }
-            } footer: {
-              if let footer = child.element["footer"] { Text(footer) }
-            }
-          } else {
-            row(child.element)
-          }
-        }
-      }
-      .listStyle(.insetGrouped)
-      .refreshable { await Task { await node.app.load(node.screen) }.value }
-    }
-
-    private func row(_ element: Element) -> some View {
-      ElementView(element: element, screen: node.screen)
-        .environment(\.isRow, true)
-        .environment(\.isWholeRow, element.tag == "button")
-        .listRowBackground(node.theme.row)
-        .swipeActions(edge: .trailing) { actions(element, trailing: true) }
-        .swipeActions(edge: .leading) { actions(element, trailing: false) }
-    }
-
-    private func actions(_ element: Element, trailing: Bool) -> some View {
-      let groups = element.children.filter { $0.tag == "swipe-actions" && ($0["edge"] != "leading") == trailing }
-      return Elements(elements: groups.flatMap(\.children), screen: node.screen)
-        .environment(\.isInSwipe, true)
+    func body(content: Content) -> some View {
+      content.frame(maxWidth: isCompact ? nil : .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
     }
   }
 
   extension EnvironmentValues {
     @Entry var isRow = false
-    @Entry fileprivate var isInSwipe = false
+    @Entry var isInSwipe = false
     /// The side that lines of a `text` align to, which is that of the column around it.
     @Entry var textAlignment = TextAlignment.leading
     /// Whether a button is a list row by itself, which then reacts wherever it is tapped.
-    @Entry fileprivate var isWholeRow = false
+    @Entry var isWholeRow = false
   }
 
   private struct ItemView: View {
@@ -226,8 +198,25 @@
       return element.request?.method == "GET" && element["target"] == nil && !element.isSignIn
     }
 
+    private func edge(_ tag: String) -> [Element] {
+      node.element.children.filter { $0.tag == tag }.flatMap(\.children)
+    }
+
     var body: some View {
-      HStack(spacing: 12) {
+      let _ = node.element.warnAboutIgnoredChildren()
+      if node.holdsControl {
+        // With something to do, the whole row is a button of this name already.
+        row(isTextHidden: node.element.isTappable).accessibilityElement(children: .contain)
+      } else {
+        row(isTextHidden: false).accessibilityElement(children: .combine)
+      }
+    }
+
+    private func row(isTextHidden: Bool) -> some View {
+      let leading = edge("leading")
+      let trailing = edge("trailing")
+      return HStack(spacing: 12) {
+        if !leading.drawn.isEmpty { ItemEdge(elements: leading, node: node).frame(minWidth: 24) }
         if let symbol = node.symbol("icon") {
           Image(systemName: symbol)
             .foregroundStyle(node.theme.accent ?? .accentColor)
@@ -240,10 +229,15 @@
             Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
           }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityHidden(isTextHidden)
+        // Not under text in the leading slot.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         Spacer(minLength: 8)
         if let detail = node.string("detail") {
-          Text(detail).foregroundStyle(.secondary).monospacedDigit()
+          Text(detail).foregroundStyle(.secondary).monospacedDigit().accessibilityHidden(isTextHidden)
         }
+        if !trailing.drawn.isEmpty { ItemEdge(elements: trailing, node: node) }
         if node.isBusy {
           ProgressView()
         } else if opensScreen {
@@ -253,7 +247,6 @@
             .accessibilityHidden(true)
         }
       }
-      .accessibilityElement(children: .combine)
     }
   }
 
@@ -262,6 +255,7 @@
     @Environment(\.isInToolbar) private var isInToolbar
     @Environment(\.isInSwipe) private var isInSwipe
     @Environment(\.isWholeRow) private var isWholeRow
+    @Environment(\.isCompact) private var isCompact
 
     private var isDestructive: Bool { node.string("role") == "destructive" }
 
@@ -270,10 +264,26 @@
         // A destructive role would remove the row before the server has agreed.
         button(role: nil).tint(node.theme.tone(isDestructive ? "danger" : "accent"))
       } else {
-        styled
-          .tinted(isDestructive ? node.theme.danger : nil)
-          .disabled(node.bool("disabled") || node.isBusy)
-          .badge(node.string("badge").map { Text($0) })
+        badged(
+          styled
+            .tinted(isDestructive ? node.theme.danger : nil)
+            .disabled(node.bool("disabled") || node.isBusy))
+      }
+    }
+
+    /// In a list, `badge` makes a view as wide as the row, even without one to show.
+    @ViewBuilder private func badged(_ button: some View) -> some View {
+      if let badge = node.string("badge") {
+        if isCompact {
+          HStack(spacing: 4) {
+            button
+            Text(badge).foregroundStyle(.secondary)
+          }
+        } else {
+          button.badge(Text(badge))
+        }
+      } else {
+        button
       }
     }
 
@@ -282,7 +292,7 @@
       let hasRole = isDestructive && (node.theme.danger == nil || isInToolbar)
       let button = button(role: hasRole ? .destructive : nil)
       switch node.string("style") {
-      case "primary" where isInToolbar:
+      case "primary" where isInToolbar || isCompact:
         button.buttonStyle(.borderedProminent)
       case "primary":
         button.buttonStyle(.borderedProminent).controlSize(.large)
@@ -300,7 +310,7 @@
         if let symbol = node.symbol("icon") {
           Label(label, systemImage: symbol).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
             .contentShape(.rect)
-        } else if node.string("style") == "primary", !isInToolbar {
+        } else if node.string("style") == "primary", !isInToolbar, !isCompact {
           Text(label).frame(maxWidth: .infinity)
         } else {
           Text(label).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading).contentShape(.rect)
