@@ -38,12 +38,14 @@ internal class HyperApp(
     private val scope: CoroutineScope,
     private val isDebug: Boolean = false,
     private val log: (String) -> Unit = {},
-    private val openExternally: (URI) -> Unit = {},
+    /** False if nothing could open it. */
+    private val openExternally: (URI) -> Boolean = { true },
     private var saved: String? = null,
     var token: (suspend (isRejected: Boolean) -> String?)? = null,
     private val cache: ScreenCache,
     /** How long to wait for the server before a copy is shown instead. */
     private val patience: Duration = 5.seconds,
+    schemes: Set<String> = emptySet(),
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -60,6 +62,7 @@ internal class HyperApp(
     var message by mutableStateOf<Message?>(null)
         private set
 
+    private val schemes = Schemes(schemes)
     private val catalogs = catalogs.joinToString(", ")
     private val changes = mutableMapOf<Int, Job>()
 
@@ -553,10 +556,7 @@ internal class HyperApp(
         }
         val (method, address) = control.request ?: return
 
-        if (control.open == OpenStyle.Browser) {
-            absolute(address, screen.url)?.takeIf { it.scheme == "http" || it.scheme == "https" }?.let(openExternally)
-            return
-        }
+        if (control.open == OpenStyle.Browser) return leave(address, screen.url)
         var url = resolve(address, screen.url) ?: return log("Not on this server: $address")
 
         val values = encodeForm(submitted(control, screen))
@@ -674,6 +674,15 @@ internal class HyperApp(
     }
 
     // Navigation
+
+    private fun leave(address: String, base: URI) {
+        val url = schemes.resolve(address, base)
+        if (url == null) {
+            if (isDebug) log("Not an allowed scheme: $address")
+        } else if (!openExternally(url)) {
+            say(Message("No app on this device can open this."))
+        }
+    }
 
     private suspend fun open(url: URI, style: OpenStyle, from: Screen, title: String?) {
         place(style, from, url, title)?.let { load(it) }

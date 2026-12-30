@@ -1,6 +1,7 @@
 import {
   HyperElement, parseClose, parseOpen, parseSwap, parseTarget, ProtocolError, type CloseScope, type OpenStyle,
 } from "./element.ts";
+import { Schemes } from "./links.ts";
 import { parseMessage, type Message } from "./message.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
@@ -24,7 +25,10 @@ export interface AppOptions {
   catalogs: string[];
   token?: BearerToken;
   isDebug?: boolean;
-  openExternally?: (url: URL) => void;
+  /** What may be opened outside the app, besides `http` and `https`. */
+  schemes?: readonly string[];
+  /** Returns what to tell the user if it didn't work. */
+  openExternally?: (url: URL) => Promise<Message | undefined> | void;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -50,6 +54,7 @@ export class HyperApp {
   message?: Message;
 
   private options: AppOptions;
+  private schemes: Schemes;
   private saved?: string;
   /** A page that was opened with an address, until someone is signed in who may see it. */
   private link?: URL;
@@ -67,6 +72,7 @@ export class HyperApp {
 
   constructor(options: AppOptions) {
     this.options = options;
+    this.schemes = new Schemes(options.schemes);
   }
 
   stop() {
@@ -484,11 +490,7 @@ export class HyperApp {
     if (!control.request) return;
     const { method, address } = control.request;
 
-    if (control.open === "browser") {
-      const url = URL.parse(address, screen.url);
-      if (url && /^https?:$/.test(url.protocol)) this.options.openExternally?.(url);
-      return;
-    }
+    if (control.open === "browser") return this.leave(address, screen.url);
     const url = this.resolve(address, screen.url);
     if (!url) return this.log(`Not on this server: ${address}`);
 
@@ -597,6 +599,17 @@ export class HyperApp {
   }
 
   // Navigation
+
+  /** Undefined for anything that may not be opened outside the app. */
+  external(address: string, base: URL) {
+    return this.schemes.resolve(address, base);
+  }
+
+  private async leave(address: string, base: URL) {
+    const url = this.external(address, base);
+    if (url) this.say((await this.options.openExternally?.(url)) || undefined);
+    else if (this.options.isDebug) this.log(`Not an allowed scheme: ${address}`);
+  }
 
   private async open(url: URL, style: OpenStyle, from: Screen, title?: string) {
     const destination = this.make(style, from, url, title);

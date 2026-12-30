@@ -5,6 +5,9 @@ name or value. A false or undefined attribute is not sent. Every tag marked * ca
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
 `confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`.
 
+`open="browser"` takes `http`, `https`, and the schemes that every client lists in `schemes`, such as `mailto`,
+`sms`, `webcal` or `geo`. Adding one needs a new build.
+
 ## Structure
 
 | Tag | Attributes |

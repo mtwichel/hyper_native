@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'control.dart';
 import 'element.dart';
+import 'links.dart';
 import 'message.dart';
 import 'navigation.dart';
 import 'screen_cache.dart';
@@ -33,10 +34,12 @@ class HyperApp extends ChangeNotifier {
     required List<String> catalogs,
     this.platform = 'android',
     this.openExternally,
+    Set<String> schemes = const {},
     this.token,
     required this._cache,
     this.patience = const Duration(seconds: 5),
-  }) : _catalogs = catalogs.join(', ');
+  }) : _catalogs = catalogs.join(', '),
+       _schemes = Schemes(schemes);
 
   final Uri home;
   final Transport transport;
@@ -44,7 +47,10 @@ class HyperApp extends ChangeNotifier {
   /// Maps each input's tag to the value it has when the server gave none.
   final Map<String, String Function(Element)> inputs;
   final String platform;
-  final void Function(Uri)? openExternally;
+
+  /// Returns what to tell the user if it didn't work.
+  final Future<Message?> Function(Uri)? openExternally;
+  final Schemes _schemes;
   final BearerToken? token;
   final String _catalogs;
   final ScreenCache _cache;
@@ -657,11 +663,7 @@ class HyperApp extends ChangeNotifier {
     if (request == null) return;
     final (method, address) = request;
 
-    if (control.open == OpenStyle.browser) {
-      final url = _absolute(address, screen.url);
-      if (url != null && (url.isScheme('http') || url.isScheme('https'))) openExternally?.call(url);
-      return;
-    }
+    if (control.open == OpenStyle.browser) return _leave(address, screen.url);
     var url = _resolve(address, screen.url);
     if (url == null) return _log('Not on this server: $address');
 
@@ -807,6 +809,12 @@ class HyperApp extends ChangeNotifier {
   }
 
   // Navigation
+
+  Future<void> _leave(String address, Uri base) async {
+    final url = _schemes.resolve(address, base);
+    if (url != null) return _say(await openExternally?.call(url));
+    if (kDebugMode) _log('Not an allowed scheme: $address');
+  }
 
   Future<void> _open(Uri url, OpenStyle style, Screen from, {String? title}) async {
     if (_place(style, from, url, title: title) case final destination?) await load(destination);

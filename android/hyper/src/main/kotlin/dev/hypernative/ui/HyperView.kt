@@ -87,9 +87,10 @@ private class HyperViewModel(
     token: (suspend (Boolean) -> String?)?,
     isDebug: Boolean,
     cache: ScreenCache,
+    schemes: Set<String>,
     state: SavedStateHandle,
 ) : ViewModel() {
-    var openExternally: (URI) -> Unit = {}
+    var openExternally: (URI) -> Boolean = { false }
     private var leftAt: Long? = null
 
     val session = Session(
@@ -97,7 +98,7 @@ private class HyperViewModel(
             home = URI(url), transport = transport, inputs = registry.inputs, catalogs = registry.catalogs,
             scope = viewModelScope, isDebug = isDebug, log = { Log.w("HyperNative", it) },
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
-            token = token, cache = cache,
+            token = token, cache = cache, schemes = schemes,
         ),
         registry,
         isDebug,
@@ -128,6 +129,8 @@ private class HyperViewModel(
  * after a 401: then get a new one, even if the old one looks valid. Runs on the main thread.
  *
  * Cookies need nothing. The default [transport] keeps them in `CookieJar.shared`.
+ *
+ * [schemes] is what `open="browser"` may open besides `http` and `https`, such as `setOf("mailto", "webcal")`.
  */
 @Composable
 fun HyperView(
@@ -135,6 +138,7 @@ fun HyperView(
     registry: Registry,
     token: (suspend (isRejected: Boolean) -> String?)? = null,
     transport: Transport? = null,
+    schemes: Set<String> = emptySet(),
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -142,15 +146,19 @@ fun HyperView(
     val model = viewModel(key = url) {
         val sender = transport ?: HttpTransport(CookieJar.shared(context.applicationContext))
         val cache = ScreenCache.shared(context.applicationContext, url)
-        HyperViewModel(url, registry, sender, token, isDebug, cache, createSavedStateHandle())
+        HyperViewModel(url, registry, sender, token, isDebug, cache, schemes, createSavedStateHandle())
     }
     // The newest one, since the first may hold on to an activity that has gone.
     model.session.app.token = token
     model.openExternally = {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))
+            true
         } catch (_: ActivityNotFoundException) {
-            Log.w("HyperNative", "Nothing can open $it")
+            false
+        } catch (_: SecurityException) {
+            // Such as an app that keeps it to itself.
+            false
         }
     }
 

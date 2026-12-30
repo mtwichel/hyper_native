@@ -114,6 +114,27 @@ inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 the smaller text under it. `confirm-label` names the button that goes ahead, which is otherwise the control's own
 `label`. A client from before these two shows only `confirm`, so write it to make sense alone.
 
+### Leaving the app
+
+`open="browser"` hands an address to the system: a web page, or something another app is for.
+
+```xml
+<button label="Subscribe" get="webcal://example.com/team.ics" open="browser"/>
+<button label="Write to us" get="mailto:help@example.com?subject=Order%207" open="browser"/>
+```
+
+`http` and `https` always work. Every other scheme has to be in the app's own list, so a server can't
+reach for more than the app was built for:
+
+| Client | |
+| --- | --- |
+| SwiftUI, Compose, Flutter | `HyperView(…, schemes: ["mailto", "webcal"])`, `schemes = setOf(…)`, `schemes: {…}` |
+| Web | `mount(document.body, { registry, schemes: ["mailto", "webcal"] })` |
+
+A scheme that isn't listed does nothing, and a debug build logs it. `javascript`, `data`, `vbscript`, `blob` and
+`file` can't be listed, however they are spelled. If no app can open the address, the user is told. A
+page in a browser can't know that, so there the message says "If nothing opened, …" when the user has not left it.
+
 ### Triggers
 
 | `trigger` | Fires |
@@ -509,7 +530,7 @@ must then list what it read in `Vary`.
 ## Security
 
 - Requests go only to the app's own origin. Any other URL opens only with
-  `open="browser"`. Images may come from anywhere.
+  `open="browser"`, and only with a scheme that [the app allows](#leaving-the-app). Images may come from anywhere.
 - Cookies are kept in the app's private storage, not in the system's keychain. A token is never
   stored: the app's function gives it for each request.
 - Images are loaded apart from all this. Don't count on them carrying a cookie or token: give a private

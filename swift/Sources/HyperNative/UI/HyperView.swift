@@ -15,15 +15,19 @@
     @State private var leftAt: ContinuousClock.Instant?
 
     /// `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
+    ///
+    /// `schemes` is what `open="browser"` may open besides `http` and `https`, such as `["mailto", "webcal"]`.
     public init(
-      url: URL, registry: Registry, token: BearerToken? = nil, transport: any Transport = HTTPTransport()
+      url: URL, registry: Registry, token: BearerToken? = nil, transport: any Transport = HTTPTransport(),
+      schemes: Set<String> = []
     ) {
       self.registry = registry
       _saved = SceneStorage("HyperNative \(url.absoluteString)")
       _app = State(
         initialValue: HyperApp(
           home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
-          token: token, cache: .shared(for: url), openExternally: { UIApplication.shared.open($0) }))
+          token: token, cache: .shared(for: url), schemes: schemes,
+          openExternally: { await UIApplication.shared.open($0) }))
     }
 
     public var body: some View {

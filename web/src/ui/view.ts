@@ -171,7 +171,7 @@ class View {
   private get link(): URL | undefined {
     const { request, open, close } = this.element;
     if (close || this.element.get("submit") !== undefined || request?.method !== "GET") return;
-    if (open === "browser") return this.node.url("get");
+    if (open === "browser") return this.context.app.external(request.address, this.screen.url);
     if (open === "replace" || (!open && this.element.get("target") !== undefined)) return;
     return this.context.app.resolve(request.address, this.screen.url);
   }

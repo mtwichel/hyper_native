@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/screen_cache.dart';
 import '../core/transport.dart';
+import 'external.dart';
 import 'registry.dart';
 import 'screen_view.dart';
 
@@ -17,7 +17,14 @@ import 'screen_view.dart';
 /// Use it as the `home` of a `MaterialApp`, and give that a `restorationScopeId` so that the
 /// user returns to the same place after the system ends the app.
 class HyperView extends StatefulWidget {
-  const HyperView({super.key, required this.url, required this.registry, this.token, this.transport});
+  const HyperView({
+    super.key,
+    required this.url,
+    required this.registry,
+    this.token,
+    this.transport,
+    this.schemes = const {},
+  });
 
   final Uri url;
   final Registry registry;
@@ -25,6 +32,9 @@ class HyperView extends StatefulWidget {
   /// For signing in with a library such as Firebase or Supabase. Cookies need nothing.
   final BearerToken? token;
   final Transport? transport;
+
+  /// What `open="browser"` may open besides `http` and `https`, such as `{'mailto', 'webcal'}`.
+  final Set<String> schemes;
 
   @override
   State<HyperView> createState() => _HyperViewState();
@@ -39,7 +49,8 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,
     platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
-    openExternally: (url) => unawaited(launchUrl(url, mode: LaunchMode.externalApplication)),
+    schemes: widget.schemes,
+    openExternally: openOutside,
   );
   final _saved = RestorableStringN(null);
   late final AppLifecycleListener _lifecycle;

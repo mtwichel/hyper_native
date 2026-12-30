@@ -2,6 +2,7 @@ import { HyperApp, type BearerToken } from "../core/app.ts";
 import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
 import { h, setAttribute, setText } from "./dom.ts";
+import { openExternally } from "./external.ts";
 import { BrowserHistory } from "./history.ts";
 import { avoidKeyboard } from "./keyboard.ts";
 import type { Context, Registry } from "./registry.ts";
@@ -14,6 +15,11 @@ export interface MountOptions {
   url?: string | URL;
   /** For signing in with a library such as Firebase or Supabase. Cookies need nothing. */
   token?: BearerToken;
+  /**
+   * What `open="browser"` may open besides `http` and `https`, such as `["mailto", "webcal"]`. Never
+   * `javascript` and others that run code.
+   */
+  schemes?: readonly string[];
   /** Replaces `fetch`. */
   transport?: Transport;
   /** Whether to show unknown components and protocol errors. By default, only on localhost. */
@@ -29,7 +35,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   let isScheduled = false;
   const app = new HyperApp({
     home, transport, token, isDebug, inputs: registry.inputs, catalogs: registry.catalogs,
-    openExternally: (url) => void window.open(url, "_blank", "noopener"),
+    schemes: options.schemes, openExternally,
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
       if (isScheduled) return;

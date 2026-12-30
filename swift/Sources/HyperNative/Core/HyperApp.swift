@@ -36,7 +36,9 @@ public final class HyperApp {
   @ObservationIgnored private var singleURL: URL?
   /// Whether the first screen of a new shell is loading. That may not answer with yet another shell.
   @ObservationIgnored private var isReplaced = false
-  @ObservationIgnored private let openExternally: @MainActor (URL) -> Void
+  @ObservationIgnored private let schemes: Schemes
+  /// False if nothing could open it.
+  @ObservationIgnored private let openExternally: @MainActor (URL) async -> Bool
   @ObservationIgnored private var saved: Data?
   @ObservationIgnored private var changes: [Int: Task<Void, Never>] = [:]
   /// How many changes the server has reported, and the latest one of each cache group.
@@ -50,7 +52,7 @@ public final class HyperApp {
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
     catalogs: [String], token: BearerToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
-    openExternally: @escaping @MainActor (URL) -> Void
+    schemes: Set<String> = [], openExternally: @escaping @MainActor (URL) async -> Bool
   ) {
     self.cache = cache
     self.patience = patience
@@ -59,6 +61,7 @@ public final class HyperApp {
     self.transport = transport
     self.inputs = inputs
     self.catalogs = catalogs.joined(separator: ", ")
+    self.schemes = Schemes(schemes)
     self.openExternally = openExternally
   }
 
@@ -556,14 +559,7 @@ public final class HyperApp {
     }
     guard let (method, address) = control.request else { return }
 
-    if control.open == .browser {
-      if let url = URL(string: address, relativeTo: screen.url)?.absoluteURL,
-        ["http", "https"].contains(url.scheme)
-      {
-        openExternally(url)
-      }
-      return
-    }
+    if control.open == .browser { return await leave(for: address, from: screen.url) }
     guard var url = resolve(address, from: screen.url) else {
       log.error("Not on this server: \(address, privacy: .public)")
       return
@@ -703,6 +699,16 @@ public final class HyperApp {
   }
 
   // MARK: Navigation
+
+  private func leave(for address: String, from base: URL) async {
+    guard let url = schemes.resolve(address, from: base) else {
+      #if DEBUG
+        log.error("Not an allowed scheme: \(address, privacy: .public)")
+      #endif
+      return
+    }
+    if await !openExternally(url) { say(Message("No app on this device can open this.")) }
+  }
 
   private func open(_ url: URL, as style: OpenStyle, from screen: Screen, title: String?) async {
     guard let destination = place(style, from: screen, url: url, title: title) else { return }
