@@ -762,8 +762,16 @@ public final class HyperApp {
     {
       button.attributes["confirm"] = question
       screen.leaving = (button.uid, go)
-      screen.confirming = button
-      return Task {}
+      guard screen.confirming != nil else {
+        screen.confirming = button
+        return Task {}
+      }
+      // One that SwiftUI never showed. It shows another only after there was none.
+      screen.confirming = nil
+      return Task {
+        try? await Task.sleep(for: .milliseconds(50))
+        if screen.leaving?.uid == button.uid { screen.confirming = button }
+      }
     }
     go()
     return Task { await settle() }

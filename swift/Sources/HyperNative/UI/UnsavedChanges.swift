@@ -53,7 +53,8 @@
       nonisolated(unsafe) weak var original: (any UIAdaptivePresentationControllerDelegate)?
 
       func presentationControllerDidAttemptToDismiss(_ controller: UIPresentationController) {
-        action()
+        // While an alert is still closing, SwiftUI would drop the next one.
+        if controller.presentedViewController.presentedViewController == nil { action() }
         original?.presentationControllerDidAttemptToDismiss?(controller)
       }
 
