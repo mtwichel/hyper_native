@@ -4,6 +4,8 @@ const tones = ["accent", "secondary", "success", "warning", "danger"] as const;
 export interface Message {
   text: string;
   tone?: (typeof tones)[number];
+  /** For what the browser lets only the user do. */
+  link?: { label: string; url: URL };
 }
 
 /** Reads `Nav-Message`: maybe a tone, and then percent-encoded text. */

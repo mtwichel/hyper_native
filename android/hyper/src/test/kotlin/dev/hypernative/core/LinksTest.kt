@@ -79,4 +79,21 @@ class LinksTest {
             assertEquals(if (isDebug) 1 else 0, logged.size)
         }
     }
+
+    @Test fun aResponseClosesASheetAndOpensTheBrowser() = runBlocking {
+        server.on("GET /sheet", "<screen title=\"Sheet\"><button id=\"go\" post=\"/connect\"/></screen>")
+        val app = start("<button id=\"open\" get=\"/sheet\" open=\"sheet\"/>")
+        for ((address, expected) in listOf(
+            "https://a.test/x?y=1" to listOf("https://a.test/x?y=1"), "/file.pdf" to listOf("http://shop.test/file.pdf"),
+            "tel:1" to emptyList(), "javascript:alert(1)" to emptyList(),
+        )) {
+            server.on("POST /connect", "", status = 204, headers = mapOf("nav-close" to "sheet", "nav-open" to "browser $address"))
+            opened.clear()
+            app.tap("open")
+            app.tap("go")
+            assertEquals(expected, opened)
+            assertNull(app.single?.presented)
+            assertEquals("Home", app.visibleScreen?.title)
+        }
+    }
 }

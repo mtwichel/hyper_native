@@ -48,6 +48,8 @@ That is what shows the mistakes.
 To go straight to the new thing, add ``open: `push /trips/${trip.id}` `` to the reply. The order is
 always close, then tab, then open.
 
+``open: `browser ${url}` `` leaves the app instead, for an address that the server first has to ask for.
+
 ## A button that changes itself
 
 ```tsx

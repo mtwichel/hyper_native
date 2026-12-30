@@ -669,10 +669,14 @@ public final class HyperApp {
       selectedTab = tab
     }
     if let parts = response.value(forHTTPHeaderField: "Nav-Open")?.split(separator: " ", maxSplits: 1),
-      parts.count == 2, let style = OpenStyle(rawValue: String(parts[0])),
-      let url = resolve(String(parts[1]), from: response.url ?? screen.url), let from = visibleScreen
+      parts.count == 2, let style = OpenStyle(rawValue: String(parts[0]))
     {
-      await open(url, as: style, from: from, title: nil)
+      let (address, base) = (String(parts[1]), response.url ?? screen.url)
+      if style == .browser {
+        await leave(for: address, from: base)
+      } else if let url = resolve(address, from: base), let from = visibleScreen {
+        await open(url, as: style, from: from, title: nil)
+      }
     }
     await settle()
   }

@@ -3,6 +3,20 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { HyperServer, reply, type Message } from "hyper-native";
 
+test("a response can open the browser, at any address", async () => {
+  const app = new HyperServer();
+  app.post("/connect", () => reply(undefined, { close: "sheet", open: "browser https://example.com/café?q=a b" }));
+  const server = await app.listen(0);
+  try {
+    const { port } = server.address() as AddressInfo;
+    const { headers } = await fetch(`http://127.0.0.1:${port}/connect`, { method: "POST" });
+    assert.equal(headers.get("nav-open"), "browser https://example.com/caf%C3%A9?q=a b");
+    assert.equal(headers.get("nav-close"), "sheet");
+  } finally {
+    server.close();
+  }
+});
+
 test("a message can have any text", async () => {
   const messages: Message[] = ["Café 🎉, 100%\r\nSet-Cookie: x=1", { text: "Sent", tone: "success" }, "half \ud83c"];
   const app = new HyperServer();

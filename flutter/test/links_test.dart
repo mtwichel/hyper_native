@@ -12,9 +12,11 @@ void main() {
   final opened = <String>[];
   Message? answer;
 
+  late FakeServer server;
+
   /// An app whose home screen has these elements.
   Future<HyperApp> start(String xml) async {
-    final server = FakeServer()
+    server
       ..on('GET /', '<app href="/home"/>')
       ..on('GET /home', '<screen title="Home">$xml</screen>');
     final app = HyperApp(
@@ -39,6 +41,7 @@ void main() {
   }
 
   setUp(() {
+    server = FakeServer();
     opened.clear();
     answer = null;
   });
@@ -97,5 +100,29 @@ void main() {
     await tap(app, 'evil');
     expect(opened, isEmpty);
     expect(app.message, isNull);
+  });
+
+  test('a response closes a sheet and opens the browser', () async {
+    server.on('GET /sheet', '<screen title="Sheet"><button id="go" post="/connect"/></screen>');
+    final app = await start('<button id="open" get="/sheet" open="sheet"/>');
+    for (final (address, expected) in [
+      ('https://a.test/x?y=1', ['https://a.test/x?y=1']),
+      ('/file.pdf', ['http://shop.test/file.pdf']),
+      ('tel:1', <String>[]),
+      ('javascript:alert(1)', <String>[]),
+    ]) {
+      server.on(
+        'POST /connect',
+        '',
+        status: 204,
+        headers: {'nav-close': 'sheet', 'nav-open': 'browser $address'},
+      );
+      opened.clear();
+      await tap(app, 'open');
+      await tap(app, 'go');
+      expect(opened, expected);
+      expect(app.single?.presented, isNull);
+      expect(app.visibleScreen?.title, 'Home');
+    }
   });
 }

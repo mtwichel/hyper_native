@@ -1,6 +1,8 @@
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
+import { mount, Registry } from "../src/index.ts";
 import { HyperApp } from "../src/core/app.ts";
 import { Schemes } from "../src/core/links.ts";
 import { FakeServer } from "./fake-server.ts";
@@ -81,5 +83,47 @@ test("a scheme that is not allowed does nothing, and is logged only in a debug b
     assert.deepEqual(opened, []);
     assert.equal(app.message, undefined);
     assert.equal(warnings.length, isDebug ? 2 : 0);
+  }
+});
+
+test("a response closes a sheet and opens the browser", async () => {
+  server.on("GET /home", '<screen title="Home"><button id="open" get="/sheet" open="sheet"/></screen>')
+    .on("GET /sheet", '<screen title="Sheet"><button id="go" post="/connect"/></screen>');
+  const { app, tap } = await start(true);
+  for (const [address, expected] of [["https://a.test/x?y=1", ["https://a.test/x?y=1"]], ["/file.pdf", ["http://shop.test/file.pdf"]], ["tel:1", []], ["javascript:alert(1)", []]] as const) {
+    server.on("POST /connect", "", { status: 204, "nav-close": "sheet", "nav-open": `browser ${address}` });
+    opened = [];
+    await tap("open");
+    await tap("go");
+    assert.deepEqual(opened, expected);
+    assert.equal(app.single?.presented, undefined);
+    assert.equal(app.visibleScreen?.title, "Home");
+  }
+});
+
+test("a blocked tab becomes a link to tap", async () => {
+  server.on("GET /home", '<screen title="Home"><button label="Connect" post="/connect"/></screen>')
+    .on("POST /connect", "", { status: 204, "nav-open": "browser https://a.test/x" });
+  const page = { opener: {} as unknown, location: { href: "" } };
+  const answers = [page, null];
+  window.open = (() => answers.shift()) as unknown as typeof window.open;
+  const host = document.getElementById("app")!;
+  const stop = mount(host, { registry: new Registry(), transport: server.send });
+  try {
+    await wait(20);
+    const connect = async () => {
+      host.querySelector<HTMLElement>(".h-body button")!.click();
+      await wait(20);
+    };
+    await connect();
+    assert.equal(page.location.href, "https://a.test/x");
+    assert.equal(page.opener, null);
+    assert.equal(host.querySelector(".h-toast"), null);
+    await connect();
+    const link = host.querySelector<HTMLAnchorElement>(".h-toast a")!;
+    assert.equal(link.href, "https://a.test/x");
+    assert.equal(link.rel, "noopener");
+  } finally {
+    stop();
   }
 });

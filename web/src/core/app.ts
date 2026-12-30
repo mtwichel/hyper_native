@@ -585,6 +585,8 @@ export class HyperApp {
     if (tab && this.tabs.some(({ id }) => id === tab)) this.navigate(() => (this.selectedTab = tab));
     const [, word, address] = /^(\w+) (.+)$/.exec(response.headers.get("nav-open") ?? "") ?? [];
     const open = parseOpen(word);
+    // It can take a moment to see whether that worked.
+    if (open === "browser") void this.leave(address, response.url);
     const url = this.resolve(address, response.url);
     if (open && url && this.visibleScreen) await this.open(url, open, this.visibleScreen);
     await this.settle();

@@ -52,8 +52,8 @@ export interface ReplyOptions {
   invalidates?: string[];
   close?: "screen" | "sheet" | "root";
   tab?: string;
-  /** For example `push /orders/7`. */
-  open?: `${"push" | "sheet" | "cover" | "replace"} /${string}`;
+  /** For example `push /orders/7`, or `browser https://example.com/connect` to leave the app. */
+  open?: `${"push" | "sheet" | "cover" | "replace"} /${string}` | `browser ${string}`;
   /** Shown briefly, whatever the status and wherever the user ends up. */
   message?: Message;
   /** Cookies to set, by name. Null deletes one. */
@@ -205,7 +205,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
     if (result.invalidates) sent["Cache-Group-Invalidation"] = quoted(result.invalidates);
     if (result.close) sent["Nav-Close"] = result.close;
     if (result.tab) sent["Nav-Tab"] = result.tab;
-    if (result.open) sent["Nav-Open"] = result.open;
+    if (result.open) sent["Nav-Open"] = headerSafe(result.open);
     if (result.message) sent["Nav-Message"] = messageHeader(result.message);
     // A proxy, as every host has, says what the app used to reach it.
     const isSecure = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() === "https";
@@ -263,5 +263,8 @@ async function read(incoming: IncomingMessage) {
 }
 
 const asReply = (answer: Markup | Reply): Reply => (answer instanceof Markup ? { markup: answer } : answer);
+
+/** Encodes what a header can't carry, as a browser does with an address. */
+const headerSafe = (text: string) => text.replace(/[^\x20-\x7e]+/g, (part) => encodeURIComponent(Buffer.from(part).toString()));
 
 const quoted = (names: string[]) => names.map((name) => JSON.stringify(name)).join(", ");

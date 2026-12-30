@@ -25,9 +25,10 @@ export class Toast {
     this.element = undefined;
   }
 
-  private show({ text, tone }: Message) {
-    this.element = h("div", { class: `h-toast${tone ? ` h-toast-${tone}` : ""}`, role: "alert" }, text);
+  private show({ text, tone, link }: Message) {
+    this.element = h("div", { class: `h-toast${tone ? ` h-toast-${tone}` : ""}`, role: "alert" }, text,
+      link && h("a", { href: link.url.href, target: "_blank", rel: "noopener", onclick: () => this.remove() }, link.label));
     // Longer for more to read.
-    this.timer = setTimeout(() => this.remove(), Math.max(5000, text.length * 70));
+    this.timer = setTimeout(() => this.remove(), Math.max(link ? 20_000 : 5000, text.length * 70));
   }
 }

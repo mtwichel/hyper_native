@@ -136,6 +136,7 @@
     padding: 12px 18px; border-radius: 12px; color: var(--hyper-background); background: var(--hyper-text); box-shadow: 0 4px 20px rgb(0 0 0 / .25);
     overflow-wrap: anywhere;
   }
+  .h-toast a { margin-left: 16px; padding-block: 12px; font-weight: 600; color: inherit; }
   .h-toast-accent { color: var(--hyper-on-accent); background: var(--hyper-accent); }
   .h-toast-secondary { color: var(--hyper-text); background: var(--hyper-surface); }
   .h-toast-success { color: light-dark(#fff, #06210f); background: var(--hyper-success); }

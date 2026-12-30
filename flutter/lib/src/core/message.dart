@@ -5,10 +5,13 @@ enum MessageTone { accent, secondary, success, warning, danger }
 
 /// Something to tell the user briefly, over whatever is on screen.
 class Message {
-  Message(this.text, {this.tone});
+  Message(this.text, {this.tone, this.action});
 
   final String text;
   final MessageTone? tone;
+
+  /// For what a browser lets only the user do.
+  final ({String label, void Function() run})? action;
 
   /// Reads `Nav-Message`: maybe a tone, and then percent-encoded text.
   static Message? parse(String? header) {

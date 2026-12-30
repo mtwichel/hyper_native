@@ -78,4 +78,22 @@ struct LinksTests {
     #expect(outside.opened.isEmpty)
     #expect(app.message == nil)
   }
+
+  @Test func aResponseClosesASheetAndOpensTheBrowser() async {
+    let outside = Outside()
+    server.on("GET /sheet", "<screen title=\"Sheet\"><button id=\"go\" post=\"/connect\"/></screen>")
+    let app = await start("<button id=\"open\" get=\"/sheet\" open=\"sheet\"/>", outside)
+    for (address, expected) in [
+      ("https://a.test/x?y=1", ["https://a.test/x?y=1"]), ("/file.pdf", ["http://shop.test/file.pdf"]), ("tel:1", []),
+      ("javascript:alert(1)", []),
+    ] {
+      server.on("POST /connect", "", status: 204, headers: ["Nav-Close": "sheet", "Nav-Open": "browser \(address)"])
+      outside.opened = []
+      await tap("open", app)
+      await tap("go", app)
+      #expect(outside.opened == expected)
+      #expect(app.single?.presented == nil)
+      #expect(app.visibleScreen?.title == "Home")
+    }
+  }
 }

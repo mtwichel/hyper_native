@@ -16,6 +16,11 @@ SnackBar messageBar(BuildContext context, Message message) {
   return SnackBar(
     backgroundColor: color,
     content: Text(message.text, style: content == null ? null : TextStyle(color: content)),
-    duration: Duration(seconds: message.text.length > 60 ? 10 : 4),
+    action: switch (message.action) {
+      (:final label, :final run) => SnackBarAction(label: label, onPressed: run),
+      null => null,
+    },
+    persist: false,
+    duration: Duration(seconds: message.text.length > 60 || message.action != null ? 10 : 4),
   );
 }

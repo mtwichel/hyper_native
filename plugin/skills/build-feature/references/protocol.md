@@ -209,9 +209,13 @@ A link says how it opens. The response can then move the user, using headers:
 | `Nav-Close: root` | Pop to the first screen, dismissing any sheets. |
 | `Nav-Tab: orders` | Switch to a tab. |
 | `Nav-Open: push /orders/7` | Then open a URL, in any `open` style. |
+| `Nav-Open: browser https://…` | The same, [outside the app](#leaving-the-app), such as to connect an account. The same schemes are allowed. |
 
 They always run in that order: updates, close, tab, open. "Place order" in a sheet can
 therefore dismiss the sheet, switch to Orders and push the new order in one response.
+
+A browser may block a new tab that opens some time after the tap that asked for it. The web client then shows a
+message with a link.
 
 They work with any status. A 410 can close the screen of something that has gone, and a 409 can open
 the newer version. An error with neither markup nor one of these headers, or the next one, shows a

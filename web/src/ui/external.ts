@@ -3,7 +3,11 @@ import type { Message } from "../core/message.ts";
 /** Opens an address outside the app. Returns what to tell the user if that may not have worked. */
 export async function openExternally(url: URL): Promise<Message | undefined> {
   if (url.protocol === "http:" || url.protocol === "https:") {
-    window.open(url, "_blank", "noopener");
+    // With "noopener" the browser would not say whether it blocked this, as it may some time after a tap.
+    const page = window.open("about:blank", "_blank");
+    if (!page) return { text: "The browser blocked a new tab.", link: { label: "Open", url } };
+    page.opener = null;
+    page.location.href = url.href;
     return;
   }
   // A page can't ask whether an app took it, but can see that the user went there.

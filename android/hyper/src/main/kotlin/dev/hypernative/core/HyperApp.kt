@@ -645,6 +645,7 @@ internal class HyperApp(
         response.headers["nav-tab"]?.let { tab -> if (tabs.any { it.id == tab }) selectedTab = tab }
         response.headers["nav-open"]?.split(" ", limit = 2)?.takeIf { it.size == 2 }?.let { (name, address) ->
             val open = OpenStyle.of(name)
+            if (open == OpenStyle.Browser) leave(address, response.url)
             val url = resolve(address, response.url)
             val from = visibleScreen
             if (open != null && url != null && from != null) open(url, open, from, title = null)

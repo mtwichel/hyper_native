@@ -776,7 +776,10 @@ class HyperApp extends ChangeNotifier {
     if (response.headers['nav-open'] case final header?) {
       final space = header.indexOf(' ');
       final open = OpenStyle.values.asNameMap()[space < 0 ? '' : header.substring(0, space)];
-      final url = _resolve(header.substring(space + 1), response.url);
+      final address = header.substring(space + 1);
+      // It can take a moment to see whether that worked.
+      if (open == OpenStyle.browser) unawaited(_leave(address, response.url));
+      final url = _resolve(address, response.url);
       final from = visibleScreen;
       if (open != null && url != null && from != null) await _open(url, open, from);
     }
