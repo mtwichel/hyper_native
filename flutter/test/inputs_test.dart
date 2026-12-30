@@ -42,4 +42,15 @@ void main() {
     expect(find.bySemanticsLabel(RegExp(r'Terms\nAccept them')), findsOneWidget);
     semantics.dispose();
   });
+
+  testWidgets('a text area grows, and sends its line breaks unchanged', (tester) async {
+    await pump(tester, '<text-area name="notes" label="Notes" value="a&#10;b" min-lines="2" max-lines="4"/>');
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect((field.controller!.text, field.minLines, field.maxLines), ('a\nb', 2, 4));
+    expect(field.keyboardType, TextInputType.multiline);
+    await tester.enterText(find.byType(TextField), 'one\ntwo');
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(server.requests.last, 'POST /send notes=one%0Atwo');
+  });
 }

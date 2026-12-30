@@ -133,6 +133,7 @@ internal fun Registry.registerCore() {
     // Input
     component("form") { it.Children() }
     input("text-field") { TextFieldView(it) }
+    input("text-area") { TextFieldView(it, isArea = true) }
     input("toggle", default = { "false" }) { ToggleView(it) }
     input("picker", default = { picker -> picker.children.find { it.tag == "option" }?.get("value").orEmpty() }) { PickerView(it) }
     input("stepper", default = { it["min"] ?: "0" }) { StepperView(it) }
@@ -236,9 +237,11 @@ private fun RemoteImage(node: Node) {
 }
 
 @Composable
-private fun TextFieldView(node: Node) {
+private fun TextFieldView(node: Node, isArea: Boolean = false) {
     val error = node.string("error")
-    val isPassword = node.string("kind") == "password"
+    val kind = if (isArea) null else node.string("kind")
+    val isPassword = kind == "password"
+    val minLines = if (isArea) maxOf(1, node.int("min-lines") ?: 3) else 1
     OutlinedTextField(
         value = node.value,
         onValueChange = { node.enter(it, delay = 300.milliseconds) },
@@ -247,10 +250,12 @@ private fun TextFieldView(node: Node) {
         placeholder = node.string("placeholder")?.takeIf { node.string("label") != null }?.let { { Text(it) } },
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
-        singleLine = true,
+        singleLine = !isArea,
+        minLines = minLines,
+        maxLines = if (isArea) maxOf(minLines, node.int("max-lines") ?: 8) else 1,
         visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
-            keyboardType = when (node.string("kind")) {
+            keyboardType = when (kind) {
                 "email" -> KeyboardType.Email
                 "number" -> KeyboardType.Decimal
                 "password" -> KeyboardType.Password

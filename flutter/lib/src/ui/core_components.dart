@@ -116,6 +116,7 @@ void registerCore(Registry registry) {
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: node.children),
     )
     ..input('text-field', (context, node) => TextFieldView(node))
+    ..input('text-area', (context, node) => TextFieldView(node, isArea: true))
     ..input('toggle', initial: (_) => 'false', (context, node) => ToggleView(node))
     ..input(
       'picker',

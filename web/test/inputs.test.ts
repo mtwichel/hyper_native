@@ -53,3 +53,19 @@ test("every input shows its error, and has it read aloud", async () => {
   const described = all("[aria-describedby]").map((each) => document.getElementById(each.getAttribute("aria-describedby")!)!.textContent);
   assert.deepEqual(described, ["1", "2", "3", "4", "5", "6"]);
 });
+
+test("a text area takes line breaks, sends them unchanged, and keeps them when reopened", async () => {
+  await open('<text-area name="notes" label="Notes" value="a&#10;b" min-lines="2" max-lines="4"/>');
+  const area = one<HTMLTextAreaElement>("textarea");
+  assert.equal(area.value, "a\nb");
+  assert.equal(area.rows, 2);
+  type(area, "one\ntwo");
+  const enter = new KeyboardEvent("keydown", { key: "Enter", cancelable: true });
+  area.dispatchEvent(enter);
+  assert.ok(!enter.defaultPrevented);
+  assert.ok(!server.requests.some((request) => request.startsWith("POST")));
+  dispatchEvent(new Event("pagehide"));
+  await reopen();
+  assert.equal(one<HTMLTextAreaElement>("textarea").value, "one\ntwo");
+  assert.equal(await send(), "POST /send notes=one%0Atwo");
+});

@@ -40,7 +40,9 @@ function escape(text: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
-    .replace(/\n/g, "&#10;");
+    // Unescaped, these become spaces in an attribute.
+    .replace(/\r\n?|\n/g, "&#10;")
+    .replace(/\t/g, "&#9;");
 }
 
 type Open = "push" | "sheet" | "cover" | "replace" | "browser";
@@ -124,6 +126,7 @@ export namespace JSX {
 
     form: Control;
     "text-field": Field & { value?: string; placeholder?: string; kind?: "text" | "email" | "number" | "password" };
+    "text-area": Field & { value?: string; placeholder?: string; "min-lines"?: number; "max-lines"?: number };
     toggle: Field & { value?: boolean };
     picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
     option: { value: string; label: string };

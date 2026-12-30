@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'core_components.dart';
@@ -5,8 +7,11 @@ import 'input_error.dart';
 import 'registry.dart';
 
 class TextFieldView extends StatefulWidget {
-  const TextFieldView(this.node, {super.key});
+  const TextFieldView(this.node, {super.key, this.isArea = false});
   final Node node;
+
+  /// Whether it holds several lines, and grows with them.
+  final bool isArea;
 
   @override
   State<TextFieldView> createState() => _TextFieldViewState();
@@ -31,7 +36,9 @@ class _TextFieldViewState extends State<TextFieldView> {
   @override
   Widget build(BuildContext context) {
     final node = widget.node;
-    final kind = node.string('kind');
+    final isArea = widget.isArea;
+    final kind = isArea ? null : node.string('kind');
+    final minLines = isArea ? max(1, node.integer('min-lines') ?? 3) : 1;
     final label = node.string('label');
     final placeholder = node.string('placeholder');
     return Padding(
@@ -39,16 +46,19 @@ class _TextFieldViewState extends State<TextFieldView> {
       child: TextField(
         controller: _controller,
         onChanged: (text) => node.enter(text, delay: const Duration(milliseconds: 300)),
+        minLines: minLines,
+        maxLines: isArea ? max(minLines, node.integer('max-lines') ?? 8) : 1,
         obscureText: kind == 'password',
         autocorrect: kind != 'email' && kind != 'password',
         keyboardType: switch (kind) {
           'email' => TextInputType.emailAddress,
           'number' => const TextInputType.numberWithOptions(decimal: true),
-          _ => TextInputType.text,
+          _ => isArea ? TextInputType.multiline : TextInputType.text,
         },
         decoration: InputDecoration(
           border: const OutlineInputBorder(),
           labelText: label ?? placeholder,
+          alignLabelWithHint: isArea,
           hintText: label == null ? null : placeholder,
           errorText: node.string('error'),
         ),

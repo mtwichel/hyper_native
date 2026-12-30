@@ -6,7 +6,7 @@ const typingDelay = 300;
 let lastId = 0;
 const newId = () => `h-${++lastId}`;
 
-function setValue(field: HTMLInputElement | HTMLSelectElement, value: string) {
+function setValue(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
   // Even the same value would move the cursor.
   if (field.value !== value) field.value = value;
 }
@@ -24,12 +24,22 @@ function errorText(node: Node, field: HTMLElement) {
   return { element, update };
 }
 
-const textField: Component = (node) => {
-  const input = h("input", {
-    class: "h-input",
-    oninput: () => node.enter(input.value, typingDelay),
+/** For browsers in which a field can't grow with its text by itself. */
+function grow(area: HTMLTextAreaElement) {
+  if (globalThis.CSS?.supports?.("field-sizing", "content")) return;
+  area.style.height = "auto";
+  if (area.scrollHeight) area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`;
+}
+
+const textInput = (isArea: boolean): Component => (node) => {
+  const input: HTMLInputElement | HTMLTextAreaElement = h(isArea ? "textarea" : "input", {
+    class: `h-input${isArea ? " h-area" : ""}`,
+    oninput: () => {
+      node.enter(input.value, typingDelay);
+      if (isArea) grow(input as HTMLTextAreaElement);
+    },
     onkeydown: (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || event.isComposing) return;
+      if (isArea || event.key !== "Enter" || event.isComposing) return;
       event.preventDefault();
       node.context.app.submitFrom(node.element, node.screen);
     },
@@ -37,9 +47,9 @@ const textField: Component = (node) => {
   const label = h("span", { class: "h-input-label" });
   const error = errorText(node, input);
   const update = () => {
-    const kind = node.string("kind");
+    const kind = isArea ? undefined : node.string("kind");
     const [name, placeholder] = [node.string("label"), node.string("placeholder")];
-    setAttribute(input, "type", kind === "password" || kind === "email" ? kind : "text");
+    if (!isArea) setAttribute(input, "type", kind === "password" || kind === "email" ? kind : "text");
     setAttribute(input, "inputmode", kind === "number" ? "decimal" : undefined);
     setAttribute(input, "autocapitalize", kind === "email" ? "none" : undefined);
     setAttribute(input, "name", node.string("name"));
@@ -47,7 +57,16 @@ const textField: Component = (node) => {
     setAttribute(input, "aria-label", name === undefined ? placeholder : undefined);
     setText(label, name ?? "");
     label.hidden = !name;
-    setValue(input, node.value);
+    // An area holds every line break as \n.
+    setValue(input, isArea ? node.value.replace(/\r\n?/g, "\n") : node.value);
+    if (isArea) {
+      const least = Math.max(1, node.number("min-lines") ?? 3);
+      setAttribute(input, "rows", least);
+      input.style.setProperty("--h-least", String(least));
+      input.style.setProperty("--h-most", String(Math.max(least, node.number("max-lines") ?? 8)));
+      // It has no height until it is on the page.
+      requestAnimationFrame(() => grow(input as HTMLTextAreaElement));
+    }
     error.update();
   };
   update();
@@ -153,7 +172,8 @@ const search: Component = (node) => {
 export function registerInputs(registry: Registry) {
   registry
     .input("search", search)
-    .input("text-field", textField)
+    .input("text-field", textInput(false))
+    .input("text-area", textInput(true))
     .input("toggle", toggle, () => "false")
     .input("picker", picker, (picker) => picker.children.find((child) => child.tag === "option")?.get("value") ?? "")
     .input("stepper", stepper, (stepper) => stepper.get("min") ?? "0");

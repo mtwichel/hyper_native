@@ -261,6 +261,10 @@
     width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--hyper-line); border-radius: 10px; scroll-margin-block: 40px;
     background: color-mix(in srgb, var(--hyper-text) 3%, var(--hyper-surface));
   }
+  .h-app .h-area {
+    display: block; field-sizing: content; resize: none; line-height: 1.4; overflow-y: auto;
+    min-height: calc(var(--h-least) * 1lh + 18px); max-height: calc(var(--h-most) * 1lh + 18px);
+  }
   .h-input::placeholder { color: var(--hyper-muted); }
   .h-app .h-input:focus-visible { outline-offset: -1px; }
   .h-input[aria-invalid] { border-color: var(--hyper-danger); }

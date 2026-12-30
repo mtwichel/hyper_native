@@ -59,6 +59,7 @@ itself when it changes.
 | --- | --- |
 | `form` * | Holds inputs, usually in a `list` |
 | `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`) |
+| `text-area` * | Several lines. `placeholder`, `min-lines` (3), `max-lines` (8) |
 | `toggle` * | |
 | `picker` * | `style` (`menu`, `segmented`, `inline`). Holds `option`s with a `value` and `label`. |
 | `stepper` * | `min`, `max` |

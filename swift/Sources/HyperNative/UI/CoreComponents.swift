@@ -78,6 +78,7 @@
       // Input
       component("form") { $0.children }
       input("text-field") { TextFieldView(node: $0) }
+      input("text-area") { TextFieldView(node: $0, isArea: true) }
       input("toggle", default: { _ in "false" }) { node in
         Toggle(
           isOn: Binding {
@@ -294,6 +295,8 @@
 
   private struct TextFieldView: View {
     let node: Node
+    /// Whether it holds several lines, and grows with them.
+    var isArea = false
 
     var body: some View {
       let text = node.value(delay: .milliseconds(300))
@@ -302,7 +305,12 @@
           Text(label).font(.caption).foregroundStyle(.secondary)
         }
         Group {
-          if node.string("kind") == "password" {
+          if isArea {
+            let least = max(1, node.int("min-lines") ?? 3)
+            // The Return key adds a line, since the axis is vertical.
+            TextField(node.string("placeholder") ?? "", text: text, axis: .vertical)
+              .lineLimit(least...max(least, node.int("max-lines") ?? 8))
+          } else if node.string("kind") == "password" {
             SecureField(node.string("placeholder") ?? "", text: text)
           } else {
             TextField(node.string("placeholder") ?? "", text: text)

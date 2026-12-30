@@ -134,6 +134,11 @@ inside it, URL-encoded. `<button submit="customise"/>` submits a form from anywh
 screen, which is what a toolbar's Save button needs. `submit` with no value submits the
 form around it.
 
+A `text-area` is a `text-field` for several lines. It grows with its text from `min-lines` (3) to
+`max-lines` (8), and then scrolls. The Return key adds a line and never sends the form. Line breaks are
+sent as `\n`. In markup, write one in `value` as `&#10;`, since XML turns any other into a space. The TypeScript
+server does so by itself.
+
 An input with its own request, such as a toggle that saves at once, sends just its own name
 and value.
 
@@ -436,7 +441,7 @@ registered for it. The `core` catalog has these.
 - **Layout**: `column` `row` `list` `section` `spacer` `divider`
 - **Content**: `text` `icon` `image` `item` `badge` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
-- **Input**: `form` `text-field` `toggle` `picker` `stepper`
+- **Input**: `form` `text-field` `text-area` `toggle` `picker` `stepper`
 
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen
