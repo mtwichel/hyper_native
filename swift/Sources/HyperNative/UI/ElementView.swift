@@ -27,11 +27,12 @@
     let screen: Screen
     @Environment(HyperApp.self) private var app
     @Environment(\.registry) private var registry
+    @Environment(\.isRow) private var isRow
 
     var body: some View {
       if let registry {
         if let component = registry.components[element.tag] {
-          let node = Node(element: element, screen: screen, app: app, registry: registry)
+          let node = Node(element: element, screen: screen, app: app, registry: registry, isRow: isRow)
           tappable(component, node)
             .modifier(Triggers(element: element, screen: screen))
         } else if let fallback = element.children.first(where: { $0.tag == "fallback" }) {

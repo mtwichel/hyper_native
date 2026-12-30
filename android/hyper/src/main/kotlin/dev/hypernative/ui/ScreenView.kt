@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
 import dev.hypernative.core.Layer
 import dev.hypernative.core.Screen
-import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,7 +197,7 @@ private fun SearchField(node: Node) {
     val icons = LocalSession.current.registry.icons
     TextField(
         value = node.value,
-        onValueChange = { node.enter(it, delay = 300.milliseconds) },
+        onValueChange = { node.enter(it, delay = Node.typingDelay) },
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         placeholder = { Text(node.string("placeholder").orEmpty()) },
         leadingIcon = { Icon(icons.getValue("search"), contentDescription = null) },

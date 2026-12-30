@@ -4,10 +4,15 @@ import { fileURLToPath } from "node:url";
 import { context } from "esbuild";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
+// Import one of these to get its address, or use it with url() in CSS.
+const files = [".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".woff2", ".woff", ".ttf", ".otf"];
 const build = await context({
   absWorkingDir: here,
   entryPoints: ["main.ts"],
   outdir: "dist",
+  // Where the server's web() has them.
+  publicPath: "/_web",
+  loader: Object.fromEntries(files.map((extension) => [extension, "file"])),
   bundle: true,
   minify: true,
   sourcemap: true,

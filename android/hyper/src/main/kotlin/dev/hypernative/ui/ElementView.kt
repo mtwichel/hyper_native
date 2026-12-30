@@ -46,7 +46,7 @@ internal fun ElementView(element: Element, screen: Screen) {
     when {
         component != null -> {
             Triggers(element, screen)
-            val node = Node(element, screen, session)
+            val node = Node(element, screen, session, LocalIsRow.current)
             when {
                 component.handlesTaps -> OwnTaps { component.content(node) }
                 element.isTappable -> TapArea(!node.isBusy, node::perform) { component.content(node) }
