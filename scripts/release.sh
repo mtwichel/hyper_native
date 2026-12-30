@@ -18,7 +18,20 @@ if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
 fi
 flutter=flutter
 if command -v fvm >/dev/null; then flutter="fvm flutter"; fi
-: "${ANDROID_HOME:=/opt/homebrew/share/android-commandlinetools}"
+# Where Android Studio puts the SDK on a Mac and on Linux, and where Homebrew does.
+android_folders="$HOME/Library/Android/sdk:$HOME/Android/Sdk:/opt/homebrew/share/android-commandlinetools:/usr/local/share/android-commandlinetools"
+if [ -z "$ANDROID_HOME" ]; then
+    IFS=:
+    for folder in $android_folders; do
+        if [ -d "$folder" ]; then ANDROID_HOME=$folder; break; fi
+    done
+    unset IFS
+fi
+if [ -z "$ANDROID_HOME" ]; then
+    echo "No Android SDK found. Install it with Android Studio, or set ANDROID_HOME to its folder. Looked in:" >&2
+    echo "$android_folders" | tr : '\n' >&2
+    exit 1
+fi
 export ANDROID_HOME
 
 # One version everywhere, so the plugin knows which library to install.

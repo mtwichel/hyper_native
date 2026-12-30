@@ -35,6 +35,10 @@ To only check that they build:
 npm run check && node web/build.mjs
 ```
 
+"SDK location not found" means that Gradle needs `ANDROID_HOME`: `~/Library/Android/sdk` on a Mac or
+`~/Android/Sdk` on Linux with Android Studio, or `/opt/homebrew/share/android-commandlinetools` with
+Homebrew. The `run.sh` scripts find it by themselves.
+
 Look at the app with whatever this session has: a simulator, browser or Maestro tool, or
 
 ```bash

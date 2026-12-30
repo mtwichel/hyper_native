@@ -118,7 +118,7 @@ skill follows the same ones. The rules are in [the protocol](docs/protocol.md#si
 ## Run the example
 
 Needs Node 22 or later. The iOS app needs Xcode 26 or later, and the Android app needs JDK 21
-and the Android SDK (set `ANDROID_HOME`). The Flutter app needs Flutter 3.47 or later, and
+and the Android SDK (from Android Studio or Homebrew, or set `ANDROID_HOME`). The Flutter app needs Flutter 3.47 or later, and
 `.fvmrc` picks one for [FVM](https://fvm.app). Tested with Node 23, Flutter 3.50.4,
 Xcode 27.3, iOS 27.3 and an Android 17 emulator.
 
