@@ -299,6 +299,9 @@
     .h-button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 9%, transparent); }
   }
   .h-button:active:not(:disabled) { background: color-mix(in srgb, currentColor 9%, transparent); }
+  /* Lines up the words, and not the space around them, with what is above or beside. */
+  .h-flush, .h-banner-text > .h-line > .h-plain:first-child { margin-inline-start: -14px; }
+  .h-trailing > .h-plain:last-child { margin-inline-end: -14px; }
   .h-button.h-destructive { color: var(--hyper-danger); }
   .h-button:disabled { opacity: .45; cursor: default; }
   .h-button[aria-busy] { opacity: .6; cursor: progress; }
