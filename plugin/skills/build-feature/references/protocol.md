@@ -134,11 +134,6 @@ inside it, URL-encoded. `<button submit="customise"/>` submits a form from anywh
 screen, which is what a toolbar's Save button needs. `submit` with no value submits the
 form around it.
 
-A `text-area` is a `text-field` for several lines. It grows with its text from `min-lines` (3) to
-`max-lines` (8), and then scrolls. The Return key adds a line and never sends the form. Line breaks are
-sent as `\n`. In markup, write one in `value` as `&#10;`, since XML turns any other into a space. The TypeScript
-server does so by itself.
-
 An input with its own request, such as a toggle that saves at once, sends just its own name
 and value.
 
@@ -150,6 +145,26 @@ a refresh shows what the server has.
 A failed form is an ordinary response: status 422 with a `<screen>` or fragment that shows
 the errors. The client applies markup whatever its status code. Every input shows its `error`
 under itself, and a screen reader reads it with the input.
+
+### Several lines
+
+A `text-area` is a `text-field` for several lines. It grows with its text from `min-lines` (3) to
+`max-lines` (8), and then scrolls. The Return key adds a line and never sends the form. Line breaks are
+sent as `\n`. In markup, write one in `value` as `&#10;`, since XML turns any other into a space. The TypeScript
+server does so by itself.
+
+### Help with typing
+
+A `text-field` has a `kind`, which brings up the right keyboard and tells the system what it can fill in:
+`text`, `email`, `number`, `password`, `code` (a one-time code of digits), `url` or `username`. A client treats a
+kind it doesn't know as `text`. A `text-area` has no kind, but takes the rest of these:
+
+| Attribute | Meaning |
+| --- | --- |
+| `max-length` | The most the user can type, counted as JavaScript's `length` does. The server must check it too. |
+| `autofocus="true"` | The field has the focus when it first appears. Use it once on a screen. |
+| `autocapitalize` | `none`, `sentences`, `words` or `characters`. `sentences` for `text`, and `none` for every other kind. |
+| `autocorrect` | `on` or `off`. `on` for `text`, and `off` for every other kind. |
 
 ## Where a response goes
 

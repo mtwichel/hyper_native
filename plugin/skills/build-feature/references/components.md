@@ -58,8 +58,8 @@ itself when it changes.
 | Tag | Attributes |
 | --- | --- |
 | `form` * | Holds inputs, usually in a `list` |
-| `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`) |
-| `text-area` * | Several lines. `placeholder`, `min-lines` (3), `max-lines` (8) |
+| `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`, `code`, `url`, `username`), `max-length`, `autofocus`, `autocapitalize` (`none`, `sentences`, `words`, `characters`), `autocorrect` (`on`, `off`). The last two have good defaults for each kind. |
+| `text-area` * | Several lines. `placeholder`, `min-lines` (3), `max-lines` (8), and all of `text-field` but `kind` |
 | `toggle` * | |
 | `picker` * | `style` (`menu`, `segmented`, `inline`). Holds `option`s with a `value` and `label`. |
 | `stepper` * | `min`, `max` |

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
+import 'package:hyper_native/src/ui/text_hints.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'fake_server.dart';
@@ -52,5 +53,37 @@ void main() {
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
     expect(server.requests.last, 'POST /send notes=one%0Atwo');
+  });
+
+  testWidgets('a kind sets the keyboard, autofill and corrections, and an unknown one is text', (tester) async {
+    await pump(tester, '''
+      <text-field name="a" label="A" kind="code" max-length="4" autofocus="true"/>
+      <text-field name="b" label="B" kind="username"/>
+      <text-field name="c" label="C" kind="nope"/>
+      <text-field name="d" label="D" kind="url" autocapitalize="words" autocorrect="on"/>''');
+    final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
+    expect(
+      [for (final field in fields) (field.keyboardType, field.autofillHints?.single, field.textCapitalization, field.autocorrect)],
+      [
+        (TextInputType.number, 'oneTimeCode', TextCapitalization.none, false),
+        (TextInputType.text, 'username', TextCapitalization.none, false),
+        (TextInputType.text, null, TextCapitalization.sentences, true),
+        (TextInputType.url, 'url', TextCapitalization.words, true),
+      ],
+    );
+    // It has the focus already.
+    tester.testTextInput.enterText('123456');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(server.requests.last, 'POST /send a=1234&b=&c=&d=');
+  });
+
+  test('a maximum length', () {
+    String cut(String text, {String old = ''}) => limited(text, limit: 3, old: old);
+    expect(cut('abcd'), 'abc');
+    expect(cut('xabc', old: 'abc'), 'abc');
+    expect(cut('abcd', old: 'abcde'), 'abcd');
+    expect(cut('ab\u{1F600}'), 'ab');
   });
 }

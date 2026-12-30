@@ -1,5 +1,6 @@
 import { h, setAttribute, setText } from "./dom.ts";
 import type { Component, Node, Registry } from "./registry.ts";
+import { focusFirst, setHints } from "./text-hints.ts";
 
 /** How long to wait for the next key before asking the server. */
 const typingDelay = 300;
@@ -49,9 +50,7 @@ const textInput = (isArea: boolean): Component => (node) => {
   const update = () => {
     const kind = isArea ? undefined : node.string("kind");
     const [name, placeholder] = [node.string("label"), node.string("placeholder")];
-    if (!isArea) setAttribute(input, "type", kind === "password" || kind === "email" ? kind : "text");
-    setAttribute(input, "inputmode", kind === "number" ? "decimal" : undefined);
-    setAttribute(input, "autocapitalize", kind === "email" ? "none" : undefined);
+    setHints(input, node, kind);
     setAttribute(input, "name", node.string("name"));
     setAttribute(input, "placeholder", placeholder);
     setAttribute(input, "aria-label", name === undefined ? placeholder : undefined);
@@ -70,6 +69,7 @@ const textInput = (isArea: boolean): Component => (node) => {
     error.update();
   };
   update();
+  if (node.boolean("autofocus")) focusFirst(input);
   return { element: h("div", { class: "h-field h-pad" }, h("label", {}, label, input), error.element), update };
 };
 

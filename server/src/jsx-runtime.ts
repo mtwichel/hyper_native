@@ -72,6 +72,17 @@ interface Field extends Control {
   error?: string;
 }
 
+/** What helps the user type. Anything left out depends on the `kind`. */
+interface TextHints {
+  value?: string;
+  placeholder?: string;
+  /** As JavaScript's `length` counts. */
+  "max-length"?: number;
+  autofocus?: boolean;
+  autocapitalize?: "none" | "sentences" | "words" | "characters";
+  autocorrect?: "on" | "off";
+}
+
 type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
 type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
 
@@ -125,8 +136,8 @@ export namespace JSX {
     "swipe-actions": { edge?: "leading" | "trailing"; children?: Child };
 
     form: Control;
-    "text-field": Field & { value?: string; placeholder?: string; kind?: "text" | "email" | "number" | "password" };
-    "text-area": Field & { value?: string; placeholder?: string; "min-lines"?: number; "max-lines"?: number };
+    "text-field": Field & TextHints & { kind?: "text" | "email" | "number" | "password" | "code" | "url" | "username" };
+    "text-area": Field & TextHints & { "min-lines"?: number; "max-lines"?: number };
     toggle: Field & { value?: boolean };
     picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
     option: { value: string; label: string };

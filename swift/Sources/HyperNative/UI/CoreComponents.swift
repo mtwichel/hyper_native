@@ -299,7 +299,7 @@
     var isArea = false
 
     var body: some View {
-      let text = node.value(delay: .milliseconds(300))
+      let text = node.limitedValue(delay: .milliseconds(300))
       VStack(alignment: .leading, spacing: 4) {
         if let label = node.string("label") {
           Text(label).font(.caption).foregroundStyle(.secondary)
@@ -314,20 +314,11 @@
             SecureField(node.string("placeholder") ?? "", text: text)
           } else {
             TextField(node.string("placeholder") ?? "", text: text)
-              .keyboardType(keyboard)
-              .textInputAutocapitalization(node.string("kind") == "email" ? .never : nil)
           }
         }
+        .textHints(node, isArea: isArea)
         .accessibilityLabel(node.spokenLabel)
         if let error = node.string("error") { ErrorText(error: error).accessibilityHidden(true) }
-      }
-    }
-
-    private var keyboard: UIKeyboardType {
-      switch node.string("kind") {
-      case "email": .emailAddress
-      case "number": .decimalPad
-      default: .default
       }
     }
   }

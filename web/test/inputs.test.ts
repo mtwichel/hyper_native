@@ -69,3 +69,23 @@ test("a text area takes line breaks, sends them unchanged, and keeps them when r
   assert.equal(one<HTMLTextAreaElement>("textarea").value, "one\ntwo");
   assert.equal(await send(), "POST /send notes=one%0Atwo");
 });
+
+test("a kind sets the keyboard, autofill and corrections, and an unknown one is text", async () => {
+  await open(`<text-field name="a" kind="code" max-length="6"/><text-field name="b" kind="username"/><text-field name="c" kind="url"/>
+    <text-field name="d" kind="nope"/><text-field name="e" kind="username" autocapitalize="words" autocorrect="on"/>`);
+  const shows = all("input").map((input) =>
+    ["type", "inputmode", "autocomplete", "autocapitalize", "autocorrect", "maxlength"].map((name) => input.getAttribute(name) ?? "").join(" "));
+  assert.deepEqual(shows, [
+    "text numeric one-time-code none off 6", "text  username none off ", "url  url none off ", "text   sentences on ", "text  username words on ",
+  ]);
+});
+
+test("autofocus moves the focus once", async () => {
+  await open('<text-field name="a"/><text-field name="b" autofocus="true"/><button label="Again" post="/again"/>');
+  assert.equal((document.activeElement as HTMLInputElement).name, "b");
+  one("input").focus();
+  server.on("POST /again", '<screen title="Form"><form id="f"><text-field name="a"/><text-field name="b" autofocus="true" error="No"/></form></screen>', { status: 422 });
+  button("Again").click();
+  await wait(20);
+  assert.equal((document.activeElement as HTMLInputElement).name, "a");
+});

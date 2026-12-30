@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,12 +44,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.limited
 import kotlin.time.Duration.Companion.milliseconds
 
 private val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -244,8 +243,8 @@ private fun TextFieldView(node: Node, isArea: Boolean = false) {
     val minLines = if (isArea) maxOf(1, node.int("min-lines") ?: 3) else 1
     OutlinedTextField(
         value = node.value,
-        onValueChange = { node.enter(it, delay = 300.milliseconds) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        onValueChange = { node.enter(it.limited(node.int("max-length"), old = node.value), delay = 300.milliseconds) },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).textHints(node, kind),
         label = (node.string("label") ?: node.string("placeholder"))?.let { { Text(it) } },
         placeholder = node.string("placeholder")?.takeIf { node.string("label") != null }?.let { { Text(it) } },
         isError = error != null,
@@ -254,14 +253,7 @@ private fun TextFieldView(node: Node, isArea: Boolean = false) {
         minLines = minLines,
         maxLines = if (isArea) maxOf(minLines, node.int("max-lines") ?: 8) else 1,
         visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = when (kind) {
-                "email" -> KeyboardType.Email
-                "number" -> KeyboardType.Decimal
-                "password" -> KeyboardType.Password
-                else -> KeyboardType.Text
-            },
-        ),
+        keyboardOptions = keyboardFor(node, kind),
     )
 }
 

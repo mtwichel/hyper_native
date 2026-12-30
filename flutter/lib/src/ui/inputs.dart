@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import 'core_components.dart';
 import 'input_error.dart';
 import 'registry.dart';
+import 'text_hints.dart';
 
 class TextFieldView extends StatefulWidget {
   const TextFieldView(this.node, {super.key, this.isArea = false});
@@ -37,7 +38,7 @@ class _TextFieldViewState extends State<TextFieldView> {
   Widget build(BuildContext context) {
     final node = widget.node;
     final isArea = widget.isArea;
-    final kind = isArea ? null : node.string('kind');
+    final hints = TextHints(node, isArea: isArea);
     final minLines = isArea ? max(1, node.integer('min-lines') ?? 3) : 1;
     final label = node.string('label');
     final placeholder = node.string('placeholder');
@@ -48,13 +49,13 @@ class _TextFieldViewState extends State<TextFieldView> {
         onChanged: (text) => node.enter(text, delay: const Duration(milliseconds: 300)),
         minLines: minLines,
         maxLines: isArea ? max(minLines, node.integer('max-lines') ?? 8) : 1,
-        obscureText: kind == 'password',
-        autocorrect: kind != 'email' && kind != 'password',
-        keyboardType: switch (kind) {
-          'email' => TextInputType.emailAddress,
-          'number' => const TextInputType.numberWithOptions(decimal: true),
-          _ => isArea ? TextInputType.multiline : TextInputType.text,
-        },
+        obscureText: hints.kind == 'password',
+        autofocus: node.boolean('autofocus'),
+        autocorrect: hints.autocorrect,
+        textCapitalization: hints.capitalization,
+        autofillHints: hints.autofill,
+        inputFormatters: hints.formatters,
+        keyboardType: hints.keyboard,
         decoration: InputDecoration(
           border: const OutlineInputBorder(),
           labelText: label ?? placeholder,
