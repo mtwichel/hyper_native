@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/device.dart';
 import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/screen_cache.dart';
 import '../core/transport.dart';
 import 'external.dart';
+import 'hyper_controller.dart';
 import 'registry.dart';
 import 'screen_view.dart';
 import 'sign_in.dart';
@@ -23,6 +25,8 @@ class HyperView extends StatefulWidget {
     required this.url,
     required this.registry,
     this.token,
+    this.push,
+    this.controller,
     this.transport,
     this.schemes = const {},
     this.authScheme,
@@ -33,6 +37,12 @@ class HyperView extends StatefulWidget {
 
   /// For signing in with a library such as Firebase or Supabase. Cookies need nothing.
   final BearerToken? token;
+
+  /// For notifications. Returns the device's token, and may ask for permission only when `mayAsk` is true.
+  final PushToken? push;
+
+  /// Opens links from outside the app.
+  final HyperController? controller;
   final Transport? transport;
 
   /// What `open="browser"` may open besides `http` and `https`, such as `{'mailto', 'webcal'}`.
@@ -47,10 +57,13 @@ class HyperView extends StatefulWidget {
 }
 
 class _HyperViewState extends State<HyperView> with RestorationMixin {
+  final _device = DeviceReader();
   late final HyperApp _app = HyperApp(
+    device: _device.call,
     home: widget.url,
     transport: widget.transport ?? HttpTransport(),
     token: (isRejected) => widget.token?.call(isRejected),
+    push: widget.push == null ? null : (mayAsk) => widget.push?.call(mayAsk),
     cache: ScreenCache.shared(widget.url),
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,
@@ -93,13 +106,24 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
     registerForRestoration(_saved, 'app');
-    if (initialRestore) unawaited(_app.start(restoring: _signIn.saved ?? _saved.value));
+    if (!initialRestore) return;
+    final saved = _signIn.saved ?? _saved.value;
+    widget.controller?.attach(_app, isRestored: saved != null);
+    unawaited(_start(saved));
   }
 
-  void _comeBack() {
+  Future<void> _start(String? saved) async {
+    await _device.load();
+    if (mounted) await _app.start(restoring: saved);
+  }
+
+  Future<void> _comeBack() async {
     final leftAt = _leftAt;
     _leftAt = null;
-    if (leftAt != null) unawaited(_app.comeBack(after: DateTime.now().difference(leftAt)));
+    if (leftAt == null) return;
+    final after = DateTime.now().difference(leftAt);
+    await _device.load();
+    if (mounted) await _app.comeBack(after: after);
   }
 
   void _save() {
@@ -109,7 +133,16 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   }
 
   @override
+  void didUpdateWidget(HyperView old) {
+    super.didUpdateWidget(old);
+    if (old.controller == widget.controller) return;
+    old.controller?.detach(_app);
+    widget.controller?.attach(_app, isRestored: false);
+  }
+
+  @override
   void dispose() {
+    widget.controller?.detach(_app);
     _lifecycle.dispose();
     _saved.dispose();
     _app.dispose();

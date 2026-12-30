@@ -1,6 +1,7 @@
-import { HyperApp, type BearerToken } from "../core/app.ts";
+import { HyperApp, type BearerToken, type PushToken } from "../core/app.ts";
 import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
+import type { HyperController } from "./controller.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { openExternally } from "./external.ts";
 import { BrowserHistory } from "./history.ts";
@@ -15,6 +16,9 @@ export interface MountOptions {
   registry: Registry;
   /** Where the server answers with the `<app>`. By default, the root of this page's own server. */
   url?: string | URL;
+  /** The page's own version and build, which the server gets with every request. */
+  version?: string;
+  build?: string;
   /** For signing in with a library such as Firebase or Supabase. Cookies need nothing. */
   token?: BearerToken;
   /**
@@ -22,6 +26,10 @@ export interface MountOptions {
    * `javascript` and others that run code.
    */
   schemes?: readonly string[];
+  /** For notifications. Returns this browser's token, and may ask for permission only when `mayAsk` is true. */
+  push?: PushToken;
+  /** For opening links from the page around the app. */
+  controller?: HyperController;
   /** Replaces `fetch`. */
   transport?: Transport;
   /** Whether to show unknown components and protocol errors. By default, only on localhost. */
@@ -36,7 +44,8 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const storageKey = `hyper ${home}`;
   let isScheduled = false;
   const app = new HyperApp({
-    home, transport, token, isDebug, inputs: registry.inputs, catalogs: registry.catalogs,
+    home, transport, token, push: options.push, isDebug, version: options.version, build: options.build,
+    inputs: registry.inputs, catalogs: registry.catalogs,
     schemes: options.schemes, openExternally, share, copy, signIn: (url) => redirect.run(url, save),
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
@@ -85,9 +94,11 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const link = new URL(location.href);
   link.hash = "";
   void app.start(isReturning || redirect.hasReturned ? { restoring: load() } : { link });
+  options.controller?.attach(app);
 
   return () => {
     isStopped = true;
+    options.controller?.attach(undefined);
     document.removeEventListener("visibilitychange", onVisibility);
     removeEventListener("pagehide", save);
     browser.stop();

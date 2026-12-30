@@ -41,11 +41,13 @@ extension Element {
   /// Text for the system's share sheet or the clipboard, with no request.
   var share: String? { attributes["share"] }
   var copy: String? { attributes["copy"] }
+  var asksForPush: Bool { attributes["ask"] == "push" }
   var trigger: Trigger? { attributes["trigger"].flatMap(Trigger.init) }
 
   /// Whether a tap on this element does something.
   var isTappable: Bool {
     guard trigger == nil || trigger == .tap else { return false }
-    return tag != "form" && (request != nil || close != nil || share != nil || copy != nil || attributes["submit"] != nil)
+    return tag != "form"
+      && (request != nil || close != nil || share != nil || copy != nil || asksForPush || attributes["submit"] != nil)
   }
 }

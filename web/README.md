@@ -13,8 +13,13 @@ const registry = new Registry("shop/1")
 mount(document.body, { registry });
 ```
 
+Pass `version` and `build` too, if the server should know which page it is talking to.
+
 Bundle that with any bundler, and serve it with `web` from `hyper-native/web`, so that the page and the
 screens share one address.
+
+To open a screen from the page's own code, pass `controller: hyper`, a `new HyperController()`, and call
+`hyper.open("/orders/7")`.
 
 ## Components
 

@@ -4,7 +4,14 @@ import 'package:material_ui/material_ui.dart';
 /// run.sh can change it.
 const _server = String.fromEnvironment('SERVER', defaultValue: 'http://localhost:__PORT__/');
 
-void main() => runApp(const MainApp());
+final _hyper = HyperController();
+
+void main() {
+  // Links to the server, once it vouches for the app:
+  // https://github.com/mtwichel/hyper_native/blob/main/docs/links.md
+  _hyper.listenForLinks();
+  runApp(const MainApp());
+}
 
 class MainApp extends StatelessWidget {
   const MainApp({super.key});
@@ -16,7 +23,7 @@ class MainApp extends StatelessWidget {
     restorationScopeId: 'app',
     theme: _theme(Brightness.light),
     darkTheme: _theme(Brightness.dark),
-    home: HyperView(url: Uri.parse(_server), registry: _registry),
+    home: HyperView(url: Uri.parse(_server), registry: _registry, controller: _hyper),
   );
 
   static ThemeData _theme(Brightness brightness) =>

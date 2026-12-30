@@ -3,7 +3,7 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `share`, `copy`.
+`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `share`, `copy`, `ask`.
 
 `open="browser"` takes `http`, `https`, and the schemes that every client lists in `schemes`, such as `mailto`,
 `sms`, `webcal` or `geo`. Adding one needs a new build.
@@ -14,9 +14,9 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 
 | Tag | Attributes |
 | --- | --- |
-| `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. |
+| `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. `start` is a screen to begin with, such as a welcome. `push` is where the app posts its token for notifications. |
 | `tab` | `id`, `title`, `icon`, `href`, `badge`. Use two to five. |
-| `screen` | `title`, `title-display` (`large`, `inline`) |
+| `screen` | `title`, `title-display` (`large`, `inline`), `tab` (the id of its tab, for when it is opened by its address) |
 | `toolbar` | Holds `button`s and `menu`s with a `placement` |
 | `search` * | `name`, `placeholder` |
 | `response`, `update`, `fallback` | See the protocol |

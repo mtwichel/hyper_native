@@ -160,6 +160,30 @@ It asks only while its screen is visible. End it by answering without the `trigg
 <column id="weather" get="/weather" trigger="appear" target="this"><progress /></column>
 ```
 
+## Times and languages
+
+```tsx
+app.get("/trips/:id", ({ params, device }) => {
+  const format = new Intl.DateTimeFormat(device.languages, { dateStyle: "medium", timeStyle: "short", timeZone: device.timeZone });
+  return <TripScreen trip={store.trip(params.id)} format={format} />;
+});
+```
+
+`device` also has the `platform`, `version` and `build`, and any of them can be undefined. For a screen that makes
+people update the app, see "Making people update" in the protocol.
+
+## A link that opens a screen
+
+Every screen's URL works as a link, on the web at once. Two attributes say where it goes: `<screen tab="orders">` for the tab
+it belongs to, and `<app start="/welcome">` for where to begin without a link. For links that open the installed
+iOS or Android app, follow [this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/links.md).
+
+## Notifications
+
+`<app push="/devices">` takes the tokens, and `<button label="Notify me" ask="push" />` asks for permission. Show it only if
+`device.canPush`. When someone signs out, forget `device.pushToken`. The apps need a push library: follow
+[this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/push.md).
+
 ## When something breaks
 
 `onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is

@@ -50,6 +50,10 @@ The root element of a response says what it is.
 Each tab owns a stack whose first screen is its `href`, loaded when the tab is first
 shown. For an app with no tabs, use `<app href="/home"/>`.
 
+The first tab is the one that shows. To begin somewhere else, such as with a welcome after signing in, name
+the screen: `<app start="/welcome">`. It opens as [an address](#opening-an-address) does. It is left out when
+there is something better to show: an address that was opened, or the place that the user returns to.
+
 ### A screen
 
 ```xml
@@ -126,6 +130,7 @@ debug build.
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
 | `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
+| `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -405,6 +410,7 @@ A link says how it opens. The response can then move the user, using headers:
 | `Nav-Tab: orders` | Switch to a tab. |
 | `Nav-Open: push /orders/7` | Then open a URL, in any `open` style. |
 | `Nav-Open: browser https://…` | The same, [outside the app](#leaving-the-app), such as to connect an account. The same schemes are allowed. |
+| `Hyper-Ask: push` | Last, ask for permission to show [notifications](#notifications). |
 
 They always run in that order: updates, close, tab, open. "Place order" in a sheet can
 therefore dismiss the sheet, switch to Orders and push the new order in one response.
@@ -463,23 +469,38 @@ sees them.
 HTTP redirects work as in a browser, but only within the app's own origin. A screen's URL is
 the last one in the chain. After anything but a `get`, use 303, which always becomes a `get`.
 
+### Opening an address
+
+Every screen has a URL, so an address can open one directly: in a browser, from a link to the server's domain that iOS or
+Android gives to the installed app, or from a notification. [Links](https://github.com/mtwichel/hyper_native/blob/main/docs/links.md) says how to set that up.
+
+- The address of a tab selects that tab. Any other screen is pushed in the tab whose `href` is the closest one
+  above it, or else in the tab that is showing, which is the first one when the app has just opened.
+- The screen can name another tab: `<screen title="Receipt" tab="orders">`. That moves it there when it arrives.
+  It counts only for a screen that was opened by its address, and not for one that the user got to by themselves.
+- In an app that is already running it goes on top of what the tab shows, a sheet included, so nothing is lost. A
+  screen that is already on top is fetched again instead.
+- The address of a sheet opens as an ordinary screen, and `close="sheet"` then closes that screen.
+- **The server decides who may see it.** An answer other than a 401 is shown, also to someone who is signed out,
+  so a public address such as `/sign-up` just works. After a 401 with an `<app>`, the address waits, and opens once an
+  `<app>` arrives without an error, which is what signing in answers. It also waits if the app is ended meanwhile.
+- An address that has been shown is done. After signing in at `/sign-in` or `/sign-up`, the user therefore gets the first tab, or the
+  `start` of the new `<app>`.
+
 ## In a browser
 
 The web client follows the same rules, and adds what people expect of a web page.
 
 **Every screen has its own address**, the same one that its markup has. A server that has a web client
 answers a request that accepts `text/html` with the page, whatever the address, and the page then asks for
-the `<app>` and the screen. Both answers need `Vary: Accept`. Opening an address selects the tab
-that starts there. Any other screen is pushed in the tab whose `href` is the closest one above it, or
-else in the first tab. The address of a sheet opens as an ordinary screen, and
-`close="sheet"` then closes that screen. If the `<app>` came with a 401, the address waits until the user has signed in.
+the `<app>` and the screen. Both answers need `Vary: Accept`. The rest is as for [any address](#opening-an-address).
 
 **Anything that opens a screen is a link**, so it can be opened in a new tab or copied. This is one more
 reason why a `get` must never change anything.
 
 **The browser's back button closes** what was opened last: a screen, a sheet, or a change of tab. The
 forward button opens it again. The app's own back button and the browser's do the same. A screen that the server closed with
-`Nav-Close`, such as a form that was sent, is skipped both ways.
+`Nav-Close`, such as a form that was sent, is skipped both ways. So is everything from before the user signed in or out.
 
 **Reloading the page is the refresh.** The user returns to the same place, with what they had
 typed, as in [Reopening](#reopening). That lasts until they close the browser's tab.
@@ -572,8 +593,9 @@ With no such header nothing is stored: the client never guesses. Fragments are n
 neither is any answer to a change.
 
 A copy belongs to its URL, which after a redirect is the last one. The shell and screens are
-stored apart, so one URL can have both. An app update that changes `Hyper-Catalogs` empties the
-cache, since the server may now answer differently.
+stored apart, so one URL can have both. The whole cache is emptied when `Hyper-Catalogs`, the app's
+version or build, the time zone or the languages change, also while the app runs, since the server may
+now answer differently.
 
 ### When a copy is shown
 
@@ -793,6 +815,10 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | `Accept` | `application/vnd.hyper+xml` |
 | `Hyper-Request` | `app`, `screen` or `fragment` |
 | `Hyper-Platform` | `ios`, `android` or `web`: the system, whichever client runs on it |
+| `Hyper-Client` | `ios; version="2.1.0"; build="45"; push`: the system again, the app's own version, and whether it can have notifications |
+| `Hyper-Time-Zone` | `Europe/Paris` |
+| `Accept-Language` | `fr-CA, en;q=0.9`: the user's languages, best first |
+| `Hyper-Push-Token` | What the app registered for notifications, in every request but a `get` |
 | `Hyper-Catalogs` | `core/1, coffee/1` |
 | `If-None-Match` | The `ETag` of the client's copy, if it has one |
 | `Cookie` | What the server set earlier |
@@ -801,10 +827,75 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 One response should work everywhere. A server that wants to tailor one reads these, and
 must then list what it read in `Vary`.
 
+A client leaves out what it doesn't know, and an app from before a header existed never sends it. So
+treat a missing or odd value as unknown, never as an error. The TypeScript server gives handlers and
+`auth.user` a typed `device`, where such a value is undefined:
+
+```tsx
+app.get("/visits", ({ device }) => {
+  const format = new Intl.DateTimeFormat(device.languages, { timeStyle: "short", timeZone: device.timeZone });
+  return <VisitsScreen times={visits.map((visit) => format.format(visit.at))} />;
+});
+```
+
+A web page has no version of its own, unless the app passes one to `mount`.
+
+### Making people update
+
+Answer an app that is too old with another shell. It has nowhere else to go, and the link
+opens the store:
+
+```tsx
+const oldest: Record<string, number> = { ios: 40, android: 38 };
+/** False for an app that doesn't say, so that a mistake here locks nobody out. */
+const isTooOld = ({ platform = "", build }: Device) => Number(build) < oldest[platform];
+
+app.public.get("/", ({ device, user }) =>
+  isTooOld(device) ? <app href="/update" /> : user ? <Shell user={user} /> : reply(<app href="/sign-in" />, { status: 401 }));
+app.public.get("/update", ({ device }) => (
+  <screen title="Time to update">
+    <empty title="This version no longer works" message="The new one is in the store." icon="info" />
+    <button label="Update" style="primary" open="browser"
+      get={device.platform === "ios" ? "https://apps.apple.com/app/id123" : "https://play.google.com/store/apps/details?id=com.example.shop"} />
+  </screen>
+));
+```
+
+This reaches an app when it opens. To stop one that is already open, give the same `<app>` as the answer to
+anything else it asks for. Give this shell no `cache`, so that the updated app starts afresh.
+
+## Notifications
+
+The server sends notifications itself, through a push service such as Apple's or Firebase's. The protocol has
+only what surrounds that: when to ask, where the token goes, and what a tap opens. A
+[guide](https://github.com/mtwichel/hyper_native/blob/main/docs/push.md) shows one complete setup.
+
+The shell says where tokens go: `<app push="/devices">`. The app that embeds the client has a function that returns
+the device's token, and that may ask the user only when the client says so. Without either, nothing here happens.
+
+- **The server decides when to ask**, with a control, `<button label="Notify me" ask="push"/>`, or with the
+  header `Hyper-Ask: push` on the answer to a control. `confirm` works too, to explain it first. The system asks only once, ever, so ask when the reason is
+  clear, never at the start.
+- After asking, the client posts `token=…&permission=granted` to that path as a form, or `permission=denied`. The answer is
+  used like that of any control, so it can change the button. It can't ask again.
+- Without asking, the client posts the same whenever a shell arrives, the app returns, or the push service has a new token, but only if
+  this shell's server doesn't have that token yet. When the user has turned notifications off, it posts the old `token` with
+  `permission=denied`. The answer to these is ignored, and a request that failed is sent again the next time.
+- **Signing out**: every request but a `get` carries the registered token as `Hyper-Push-Token`, so the handler
+  knows which device to forget. When a shell without `push` arrives, the client forgets it as well, and after the next one with `push`
+  it registers again, for whoever is signed in then.
+- **A tap** opens the path in the notification as [an address](#opening-an-address), so it is safe with any path, works
+  when the app was closed, and waits until the user has signed in.
+
+A token only says where to send. Never take it as proof of who someone is. An app that can't have notifications has no
+`push` in `Hyper-Client`: don't show it the button.
+
 ## Security
 
 - Requests go only to the app's own origin. Any other URL opens only with
   `open="browser"`, and only with a scheme that [the app allows](#leaving-the-app). Images may come from anywhere.
+- Any app or page can make a link, so a link from outside opens only if its scheme, host and port are the
+  server's own, and it has no user name in it. What it opens is a `get`, which must never change anything.
 - Cookies are kept in the app's private storage, not in the system's keychain. A token is never
   stored: the app's function gives it for each request.
 - Images are loaded apart from all this, and the client adds no cookie or token to them. See below.
@@ -841,5 +932,5 @@ can see the picture until then, so keep it out of logs, and answer with `Cache-C
 - Every action costs a round trip.
 - After reopening, lists start at their top. Only the Compose client also tries to keep the
   scroll position.
-- Not designed yet: deep links from outside the app, except on the web, animation hints, server push, uploads
+- Not designed yet: animation hints, updates that the server sends to an open screen, uploads
   and changes made offline.

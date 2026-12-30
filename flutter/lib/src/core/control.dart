@@ -58,11 +58,12 @@ extension Control on Element {
   /// Text for the system's share sheet or the clipboard, with no request.
   String? get share => this['share'];
   String? get copy => this['copy'];
+  bool get asksForPush => this['ask'] == 'push';
   Trigger? get trigger => Trigger.parse(this['trigger']);
 
   /// Whether a tap on this element does something.
   bool get isTappable =>
       (trigger == null || trigger is TapTrigger) &&
       tag != 'form' &&
-      (request != null || close != null || share != null || copy != null || this['submit'] != null);
+      (request != null || close != null || share != null || copy != null || asksForPush || this['submit'] != null);
 }

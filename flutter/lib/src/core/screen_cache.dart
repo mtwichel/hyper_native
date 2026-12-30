@@ -125,7 +125,7 @@ class ScreenCache {
   final DateTime Function() now;
 
   bool _isOpen = false;
-  String _catalogs = '';
+  String _reader = '';
   Map<String, Copy> _copies = {};
   bool _hasToken = false;
 
@@ -141,8 +141,8 @@ class ScreenCache {
   /// Never the name of an earlier file, which may still have to be deleted.
   int _files = DateTime.now().microsecondsSinceEpoch;
 
-  /// Reads what earlier runs kept. Other [catalogs] may get other markup.
-  Future<void> open(String catalogs) async {
+  /// Reads what earlier runs kept.
+  Future<void> open(String reader) async {
     if (!_isOpen) {
       final data = await _storage.read(_indexFile);
       // Another view may have been first.
@@ -152,11 +152,15 @@ class ScreenCache {
         _storage.keepOnly({_indexFile, for (final copy in _copies.values) copy.file});
       }
     }
-    if (_catalogs != catalogs) {
-      _catalogs = catalogs;
-      clear();
-    }
+    keepFor(reader);
     _remove((copy) => copy.isOver(now()));
+  }
+
+  /// Forgets everything made for another [reader]: other components, or another time zone or language.
+  void keepFor(String reader) {
+    if (_reader == reader) return;
+    _reader = reader;
+    clear();
   }
 
   String _key(String kind, Uri url) => '$kind ${url.removeFragment()}';
@@ -283,7 +287,7 @@ class ScreenCache {
 
   void _save() {
     final index = {
-      'catalogs': _catalogs,
+      'reader': _reader,
       'hasToken': _hasToken,
       'copies': [for (final copy in _copies.values) copy.toJson()],
     };
@@ -297,9 +301,9 @@ class ScreenCache {
       final copies = [
         for (final copy in index['copies']! as List) Copy.fromJson(copy as Map<String, Object?>),
       ];
-      final catalogs = index['catalogs']! as String;
+      final reader = index['reader']! as String;
       _hasToken = index['hasToken']! as bool;
-      _catalogs = catalogs;
+      _reader = reader;
       _copies = {for (final copy in copies) copy.key: copy};
       // ignore: avoid_catches_without_on_clauses, since a wrong type is an Error.
     } catch (_) {

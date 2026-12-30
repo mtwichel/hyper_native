@@ -5,8 +5,10 @@ import 'package:path_provider/path_provider.dart';
 
 import 'cache_storage.dart';
 
+final isTest = Platform.environment.containsKey('FLUTTER_TEST');
+
 /// A widget test can't wait for files, and should not find those of an earlier one.
-CacheStorage storage(String folder) => Platform.environment.containsKey('FLUTTER_TEST')
+CacheStorage storage(String folder) => isTest
     ? NoStorage()
     : FileCacheStorage(() async {
         final cache = await getApplicationCacheDirectory();

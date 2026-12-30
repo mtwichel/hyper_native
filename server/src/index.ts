@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
 import { parseCookies, serializeCookie, type Cookie } from "./cookies.ts";
+import { parseDevice, type Device } from "./device.ts";
 import { Markup } from "./jsx-runtime.ts";
 import { messageHeader, type Message } from "./message.ts";
 
 export type { Cookie } from "./cookies.ts";
+export { parseDevice, type Device } from "./device.ts";
 export { Markup, type Child, type Control } from "./jsx-runtime.ts";
 export type { Message } from "./message.ts";
 export { returnTo } from "./return-to.ts";
@@ -17,6 +19,7 @@ export interface Credentials {
   cookies: Record<string, string>;
   /** From `Authorization: Bearer`. */
   token?: string;
+  device: Device;
   headers: IncomingHttpHeaders;
 }
 
@@ -61,6 +64,8 @@ export interface ReplyOptions {
   open?: `${"push" | "sheet" | "cover" | "replace"} /${string}` | `browser ${string}` | `auth /${string} ${string}`;
   /** Shown briefly, whatever the status and wherever the user ends up. */
   message?: Message;
+  /** Asks for permission to show notifications, after everything else. */
+  ask?: "push";
   /** Cookies to set, by name. Null deletes one. */
   cookies?: Record<string, Cookie | null>;
 }
@@ -196,7 +201,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
   /** Runs the route, and turns its answer into HTTP. */
   private async respond({ method, url, headers, body }: RawRequest): Promise<RawResponse> {
     const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
-    const credentials = { cookies: parseCookies(headers.cookie), token, headers };
+    const credentials = { cookies: parseCookies(headers.cookie), token, device: parseDevice(headers), headers };
     const { pathname: path, searchParams: query } = url;
     const request: Request<User | undefined> = {
       ...credentials, user: undefined, method, path, params: {}, query, form: new URLSearchParams(body),
@@ -243,6 +248,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
     if (result.tab) sent["Nav-Tab"] = result.tab;
     if (result.open) sent["Nav-Open"] = headerSafe(result.open);
     if (result.message) sent["Nav-Message"] = messageHeader(result.message);
+    if (result.ask) sent["Hyper-Ask"] = result.ask;
     // A proxy, as every host has, says what the app used to reach it.
     const isSecure = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() === "https";
     const cookies = Object.entries(result.cookies ?? {});
