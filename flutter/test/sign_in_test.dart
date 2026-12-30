@@ -26,7 +26,11 @@ void main() {
         <screen title="Sign in"><button id="go" label="Go" post="/start"/>
         <button id="direct" get="${page.replaceAll('&', '&amp;')}" open="auth" callback="/callback"/></screen>''')
       ..on('POST /start', '', status: 204, headers: {'nav-open': 'auth /callback $page'})
-      ..on('GET /callback?code=c&state=s1', '<app href="/home"/>', headers: {'nav-message': 'success Welcome'})
+      ..on(
+        'GET /callback?code=c&state=s1',
+        '<app href="/home"/>',
+        headers: {'nav-message': 'success Welcome'},
+      )
       ..on('GET /callback?cancelled=true', '', status: 204, headers: {'nav-message': 'Cancelled'})
       ..on('GET /home', '<screen title="Home"/>');
   });
@@ -64,7 +68,10 @@ void main() {
       await tap(app, id);
       expect(opened.last, page);
       await end(const SignInReturned('com.example.app:/sign-in?code=c&state=s1#_'));
-      expect(server.requests.skip(server.requests.length - 2), ['GET /callback?code=c&state=s1', 'GET /home']);
+      expect(server.requests.skip(server.requests.length - 2), [
+        'GET /callback?code=c&state=s1',
+        'GET /home',
+      ]);
       expect(app.visibleScreen?.title, 'Home');
       expect(app.message?.text, 'Welcome');
     }

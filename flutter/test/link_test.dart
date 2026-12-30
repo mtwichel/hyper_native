@@ -220,9 +220,7 @@ void main() {
     await app.start();
     expect(title(), 'Order 7');
     // Before Flutter's own navigator, which knows no such route.
-    await tester.pumpWidget(
-      WidgetsApp(color: const Color(0xFF000000), builder: (_, _) => const SizedBox()),
-    );
+    await tester.pumpWidget(WidgetsApp(color: const Color(0xFF000000), builder: (_, _) => const SizedBox()));
     await tester.binding.handlePushRoute('http://shop.test/sign-up');
     await tester.pump();
     expect(title(), 'Sign up');

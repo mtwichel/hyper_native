@@ -54,11 +54,7 @@ void main() {
       'POST /send',
       '',
       status: 204,
-      headers: {
-        'nav-close': 'sheet',
-        'nav-open': 'push /done',
-        'nav-message': 'success Invitation%20sent',
-      },
+      headers: {'nav-close': 'sheet', 'nav-open': 'push /done', 'nav-message': 'success Invitation%20sent'},
     );
     final semantics = tester.ensureSemantics();
     await send(tester);

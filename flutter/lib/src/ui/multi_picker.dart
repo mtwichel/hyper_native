@@ -71,7 +71,8 @@ class _MultiPickerViewState extends State<MultiPickerView> with AutomaticKeepAli
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (node.string('label') case final label?) Text(label, style: Theme.of(context).textTheme.bodyLarge),
+                if (node.string('label') case final label?)
+                  Text(label, style: Theme.of(context).textTheme.bodyLarge),
                 ?ErrorText.of(node),
               ],
             ),
@@ -80,7 +81,8 @@ class _MultiPickerViewState extends State<MultiPickerView> with AutomaticKeepAli
             spacing: 8,
             children: [
               for (final value in node.chosen)
-                if (options.where((option) => option.value == value).firstOrNull?.label ?? value case final label)
+                if (options.where((option) => option.value == value).firstOrNull?.label ?? value
+                    case final label)
                   InputChip(
                     label: Text(label),
                     onDeleted: () => node.choose(value, isOn: false),
@@ -129,7 +131,9 @@ class _ChoicesState extends State<_Choices> {
       final node = widget.node.value;
       final (chosen, isFull, isSearch) = (node.chosen, node.isFull, node.boolean('search'));
       final custom = node.element.customValue(_text.text, chosen);
-      final options = node.element.options.where((option) => !isSearch || option.contains(_text.text)).toList();
+      final options = node.element.options
+          .where((option) => !isSearch || option.contains(_text.text))
+          .toList();
       return Padding(
         // Above the keyboard.
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),

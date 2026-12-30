@@ -77,7 +77,11 @@ class _DateFieldViewState extends State<DateFieldView> {
             children: [
               Text(text, style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary)),
               if (value != null && node.boolean('clearable'))
-                IconButton(onPressed: () => node.value = '', tooltip: 'Clear $label', icon: const Icon(Icons.close)),
+                IconButton(
+                  onPressed: () => node.value = '',
+                  tooltip: 'Clear $label',
+                  icon: const Icon(Icons.close),
+                ),
             ],
           ),
         );
@@ -93,9 +97,9 @@ class _InDeviceLanguage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locale = View.of(context).platformDispatcher.locales
-        .where(GlobalMaterialLocalizations.delegate.isSupported)
-        .firstOrNull;
+    final locale = View.of(
+      context,
+    ).platformDispatcher.locales.where(GlobalMaterialLocalizations.delegate.isSupported).firstOrNull;
     if (locale == null) return child;
     return Localizations.override(
       context: context,

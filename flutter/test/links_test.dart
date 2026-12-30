@@ -60,7 +60,16 @@ void main() {
   });
 
   test('no setting allows a scheme that runs code', () {
-    final schemes = Schemes({'javascript', ' JavaScript:', 'java\nscript', 'data', 'vbscript', 'blob', 'file', ''});
+    final schemes = Schemes({
+      'javascript',
+      ' JavaScript:',
+      'java\nscript',
+      'data',
+      'vbscript',
+      'blob',
+      'file',
+      '',
+    });
     for (final address in [
       'javascript:alert(1)',
       'JAVASCRIPT:alert(1)',

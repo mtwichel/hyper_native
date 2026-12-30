@@ -22,7 +22,9 @@ enum DateKind {
     final [year, month, day, hour, minute] = [for (var i = 1; i <= 5; i++) int.parse(match[i]!)];
     final value = DateTime.utc(year, month, day, hour, minute);
     // Such as the 30th of February.
-    return value.month == month && value.day == day && value.hour == hour && value.minute == minute ? value : null;
+    return value.month == month && value.day == day && value.hour == hour && value.minute == minute
+        ? value
+        : null;
   }
 
   String format(DateTime value) {

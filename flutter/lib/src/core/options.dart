@@ -36,6 +36,8 @@ extension Choices on Element {
       for (final option in options) ...[option.value.toLowerCase(), option.label.toLowerCase()],
       for (final value in chosen) value.toLowerCase(),
     };
-    return this['custom'] == 'true' && typed.isNotEmpty && !known.contains(typed.toLowerCase()) ? typed : null;
+    return this['custom'] == 'true' && typed.isNotEmpty && !known.contains(typed.toLowerCase())
+        ? typed
+        : null;
   }
 }

@@ -45,6 +45,5 @@ extension Questions on Element {
 
 extension Navigates on Response {
   /// Whether a response without markup still says what should happen.
-  bool get navigates =>
-      const ['nav-close', 'nav-tab', 'nav-open', 'nav-message'].any(headers.containsKey);
+  bool get navigates => const ['nav-close', 'nav-tab', 'nav-open', 'nav-message'].any(headers.containsKey);
 }

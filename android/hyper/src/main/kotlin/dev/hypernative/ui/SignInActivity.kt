@@ -1,6 +1,7 @@
 package dev.hypernative.ui
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -38,6 +39,7 @@ internal class SignInActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         hasOpened = state?.getBoolean("hasOpened") ?: false
+        task = taskId
         if (intent.hasExtra(RETURNED)) onNewIntent(intent)
     }
 
@@ -71,6 +73,10 @@ internal class SignInActivity : Activity() {
     companion object {
         const val RETURNED = "returned"
 
+        /** Where the latest one is, unless Android has ended the app since. */
+        var task: Int? = null
+            private set
+
         /** A tab over the app, in any browser that has them. Others open the page as usual. */
         private fun customTab(url: Uri) = Intent(Intent.ACTION_VIEW, url).apply {
             putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
@@ -90,9 +96,17 @@ class SignInReturnActivity : Activity() {
         super.onCreate(state)
         intent.dataString?.let {
             // Closes the browser, which is on top of that one.
-            val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(Intent(this, SignInActivity::class.java).putExtra(SignInActivity.RETURNED, it).addFlags(flags))
+            val flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            val back = Intent(this, SignInActivity::class.java).putExtra(SignInActivity.RETURNED, it).addFlags(flags)
+            // This one may be in a task of its own. An app with an empty taskAffinity, as Flutter makes them, is
+            // never found by Android itself.
+            val tasks = getSystemService(ActivityManager::class.java).appTasks.filter { task -> task.number != taskId }
+            val task = tasks.find { task -> task.number == SignInActivity.task } ?: tasks.firstOrNull()
+            if (task != null) task.startActivity(this, back, null) else startActivity(back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         finish()
     }
 }
+
+@Suppress("DEPRECATION") // The other name for it is from Android 10.
+private val ActivityManager.AppTask.number get() = taskInfo?.persistentId

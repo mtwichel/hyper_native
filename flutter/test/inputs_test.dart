@@ -57,7 +57,9 @@ void main() {
     expect(server.requests.last, 'POST /send notes=one%0Atwo');
   });
 
-  testWidgets('a kind sets the keyboard, autofill and corrections, and an unknown one is text', (tester) async {
+  testWidgets('a kind sets the keyboard, autofill and corrections, and an unknown one is text', (
+    tester,
+  ) async {
     await pump(tester, '''
       <text-field name="a" label="A" kind="code" max-length="4" autofocus="true"/>
       <text-field name="b" label="B" kind="username"/>
@@ -65,7 +67,10 @@ void main() {
       <text-field name="d" label="D" kind="url" autocapitalize="words" autocorrect="on"/>''');
     final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
     expect(
-      [for (final field in fields) (field.keyboardType, field.autofillHints?.single, field.textCapitalization, field.autocorrect)],
+      [
+        for (final field in fields)
+          (field.keyboardType, field.autofillHints?.single, field.textCapitalization, field.autocorrect),
+      ],
       [
         (TextInputType.number, 'oneTimeCode', TextCapitalization.none, false),
         (TextInputType.text, 'username', TextCapitalization.none, false),
@@ -145,7 +150,9 @@ void main() {
     expect(server.requests.last, 'POST /send roast=burnt');
   });
 
-  testWidgets('suggestions from the server are chosen with the keyboard, without another request', (tester) async {
+  testWidgets('suggestions from the server are chosen with the keyboard, without another request', (
+    tester,
+  ) async {
     server
       ..on('GET /cities?city=par', '<response><option value="Paris" label="Paris, France"/></response>')
       ..on('GET /cities?city=parx', '<response/>');

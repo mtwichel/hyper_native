@@ -45,7 +45,10 @@ class TextHints {
         final text = limited(value.text, limit: limit, old: old.text);
         if (text == value.text) return value;
         if (text == old.text) return old;
-        return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+        return TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
       }),
   ];
 }

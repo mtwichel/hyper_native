@@ -175,7 +175,10 @@ void main() {
       '<row><icon name="heart"/><text>${'Long text ' * 20}</text></row>',
     );
     expect(tester.takeException(), isNull);
-    expect(tester.getTopRight(find.textContaining('Long text')).dx, greaterThan(tester.getSize(find.byType(Scaffold)).width - 40));
+    expect(
+      tester.getTopRight(find.textContaining('Long text')).dx,
+      greaterThan(tester.getSize(find.byType(Scaffold)).width - 40),
+    );
   });
 
   testWidgets('cards, banners and chips, which can be controls', (tester) async {

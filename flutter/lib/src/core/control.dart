@@ -65,5 +65,10 @@ extension Control on Element {
   bool get isTappable =>
       (trigger == null || trigger is TapTrigger) &&
       tag != 'form' &&
-      (request != null || close != null || share != null || copy != null || asksForPush || this['submit'] != null);
+      (request != null ||
+          close != null ||
+          share != null ||
+          copy != null ||
+          asksForPush ||
+          this['submit'] != null);
 }
