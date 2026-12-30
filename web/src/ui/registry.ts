@@ -4,6 +4,7 @@ import type { Screen } from "../core/navigation.ts";
 import { registerCore } from "./components.ts";
 import { svgIcon } from "./dom.ts";
 import { coreIcons } from "./icons.ts";
+import { typingDelay } from "./inputs.ts";
 import type { Children } from "./view.ts";
 
 /** A component that keeps its HTML element when the server changes it. */
@@ -109,8 +110,13 @@ export class Node {
     const url = URL.parse(this.element.get(name) ?? "", this.screen.url);
     return this.element.get(name) !== undefined && url && /^https?:$/.test(url.protocol) ? url : undefined;
   }
+  /** The icon that an attribute names, or a question mark if this version of the app lacks it. */
   icon(name: string) {
     return this.context.registry.iconNamed(this.element.get(name));
+  }
+  /** The same for a name of your own. */
+  iconNamed(name: string): SVGElement {
+    return this.context.registry.iconNamed(name)!;
   }
 
   /** Whether this element's request is running. */
@@ -145,6 +151,9 @@ export class Node {
   set value(value: string) {
     this.enter(value);
   }
+  /** How long `text-field` waits for the next key, in milliseconds. */
+  static readonly typingDelay = typingDelay;
+
   /** Sets the value, and waits `delay` milliseconds for another one before it saves itself. */
   enter(value: string, delay = 0) {
     this.context.app.enter(value, this.element, this.screen, delay);

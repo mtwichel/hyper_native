@@ -53,11 +53,14 @@ With [Claude Code](https://claude.com/claude-code), install the plugin and say w
 
 It creates a server and the clients you choose from [templates](plugin/skills/new-app/template),
 and knows how to build screens, add native components, and check its work in the real apps. The
-same without Claude:
+plugin comes from the latest release, not from `main`. The same without Claude:
 
 ```bash
-node plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter,web
+git clone --depth 1 --branch v0.1.0 https://github.com/mtwichel/hyper_native.git
+node hyper_native/plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter
 ```
+
+From 0.2.0, `web` is a client too.
 
 To add a package to a project you have, take the version from the latest
 [release](https://github.com/mtwichel/hyper_native/releases). None is on a registry yet.
@@ -84,6 +87,18 @@ To add a package to a project you have, take the version from the latest
 | [`web/`](web/README.md) | The web client, for phones and desktops: plain TypeScript, no framework, no dependencies, and the same tests. |
 | `plugin/` | The Claude Code plugin, with the templates for new apps. |
 | `examples/coffee/` | A coffee shop: one server, and an iOS, an Android, a Flutter and a web app that are each only a URL and four components. |
+
+## Looks
+
+Each client takes its colors and fonts from one place: a `Theme` in SwiftUI, a `MaterialTheme` in
+Compose and Flutter, and CSS variables on the web.
+
+```swift
+HyperView(url: url, registry: .app, theme: Theme(accent: .brown, background: Color(light: .white, dark: .black)))
+```
+
+[Which value colors what](plugin/skills/new-app/SKILL.md#the-theme), such as `surfaceContainerLow` for
+the page on Android.
 
 ## Opening at once, and offline
 
@@ -119,7 +134,7 @@ skill follows the same ones. The rules are in [the protocol](docs/protocol.md#si
 ## Run the example
 
 Needs Node 22 or later. The iOS app needs Xcode 26 or later, and the Android app needs JDK 21
-and the Android SDK (set `ANDROID_HOME`). The Flutter app needs Flutter 3.47 or later, and
+and the Android SDK (from Android Studio or Homebrew, or set `ANDROID_HOME`). The Flutter app needs Flutter 3.47 or later, and
 `.fvmrc` picks one for [FVM](https://fvm.app). Tested with Node 23, Flutter 3.50.4,
 Xcode 27.3, iOS 27.3 and an Android 17 emulator.
 
@@ -193,14 +208,21 @@ give any of the three scripts `--railway` first to use it instead of localhost:
 npm test & swift test & (cd android && ./gradlew :hyper:testDebugUnitTest) & (cd flutter && flutter test) & wait
 ```
 
+`swift test` leaves out what needs iOS. This runs that too, on the Mac and without a simulator:
+
+```bash
+xcodebuild test -scheme HyperNative -destination 'platform=macOS,variant=Mac Catalyst'
+```
+
 ## Release
 
 ```bash
 ./scripts/release.sh 0.2.0
 ```
 
-This builds and tests every package. Add `--publish` to also tag it, push it and create the
-GitHub release. Until 1.0, a new minor version may break apps.
+This builds and tests every package, and creates apps with the plugin that install them and run their own tests. Add
+`--publish` to also tag it, push it and create the GitHub release. The plugin that people install changes only with a
+release. To try the one in your checkout, run `claude --plugin-dir ./plugin`. Until 1.0, a new minor version may break apps.
 
 ## License
 

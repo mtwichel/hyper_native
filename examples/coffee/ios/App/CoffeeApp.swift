@@ -9,8 +9,7 @@ struct CoffeeApp: App {
 
   var body: some Scene {
     WindowGroup {
-      HyperView(url: URL(string: server)!, registry: .coffee, controller: hyper)
-        .tint(.brown)
+      HyperView(url: URL(string: server)!, registry: .coffee, theme: Theme(accent: .brown), controller: hyper)
         // Links to the server, once it vouches for the app: see docs/links.md.
         .onOpenURL { hyper.open($0) }
     }

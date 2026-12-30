@@ -3,7 +3,7 @@ import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Middleware, RawResponse } from "./index.ts";
 
-const types: Record<string, string> = {
+const knownTypes: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -13,24 +13,32 @@ const types: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
   ".webp": "image/webp",
+  ".avif": "image/avif",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
 };
 
 /**
  * Serves the web client from the same addresses as the screens.
  *
  * Whatever address a browser opens, it gets `index.html` from `folder`, which then asks for the
- * screen at that address. Other files are at `path`.
+ * screen at that address. Other files are at `path`. A file with an unknown extension is a 404, so
+ * add its type to `types`, such as `{ ".mp3": "audio/mpeg" }`.
  */
-export function web({ folder, path = "/_web" }: { folder: string | URL; path?: string }): Middleware {
+export function web({ folder, path = "/_web", types: ownTypes }: { folder: string | URL; path?: string; types?: Record<string, string> }): Middleware {
+  const types = { ...knownTypes, ...ownTypes };
   const root = normalize(folder instanceof URL ? fileURLToPath(folder) : folder);
 
   return async ({ method, url, headers }, next): Promise<RawResponse> => {
     const isPage = headers.accept?.includes("text/html") && !headers["hyper-request"];
     const isFile = url.pathname.startsWith(`${path}/`);
-    if (method !== "GET" || (!isPage && !isFile)) {
+    if ((method !== "GET" && method !== "HEAD") || (!isPage && !isFile)) {
       const response = await next();
       const vary = [response.headers.Vary ?? [], "Accept"].flat().join(", ");
       return { ...response, headers: { ...response.headers, Vary: vary } };
@@ -39,7 +47,10 @@ export function web({ folder, path = "/_web" }: { folder: string | URL; path?: s
     const type = file && types[extname(file)];
     const body = type ? await readFile(file).catch(() => undefined) : undefined;
     if (!body) return { status: 404, headers: {} };
-    return { status: 200, headers: { "Content-Type": type!, "Cache-Control": "no-cache", Vary: "Accept" }, body };
+    const sent: RawResponse["headers"] = { "Content-Type": type!, "Cache-Control": "no-cache", Vary: "Accept" };
+    // Node leaves out the body of a HEAD, so this is all that says how long it is.
+    if (method === "HEAD") sent["Content-Length"] = String(body.length);
+    return { status: 200, headers: sent, body };
   };
 }
 

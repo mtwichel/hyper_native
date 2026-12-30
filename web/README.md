@@ -43,10 +43,12 @@ registry.component("trip-map", react(TripMap));
 | `node` | |
 | --- | --- |
 | `string`, `number`, `boolean`, `url`, `icon` | An attribute, by name |
+| `iconNamed(name)` | A registered icon |
+| `isRow` | Whether it is a row of a list itself |
 | `text` | The text inside |
 | `fill(container)` | Draws the elements inside this one into `container` |
 | `perform()`, `isBusy` | Runs what the server gave it to do, and whether that is running |
-| `value`, `enter(value, delay)` | For an input, registered with `registry.input` |
+| `value`, `enter(value, delay)` | For an input, registered with `registry.input`. `Node.typingDelay` is the delay of `text-field`. |
 
 If the server gives a component something to do, all of it becomes a link or a button. Register it with
 `{ handlesTaps: true }` to call `node.perform()` yourself.

@@ -15,12 +15,14 @@
     @Environment(\.scenePhase) private var phase
     @State private var leftAt: ContinuousClock.Instant?
 
-    /// `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
+    /// `theme` sets colors and the title font. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
     /// `controller` opens links from outside the app.
     public init(
-      url: URL, registry: Registry, token: BearerToken? = nil, controller: HyperController? = nil,
+      url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil, controller: HyperController? = nil,
       transport: any Transport = HTTPTransport()
     ) {
+      var registry = registry
+      registry.theme = theme
       self.registry = registry
       self.controller = controller
       _saved = SceneStorage("HyperNative \(url.absoluteString)")
@@ -42,6 +44,8 @@
           ProgressView()
         }
       }
+      .pageBackground(registry.theme.background)
+      .tinted(registry.theme.accent)
       .environment(app)
       .environment(\.registry, registry)
       .onAppear { controller?.attach(app) }

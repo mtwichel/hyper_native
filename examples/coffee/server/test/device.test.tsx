@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { HyperServer, parseDevice, type Device } from "hyper-native";
+import { HyperServer, parseDevice, reply, type Device } from "hyper-native";
 
 test("handlers and auth get the device", async (t) => {
   let seen: Device | undefined;
   const app = new HyperServer<string>({
     auth: { user: ({ device }) => ((seen = device), "someone"), signedOut: () => <app href="/sign-in" /> },
+    onError: (_, { device }) => reply(<screen title={device.timeZone} />, { status: 503 }),
+  });
+  app.get("/broken", () => {
+    throw new Error("Broken on purpose");
   });
   app.get("/", ({ device }) => <screen title={JSON.stringify(device)} />);
   const server = await app.listen(0);
@@ -15,10 +19,12 @@ test("handlers and auth get the device", async (t) => {
     "Hyper-Client": 'ios; version="2.1.0"; build="45"', "Hyper-Time-Zone": "Europe/Paris",
     "Accept-Language": "fr-CA, en-GB;q=0.9",
   };
-  const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, { headers });
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const response = await fetch(`${base}/`, { headers });
   const device = { platform: "ios", version: "2.1.0", build: "45", timeZone: "Europe/Paris", languages: ["fr-CA", "en-GB"] };
   assert.deepEqual(seen, device);
   assert.ok((await response.text()).includes("Europe/Paris"));
+  assert.ok((await (await fetch(`${base}/broken`, { headers })).text()).includes("Europe/Paris"));
 });
 
 test("what is missing or makes no sense is undefined", () => {
