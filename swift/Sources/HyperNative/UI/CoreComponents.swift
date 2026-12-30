@@ -195,7 +195,7 @@
       let element = node.element
       guard element.isTappable else { return false }
       if let open = element.open { return open == .push }
-      return element.request?.method == "GET" && element["target"] == nil
+      return element.request?.method == "GET" && element["target"] == nil && !element.isSignIn
     }
 
     private func edge(_ tag: String) -> [Element] {

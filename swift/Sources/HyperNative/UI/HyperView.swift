@@ -15,18 +15,27 @@
     @State private var leftAt: ContinuousClock.Instant?
 
     /// `theme` sets colors and the title font. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
+    ///
+    /// `schemes` is what `open="browser"` may open besides `http` and `https`, such as `["mailto", "webcal"]`.
+    ///
+    /// `authScheme` is where a page that `open="auth"` opened comes back to, by default the app's bundle ID.
     public init(
       url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil,
-      transport: any Transport = HTTPTransport()
+      transport: any Transport = HTTPTransport(), schemes: Set<String> = [],
+      authScheme: String = Bundle.main.bundleIdentifier ?? ""
     ) {
       var registry = registry
       registry.theme = theme
       self.registry = registry
       _saved = SceneStorage("HyperNative \(url.absoluteString)")
+      let session = SignInSession(scheme: authScheme)
       _app = State(
         initialValue: HyperApp(
           home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
-          token: token, cache: .shared(for: url), openExternally: { UIApplication.shared.open($0) }))
+          token: token, cache: .shared(for: url), schemes: schemes,
+          openExternally: { await UIApplication.shared.open($0) },
+          share: Outside.share, copy: { UIPasteboard.general.string = $0 },
+          signIn: session.run))
     }
 
     public var body: some View {
@@ -41,6 +50,7 @@
           ProgressView()
         }
       }
+      .modifier(MessageTimer(app: app))
       .pageBackground(registry.theme.background)
       .tinted(registry.theme.accent)
       .environment(app)

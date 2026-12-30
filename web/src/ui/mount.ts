@@ -2,10 +2,14 @@ import { HyperApp, type BearerToken } from "../core/app.ts";
 import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
 import { h, setAttribute, setText } from "./dom.ts";
+import { openExternally } from "./external.ts";
 import { BrowserHistory } from "./history.ts";
 import { avoidKeyboard } from "./keyboard.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
+import { copy, share } from "./share.ts";
+import { SignInRedirect } from "./sign-in.ts";
+import { Toast } from "./toast.ts";
 
 export interface MountOptions {
   registry: Registry;
@@ -13,6 +17,11 @@ export interface MountOptions {
   url?: string | URL;
   /** For signing in with a library such as Firebase or Supabase. Cookies need nothing. */
   token?: BearerToken;
+  /**
+   * What `open="browser"` may open besides `http` and `https`, such as `["mailto", "webcal"]`. Never
+   * `javascript` and others that run code.
+   */
+  schemes?: readonly string[];
   /** Replaces `fetch`. */
   transport?: Transport;
   /** Whether to show unknown components and protocol errors. By default, only on localhost. */
@@ -28,7 +37,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   let isScheduled = false;
   const app = new HyperApp({
     home, transport, token, isDebug, inputs: registry.inputs, catalogs: registry.catalogs,
-    openExternally: (url) => void window.open(url, "_blank", "noopener"),
+    schemes: options.schemes, openExternally, share, copy, signIn: (url) => redirect.run(url, save),
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
       if (isScheduled) return;
@@ -44,8 +53,6 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   let isStopped = false;
   const view = new AppView(host, { app, registry, isDebug });
   const isReturning = BrowserHistory.isReturning;
-  const browser = new BrowserHistory(app);
-
   const save = () => {
     const saved = app.save();
     // Storage can be full, or turned off.
@@ -60,6 +67,8 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
       return null;
     }
   };
+  const redirect = new SignInRedirect(load(), isReturning);
+  const browser = new BrowserHistory(app);
   let leftAt: number | undefined;
   const onVisibility = () => {
     if (document.hidden) {
@@ -75,7 +84,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
 
   const link = new URL(location.href);
   link.hash = "";
-  void app.start(isReturning ? { restoring: load() } : { link });
+  void app.start(isReturning || redirect.hasReturned ? { restoring: load() } : { link });
 
   return () => {
     isStopped = true;
@@ -96,6 +105,7 @@ class AppView {
   private tabs = new Map<AppTab, HTMLElement>();
   private layers = new Map<Layer, LayerView>();
   private dialogs = new Map<Layer, HTMLDialogElement>();
+  private toast = new Toast();
   private pageTitle = document.title;
   private shown?: Screen;
   private stopAvoiding: () => void;
@@ -143,6 +153,9 @@ class AppView {
     for (const layer of visible) if (layer.parent && !this.dialogs.has(layer)) this.present(layer);
 
     const screen = app.visibleScreen;
+    const top = base?.top;
+    const bottom = (screen && top && this.layers.get(top)?.screens.get(screen)?.bottomHeight) ?? 0;
+    this.toast.update(app.message, (top && this.dialogs.get(top)) ?? this.stage, bottom);
     document.title = [screen?.title, this.pageTitle].filter(Boolean).join(" – ");
     if (screen && this.shown && screen !== this.shown) this.moveFocus(screen);
     this.shown = screen;
@@ -150,6 +163,7 @@ class AppView {
 
   remove() {
     this.stopAvoiding();
+    this.toast.remove();
     for (const dialog of this.dialogs.values()) dialog.close();
     for (const view of this.layers.values()) view.remove();
     this.root.remove();

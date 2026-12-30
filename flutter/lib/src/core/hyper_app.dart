@@ -5,9 +5,12 @@ import 'package:flutter/foundation.dart';
 
 import 'control.dart';
 import 'element.dart';
+import 'links.dart';
+import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
 import 'screen_cache.dart';
+import 'sign_in.dart';
 import 'swap.dart';
 import 'transport.dart';
 
@@ -33,10 +36,15 @@ class HyperApp extends ChangeNotifier {
     required List<String> catalogs,
     this.platform = 'android',
     this.openExternally,
+    this.share,
+    this.copy,
+    this.signIn,
+    Set<String> schemes = const {},
     this.token,
     required this._cache,
     this.patience = const Duration(seconds: 5),
-  }) : _catalogs = catalogs.join(', ');
+  }) : _catalogs = catalogs.join(', '),
+       _schemes = Schemes(schemes);
 
   final Uri home;
   final Transport transport;
@@ -44,7 +52,20 @@ class HyperApp extends ChangeNotifier {
   /// Maps each input's tag to the value it has when the server gave none.
   final Map<String, String Function(Element)> inputs;
   final String platform;
-  final void Function(Uri)? openExternally;
+
+  /// Returns what to tell the user if it didn't work.
+  final Future<Message?> Function(Uri)? openExternally;
+
+  /// False if there is no share sheet here.
+  final Future<bool> Function(String text)? share;
+
+  /// False if it didn't work.
+  final Future<bool> Function(String text)? copy;
+
+  /// Opens a page for signing in. Without an address, waits for the one that [save] told about.
+  final Future<SignInResult> Function(Uri? page)? signIn;
+  SignIn? _signingIn;
+  final Schemes _schemes;
   final BearerToken? token;
   final String _catalogs;
   final ScreenCache _cache;
@@ -69,6 +90,9 @@ class HyperApp extends ChangeNotifier {
   Layer? single;
   String? shellError;
   String selectedTab = '';
+
+  /// The latest thing to tell the user briefly.
+  Message? message;
 
   String? _saved;
   final Map<int, Timer> _delays = {};
@@ -109,6 +133,15 @@ class HyperApp extends ChangeNotifier {
   /// Null once the screen has been closed.
   Layer? _layerOf(Screen screen) =>
       _baseLayers.expand((layer) => layer.stack).where((layer) => layer.screens.contains(screen)).firstOrNull;
+
+  void _say(Message? message) {
+    if (message != null) _navigate(() => this.message = message);
+  }
+
+  /// The message has been on screen long enough.
+  void finish(Message message) {
+    if (this.message == message) this.message = null;
+  }
 
   // Loading
 
@@ -218,6 +251,8 @@ class HyperApp extends ChangeNotifier {
   }
 
   void _build(Element shell, Uri base, {_Json? restoring}) {
+    // Also when the shell is only a way to sign in. That is where it began.
+    final waiting = _readSaved();
     _saved = null;
     _shellVersion++;
     Layer layer(Uri url, {String? tab, String? title}) {
@@ -238,6 +273,8 @@ class HyperApp extends ChangeNotifier {
       final old = restoring?['tab'];
       selectedTab = ids.contains(old) ? '$old' : ids.firstOrNull ?? '';
     });
+    final signIn = SignIn.restored(_resolve(waiting?['callback'] as String?, home), waiting?['state']);
+    if (signIn != null) unawaited(_signIn(signIn));
   }
 
   List<(String, Uri, Element)> _tabsIn(Element shell, Uri base) {
@@ -505,6 +542,7 @@ class HyperApp extends ChangeNotifier {
     };
     return jsonEncode({
       'tab': selectedTab,
+      if (_signingIn case SignIn(:final callback, :final state)) ...{'callback': '$callback', 'state': state},
       'layers': [
         if (single case final layer?)
           saved(layer, null)
@@ -560,9 +598,9 @@ class HyperApp extends ChangeNotifier {
 
   // What the user does
 
-  /// Runs a control, asking its `confirm` question first.
+  /// Runs a control, asking its question first.
   Future<void> tap(Element element, Screen screen) async {
-    if (element['confirm'] != null) {
+    if (element.question != null) {
       screen.update(() => screen.confirming = element);
     } else {
       await perform(element, screen);
@@ -641,6 +679,9 @@ class HyperApp extends ChangeNotifier {
       _close(scope, screen);
       return _settle();
     }
+    if (element.share ?? element.copy case final text?) {
+      return _handOver(text, isShared: element.share != null);
+    }
 
     var control = element;
     if (element['submit'] case final id?) {
@@ -652,11 +693,8 @@ class HyperApp extends ChangeNotifier {
     if (request == null) return;
     final (method, address) = request;
 
-    if (control.open == OpenStyle.browser) {
-      final url = _absolute(address, screen.url);
-      if (url != null && (url.isScheme('http') || url.isScheme('https'))) openExternally?.call(url);
-      return;
-    }
+    if (control.isSignIn) return _startSignIn(address, control['callback'], screen.url, screen);
+    if (control.open == OpenStyle.browser) return _leave(address, screen.url);
     var url = _resolve(address, screen.url);
     if (url == null) return _log('Not on this server: $address');
 
@@ -702,15 +740,19 @@ class HyperApp extends ChangeNotifier {
     final updates = <Element>[];
     final content = <Element>[];
     Element? newScreen;
+    final message = Message.parse(response.headers['nav-message']);
     var isNothing = false;
 
     if (response.body.isEmpty) {
-      if (!succeeded) throw _HttpException('Status ${response.status}');
+      if (!succeeded && !response.navigates) throw _HttpException('Status ${response.status}');
     } else {
       final root = _document(response);
       switch (root.tag) {
         case 'app':
-          if (response.status != 401 || _layerOf(screen) != null) await _replace(root, response);
+          if (response.status != 401 || _layerOf(screen) != null) {
+            _say(message);
+            await _replace(root, response);
+          }
           return;
         case 'screen':
           newScreen = root;
@@ -762,7 +804,8 @@ class HyperApp extends ChangeNotifier {
       _display(newScreen, destination ?? screen, origin, start, isLoad: false);
     }
 
-    // 3. Navigation: close, tab, open.
+    // 3. The message, and navigation: close, tab, open.
+    _say(message);
     if (CloseScope.values.asNameMap()[response.headers['nav-close']] case final scope?) _close(scope, screen);
     if (response.headers['nav-tab'] case final tab? when tabs.any((each) => each.id == tab)) {
       _navigate(() => selectedTab = tab);
@@ -770,7 +813,13 @@ class HyperApp extends ChangeNotifier {
     if (response.headers['nav-open'] case final header?) {
       final space = header.indexOf(' ');
       final open = OpenStyle.values.asNameMap()[space < 0 ? '' : header.substring(0, space)];
-      final url = _resolve(header.substring(space + 1), response.url);
+      final address = header.substring(space + 1);
+      if (header.split(' ') case ['auth', final callback, ...final page] when page.isNotEmpty) {
+        _startSignIn(page.join(' '), callback, response.url, screen);
+      }
+      // It can take a moment to see whether that worked.
+      if (open == OpenStyle.browser) unawaited(_leave(address, response.url));
+      final url = _resolve(address, response.url);
       final from = visibleScreen;
       if (open != null && url != null && from != null) await _open(url, open, from);
     }
@@ -802,7 +851,62 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
+  // Signing in
+
+  void _startSignIn(String address, String? callback, Uri base, Screen screen) {
+    final page = _schemes.resolve(address, base);
+    final signIn = SignIn.of(page, _resolve(callback, base));
+    if (signIn != null) {
+      unawaited(_signIn(signIn, page: page, screen: screen));
+    } else {
+      _log('Signing in needs a web address with a state, and a callback on this server: $address');
+    }
+  }
+
+  /// [page] is null if it is open already, from before this app started.
+  Future<void> _signIn(SignIn started, {Uri? page, Screen? screen}) async {
+    _signingIn = started;
+    final result = await signIn?.call(page) ?? const SignInFailed();
+    // Only the latest one counts, and only once.
+    if (_isDisposed || !identical(_signingIn, started)) return;
+    _signingIn = null;
+    if (result is SignInFailed) {
+      return _say(Message("Couldn't open the page to sign in.", tone: MessageTone.danger));
+    }
+    final url = started.answer(result);
+    if (url == null) {
+      // Someone else's link, which could sign this user in to their account.
+      return _say(Message("Signing in didn't work. Please try again.", tone: MessageTone.danger));
+    }
+    final from = screen != null && _layerOf(screen) != null ? screen : visibleScreen;
+    if (from == null) return;
+    final start = _changeCount;
+    try {
+      final response = await _send('GET', url, kind: 'fragment');
+      if (response.status < 400) _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      // A GET only because the way back is one. It changes things like a form.
+      await _apply(response, 'POST', start, Element.parse(utf8.encode('<sign-in/>')), from);
+    } on Exception catch (error) {
+      // Nobody waits for the answer to that.
+      if (result is SignInCancelled) return;
+      final message = _describe(error);
+      from.update(() => from.errorMessage = message);
+    }
+  }
+
   // Navigation
+
+  Future<void> _handOver(String text, {required bool isShared}) async {
+    if (isShared && (await share?.call(text) ?? false)) return;
+    final isCopied = await copy?.call(text) ?? false;
+    _say(Message(isCopied ? 'Copied' : "Couldn't copy this."));
+  }
+
+  Future<void> _leave(String address, Uri base) async {
+    final url = _schemes.resolve(address, base);
+    if (url != null) return _say(await openExternally?.call(url));
+    if (kDebugMode) _log('Not an allowed scheme: $address');
+  }
 
   Future<void> _open(Uri url, OpenStyle style, Screen from, {String? title}) async {
     if (_place(style, from, url, title: title) case final destination?) await load(destination);

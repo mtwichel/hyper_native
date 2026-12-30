@@ -3,7 +3,12 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm`, `loading-title`, `close`.
+`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `share`, `copy`.
+
+`open="browser"` takes `http`, `https`, and the schemes that every client lists in `schemes`, such as `mailto`,
+`sms`, `webcal` or `geo`. Adding one needs a new build.
+
+`open="auth"` with `callback="/path"` opens a sign-in page and asks for the path afterwards. The skill `add-auth` has more.
 
 ## Structure
 

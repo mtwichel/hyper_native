@@ -118,13 +118,14 @@ debug build.
 | Attribute | Meaning |
 | --- | --- |
 | `get` `post` `put` `patch` `delete` | The method and URL. One per element. |
-| `open` | `push`, `sheet`, `cover` (full screen), `replace` (this screen), `browser` |
+| `open` | `push`, `sheet`, `cover` (full screen), `replace` (this screen), `browser` ([outside the app](#leaving-the-app)), `auth` ([to sign in](#signing-in-on-a-page)) |
 | `target` | `#id` in the same screen, or `this` |
 | `swap` | `outer` (default), `inner`, `append`, `prepend`, `before`, `after`, `delete`, `none` |
 | `trigger` | When to send. See below. |
-| `confirm` | Ask this question first, in a native dialog. |
+| `confirm` | Ask this question first, in a native dialog. See below. |
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
+| `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -133,6 +134,79 @@ response decide, using updates and headers.
 inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 
 **Swaps replace the whole target by default**, unlike htmx's `innerHTML`.
+
+### Asking first
+
+```xml
+<button label="Remove" delete="/members/7" role="destructive"
+        confirm-title="Remove Zoë?" confirm="She loses access at once." confirm-label="Remove Zoë"/>
+```
+
+`confirm` alone is the whole question. With a `confirm-title`, that is the question, and `confirm` is
+the smaller text under it. `confirm-label` names the button that goes ahead, which is otherwise the control's own
+`label`. A client from before these two shows only `confirm`, so write it to make sense alone.
+
+### Signing in on a page
+
+`open="auth"` opens a page in the system's browser for signing in, and comes back from it. It is for a
+service's own sign-in page, or to connect an account there.
+
+```
+POST /sign-in/google  ->  204, Nav-Open: auth /sign-in/google/callback https://accounts.example.com/authorize?state=…
+```
+
+A control can do the same with `get` for the page, and `callback` for the path:
+`<button label="Connect" get="https://…?state=…" open="auth" callback="/connected"/>`. The header is usually
+better, since that answer can also set the cookie that the callback is checked against.
+
+- The page opens in `ASWebAuthenticationSession` on iOS and in a Custom Tab on Android. On the web, the whole page
+  goes there. It comes back to the app's own scheme, or on the web to the callback path itself.
+- The client then sends `GET` to the callback path with the query it was given, exactly as it was. The
+  answer counts like that to any control, and can be the `<app>`, a `<screen>`, updates or `Nav-` headers. It
+  goes to the screen that the user left, and its `Cache-Group-Invalidation` counts too.
+- If the user closes the page, the query is `cancelled=true`. They are back on the same screen. An error at
+  the service has that service's own query, usually `error=…`. If the server fails to answer a
+  `cancelled=true`, nobody is told.
+- The page's address must be `http` or `https` and have a `state`. A callback whose `state` is another one, or that comes
+  when no sign-in is open, is refused without a request. Each counts once, and a new sign-in ends the one before.
+- The server has to check the `state` too, and should use PKCE. See [the guide](auth/browser.md).
+
+A client from before this does nothing on such a control or header.
+
+### Leaving the app
+
+`open="browser"` hands an address to the system: a web page, or something another app is for.
+
+```xml
+<button label="Subscribe" get="webcal://example.com/team.ics" open="browser"/>
+<button label="Write to us" get="mailto:help@example.com?subject=Order%207" open="browser"/>
+```
+
+`http` and `https` always work. Every other scheme has to be in the app's own list, so a server can't
+reach for more than the app was built for:
+
+| Client | |
+| --- | --- |
+| SwiftUI, Compose, Flutter | `HyperView(…, schemes: ["mailto", "webcal"])`, `schemes = setOf(…)`, `schemes: {…}` |
+| Web | `mount(document.body, { registry, schemes: ["mailto", "webcal"] })` |
+
+A scheme that isn't listed does nothing, and a debug build logs it. `javascript`, `data`, `vbscript`, `blob` and
+`file` can't be listed, however they are spelled. If no app can open the address, the user is told. A
+page in a browser can't know that, so there the message says "If nothing opened, …" when the user has not left it.
+
+### Sharing and copying
+
+```xml
+<button label="Invite a friend" share="https://example.com/join/K7"/>
+<item title="Code" detail="K7" copy="K7"/>
+```
+
+Both work on anything that can be tapped, menu entries too, and `confirm` still asks first. If `share` is one whole
+`http` or `https` address, it is shared as a link. It is given to other apps as it is, so an address has to be
+absolute. Where a browser can't share, the text is copied instead.
+
+After copying, the user briefly sees "Copied". On Android 13 and later the system shows that itself. An old client
+does nothing on such a control, so put what matters on the screen too.
 
 ### Triggers
 
@@ -330,9 +404,35 @@ A link says how it opens. The response can then move the user, using headers:
 | `Nav-Close: root` | Pop to the first screen, dismissing any sheets. |
 | `Nav-Tab: orders` | Switch to a tab. |
 | `Nav-Open: push /orders/7` | Then open a URL, in any `open` style. |
+| `Nav-Open: browser https://…` | The same, [outside the app](#leaving-the-app), such as to connect an account. The same schemes are allowed. |
 
 They always run in that order: updates, close, tab, open. "Place order" in a sheet can
 therefore dismiss the sheet, switch to Orders and push the new order in one response.
+
+A browser may block a new tab that opens some time after the tap that asked for it. The web client then shows a
+message with a link.
+
+They work with any status. A 410 can close the screen of something that has gone, and a 409 can open
+the newer version. An error with neither markup nor one of these headers, or the next one, shows a
+general message.
+
+### A brief message
+
+```
+Nav-Message: success Invitation%20sent
+```
+
+This shows a short text for a few seconds, over whatever the user sees once the response has been applied.
+So it is still there when the same response closes a sheet, opens a screen or replaces the whole app. A
+screen reader reads it aloud. It works on success and on an error.
+
+First comes a tone, `accent`, `secondary`, `success`, `warning` or `danger`, and one space. Both can
+be left out. The text is UTF-8 and percent-encoded, as `encodeURIComponent` does it, since a
+header can't carry every character by itself. The TypeScript server encodes it.
+
+It is for what the user may miss without harm. What they have to act on belongs on a screen, such as an
+`error` on the field it is about. Like the other `Nav-` headers, it counts in the answer to a control,
+not in one that only loads a screen.
 
 ### Back
 
@@ -423,6 +523,8 @@ POST /sign-out  ->  200, Set-Cookie: session=; Max-Age=0,        <app href="/sig
 A session can also end by itself. Answer **401 with an `<app>`** that leads to signing in,
 whatever was asked for: the shell, a screen or a change. The client then also forgets the
 stacks it had saved. If several requests get that answer at once, only the first one counts.
+
+To sign in on a service's own page, use [`open="auth"`](#signing-in-on-a-page).
 
 To sign in with a service's own library, register a component for it. It runs the library's
 sign-in, and then its control, such as `post="/session"`. That request carries the new token, and the
@@ -702,7 +804,7 @@ must then list what it read in `Vary`.
 ## Security
 
 - Requests go only to the app's own origin. Any other URL opens only with
-  `open="browser"`. Images may come from anywhere.
+  `open="browser"`, and only with a scheme that [the app allows](#leaving-the-app). Images may come from anywhere.
 - Cookies are kept in the app's private storage, not in the system's keychain. A token is never
   stored: the app's function gives it for each request.
 - Images are loaded apart from all this, and the client adds no cookie or token to them. See below.

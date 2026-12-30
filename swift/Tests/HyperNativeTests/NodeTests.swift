@@ -12,7 +12,7 @@
       var registry = Registry()
       registry.icon("cup", systemName: "cup.and.saucer")
       let app = HyperApp(home: URL(string: "http://shop.test/")!, transport: server, inputs: ["find": { _ in "" }],
-        catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in })
+        catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in true })
       return Node(
         element: Element(tag: tag, attributes: attributes, children: [], text: "", uid: 0),
         screen: Screen(url: URL(string: "http://shop.test/menu/latte")!), app: app,

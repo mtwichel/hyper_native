@@ -50,6 +50,11 @@ If the server gives a component something to do, all of it becomes a link or a b
 
 `h(tag, attributes, ...children)` makes an HTML element. Text is always only text.
 
+## Links to other apps
+
+`mount(document.body, { registry, schemes: ["mailto", "webcal"] })` lets the server's `open="browser"` use
+these besides `http` and `https`. Schemes that run code, such as `javascript`, are never allowed.
+
 ## Looks
 
 Set `--hyper-accent`, `--hyper-background` and the others at the top of `style.css` on `:root`. The

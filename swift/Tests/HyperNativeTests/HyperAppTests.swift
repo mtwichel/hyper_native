@@ -96,7 +96,7 @@ struct HyperAppTests {
       home: URL(string: "http://shop.test/")!, transport: server,
       inputs: ["text-field": { _ in "" }, "toggle": { _ in "false" }, "search": { _ in "" }],
       catalogs: ["core/1"], token: token,
-      cache: cache ?? ScreenCache(storage: MemoryStorage()), patience: patience, openExternally: { _ in })
+      cache: cache ?? ScreenCache(storage: MemoryStorage()), patience: patience, openExternally: { _ in true })
   }
 
   init() async {

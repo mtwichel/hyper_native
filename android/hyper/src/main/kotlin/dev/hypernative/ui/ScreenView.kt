@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
 import dev.hypernative.core.Layer
 import dev.hypernative.core.Screen
+import dev.hypernative.core.question
 import dev.hypernative.core.drawn
 import dev.hypernative.core.holdsList
 
@@ -94,6 +95,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             screen.errorMessage = null
         }
     }
+    AppMessage(app, screen, snackbar)
 
     // One main action floats, as Android's own apps have it. Anything more needs a bar.
     val bottom = placed("bottom")
@@ -127,7 +129,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar) { MessageView(it) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             screen.outdatedSince?.let { OutdatedNotice(it) }
@@ -145,13 +147,15 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
     }
 
     screen.confirming?.let { element ->
+        val question = element.question ?: return@let
         AlertDialog(
             onDismissRequest = { screen.confirming = null },
-            title = { Text(element["confirm"].orEmpty()) },
+            title = { Text(question.title) },
+            text = question.message?.let { { Text(it) } },
             confirmButton = {
                 TextButton(onClick = { app.confirm(element, screen) }) {
                     val isDestructive = element["role"] == "destructive"
-                    Text(element["label"] ?: "OK", color = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified)
+                    Text(question.button, color = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified)
                 }
             },
             dismissButton = { TextButton(onClick = { screen.confirming = null }) { Text("Cancel") } },

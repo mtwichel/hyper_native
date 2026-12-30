@@ -12,7 +12,7 @@ struct InputTests {
     app = HyperApp(
       home: URL(string: "http://shop.test/")!, transport: server,
       inputs: Dictionary(uniqueKeysWithValues: ["text-field", "date-field", "multi-picker"].map { ($0, { @Sendable _ in "" }) }),
-      catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in })
+      catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in true })
   }
 
   /// Opens a screen with these inputs, and returns it.

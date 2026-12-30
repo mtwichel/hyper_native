@@ -1,8 +1,11 @@
 import {
   HyperElement, parseClose, parseOpen, parseSwap, parseTarget, ProtocolError, type CloseScope, type OpenStyle,
 } from "./element.ts";
+import { Schemes } from "./links.ts";
+import { parseMessage, type Message } from "./message.ts";
 import { fetchesSuggestions, valuesOf } from "./options.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
+import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
 const mimeType = "application/vnd.hyper+xml";
@@ -24,7 +27,16 @@ export interface AppOptions {
   catalogs: string[];
   token?: BearerToken;
   isDebug?: boolean;
-  openExternally?: (url: URL) => void;
+  /** What may be opened outside the app, besides `http` and `https`. */
+  schemes?: readonly string[];
+  /** Returns what to tell the user if it didn't work. */
+  openExternally?: (url: URL) => Promise<Message | undefined> | void;
+  /** False if there is no share sheet here. */
+  share?: (text: string) => Promise<boolean>;
+  /** False if it didn't work. */
+  copy?: (text: string) => Promise<boolean>;
+  /** Opens a page for signing in. Without an address, waits for the one that `save` told about. */
+  signIn?: (url?: URL) => Promise<SignInResult>;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -46,9 +58,13 @@ export class HyperApp {
   single?: Layer;
   shellError?: string;
   selectedTab = "";
+  /** The latest thing to tell the user briefly. Each one is a new object. */
+  message?: Message;
 
   private options: AppOptions;
+  private schemes: Schemes;
   private saved?: string;
+  private signingIn?: SignIn;
   /** A page that was opened with an address, until someone is signed in who may see it. */
   private link?: URL;
   private delays = new Map<number, ReturnType<typeof setTimeout>>();
@@ -65,6 +81,7 @@ export class HyperApp {
 
   constructor(options: AppOptions) {
     this.options = options;
+    this.schemes = new Schemes(options.schemes);
   }
 
   stop() {
@@ -74,6 +91,11 @@ export class HyperApp {
 
   private changed() {
     this.options.onChange?.();
+  }
+  private say(message: Message | undefined) {
+    if (!message) return;
+    this.message = message;
+    this.changed();
   }
   private log(message: unknown) {
     console.warn("HyperNative:", message);
@@ -137,6 +159,8 @@ export class HyperApp {
   }
 
   private build(shell: HyperElement, { status, url: base }: Response, restoring?: Json) {
+    // Also when the shell is only a way to sign in. That is where it began.
+    const waiting = this.readSaved()?.signIn;
     this.saved = undefined;
     const layer = (url: URL, tab: string | null, title?: string) => {
       const layer = new Layer(new Screen(url, title));
@@ -158,6 +182,7 @@ export class HyperApp {
       this.link = undefined;
     }
     this.changed();
+    if (isJson(waiting)) void this.signIn({ callback: String(waiting.callback), state: String(waiting.state) });
   }
 
   /** Shows the screen at an address: in the tab that starts there, or on top of the closest one. */
@@ -293,7 +318,7 @@ export class HyperApp {
       presented: layer.presented && saved(layer.presented, null),
     });
     const layers = this.single ? [saved(this.single, null)] : this.tabs.map((tab) => saved(tab.layer, tab.id));
-    return JSON.stringify({ tab: this.selectedTab, layers });
+    return JSON.stringify({ tab: this.selectedTab, layers, signIn: this.signingIn });
   }
 
   /** Input the server does not have. Passwords are never saved. */
@@ -409,9 +434,9 @@ export class HyperApp {
 
   // What the user does
 
-  /** Runs a control, asking its `confirm` question first. */
+  /** Runs a control, asking its question first. */
   async tap(element: HyperElement, screen: Screen) {
-    if (element.get("confirm") === undefined) return this.perform(element, screen);
+    if (!element.question) return this.perform(element, screen);
     screen.confirming = element;
     this.changed();
   }
@@ -475,6 +500,7 @@ export class HyperApp {
       this.close(element.close, screen);
       return this.settle();
     }
+    if (element.isHandedOver) return this.handOver(element.get("share"), element.get("copy") ?? "");
 
     let control = element;
     const id = element.get("submit");
@@ -486,11 +512,8 @@ export class HyperApp {
     if (!control.request) return;
     const { method, address } = control.request;
 
-    if (control.open === "browser") {
-      const url = URL.parse(address, screen.url);
-      if (url && /^https?:$/.test(url.protocol)) this.options.openExternally?.(url);
-      return;
-    }
+    if (control.isSignIn) return this.startSignIn(address, control.get("callback"), screen);
+    if (control.open === "browser") return this.leave(address, screen.url);
     const url = this.resolve(address, screen.url);
     if (!url) return this.log(`Not on this server: ${address}`);
 
@@ -535,18 +558,22 @@ export class HyperApp {
     const updates: HyperElement[] = [];
     const content: HyperElement[] = [];
     let newScreen: HyperElement | undefined;
+    const message = parseMessage(response.headers.get("nav-message"));
     let isNothing = false;
 
     if (response.body) {
       const root = this.document(response);
       if (root.tag === "app") {
-        if (response.status !== 401 || this.layerOf(screen)) await this.replace(root, response);
+        if (response.status !== 401 || this.layerOf(screen)) {
+          this.say(message);
+          await this.replace(root, response);
+        }
         return;
       }
       if (root.tag === "screen") newScreen = root;
       else flatten([root], updates, content);
       isNothing = root.tag === "response" && !root.children.length;
-    } else if (!succeeded) throw new Error(`Status ${response.status}`);
+    } else if (!succeeded && !navigates(response)) throw new Error(`Status ${response.status}`);
 
     // 1. The control's own target, then out-of-band updates.
     const style = parseSwap(control.get("swap")) ?? "outer";
@@ -575,13 +602,20 @@ export class HyperApp {
       this.display(newScreen, destination, response, start, false);
     }
 
-    // 3. Navigation: close, tab, open.
+    // 3. The message, and navigation: close, tab, open.
+    this.say(message);
     const scope = parseClose(response.headers.get("nav-close"));
     if (scope) this.close(scope, screen, true);
     const tab = response.headers.get("nav-tab");
     if (tab && this.tabs.some(({ id }) => id === tab)) this.navigate(() => (this.selectedTab = tab));
     const [, word, address] = /^(\w+) (.+)$/.exec(response.headers.get("nav-open") ?? "") ?? [];
+    if (word === "auth") {
+      const [, callback, page] = /^(\S+) (.+)$/.exec(address) ?? [];
+      this.startSignIn(page ?? "", callback, screen, response.url);
+    }
     const open = parseOpen(word);
+    // It can take a moment to see whether that worked.
+    if (open === "browser") void this.leave(address, response.url);
     const url = this.resolve(address, response.url);
     if (open && url && this.visibleScreen) await this.open(url, open, this.visibleScreen);
     await this.settle();
@@ -596,6 +630,61 @@ export class HyperApp {
   }
 
   // Navigation
+
+  /** Undefined for anything that may not be opened outside the app. */
+  external(address: string, base: URL) {
+    return this.schemes.resolve(address, base);
+  }
+
+  // Signing in
+
+  private startSignIn(address: string, callback: string | undefined, screen: Screen, base = screen.url) {
+    const url = URL.parse(address, base);
+    const path = this.resolve(callback, base);
+    const state = url?.searchParams.get("state");
+    if (!url || !/^https?:$/.test(url.protocol) || !path || !state) {
+      return this.log(`Signing in needs a web address with a state, and a callback on this server: ${address}`);
+    }
+    void this.signIn({ callback: path.pathname + path.search, state }, url, screen);
+  }
+
+  /** `url` is undefined if the page is open already, from before this app started. */
+  private async signIn(signIn: SignIn, url?: URL, screen?: Screen) {
+    this.signingIn = signIn;
+    const result = (await this.options.signIn?.(url)) ?? "failed";
+    // Only the latest one counts, and only once.
+    if (this.signingIn !== signIn) return;
+    this.signingIn = undefined;
+    if (result === "failed") return this.say({ text: "Couldn't open the page to sign in.", tone: "danger" });
+    const address = answerAddress(signIn, result);
+    // Someone else's link, which could sign this user in to their account.
+    if (!address) return this.say({ text: "Signing in didn't work. Please try again.", tone: "danger" });
+    const from = screen && this.layerOf(screen) ? screen : this.visibleScreen;
+    if (!from) return;
+    const start = this.changeCount;
+    try {
+      const response = await this.send("GET", this.resolve(address, this.options.home)!, "fragment");
+      // A GET only because the way back is one. It changes things like a form.
+      await this.apply(response, "POST", start, HyperElement.parse("<sign-in/>"), from);
+    } catch (error) {
+      // Nobody waits for the answer to that.
+      if (result === "cancelled") return this.log(error);
+      from.errorMessage = this.describe(error);
+      this.changed();
+    }
+  }
+
+  private async handOver(share: string | undefined, copy: string) {
+    if (share !== undefined && (await this.options.share?.(share))) return;
+    const isCopied = await this.options.copy?.(share ?? copy);
+    this.say({ text: isCopied ? "Copied" : "Couldn't copy this." });
+  }
+
+  private async leave(address: string, base: URL) {
+    const url = this.external(address, base);
+    if (url) this.say((await this.options.openExternally?.(url)) || undefined);
+    else if (this.options.isDebug) this.log(`Not an allowed scheme: ${address}`);
+  }
 
   private async open(url: URL, style: OpenStyle, from: Screen, title?: string) {
     const destination = this.make(style, from, url, title);
@@ -759,6 +848,9 @@ export class HyperApp {
 /** The server was reached, but can't do its work now. */
 class OutageError extends Error {}
 const isOutage = (error: unknown) => error instanceof OutageError || error instanceof UnreachableError;
+
+/** Whether a response without markup still says what should happen. */
+const navigates = ({ headers }: Response) => ["nav-close", "nav-tab", "nav-open", "nav-message"].some((name) => headers.has(name));
 
 /** A `<response>` may hold others, so servers can compose them. */
 function flatten(elements: readonly HyperElement[], updates: HyperElement[], content: HyperElement[]) {

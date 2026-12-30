@@ -16,6 +16,8 @@ public final class HyperApp {
   private(set) var single: Layer?
   private(set) var shellError: String?
   private(set) var selectedTab = ""
+  /// The latest thing to tell the user briefly.
+  private(set) var message: Message?
 
   @ObservationIgnored let home: URL
   @ObservationIgnored let inputs: [String: @Sendable (Element) -> String]
@@ -34,7 +36,13 @@ public final class HyperApp {
   @ObservationIgnored private var singleURL: URL?
   /// Whether the first screen of a new shell is loading. That may not answer with yet another shell.
   @ObservationIgnored private var isReplaced = false
-  @ObservationIgnored private let openExternally: @MainActor (URL) -> Void
+  @ObservationIgnored private let schemes: Schemes
+  /// False if nothing could open it.
+  @ObservationIgnored private let openExternally: @MainActor (URL) async -> Bool
+  @ObservationIgnored private let share: @MainActor (String) -> Void
+  @ObservationIgnored private let copy: @MainActor (String) -> Void
+  @ObservationIgnored private let signIn: @MainActor (URL) async -> SignIn.Result
+  @ObservationIgnored private var latestSignIn = 0
   @ObservationIgnored private var saved: Data?
   @ObservationIgnored private var changes: [Int: Task<Void, Never>] = [:]
   /// How many changes the server has reported, and the latest one of each cache group.
@@ -48,7 +56,9 @@ public final class HyperApp {
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
     catalogs: [String], token: BearerToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
-    openExternally: @escaping @MainActor (URL) -> Void
+    schemes: Set<String> = [], openExternally: @escaping @MainActor (URL) async -> Bool,
+    share: @escaping @MainActor (String) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
+    signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed }
   ) {
     self.cache = cache
     self.patience = patience
@@ -57,7 +67,11 @@ public final class HyperApp {
     self.transport = transport
     self.inputs = inputs
     self.catalogs = catalogs.joined(separator: ", ")
+    self.schemes = Schemes(schemes)
     self.openExternally = openExternally
+    self.share = share
+    self.copy = copy
+    self.signIn = signIn
   }
 
   // MARK: What is live
@@ -70,6 +84,15 @@ public final class HyperApp {
   /// Nil once the screen has been closed.
   private func layer(of screen: Screen) -> Layer? {
     baseLayers.flatMap(\.stack).first { $0.screens.contains(screen) }
+  }
+
+  private func say(_ message: Message?) {
+    if let message { self.message = message }
+  }
+
+  /// The message has been on screen long enough.
+  func finish(_ message: Message) {
+    if self.message == message { self.message = nil }
   }
 
   // MARK: Loading
@@ -470,9 +493,9 @@ public final class HyperApp {
 
   // MARK: What the user does
 
-  /// Runs a control, asking its `confirm` question first.
+  /// Runs a control, asking its question first.
   func tap(_ element: Element, on screen: Screen) async {
-    if element["confirm"] != nil {
+    if element.question != nil {
       screen.confirming = element
     } else {
       await perform(element, on: screen)
@@ -541,6 +564,11 @@ public final class HyperApp {
       await settle()
       return
     }
+    if let text = element.share { return share(text) }
+    if let text = element.copy {
+      copy(text)
+      return say(Message("Copied"))
+    }
 
     var control = element
     if let id = element["submit"] {
@@ -552,14 +580,10 @@ public final class HyperApp {
     }
     guard let (method, address) = control.request else { return }
 
-    if control.open == .browser {
-      if let url = URL(string: address, relativeTo: screen.url)?.absoluteURL,
-        ["http", "https"].contains(url.scheme)
-      {
-        openExternally(url)
-      }
-      return
+    if control.isSignIn {
+      return startSignIn(at: address, callback: control["callback"], from: screen.url, on: screen)
     }
+    if control.open == .browser { return await leave(for: address, from: screen.url) }
     guard var url = resolve(address, from: screen.url) else {
       log.error("Not on this server: \(address, privacy: .public)")
       return
@@ -608,15 +632,19 @@ public final class HyperApp {
     var updates: [Element] = []
     var content: [Element] = []
     var newScreen: Element?
+    let message = Message(header: response.value(forHTTPHeaderField: "Nav-Message"))
     var isNothing = false
 
     if data.isEmpty {
-      guard response.statusCode < 400 else { throw URLError(.badServerResponse) }
+      guard response.statusCode < 400 || response.navigates else { throw URLError(.badServerResponse) }
     } else {
       let root = try document(data, response)
       switch root.tag {
       case "app":
-        if response.statusCode != 401 || layer(of: screen) != nil { await replace(shell: root, response: response) }
+        if response.statusCode != 401 || layer(of: screen) != nil {
+          say(message)
+          await replace(shell: root, response: response)
+        }
         return
       case "screen": newScreen = root
       case "response":
@@ -661,18 +689,28 @@ public final class HyperApp {
       }
     }
 
-    // 3. Navigation: close, tab, open.
+    // 3. The message, and navigation: close, tab, open.
+    say(message)
     if let scope = response.value(forHTTPHeaderField: "Nav-Close").flatMap(CloseScope.init) {
       close(scope, from: screen)
     }
     if let tab = response.value(forHTTPHeaderField: "Nav-Tab"), tabs.contains(where: { $0.id == tab }) {
       selectedTab = tab
     }
-    if let parts = response.value(forHTTPHeaderField: "Nav-Open")?.split(separator: " ", maxSplits: 1),
-      parts.count == 2, let style = OpenStyle(rawValue: String(parts[0])),
-      let url = resolve(String(parts[1]), from: response.url ?? screen.url), let from = visibleScreen
+    if let parts = response.value(forHTTPHeaderField: "Nav-Open")?.split(separator: " ", maxSplits: 2),
+      parts.count == 3, parts[0] == "auth"
     {
-      await open(url, as: style, from: from, title: nil)
+      startSignIn(at: String(parts[2]), callback: String(parts[1]), from: response.url ?? screen.url, on: screen)
+    }
+    if let parts = response.value(forHTTPHeaderField: "Nav-Open")?.split(separator: " ", maxSplits: 1),
+      parts.count == 2, let style = OpenStyle(rawValue: String(parts[0]))
+    {
+      let (address, base) = (String(parts[1]), response.url ?? screen.url)
+      if style == .browser {
+        await leave(for: address, from: base)
+      } else if let url = resolve(address, from: base), let from = visibleScreen {
+        await open(url, as: style, from: from, title: nil)
+      }
     }
     await settle()
   }
@@ -698,7 +736,54 @@ public final class HyperApp {
     }
   }
 
+  // MARK: Signing in
+
+  private func startSignIn(at address: String, callback: String?, from base: URL, on screen: Screen) {
+    let page = URL(string: address, relativeTo: base)?.absoluteURL
+    guard let page, let started = SignIn(page: page, callback: callback.flatMap { resolve($0, from: base) }) else {
+      log.error("Signing in needs a web address with a state, and a callback on this server: \(address)")
+      return
+    }
+    latestSignIn += 1
+    let number = latestSignIn
+    // On its own, since it can take minutes.
+    Task {
+      let result = await signIn(page)
+      if number == latestSignIn { await finish(started, with: result, on: screen) }
+    }
+  }
+
+  private func finish(_ started: SignIn, with result: SignIn.Result, on screen: Screen) async {
+    if case .failed = result { return say(Message("Couldn't open the page to sign in.", tone: .danger)) }
+    guard let url = started.answer(to: result) else {
+      // Someone else's link, which could sign this user in to their account.
+      return say(Message("Signing in didn't work. Please try again.", tone: .danger))
+    }
+    guard let screen = layer(of: screen) == nil ? visibleScreen : screen else { return }
+    let start = changeCount
+    do {
+      let (data, response) = try await send("GET", url, kind: "fragment")
+      if response.statusCode < 400 { cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url) }
+      // A GET only because the way back is one. It changes things like a form.
+      try await apply(data, response, method: "POST", sentAt: start, from: Element(tag: "sign-in", attributes: [:], children: [], text: "", uid: 0), on: screen)
+    } catch {
+      // Nobody waits for the answer to that.
+      if case .cancelled = result { return }
+      screen.errorMessage = describe(error)
+    }
+  }
+
   // MARK: Navigation
+
+  private func leave(for address: String, from base: URL) async {
+    guard let url = schemes.resolve(address, from: base) else {
+      #if DEBUG
+        log.error("Not an allowed scheme: \(address, privacy: .public)")
+      #endif
+      return
+    }
+    if await !openExternally(url) { say(Message("No app on this device can open this.")) }
+  }
 
   private func open(_ url: URL, as style: OpenStyle, from screen: Screen, title: String?) async {
     guard let destination = place(style, from: screen, url: url, title: title) else { return }
@@ -887,7 +972,7 @@ extension Element {
 }
 
 extension URL {
-  fileprivate func adding(query: String) -> URL {
+  func adding(query: String) -> URL {
     guard var parts = URLComponents(url: self, resolvingAgainstBaseURL: true) else { return self }
     parts.percentEncodedQuery = [parts.percentEncodedQuery, query].compactMap { $0 }.joined(separator: "&")
     return parts.url ?? self

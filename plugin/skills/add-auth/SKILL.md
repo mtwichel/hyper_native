@@ -16,7 +16,8 @@ generic parts, and nothing for any one service:
 | The app needs | Use | Client changes |
 | --- | --- | --- |
 | Email and password, or codes by email or text | A form and a **session cookie** | None |
-| Google or Apple sign-in, passkeys, or the service's own data and files on the device | The service's library and a **bearer token** | One component in each client |
+| Google, Apple, Discord and other pages to sign in on, or connecting an account | `open="auth"` and a **session cookie** | A manifest entry on Android |
+| Passkeys in the app, or the service's own data and files on the device | The service's library and a **bearer token** | One component in each client |
 
 Prefer the cookie when both would do: it works in apps that are already installed. It does not
 matter where the accounts are. A form can post to your server, which asks Firebase or Supabase
@@ -26,6 +27,8 @@ Ask the user which service and which sign-in methods, unless they said. Then rea
 
 - [references/cookies.md](references/cookies.md): sessions and forms. Also for a service, whenever
   you choose the cookie. Has accounts of your own, too.
+- [references/browser.md](references/browser.md): a sign-in page of Google, Apple or another service, with
+  `state` and PKCE. Never leave out either, or the tests for them.
 - [references/firebase.md](references/firebase.md)
 - [references/supabase.md](references/supabase.md)
 - Another service: [references/tokens.md](references/tokens.md), with that service's issuer, audience

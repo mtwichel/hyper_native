@@ -84,7 +84,7 @@ function escape(text: string): string {
     .replace(/\t/g, "&#9;");
 }
 
-type Open = "push" | "sheet" | "cover" | "replace" | "browser";
+type Open = "push" | "sheet" | "cover" | "replace" | "browser" | "auth";
 type Swap = "outer" | "inner" | "append" | "prepend" | "before" | "after" | "delete" | "none";
 
 /** What any element can carry. */
@@ -99,9 +99,19 @@ export interface Control {
   target?: `#${string}` | "this";
   swap?: Swap;
   trigger?: "tap" | "change" | "appear" | `every ${number}s`;
+  /** Asks first. With a `confirm-title`, this is the smaller text under it. */
   confirm?: string;
+  "confirm-title"?: string;
+  /** The name of the button that goes ahead. By default, the control's own `label`. */
+  "confirm-label"?: string;
   "loading-title"?: string;
   close?: "screen" | "sheet" | "root";
+  /** For `open="auth"`: what to ask this server for when the user is back. */
+  callback?: `/${string}`;
+  /** Text, or an absolute address, for the system's share sheet. Needs no request. */
+  share?: string;
+  /** Text for the clipboard. Needs no request. */
+  copy?: string;
   children?: Child;
 }
 
@@ -123,7 +133,7 @@ interface TextHints {
 }
 
 type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
-type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
+export type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
 
 export namespace JSX {
   export type Element = Markup;
