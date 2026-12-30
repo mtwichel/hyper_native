@@ -56,7 +56,7 @@ export class BrowserHistory {
   private isOpen({ tab, layers }: Place) {
     const top = layers.at(-1)!;
     if (layers.length === 1 && top.screens.length === 1) return tab ? this.app.tabs.some(({ id }) => id === tab) : !!this.app.single;
-    return this.app.isLive(top.screens.at(-1)!.key);
+    return this.app.isLive(top.screens.at(-1)!.key, tab);
   }
 
   private onMove() {
@@ -81,7 +81,7 @@ export class BrowserHistory {
       const steps = old.trail.length - entry.trail.length;
       this.isMoving = steps !== 0;
       if (steps) history.go(steps);
-      return void this.app.leave(closing, () => this.app.go(entry.place));
+      return void this.app.askToLeave(closing, () => this.app.go(entry.place));
     }
     if (isDone || !this.app.go(entry.place)) this.sync();
   }

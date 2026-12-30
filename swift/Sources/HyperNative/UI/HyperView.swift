@@ -8,6 +8,7 @@
   /// A whole app, driven by the server at a URL.
   public struct HyperView: View {
     private let registry: Registry
+    private let controller: HyperController?
     @State private var app: HyperApp
     /// Outlives the process, so the user returns to the same place after iOS ends the app.
     @SceneStorage private var saved: Data?
@@ -15,18 +16,32 @@
     @State private var leftAt: ContinuousClock.Instant?
 
     /// `theme` sets colors and the title font. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
+    ///
+    /// `push` is for notifications: it returns the device's token, and may ask for permission only when `mayAsk` is true.
+    /// `controller` opens links from outside the app.
+    ///
+    /// `schemes` is what `open="browser"` may open besides `http` and `https`, such as `["mailto", "webcal"]`.
+    ///
+    /// `authScheme` is where a page that `open="auth"` opened comes back to, by default the app's bundle ID.
     public init(
-      url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil,
-      transport: any Transport = HTTPTransport()
+      url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil, push: PushToken? = nil,
+      controller: HyperController? = nil,
+      transport: any Transport = HTTPTransport(), schemes: Set<String> = [],
+      authScheme: String = Bundle.main.bundleIdentifier ?? ""
     ) {
       var registry = registry
       registry.theme = theme
       self.registry = registry
+      self.controller = controller
       _saved = SceneStorage("HyperNative \(url.absoluteString)")
+      let session = SignInSession(scheme: authScheme)
       _app = State(
         initialValue: HyperApp(
           home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
-          token: token, cache: .shared(for: url), openExternally: { UIApplication.shared.open($0) }))
+          device: { .current }, token: token, push: push, cache: .shared(for: url), schemes: schemes,
+          openExternally: { await UIApplication.shared.open($0) },
+          share: Outside.share, copy: { UIPasteboard.general.string = $0 },
+          signIn: session.run))
     }
 
     public var body: some View {
@@ -41,14 +56,17 @@
           ProgressView()
         }
       }
+      .modifier(MessageTimer(app: app))
       .pageBackground(registry.theme.background)
       .tinted(registry.theme.accent)
       .environment(app)
       .environment(\.registry, registry)
+      .onAppear { controller?.attach(app) }
       .task { if app.tabs.isEmpty, app.single == nil { await app.start(restoring: saved) } }
       .onChange(of: phase) {
         if phase != .active { saved = app.save() }
         if phase == .background { leftAt = .now }
+        if phase == .active { controller?.attach(app) }
         if phase == .active, let leftAt {
           self.leftAt = nil
           Task { await app.comeBack(after: .now - leftAt) }

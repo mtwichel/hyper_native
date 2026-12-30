@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
 import 'package:hyper_native/src/core/hyper_app.dart';
@@ -13,9 +15,9 @@ void main() {
   setUp(() => server = FakeServer());
 
   /// An app with one screen.
-  Future<void> start(String screen) async {
+  Future<void> start(String screen, {String shell = '<app href="/form"/>'}) async {
     server
-      ..on('GET /', '<app href="/form"/>')
+      ..on('GET /', shell)
       ..on('GET /form', screen);
     app = HyperApp(
       cache: ScreenCache(MemoryStorage()),
@@ -158,6 +160,33 @@ void main() {
     expect(question(), 'Sure?');
     await agree();
     expect(visible().title, 'Edit');
+  });
+
+  test('a link asks if it closes a form, and not if it opens on top', () async {
+    await openGuarded();
+    app.enter('y', named('a'), visible());
+    await app.openLink('/more');
+    expect((visible().title, question()), ('More', null));
+    final before = server.requests.length;
+    await app.openLink('/form');
+    expect((visible().title, question()), ('More', 'Discard changes?'));
+    expect(server.requests, hasLength(before));
+    await agree();
+    expect(visible().title, 'Home');
+    expect(server.requests.skip(before), ['GET /form']);
+  });
+
+  test('another tab, and what the server opens, lose nothing and ask nothing', () async {
+    await start('<screen title="Form"><form guard="Sure?"><text-field name="a"/></form></screen>', shell: '<app><tab id="form" href="/form"/><tab id="more" href="/more"/></app>');
+    server.on('GET /more', '<screen title="More"/>');
+    app.enter('y', named('a'), visible());
+    await app.select('more');
+    expect((visible().title, question()), ('More', null));
+    await app.select('form');
+    expect(app.value(named('a'), visible()), 'y');
+    server.on('POST /go', '', status: 204, headers: {'nav-open': 'sheet /more'});
+    await app.perform(Element.parse(utf8.encode('<button post="/go"/>')), visible());
+    expect((visible().title, question()), ('More', null));
   });
 
   test('nothing is asked if nothing was changed, or without a guard', () async {

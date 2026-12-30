@@ -3,9 +3,15 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/element.dart';
+import '../core/hyper_app.dart';
+import '../core/message.dart';
+import '../core/list_part.dart';
 import '../core/navigation.dart';
+import '../core/slot.dart';
 import 'buttons.dart';
 import 'element_view.dart';
+import 'message_view.dart';
+import 'list_view.dart';
 import 'registry.dart';
 
 class ScreenView extends StatefulWidget {
@@ -20,6 +26,8 @@ class ScreenView extends StatefulWidget {
 class _ScreenViewState extends State<ScreenView> {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   Screen get _screen => widget.screen;
+  HyperApp? _app;
+  Message? _shown;
 
   @override
   void initState() {
@@ -28,7 +36,37 @@ class _ScreenViewState extends State<ScreenView> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final app = HyperScope.of(context).app;
+    if (app == _app) return;
+    _app?.removeListener(_tell);
+    _app = app..addListener(_tell);
+    _tell();
+  }
+
+  /// Shows the app's brief message while this is the visible screen. The next one then takes over.
+  void _tell() {
+    if (_app?.message == null || _app?.message == _shown) return;
+    // After the frame, since one response can show a message and also go somewhere else.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _showMessage())
+      ..ensureVisualUpdate();
+  }
+
+  void _showMessage() {
+    final (app, messenger) = (_app, _messenger.currentState);
+    final message = app?.message;
+    if (!mounted || messenger == null || message == null || message == _shown) return;
+    if (app?.visibleScreen != _screen) return;
+    _shown = message;
+    messenger.clearSnackBars();
+    unawaited(messenger.showSnackBar(messageBar(context, message)).closed.then((_) => app?.finish(message)));
+  }
+
+  @override
   void dispose() {
+    _app?.removeListener(_tell);
     _screen.removeListener(_ask);
     super.dispose();
   }
@@ -47,10 +85,12 @@ class _ScreenViewState extends State<ScreenView> {
 
   Future<void> _confirm(Element element) async {
     final app = HyperScope.of(context).app;
+    final question = element.question!;
     final isConfirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog.adaptive(
-        title: Text(element['confirm'] ?? ''),
+        title: Text(question.title),
+        content: question.message == null ? null : Text(question.message!),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(
@@ -58,7 +98,7 @@ class _ScreenViewState extends State<ScreenView> {
             style: element['role'] == 'destructive'
                 ? TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error)
                 : null,
-            child: Text(element['label'] ?? 'OK'),
+            child: Text(question.button),
           ),
         ],
       ),
@@ -77,7 +117,7 @@ class _ScreenViewState extends State<ScreenView> {
     final content = _screen.content;
     final items = [
       for (final toolbar in content?.children ?? const <Element>[])
-        if (toolbar.tag == 'toolbar') ...toolbar.children,
+        if (toolbar.tag == 'toolbar') ...drawn(toolbar.children),
     ];
     List<Element> placed(Set<String> placements) => [
       for (final item in items)
@@ -231,6 +271,9 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottom = hasFloatingButton ? 88.0 : 16.0;
+    if (content.children.any(holdsList)) {
+      return BottomSpace(bottom, child: ScreenList(content.children, screen));
+    }
     if (content.children.any(fillsScreen)) {
       return BottomSpace(bottom, child: FillingColumn(content.children, screen));
     }

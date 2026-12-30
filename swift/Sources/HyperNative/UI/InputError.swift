@@ -7,7 +7,13 @@
 
     var body: some View {
       if let error = node.string("error") {
-        Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(node.theme.danger ?? .red)
+        // Not a Label, which the label of a toggle or stepper draws with its icon on a line of its own.
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+          Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+          Text(error)
+        }
+        .font(.footnote)
+        .foregroundStyle(node.theme.danger ?? .red)
       }
     }
   }

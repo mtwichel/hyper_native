@@ -29,7 +29,7 @@ private val OUTAGES = setOf(500, 502, 503, 504)
  * response does to them. Everything here runs on one thread, [scope]'s.
  *
  * [inputs] maps each input's tag to the value it has when the server gave none. [saved] is
- * what [save] returned before the system ended the app. [token] is `HyperView`'s.
+ * what [save] returned before the system ended the app. [token] and [push] are `HyperView`'s.
  */
 internal class HyperApp(
     private val home: URI,
@@ -39,13 +39,22 @@ internal class HyperApp(
     private val scope: CoroutineScope,
     private val isDebug: Boolean = false,
     private val log: (String) -> Unit = {},
-    private val openExternally: (URI) -> Unit = {},
+    /** False if nothing could open it. */
+    private val openExternally: (URI) -> Boolean = { true },
     private var saved: String? = null,
     var token: (suspend (isRejected: Boolean) -> String?)? = null,
+    var push: (suspend (mayAsk: Boolean) -> String?)? = null,
     private val cache: ScreenCache,
     /** How long to wait for the server before a copy is shown instead. */
     private val patience: Duration = 5.seconds,
     private val uploader: Uploader = uploadFile,
+    schemes: Set<String> = emptySet(),
+    private val share: (String) -> Unit = {},
+    /** False if the system has told the user already. */
+    private val copy: (String) -> Boolean = { true },
+    /** Opens a page for signing in. Without an address, waits for the one that [save] told about. */
+    private val signIn: suspend (URI?) -> SignIn.Result = { SignIn.Result.Failed },
+    private val device: () -> Device = { Device() },
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -58,12 +67,24 @@ internal class HyperApp(
     var selectedTab by mutableStateOf("")
         private set
 
+    /** The latest thing to tell the user briefly. */
+    var message by mutableStateOf<Message?>(null)
+        private set
+
+    private val schemes = Schemes(schemes)
+    /** An address to open, until the server has answered it with something else than a way to sign in. */
+    private class Link(val url: URI, val isRefused: Boolean = false)
+    private var link: Link? = null
+
     private val catalogs = catalogs.joinToString(", ")
     private val changes = mutableMapOf<Int, Job>()
 
     /** How many changes the server has reported, and the latest one of each cache group. */
     private var changeCount = 0
     private val changedGroups = mutableMapOf<String, Int>()
+
+    private var signingIn: SignIn? = null
+    private var signInJob: Job? = null
 
     /** The change that made everything out of date. */
     private var expiry = 0
@@ -78,6 +99,10 @@ internal class HyperApp(
     /** Where [single] started. */
     private var singleUrl: URI? = null
 
+    /** Where this shell takes the token for notifications, and the one it has. */
+    private var pushUrl: URI? = null
+    private var pushToken: String? = null
+
     // What is live
 
     private val baseLayers get() = single?.let(::listOf) ?: tabs.map { it.layer }
@@ -88,11 +113,21 @@ internal class HyperApp(
     /** Null once the screen has been closed. */
     private fun layerOf(screen: Screen) = baseLayers.flatMap { it.stack }.find { screen in it.screens }
 
+    private fun say(message: Message?) {
+        if (message != null) this.message = message
+    }
+
+    /** The message has been on screen long enough. */
+    fun finish(message: Message) {
+        if (this.message === message) this.message = null
+    }
+
     // Loading
 
     suspend fun start() = coroutineScope {
         shellError = null
-        cache.open(catalogs)
+        if (link == null) link = saved?.let(::readSaved)?.get("link")?.let(::address)?.let { Link(it) }
+        cache.open(reader)
         val found = copy("app", home)
         val use = found?.copy?.use(cache.now())
         if (found != null && (use == Copy.Use.Fresh || use == Copy.Use.WhileRevalidating) && showShell(found)) {
@@ -138,7 +173,8 @@ internal class HyperApp(
                 }
             }
             // With an error, it is not the app that was saved, but a way to sign in.
-            build(root, response.url, saved?.takeIf { response.status < 400 }?.let(::readSaved))
+            val isSignedOut = response.status >= 400
+            build(root, response.url, saved?.takeUnless { isSignedOut }?.let(::readSaved), isSignedOut)
             settle()
         } catch (e: CancellationException) {
             throw e
@@ -178,7 +214,7 @@ internal class HyperApp(
     private suspend fun replace(shell: Element, response: Response) {
         // Someone else may be signed in now.
         cache.clear()
-        build(shell, response.url)
+        build(shell, response.url, isSignedOut = response.status >= 400)
         isReplaced = true
         try {
             settle()
@@ -187,7 +223,9 @@ internal class HyperApp(
         }
     }
 
-    private fun build(shell: Element, base: URI, old: Element? = null) {
+    private fun build(shell: Element, base: URI, old: Element? = null, isSignedOut: Boolean = false) {
+        // Also when the shell is only a way to sign in. That is where it began.
+        val waiting = saved?.let(::readSaved)
         saved = null
         shellVersion++
         fun layer(url: URI, tab: String?, title: String? = null): Layer {
@@ -202,6 +240,17 @@ internal class HyperApp(
             AppTab(element.id!!, url, element, layer(url, tab = element.id, title = element["title"]))
         }
         selectedTab = (tabs.find { it.id == old?.get("tab") } ?: tabs.firstOrNull())?.id.orEmpty()
+        val link = link
+        if (link != null) {
+            // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
+            if (!isSignedOut || !link.isRefused) follow(link.url)
+        } else if (old == null) {
+            shell["start"]?.let { resolve(it, base) }?.let(::follow)
+        }
+        pushUrl = shell["push"]?.let { resolve(it, base) }
+        pushToken = null
+        refreshPush()
+        SignIn.restored(waiting?.get("callback")?.let { resolve(it, home) }, waiting?.get("state"))?.let { signIn(it) }
     }
 
     private fun tabsIn(shell: Element, base: URI): List<Pair<Element, URI>> =
@@ -227,13 +276,98 @@ internal class HyperApp(
             }
             if (tabs.none { it.id == selectedTab }) selectedTab = tabs.firstOrNull()?.id.orEmpty()
         }
+        val push = shell["push"]?.let { resolve(it, base) }
+        if (push != pushUrl) {
+            pushUrl = push
+            pushToken = null
+            refreshPush()
+        }
         settle()
+    }
+
+    // Links
+
+    /** Opens a link from outside the app. Null if it leads to another server. */
+    fun openLink(text: String): Job? {
+        val url = address(text)
+        if (url == null) {
+            log("Not a link to this server: $text")
+            return null
+        }
+        // If there is nothing yet, it opens with the shell.
+        if (baseLayers.isEmpty()) {
+            link = Link(url)
+            return scope.launch { }
+        }
+        val place = placeOf(url)
+        val closing = if (place?.isRoot == true) place.layer.stack.flatMap { it.screens }.drop(1) else emptyList()
+        return askToLeave(closing) {
+            link = Link(url)
+            follow(url)
+            // Also if it was there already, since something may have happened to it.
+            if (link != null) visibleScreen?.isStale = true
+        }
+    }
+
+    /** An address on this server, written as the app's own are. Null for any other, however much it looks like one. */
+    private fun address(text: String): URI? {
+        val url = absolute(text, home)?.takeIf { it.host != null && it.hasSameOrigin(home) && it.rawUserInfo == null }
+        return url?.let { URI("${home.scheme}://${home.rawAuthority}${it.screen}") }
+    }
+
+    /** What tells two screens on this server apart. */
+    private val URI.screen get() = rawPath.orEmpty().ifEmpty { "/" } + rawQuery?.let { "?$it" }.orEmpty()
+
+    /** Shows the screen at an address: in the tab that starts there, or on top of the closest one. */
+    private fun follow(url: URI) {
+        val place = placeOf(url)
+        if (place == null) {
+            link = null
+            return
+        }
+        val layer = place.layer
+        if (place.tab != null) selectedTab = place.tab.id
+        if (place.isRoot) {
+            layer.path = emptyList()
+            layer.presented = null
+        } else if (layer.top.visibleScreen.url.screen != url.screen) {
+            layer.top.path += Screen(url).also { it.isLinked = true }
+        }
+    }
+
+    private class LinkPlace(val tab: AppTab?, val layer: Layer, val isRoot: Boolean)
+
+    /** Where a link opens, and whether that is the first screen there. Null for the app itself. */
+    private fun placeOf(url: URI): LinkPlace? {
+        if (url.screen == home.screen) return null
+        fun closeness(tab: AppTab): Int {
+            val folder = tab.url.rawPath.removeSuffix("/") + "/"
+            return if (tab.url.screen == url.screen) Int.MAX_VALUE else if (url.rawPath.startsWith(folder)) folder.length else 0
+        }
+        var tab = tabs.find { it.id == selectedTab }
+        for (each in tabs) if (closeness(each) > (tab?.let(::closeness) ?: 0)) tab = each
+        val layer = single ?: tab?.layer ?: return null
+        return LinkPlace(tab, layer, (tab?.url ?: layer.root.url).screen == url.screen)
+    }
+
+    /** Moves a screen that was opened by its address to the tab that the server says it belongs to. */
+    private fun move(screen: Screen, id: String?) {
+        val tab = tabs.find { it.id == id } ?: return
+        val layer = layerOf(screen)?.takeIf { screen in it.path && it !in tab.layer.stack } ?: return
+        val isVisible = screen === visibleScreen
+        layer.path -= screen
+        tab.layer.top.path += screen
+        if (isVisible) selectedTab = tab.id
     }
 
     // Copies
 
+    /** Everything the server may have made an answer for. A copy for another is not shown. */
+    private val reader get() = (listOf(catalogs) + device().headers("android", canPush = push != null).values).joinToString("\n")
+
     /** What the cache has, unless the user it was for has gone. */
     private suspend fun copy(kind: String, url: URI): Found? {
+        cache.keepFor(reader)
         if (!cache.contains(kind, url)) return null
         if (cache.hasToken && isTokenGone()) {
             cache.clear()
@@ -266,7 +400,11 @@ internal class HyperApp(
         // Not restored yet, such as when the server could not be reached.
         if (baseLayers.isEmpty()) return saved
         val layers = single?.let { listOf(it.saved(tab = null, ::unsent)) } ?: tabs.map { it.layer.saved(it.id, ::unsent) }
-        return element("saved", mapOf("tab" to selectedTab), layers).toXml()
+        val attributes = mapOf(
+            "tab" to selectedTab, "link" to link?.url?.toString(),
+            "callback" to signingIn?.callback?.toString(), "state" to signingIn?.state,
+        )
+        return element("saved", attributes, layers).toXml()
     }
 
     /** Input the server does not have. Passwords are never saved. */
@@ -297,6 +435,7 @@ internal class HyperApp(
     private fun restoreScreen(saved: Element, url: URI? = saved["url"]?.let { resolve(it, home) }): Screen? {
         if (url == null) return null
         return Screen(url, loadingTitle = saved["title"], savedKey = saved["key"]?.toIntOrNull()).also { screen ->
+            screen.isLinked = saved["linked"] == "true"
             screen.restoredInput = saved.children.associate { it["key"].orEmpty() to it["value"].orEmpty() }
         }
     }
@@ -315,6 +454,8 @@ internal class HyperApp(
      * changed things that no response told this app about.
      */
     fun comeBack(after: Duration): Job? {
+        // The user may have been in the settings.
+        refreshPush()
         if (after >= 1.minutes) {
             expiry = ++changeCount
             liveScreens.forEach { it.isStale = true }
@@ -328,13 +469,17 @@ internal class HyperApp(
     suspend fun load(screen: Screen) {
         val load = ++screen.latestLoad
         if (screen.content == null) screen.phase = Screen.Phase.Loading
+        val isLink = link?.url?.screen == screen.url.screen
 
         // A copy is only for a screen with nothing to show. For others, its ETag may save a download.
         val found = copy("screen", screen.url)
         if (load != screen.latestLoad) return
         val use = found?.copy?.use(cache.now())
         if (found != null && screen.content == null && (use == Copy.Use.Fresh || use == Copy.Use.WhileRevalidating)) {
-            if (show(found, screen) && use == Copy.Use.Fresh) return finish(screen)
+            if (show(found, screen) && use == Copy.Use.Fresh) {
+                if (isLink) link = null
+                return finish(screen)
+            }
         }
         val cover = scope.launch {
             delay(patience)
@@ -345,6 +490,7 @@ internal class HyperApp(
         try {
             val response = send("GET", screen.url, kind = "screen", etag = found?.copy?.etag)
             if (load != screen.latestLoad) return
+            if (isLink && response.status != 401 && response.status !in OUTAGES) link = null
             if (response.status == 304 && found != null) {
                 val copy = cache.confirm(found.copy, response, since)
                 val origin = Screen.Origin(copy.groups, copy.madeAt, copy.etag)
@@ -361,7 +507,9 @@ internal class HyperApp(
                 throw Outage()
             }
             val root = document(response)
-            if (root.tag == "app" && !isReplaced) {
+            val isRefused = isLink && root.tag == "app" && response.status == 401
+            if (isRefused) link = Link(screen.url, isRefused = true)
+            if (root.tag == "app" && (isRefused || !isReplaced)) {
                 // An older screen may still be loading when the user has already signed in again.
                 if (layerOf(screen) != null) replace(root, response)
                 return
@@ -440,6 +588,7 @@ internal class HyperApp(
     /** [isLoad] keeps what the user has typed. */
     private fun show(root: Element, screen: Screen, origin: Screen.Origin, start: Int, isLoad: Boolean) {
         val old = screen.content
+        if (isLoad && screen.isLinked && old == null) move(screen, root["tab"])
         val drafts = mutableMapOf<Int, String>()
         var files = emptyMap<String, PickedFile>()
         if (isLoad && old != null) {
@@ -481,10 +630,10 @@ internal class HyperApp(
         }
     }
 
-    /** Runs a control, asking its `confirm` question first. */
+    /** Runs a control, asking its question first. */
     fun tap(element: Element, screen: Screen): Job {
-        if (element["confirm"] != null) screen.confirming = element
-        return scope.launch { if (element["confirm"] == null) perform(element, screen) }
+        if (element.question != null) screen.confirming = element
+        return scope.launch { if (element.question == null) perform(element, screen) }
     }
 
     fun confirm(element: Element, screen: Screen): Job {
@@ -572,11 +721,11 @@ internal class HyperApp(
     }
 
     /** For native gestures: swiping back, or the back button. */
-    fun setPath(path: List<Screen>, layer: Layer): Job = leave(layer.path - path.toSet()) { layer.path = path }
+    fun setPath(path: List<Screen>, layer: Layer): Job = askToLeave(layer.path - path.toSet()) { layer.path = path }
 
     /** For native gestures: swiping a sheet down. */
     fun dismiss(over: Layer): Job =
-        leave(over.presented?.stack.orEmpty().flatMap { it.screens }) { over.presented = null }
+        askToLeave(over.presented?.stack.orEmpty().flatMap { it.screens }) { over.presented = null }
 
     // Unsaved changes
 
@@ -591,7 +740,7 @@ internal class HyperApp(
     }
 
     /** Closes screens for the user, who is asked first if that loses anything. */
-    private fun leave(closing: List<Screen>, go: () -> Unit): Job {
+    private fun askToLeave(closing: List<Screen>, go: () -> Unit): Job {
         val question = guardQuestion(closing)
         val screen = visibleScreen
         if (question == null || screen == null) {
@@ -621,9 +770,15 @@ internal class HyperApp(
         }
         element.close?.let {
             // Someone who has just answered its own question is not asked another.
-            val closing = if (element["confirm"] == null) closedBy(it, screen) else emptyList()
-            return leave(closing) { close(it, screen) }.join()
+            val closing = if (element.question == null) closedBy(it, screen) else emptyList()
+            return askToLeave(closing) { close(it, screen) }.join()
         }
+        element.share?.let { return share(it) }
+        element.copy?.let {
+            if (copy(it)) say(Message("Copied"))
+            return
+        }
+        if (element.asksForPush) return askForPush(element, screen)
 
         var control = element
         // What has the values.
@@ -639,10 +794,8 @@ internal class HyperApp(
         }
         val (method, address) = control.request ?: return
 
-        if (control.open == OpenStyle.Browser) {
-            absolute(address, screen.url)?.takeIf { it.scheme == "http" || it.scheme == "https" }?.let(openExternally)
-            return
-        }
+        if (control.isSignIn) return startSignIn(address, control["callback"], screen.url, screen)
+        if (control.open == OpenStyle.Browser) return leave(address, screen.url)
         var url = resolve(address, screen.url) ?: return log("Not on this server: $address")
 
         val values = encodeForm(submitted(source, screen))
@@ -687,6 +840,9 @@ internal class HyperApp(
             if (response.status < 400) parts.forEach { it.file?.reference = null }
             if (id != null && method != "GET" && response.status < 400) markSaved(source, sent, screen)
             apply(response, method, start, control, screen, sent.takeIf { replacesEarlier })
+            if (response.headers["hyper-ask"] == "push") {
+                visibleScreen?.let { askForPush(Element("button", emptyMap(), emptyList(), ""), it) }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -699,6 +855,70 @@ internal class HyperApp(
         }
     }
 
+    // Notifications
+
+    /** Gives the server the token, if it is another one than it has. Never asks the user. */
+    fun refreshPush() {
+        if (push == null || pushUrl == null) return
+        scope.launch {
+            try {
+                register(mayAsk = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log(e.toString())
+            }
+        }
+    }
+
+    private suspend fun askForPush(element: Element, screen: Screen) {
+        if (element.uid in screen.busy) return
+        screen.busy += element.uid
+        val start = changeCount
+        try {
+            register(mayAsk = true)?.let { apply(it, "POST", start, element, screen, sent = null) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            screen.errorMessage = describe(e)
+        } finally {
+            screen.busy -= element.uid
+        }
+    }
+
+    /** Null if there was nothing to tell the server. */
+    private suspend fun register(mayAsk: Boolean): Response? {
+        val push = push
+        val url = pushUrl
+        if (push == null || url == null) {
+            log("Notifications need a push function, and an <app push>.")
+            return null
+        }
+        val shell = shellVersion
+        fun isSame() = shell == shellVersion && url == pushUrl
+        val token = push(mayAsk)
+        // Someone has signed in or out meanwhile.
+        if (!isSame()) {
+            refreshPush()
+            return null
+        }
+        val old = pushToken
+        if (!mayAsk && token == old) return null
+        pushToken = token
+        var isDone = false
+        try {
+            val permission = "permission" to if (token == null) "denied" else "granted"
+            val body = RequestBody(FORM_TYPE, encodeForm(listOfNotNull((token ?: old)?.let { "token" to it }, permission)))
+            val response = send("POST", url, kind = "fragment", body = body)
+            isDone = response.status < 400
+            if (isDone) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
+            return response
+        } finally {
+            // It is sent again next time.
+            if (!isDone && isSame()) pushToken = old
+        }
+    }
+
     /** [sent] is what the inputs held, if a change sent the request. */
     private suspend fun apply(
         response: Response, method: String, sentAt: Int, control: Element, screen: Screen, sent: Map<String, String>?,
@@ -707,17 +927,21 @@ internal class HyperApp(
         val updates = mutableListOf<Element>()
         val content = mutableListOf<Element>()
         var newScreen: Element? = null
+        val message = Message.of(response.headers["nav-message"])
         var isNothing = false
         val files = if (succeeded && sent == null) emptyMap() else filesOn(screen)
 
         if (response.status == 413 && !response.isMarkup) throw TooLarge()
         if (response.body.isEmpty()) {
-            if (!succeeded) throw IOException("Status ${response.status}")
+            if (!succeeded && !response.navigates) throw IOException("Status ${response.status}")
         } else {
             val root = document(response)
             when (root.tag) {
                 "app" -> {
-                    if (response.status != 401 || layerOf(screen) != null) replace(root, response)
+                    if (response.status != 401 || layerOf(screen) != null) {
+                        say(message)
+                        replace(root, response)
+                    }
                     return
                 }
                 "screen" -> newScreen = root
@@ -760,11 +984,16 @@ internal class HyperApp(
         if (typed != null) keep(typed, screen)
         keepFiles(files, screen)
 
-        // 3. Navigation: close, tab, open.
+            // 3. The message, and navigation: close, tab, open.
+        say(message)
         CloseScope.of(response.headers["nav-close"])?.let { close(it, screen) }
         response.headers["nav-tab"]?.let { tab -> if (tabs.any { it.id == tab }) selectedTab = tab }
+        response.headers["nav-open"]?.split(" ", limit = 3)?.takeIf { it.size == 3 && it[0] == "auth" }?.let { (_, callback, page) ->
+            startSignIn(page, callback, response.url, screen)
+        }
         response.headers["nav-open"]?.split(" ", limit = 2)?.takeIf { it.size == 2 }?.let { (name, address) ->
             val open = OpenStyle.of(name)
+            if (open == OpenStyle.Browser) leave(address, response.url)
             val url = resolve(address, response.url)
             val from = visibleScreen
             if (open != null && url != null && from != null) open(url, open, from, title = null)
@@ -793,7 +1022,56 @@ internal class HyperApp(
         tabs.find { "#tab-${it.id}" == update["target"] }?.let { it.element = it.element.withAttributesOf(update) }
     }
 
+    // Signing in
+
+    private fun startSignIn(address: String, callback: String?, base: URI, screen: Screen) {
+        val page = schemes.resolve(address, base)
+        val started = SignIn.of(page, callback?.let { resolve(it, base) })
+            ?: return log("Signing in needs a web address with a state, and a callback on this server: $address")
+        signIn(started, page, screen)
+    }
+
+    /** [page] is null if it is open already, from before this app started. */
+    private fun signIn(started: SignIn, page: URI? = null, screen: Screen? = null) {
+        signingIn = started
+        // Only the latest one counts, and only once.
+        signInJob?.cancel()
+        signInJob = scope.launch {
+            val result = signIn(page)
+            signingIn = null
+            finish(started, result, screen)
+        }
+    }
+
+    private suspend fun finish(started: SignIn, result: SignIn.Result, screen: Screen?) {
+        if (result == SignIn.Result.Failed) return say(Message("Couldn't open the page to sign in.", Message.Tone.Danger))
+        // Without one, it is someone else's link, which could sign this user in to their account.
+        val url = started.answer(result) ?: return say(Message("Signing in didn't work. Please try again.", Message.Tone.Danger))
+        val from = screen?.takeIf { layerOf(it) != null } ?: visibleScreen ?: return
+        val start = changeCount
+        try {
+            val response = send("GET", url, kind = "fragment")
+            if (response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
+            // A GET only because the way back is one. It changes things like a form.
+            apply(response, "POST", start, element("sign-in", emptyMap()), from, sent = null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Nobody waits for the answer to that.
+            if (result != SignIn.Result.Cancelled) from.errorMessage = describe(e)
+        }
+    }
+
     // Navigation
+
+    private fun leave(address: String, base: URI) {
+        val url = schemes.resolve(address, base)
+        if (url == null) {
+            if (isDebug) log("Not an allowed scheme: $address")
+        } else if (!openExternally(url)) {
+            say(Message("No app on this device can open this."))
+        }
+    }
 
     private suspend fun open(url: URI, style: OpenStyle, from: Screen, title: String?) {
         place(style, from, url, title)?.let { load(it) }
@@ -843,7 +1121,15 @@ internal class HyperApp(
                     layer.parent?.presented = null
                 }
             }
-            CloseScope.Sheet -> layer.parent?.presented = null
+            CloseScope.Sheet -> {
+                val linked = layer.path.indexOfFirst { it.isLinked }
+                if (layer.parent != null) {
+                    layer.parent.presented = null
+                } else if (linked in 0..layer.path.indexOf(from)) {
+                    // The address of a sheet opens as a screen, and has to close as one.
+                    layer.path = layer.path.take(linked)
+                }
+            }
             CloseScope.Root -> generateSequence(layer) { it.parent }.last().let {
                 it.presented = null
                 it.path = emptyList()
@@ -985,6 +1271,8 @@ internal class HyperApp(
             put("Hyper-Request", kind)
             put("Hyper-Platform", "android")
             put("Hyper-Catalogs", catalogs)
+            putAll(device().headers("android", canPush = push != null))
+            pushToken?.takeIf { method != "GET" && it.all { char -> char in '!'..'~' } }?.let { put("Hyper-Push-Token", it) }
             if (etag != null) put("If-None-Match", etag)
             if (body != null) put("Content-Type", body.type)
         }

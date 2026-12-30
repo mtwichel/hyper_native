@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.net.URI
+import dev.hypernative.core.drawn
 
 @Composable
 internal fun AvatarView(node: Node) {
@@ -37,7 +38,7 @@ internal fun AvatarView(node: Node) {
 /** People who overlap, and how many more there are. It is one thing to a screen reader, with all the names. */
 @Composable
 internal fun AvatarStackView(node: Node) {
-    val people = node.element.children.filter { it.tag == "avatar" }
+    val people = node.element.children.drawn().filter { it.tag == "avatar" }
     val shown = people.take((node.int("max") ?: 5).coerceAtLeast(1))
     val size = node.avatarSize()
     // Sets each one apart from the one under it.

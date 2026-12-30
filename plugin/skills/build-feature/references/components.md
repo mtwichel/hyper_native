@@ -3,15 +3,20 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm`, `loading-title`, `close`, `include`.
+`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `share`, `copy`, `ask`, `include`.
+
+`open="browser"` takes `http`, `https`, and the schemes that every client lists in `schemes`, such as `mailto`,
+`sms`, `webcal` or `geo`. Adding one needs a new build.
+
+`open="auth"` with `callback="/path"` opens a sign-in page and asks for the path afterwards. The skill `add-auth` has more.
 
 ## Structure
 
 | Tag | Attributes |
 | --- | --- |
-| `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. |
+| `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. `start` is a screen to begin with, such as a welcome. `push` is where the app posts its token for notifications. |
 | `tab` | `id`, `title`, `icon`, `href`, `badge`. Use two to five. |
-| `screen` | `title`, `title-display` (`large`, `inline`) |
+| `screen` | `title`, `title-display` (`large`, `inline`), `tab` (the id of its tab, for when it is opened by its address) |
 | `toolbar` | Holds `button`s and `menu`s with a `placement` |
 | `search` * | `name`, `placeholder` |
 | `response`, `update`, `fallback` | See the protocol |
@@ -23,8 +28,9 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `column` * | `spacing`, `align` (`leading`, `center`, `trailing`; also for the lines of `text` in it), `padding` |
 | `row` * | `spacing`, `align` (`top`, `center`, `bottom`), `wrap` (goes on below when it is full; a `spacer` then does nothing). Not for a `text-field`, which takes the full width. |
 | `card` * | `spacing`, `padding` (16 by default). Holds anything. As wide as it can be, so put it in a `column` with `padding`. |
-| `list` * | Each child is a row, or a `section` |
+| `list` * | Each child is a row, or a `section`. Put it directly in the `screen`, or in a `form` or `slot` there, not in a `column`. What is before and after it scrolls along, such as a header, and needs no padding. |
 | `section` * | `header`, `footer` |
+| `slot` | `id`. Draws only what is in it, so nothing while empty. Fill and empty it with `swap="inner"`, since the default swap replaces the slot itself. |
 | `spacer`, `divider` | |
 
 ## Content
@@ -37,7 +43,8 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `image` * | `src`, `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). |
 | `avatar` * | `name` (its initials show without a picture, and it is read aloud), `src`, `size` (`small`, `medium`, `large`) |
 | `avatar-stack` * | Holds `avatar`s. `max` (5 by default; the rest become "+3"), `size` for all of them |
-| `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`. **Draws only these**: other children are ignored, except `swipe-actions`. For more, register the whole row as a component. |
+| `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`. Other children are ignored, except `leading`, `trailing` and `swipe-actions`. For more, register the whole row as a component. |
+| `leading`, `trailing` | In an `item`: any elements in front of it, or at its end, such as an avatar, a `badge` or a `button` with its own request |
 | `badge` * | Text inside, `tone` |
 | `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
 | `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |

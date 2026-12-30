@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +69,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import dev.hypernative.core.CookieJar
+import dev.hypernative.core.Device
 import dev.hypernative.core.HttpTransport
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.Layer
@@ -86,11 +88,17 @@ private class HyperViewModel(
     registry: Registry,
     transport: Transport,
     token: (suspend (Boolean) -> String?)?,
+    push: (suspend (Boolean) -> String?)?,
     isDebug: Boolean,
     cache: ScreenCache,
+    schemes: Set<String>,
+    copy: (String) -> Boolean,
+    device: () -> Device,
     state: SavedStateHandle,
 ) : ViewModel() {
-    var openExternally: (URI) -> Unit = {}
+    var openExternally: (URI) -> Boolean = { false }
+    var share: (String) -> Unit = {}
+    var openSignIn: (URI) -> Unit = {}
     private var leftAt: Long? = null
 
     val session = Session(
@@ -98,7 +106,8 @@ private class HyperViewModel(
             home = URI(url), transport = transport, inputs = registry.inputs, catalogs = registry.catalogs,
             scope = viewModelScope, isDebug = isDebug, log = { Log.w("HyperNative", it) },
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
-            token = token, cache = cache,
+            token = token, push = push, cache = cache, schemes = schemes, share = { share(it) }, copy = copy,
+            signIn = { page -> signIn(page) { openSignIn(it) } }, device = device,
         ),
         registry,
         isDebug,
@@ -130,7 +139,14 @@ private class HyperViewModel(
  * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true
  * after a 401: then get a new one, even if the old one looks valid. Runs on the main thread.
  *
+ * [push] is for notifications. It returns the token that the server needs to send this device one, or null
+ * without the user's permission. Only when `mayAsk` is true may it ask the user for that.
+ *
+ * [controller] opens links from outside the app.
+ *
  * Cookies need nothing. The default [transport] keeps them in `CookieJar.shared`.
+ *
+ * [schemes] is what `open="browser"` may open besides `http` and `https`, such as `setOf("mailto", "webcal")`.
  */
 @Composable
 fun HyperView(
@@ -138,6 +154,9 @@ fun HyperView(
     registry: Registry,
     token: (suspend (isRejected: Boolean) -> String?)? = null,
     transport: Transport? = null,
+    schemes: Set<String> = emptySet(),
+    controller: HyperController? = null,
+    push: (suspend (mayAsk: Boolean) -> String?)? = null,
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -145,22 +164,36 @@ fun HyperView(
     val model = viewModel(key = url) {
         val sender = transport ?: HttpTransport(CookieJar.shared(context.applicationContext))
         val cache = ScreenCache.shared(context.applicationContext, url)
-        HyperViewModel(url, registry, sender, token, isDebug, cache, createSavedStateHandle())
+        HyperViewModel(
+            url, registry, sender, token, push, isDebug, cache, schemes, copier(context.applicationContext),
+            Device.reader(context.applicationContext), createSavedStateHandle(),
+        )
     }
     // The newest one, since the first may hold on to an activity that has gone.
     model.session.app.token = token
+    model.session.app.push = push
     model.openExternally = {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))
+            true
         } catch (_: ActivityNotFoundException) {
-            Log.w("HyperNative", "Nothing can open $it")
+            false
+        } catch (_: SecurityException) {
+            // Such as an app that keeps it to itself.
+            false
         }
     }
+    model.share = { shareText(context, it) }
+    model.openSignIn = { openSignIn(context, it) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }
 
     val app = model.session.app
+    DisposableEffect(controller, app) {
+        controller?.attach(app)
+        onDispose { controller?.detach(app) }
+    }
     CompositionLocalProvider(LocalSession provides model.session) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
             val single = app.single

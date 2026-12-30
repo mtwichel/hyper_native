@@ -2,14 +2,24 @@ import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/element.dart';
+import '../core/list_part.dart';
+import '../core/navigation.dart';
+import '../core/slot.dart';
 import 'buttons.dart';
 import 'element_view.dart';
 import 'registry.dart';
 import 'screen_view.dart';
+import 'warning.dart';
 
 sealed class _Line {
   const _Line(this.key);
   final String key;
+}
+
+class _Content extends _Line {
+  const _Content(super.key, this.element, {required this.followsRows});
+  final Element element;
+  final bool followsRows;
 }
 
 class _Label extends _Line {
@@ -33,64 +43,85 @@ Color rowColor(BuildContext context) {
       : colorScheme.surfaceContainerLowest;
 }
 
-/// Sections as rounded groups with a small gap between rows.
-class ListComponent extends StatelessWidget {
-  const ListComponent(this.node, {super.key});
-  final Node node;
+List<_Line> _linesOf(List<Element> elements) {
+  final lines = <_Line>[];
+  for (final part in listParts(elements)) {
+    final followsRows = lines.isNotEmpty && lines.last is! _Content;
+    switch (part) {
+      case ContentPart(:final key, :final element):
+        lines.add(_Content(key, element, followsRows: followsRows));
+      case GroupPart(:final key, :final section, :final rows):
+        final header = section?['header'];
+        // Without a header, an empty one keeps the groups apart.
+        if (header != null || followsRows) {
+          lines.add(_Label('$key/header', header ?? '', isHeader: header != null));
+        }
+        for (final (index, (key, element)) in rows.indexed) {
+          lines.add(_Row(key, element, isFirst: index == 0, isLast: index == rows.length - 1));
+        }
+        if (section?['footer'] case final footer?) {
+          lines.add(_Label('$key/footer', footer, isHeader: false));
+        }
+    }
+  }
+  return lines;
+}
+
+/// A screen with a list: its rows, and what is before and after them.
+class ScreenList extends StatelessWidget {
+  const ScreenList(this.elements, this.screen, {super.key});
+  final List<Element> elements;
+  final Screen screen;
 
   @override
   Widget build(BuildContext context) {
-    final lines = _lines(node.element);
+    final lines = _linesOf(elements);
     final indexes = {for (final (index, line) in lines.indexed) line.key: index};
-    return ListView.builder(
+    final Widget list = ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding:
           EdgeInsets.fromLTRB(16, 4, 16, BottomSpace.of(context)) +
           MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0),
       itemCount: lines.length,
       findChildIndexCallback: (key) => indexes[(key as ValueKey<String>).value],
-      itemBuilder: (context, index) => KeyedSubtree(
-        key: ValueKey(lines[index].key),
-        child: switch (lines[index]) {
-          final _Label label => _label(context, label),
-          final _Row row => _row(context, row),
-        },
-      ),
+      itemBuilder: (context, index) => _LineView(lines[index], screen, key: ValueKey(lines[index].key)),
+    );
+    return takenApart(elements).fold(list, (child, element) => withTriggers(element, screen, child));
+  }
+}
+
+/// A list where it can't scroll, such as in a column.
+class MisplacedList extends StatelessWidget {
+  const MisplacedList(this.node, {super.key});
+  final Node node;
+
+  @override
+  Widget build(BuildContext context) {
+    warn(misplacedList);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final line in _linesOf([node.element])) _LineView(line, node.screen, key: ValueKey(line.key)),
+      ],
     );
   }
+}
 
-  static List<_Line> _lines(Element list) {
-    List<_Row> rows(String prefix, List<(String, Element)> elements) => [
-      for (final (index, (key, element)) in elements.indexed)
-        _Row('$prefix$key', element, isFirst: index == 0, isLast: index == elements.length - 1),
-    ];
-    final lines = <_Line>[];
-    // Rows outside a section form groups of their own.
-    var loose = <(String, Element)>[];
-    void flush() {
-      lines.addAll(rows('', loose));
-      loose = [];
-    }
+/// Sections are rounded groups with a small gap between rows.
+class _LineView extends StatelessWidget {
+  const _LineView(this.line, this.screen, {super.key});
+  final _Line line;
+  final Screen screen;
 
-    for (final (key, element) in keyed(list.children)) {
-      if (element.tag != 'section') {
-        loose.add((key, element));
-        continue;
-      }
-      flush();
-      final header = element['header'];
-      // Without a header, an empty one keeps the groups apart.
-      if (header != null || lines.isNotEmpty) {
-        lines.add(_Label('$key/header', header ?? '', isHeader: header != null));
-      }
-      lines.addAll(rows('$key/', keyed(element.children)));
-      if (element['footer'] case final footer?) {
-        lines.add(_Label('$key/footer', footer, isHeader: false));
-      }
-    }
-    flush();
-    return lines;
-  }
+  @override
+  Widget build(BuildContext context) => switch (line) {
+    final _Content content => Padding(
+      padding: EdgeInsets.only(top: content.followsRows ? 12 : 0, bottom: 12),
+      child: RowScope(isRow: false, child: ElementView(content.element, screen)),
+    ),
+    final _Label label => _label(context, label),
+    final _Row row => _row(context, row),
+  };
 
   Widget _label(BuildContext context, _Label label) {
     final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
@@ -115,7 +146,7 @@ class ListComponent extends StatelessWidget {
         borderRadius: shape,
         child: _Swipeable(
           row.element,
-          node,
+          screen,
           child: Material(
             color: rowColor(context),
             borderRadius: shape,
@@ -127,7 +158,7 @@ class ListComponent extends StatelessWidget {
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
                   heightFactor: 1,
-                  child: ElementView(row.element, node.screen),
+                  child: ElementView(row.element, screen),
                 ),
               ),
             ),
@@ -140,19 +171,20 @@ class ListComponent extends StatelessWidget {
 
 /// A full swipe runs an edge's first action. Screen readers offer them all.
 class _Swipeable extends StatelessWidget {
-  const _Swipeable(this.row, this.list, {required this.child});
+  const _Swipeable(this.row, this.screen, {required this.child});
   final Element row;
-  final Node list;
+  final Screen screen;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final groups = row.children.where((child) => child.tag == 'swipe-actions');
     if (groups.isEmpty) return child;
+    final scope = HyperScope.of(context);
     List<Node> actions({required bool leading}) => [
       for (final group in groups)
         if ((group['edge'] == 'leading') == leading)
-          for (final action in group.children) list.at(action),
+          for (final action in drawn(group.children)) Node(action, screen, scope),
     ];
     final start = actions(leading: true);
     final end = actions(leading: false);

@@ -3,6 +3,7 @@
 
   struct DateFieldView: View {
     let node: Node
+    @State private var isChoosing = false
 
     var body: some View {
       let kind = DateKind(name: node.string("kind"))
@@ -26,13 +27,19 @@
           }
         }
       } else {
-        // The system's picker always has a value, so it starts from now.
+        // The system's picker always has a value, so this one keeps it until the user is done.
         LabeledContent {
-          Button(node.string("placeholder") ?? "Choose") { node.value.wrappedValue = kind.now(in: range) }
+          Button(node.string("placeholder") ?? "Choose") { isChoosing = true }
             .buttonStyle(.borderless)
             .accessibilityLabel([node.string("label"), node.string("error"), node.string("placeholder") ?? "Choose"].compactMap { $0 }.joined(separator: ", "))
         } label: {
           InputLabel(node: node).accessibilityHidden(true)
+        }
+        .sheet(isPresented: $isChoosing) {
+          FirstDate(
+            title: node.string("label") ?? "", start: kind.parse(kind.now(in: range)) ?? .now, range: range,
+            components: components(kind)
+          ) { node.value.wrappedValue = kind.format($0) }
         }
       }
     }
@@ -43,6 +50,52 @@
       case .time: .hourAndMinute
       case .datetime: [.date, .hourAndMinute]
       }
+    }
+  }
+
+  /// Asks for a date where there is none yet. Closing it any other way than with Done chooses nothing.
+  private struct FirstDate: View {
+    let title: String
+    let range: ClosedRange<Date>
+    let components: DatePickerComponents
+    let choose: (Date) -> Void
+    @State private var date: Date
+    @Environment(\.dismiss) private var dismiss
+
+    init(
+      title: String, start: Date, range: ClosedRange<Date>, components: DatePickerComponents,
+      choose: @escaping (Date) -> Void
+    ) {
+      self.title = title
+      self.range = range
+      self.components = components
+      self.choose = choose
+      _date = State(initialValue: start)
+    }
+
+    var body: some View {
+      NavigationStack {
+        ScrollView {
+          let picker = DatePicker(title, selection: $date, in: range, displayedComponents: components)
+            .labelsHidden()
+            .environment(\.timeZone, .gmt)
+            .padding(.horizontal)
+          // The calendar has no look for a time alone.
+          if components == .hourAndMinute { picker.datePickerStyle(.wheel) } else { picker.datePickerStyle(.graphical) }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+          ToolbarItem(placement: .confirmationAction) {
+            Button("Done") {
+              choose(date)
+              dismiss()
+            }
+          }
+        }
+      }
+      .presentationDetents(components == .hourAndMinute ? [.medium] : [.large])
     }
   }
 #endif

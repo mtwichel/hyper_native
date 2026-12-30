@@ -3,7 +3,10 @@ import type { Layer, Screen } from "../core/navigation.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { menuButton } from "./menu.ts";
 import { Node, type Context } from "./registry.ts";
+import { drawn } from "./slot.ts";
+import { hasMisplacedList, misplacedList } from "./list-place.ts";
 import { Children } from "./view.ts";
+import { warn } from "./warning.ts";
 
 /** One screen: its bar, its content, and what lies over them. */
 export class ScreenView {
@@ -58,12 +61,13 @@ export class ScreenView {
   update() {
     const { screen, layer } = this;
     const { content } = screen;
-    const items = (content?.children ?? []).filter((child) => child.tag === "toolbar").flatMap((toolbar) => toolbar.children);
+    const items = (content?.children ?? []).filter((child) => child.tag === "toolbar").flatMap((toolbar) => drawn(toolbar.children));
     const placed = (...placements: string[]) => items.filter((item) => placements.includes(item.get("placement") ?? "primary"));
     const [leading, title, bottom] = [placed("cancel", "leading"), placed("title").slice(0, 1), placed("bottom")];
     const search = content?.children.find((child) => child.tag === "search");
     this.secondary = placed("secondary");
 
+    if (hasMisplacedList(content?.children ?? [])) warn(this.context, misplacedList);
     this.children.pass(() => {
       this.children.fill(this.leading, leading, { prefix: "leading/" });
       this.children.fill(this.actions, placed("primary", "confirm"), { prefix: "actions/" });
@@ -89,6 +93,11 @@ export class ScreenView {
     this.updateNotice();
     this.updateStatus();
     this.ask();
+  }
+
+  /** How much the bottom bar covers. */
+  get bottomHeight() {
+    return this.bottom.offsetHeight;
   }
 
   focus() {
@@ -142,11 +151,14 @@ export class ScreenView {
     };
     const id = `h-question-${element.uid}`;
     this.element.querySelector(":scope > .h-alert")?.remove();
-    const dialog = h("dialog", { class: "h-alert", role: "alertdialog", "aria-labelledby": id, oncancel: (event: Event) => {
+    const { title, message, button } = element.question!;
+    const about = message && `${id}-about`;
+    const dialog = h("dialog", { class: "h-alert", role: "alertdialog", "aria-labelledby": id, "aria-describedby": about, oncancel: (event: Event) => {
       event.preventDefault();
       close();
     } },
-      h("p", { id }, element.get("confirm")),
+      h("p", { id, class: "h-alert-title" }, title),
+      about && h("p", { id: about, class: "h-alert-message" }, message),
       h("div", { class: "h-alert-buttons" },
         h("button", { type: "button", class: "h-button", onclick: close }, "Cancel"),
         h("button", {
@@ -155,7 +167,7 @@ export class ScreenView {
             close();
             void this.context.app.perform(element, this.screen);
           },
-        }, element.get("label") ?? "OK")));
+        }, button)));
     this.element.append(dialog);
     dialog.showModal();
   }

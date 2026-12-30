@@ -1,10 +1,14 @@
 import {
   HyperElement, parseClose, parseOpen, parseSwap, parseTarget, ProtocolError, type CloseScope, type OpenStyle,
 } from "./element.ts";
+import { deviceHeaders } from "./device.ts";
+import { Schemes } from "./links.ts";
+import { parseMessage, type Message } from "./message.ts";
 import { fetchesSuggestions, valuesOf } from "./options.ts";
 import { sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
+import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
 const mimeType = "application/vnd.hyper+xml";
@@ -18,17 +22,37 @@ const outages = [500, 502, 503, 504];
  */
 export type BearerToken = (isRejected: boolean) => string | null | undefined | Promise<string | null | undefined>;
 
+/**
+ * Returns the token that the server needs to send this device a notification, or nothing without the
+ * user's permission.
+ *
+ * Only when `mayAsk` is true may it ask the user for that.
+ */
+export type PushToken = (mayAsk: boolean) => string | null | undefined | Promise<string | null | undefined>;
+
 export interface AppOptions {
   home: URL;
   transport: Transport;
   /** Maps each input's tag to the value it has when the server gave none. */
   inputs: ReadonlyMap<string, (element: HyperElement) => string>;
   catalogs: string[];
+  version?: string;
+  build?: string;
   token?: BearerToken;
   /** Sends files to a storage service. */
   uploader?: Uploader;
+  push?: PushToken;
   isDebug?: boolean;
-  openExternally?: (url: URL) => void;
+  /** What may be opened outside the app, besides `http` and `https`. */
+  schemes?: readonly string[];
+  /** Returns what to tell the user if it didn't work. */
+  openExternally?: (url: URL) => Promise<Message | undefined> | void;
+  /** False if there is no share sheet here. */
+  share?: (text: string) => Promise<boolean>;
+  /** False if it didn't work. */
+  copy?: (text: string) => Promise<boolean>;
+  /** Opens a page for signing in. Without an address, waits for the one that `save` told about. */
+  signIn?: (url?: URL) => Promise<SignInResult>;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -58,13 +82,17 @@ export class HyperApp {
   single?: Layer;
   shellError?: string;
   selectedTab = "";
+  /** The latest thing to tell the user briefly. Each one is a new object. */
+  message?: Message;
 
   private options: AppOptions;
+  private schemes: Schemes;
   private saved?: string;
-  /** A page that was opened with an address, until someone is signed in who may see it. */
-  private link?: URL;
   /** What the server calls the files that were uploaded, until their form is saved. */
   private references = new WeakMap<File, string>();
+  private signingIn?: SignIn;
+  /** An address to open, until the server has answered it with something else than a way to sign in. */
+  private link?: { url: URL; isRefused: boolean };
   private delays = new Map<number, ReturnType<typeof setTimeout>>();
   private changes = new Map<number, number>();
   /** How many changes the server has reported, and the latest one of each cache group. */
@@ -76,9 +104,13 @@ export class HyperApp {
   private closed = new Map<string, Screen>();
   /** Screens that a response closed. The user is done with them. */
   private done = new Set<string>();
+  /** Where this shell takes the token for notifications, and the one it has. */
+  private pushTo?: URL;
+  private pushToken?: string;
 
   constructor(options: AppOptions) {
     this.options = options;
+    this.schemes = new Schemes(options.schemes);
   }
 
   stop() {
@@ -88,6 +120,11 @@ export class HyperApp {
 
   private changed() {
     this.options.onChange?.();
+  }
+  private say(message: Message | undefined) {
+    if (!message) return;
+    this.message = message;
+    this.changed();
   }
   private log(message: unknown) {
     console.warn("HyperNative:", message);
@@ -120,7 +157,8 @@ export class HyperApp {
    */
   async start({ restoring, link }: { restoring?: string | null; link?: URL } = {}) {
     this.saved = restoring ?? this.saved;
-    this.link = link ?? this.link;
+    const waiting = link ?? this.resolve(this.readSaved()?.link, this.options.home);
+    if (waiting) this.link = { url: waiting, isRefused: false };
     this.shellError = undefined;
     this.changed();
     try {
@@ -140,6 +178,8 @@ export class HyperApp {
   private isReplaced = false;
 
   private async replace(shell: HyperElement, response: Response) {
+    // Going back must not show what someone saw before they signed in or out.
+    for (const { key } of [...this.liveScreens, ...this.closed.values()]) this.done.add(key);
     this.closed.clear();
     this.build(shell, response);
     this.isReplaced = true;
@@ -151,6 +191,8 @@ export class HyperApp {
   }
 
   private build(shell: HyperElement, { status, url: base }: Response, restoring?: Json) {
+    // Also when the shell is only a way to sign in. That is where it began.
+    const waiting = this.readSaved()?.signIn;
     this.saved = undefined;
     const layer = (url: URL, tab: string | null, title?: string) => {
       const layer = new Layer(new Screen(url, title));
@@ -167,30 +209,79 @@ export class HyperApp {
       return [];
     });
     this.selectedTab = (this.tabs.find((tab) => tab.id === restoring?.tab) ?? this.tabs[0])?.id ?? "";
-    if (status < 400) {
-      if (this.link && !restoring) this.follow(this.link);
-      this.link = undefined;
-    }
+    const start = this.resolve(shell.get("start"), base);
+    // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
+    if (this.link && (status < 400 || !this.link.isRefused)) this.follow(this.link.url);
+    else if (start && !this.link && !restoring) this.follow(start);
+    this.pushTo = this.resolve(shell.get("push"), base);
+    this.pushToken = undefined;
+    this.refreshPush();
     this.changed();
+    if (isJson(waiting)) void this.signIn({ callback: String(waiting.callback), state: String(waiting.state) });
   }
 
   /** Shows the screen at an address: in the tab that starts there, or on top of the closest one. */
   private follow(link: URL) {
-    const address = (url: URL) => url.pathname + url.search;
-    if (address(link) === address(this.options.home)) return;
-    let layer = this.single;
-    if (!layer) {
-      const closeness = ({ url }: AppTab) =>
-        address(url) === address(link) ? Infinity : link.pathname.startsWith(url.pathname.replace(/\/?$/, "/")) ? url.pathname.length : 0;
-      const tab = this.tabs.reduce<AppTab | undefined>((best, tab) => (best && closeness(best) >= closeness(tab) ? best : tab), undefined);
-      if (!tab) return;
-      this.selectedTab = tab.id;
-      layer = tab.layer;
+    const place = this.placeOf(link);
+    if (!place) return (this.link = undefined);
+    const { tab, layer, isRoot } = place;
+    if (tab) this.selectedTab = tab.id;
+    if (isRoot) {
+      layer.path = [];
+      layer.presented = undefined;
+    } else if (!isSame(layer.top.visibleScreen.url, link)) {
+      const screen = new Screen(link);
+      screen.isLinked = true;
+      layer.top.path = [...layer.top.path, screen];
     }
-    if (address(layer.root.url) === address(link)) return;
-    const screen = new Screen(link);
-    screen.isLinked = true;
-    layer.path = [screen];
+  }
+
+  /** Where a link opens, and whether that is the first screen there. Undefined for the app itself. */
+  private placeOf(link: URL) {
+    if (isSame(link, this.options.home)) return;
+    const closeness = ({ url }: AppTab) =>
+      isSame(url, link) ? Infinity : link.pathname.startsWith(url.pathname.replace(/\/?$/, "/")) ? url.pathname.length : 0;
+    const selected = this.tabs.find((tab) => tab.id === this.selectedTab);
+    const tab = this.tabs.reduce((best, tab) => (best && closeness(best) >= closeness(tab) ? best : tab), selected);
+    const layer = this.single ?? tab?.layer;
+    return layer && { tab, layer, isRoot: isSame(tab?.url ?? layer.root.url, link) };
+  }
+
+  /** Opens a link from outside the app. False if it leads to another server. */
+  async openLink(address: string): Promise<boolean> {
+    const url = this.resolve(address, this.options.home);
+    if (!url || url.username || url.password) {
+      this.log(`Not a link to this server: ${address}`);
+      return false;
+    }
+    url.hash = "";
+    // If there is nothing yet, it opens with the shell.
+    if (!this.baseLayers.length) {
+      this.link = { url, isRefused: false };
+      return true;
+    }
+    const place = this.placeOf(url);
+    const closing = place?.isRoot ? place.layer.stack.flatMap((layer) => layer.screens).slice(1) : [];
+    await this.askToLeave(closing, () => {
+      this.link = { url, isRefused: false };
+      this.navigate(() => this.follow(url));
+      // Also if it was there already, since something may have happened to it.
+      if (this.link && this.visibleScreen) this.visibleScreen.isStale = true;
+    });
+    return true;
+  }
+
+  /** Moves a screen that was opened by its address to the tab that the server says it belongs to. */
+  private move(screen: Screen, id: string | undefined) {
+    const tab = this.tabs.find((tab) => tab.id === id);
+    const layer = this.layerOf(screen);
+    if (!tab || !layer?.path.includes(screen) || tab.layer.stack.includes(layer)) return;
+    const isVisible = screen === this.visibleScreen;
+    this.navigate(() => {
+      layer.path = layer.path.filter((each) => each !== screen);
+      tab.layer.top.path = [...tab.layer.top.path, screen];
+      if (isVisible) this.selectedTab = tab.id;
+    });
   }
 
   /**
@@ -207,6 +298,8 @@ export class HyperApp {
    * have changed things that no response told this app about.
    */
   async comeBack(after: number) {
+    // The user may have been in the settings.
+    this.refreshPush();
     if (after >= 60_000) {
       this.expiry = ++this.changeCount;
       for (const screen of this.liveScreens) screen.isStale = true;
@@ -224,11 +317,15 @@ export class HyperApp {
       this.changed();
     }
     try {
+      const isLink = this.link && isSame(this.link.url, screen.url);
       const response = await this.send("GET", screen.url, "screen");
       if (load !== screen.latestLoad) return;
+      if (isLink && response.status !== 401 && !outages.includes(response.status)) this.link = undefined;
       if (isRefresh && outages.includes(response.status)) throw new OutageError(`Status ${response.status}`);
       const root = this.document(response);
-      if (root.tag === "app" && !this.isReplaced) {
+      const isRefused = isLink && root.tag === "app" && response.status === 401;
+      if (isRefused) this.link = { url: screen.url, isRefused };
+      if (root.tag === "app" && (isRefused || !this.isReplaced)) {
         // An older screen may still be loading when the user has already signed in again.
         if (this.layerOf(screen)) await this.replace(root, response);
         return;
@@ -236,6 +333,7 @@ export class HyperApp {
       if (root.tag !== "screen") throw new ProtocolError(`${screen.url} answered with <${root.tag}>, not a <screen>.`);
       if (isRefresh && response.status >= 400) throw new Error(`Status ${response.status}`);
       screen.url = response.url;
+      if (screen.isLinked && !isRefresh) this.move(screen, root.get("tab"));
       this.display(root, screen, response, start, true);
       // Something changed on the way here.
       if (screen.isStale && screen === this.visibleScreen) return await this.load(screen);
@@ -314,7 +412,7 @@ export class HyperApp {
       presented: layer.presented && saved(layer.presented, null),
     });
     const layers = this.single ? [saved(this.single, null)] : this.tabs.map((tab) => saved(tab.layer, tab.id));
-    return JSON.stringify({ tab: this.selectedTab, layers });
+    return JSON.stringify({ tab: this.selectedTab, layers, link: this.link?.url.href, signIn: this.signingIn });
   }
 
   /** Input the server does not have. Passwords are never saved. */
@@ -378,8 +476,10 @@ export class HyperApp {
     };
   }
 
-  isLive(key: string) {
-    return this.liveScreens.some((screen) => screen.key === key);
+  /** Whether a screen is still there, in the same tab. */
+  isLive(key: string, id: string) {
+    const base = this.single ?? this.tabs.find((tab) => tab.id === id)?.layer;
+    return !!base?.stack.some((layer) => layer.screens.some((screen) => screen.key === key));
   }
   isDone(key: string) {
     return this.done.has(key);
@@ -438,9 +538,9 @@ export class HyperApp {
 
   // What the user does
 
-  /** Runs a control, asking its `confirm` question first. */
+  /** Runs a control, asking its question first. */
   async tap(element: HyperElement, screen: Screen) {
-    if (element.get("confirm") === undefined) return this.perform(element, screen);
+    if (!element.question) return this.perform(element, screen);
     screen.confirming = element;
     this.changed();
   }
@@ -541,13 +641,13 @@ export class HyperApp {
   }
 
   setPath(path: readonly Screen[], layer: Layer) {
-    return this.leave(layer.path.filter((screen) => !path.includes(screen)), () => this.navigate(() => (layer.path = path)));
+    return this.askToLeave(layer.path.filter((screen) => !path.includes(screen)), () => this.navigate(() => (layer.path = path)));
   }
 
   /** Closes the sheet over a layer. */
   dismiss(over: Layer) {
     const closing = over.presented?.stack.flatMap((layer) => layer.screens) ?? [];
-    return this.leave(closing, () => this.navigate(() => (over.presented = undefined)));
+    return this.askToLeave(closing, () => this.navigate(() => (over.presented = undefined)));
   }
 
   // Unsaved changes
@@ -569,7 +669,7 @@ export class HyperApp {
   }
 
   /** Closes screens for the user, who is asked first if that loses anything. */
-  leave(closing: readonly Screen[], go: () => void): Promise<void> {
+  askToLeave(closing: readonly Screen[], go: () => void): Promise<void> {
     const question = this.guard(closing);
     const screen = this.visibleScreen;
     if (question === undefined || !screen) {
@@ -605,9 +705,11 @@ export class HyperApp {
     if (element.close) {
       const scope = element.close;
       // Someone who has just answered its own question is not asked another.
-      const closing = element.get("confirm") === undefined ? this.closedBy(scope, screen) : [];
-      return this.leave(closing, () => this.close(scope, screen));
+      const closing = !element.question ? this.closedBy(scope, screen) : [];
+      return this.askToLeave(closing, () => this.close(scope, screen));
     }
+    if (element.isHandedOver) return this.handOver(element.get("share"), element.get("copy") ?? "");
+    if (element.asksForPush) return this.askForPush(element, screen);
 
     let control = element;
     /** What has the values. */
@@ -623,11 +725,8 @@ export class HyperApp {
     if (!control.request) return;
     const { method, address } = control.request;
 
-    if (control.open === "browser") {
-      const url = URL.parse(address, screen.url);
-      if (url && /^https?:$/.test(url.protocol)) this.options.openExternally?.(url);
-      return;
-    }
+    if (control.isSignIn) return this.startSignIn(address, control.get("callback"), screen);
+    if (control.open === "browser") return this.leave(address, screen.url);
     const url = this.resolve(address, screen.url);
     if (!url) return this.log(`Not on this server: ${address}`);
 
@@ -675,7 +774,11 @@ export class HyperApp {
       });
       if (response.status < 400) for (const file of files) this.references.delete(file);
       if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
-      if (isLatest()) await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
+      if (!isLatest()) return;
+      await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
+      if (response.headers.get("hyper-ask") === "push" && this.visibleScreen) {
+        await this.askForPush(HyperElement.parse("<button/>"), this.visibleScreen);
+      }
     } catch (error) {
       const message = this.describe(error);
       // A failed poll will try again by itself, and suggestions only help.
@@ -690,6 +793,53 @@ export class HyperApp {
     }
   }
 
+  // Notifications
+
+  /** Gives the server the token, if it is another one than it has. Never asks the user. */
+  refreshPush() {
+    if (this.options.push && this.pushTo) this.register(false).catch((error) => this.log(error));
+  }
+
+  private async askForPush(element: HyperElement, screen: Screen) {
+    if (screen.busy.has(element.uid)) return;
+    screen.busy.add(element.uid);
+    this.changed();
+    const start = this.changeCount;
+    try {
+      const response = await this.register(true);
+      if (response) await this.apply(response, "POST", start, element, screen);
+    } catch (error) {
+      screen.errorMessage = this.describe(error);
+    } finally {
+      screen.busy.delete(element.uid);
+      this.changed();
+    }
+  }
+
+  /** Undefined if there was nothing to tell the server. */
+  private async register(mayAsk: boolean): Promise<Response | undefined> {
+    const { push } = this.options;
+    const { pushTo: url } = this;
+    if (!push || !url) return void this.log("Notifications need a push function, and an <app push>.");
+    const token = (await push(mayAsk)) || undefined;
+    // Someone has signed in or out meanwhile.
+    if (url !== this.pushTo) return void this.refreshPush();
+    const old = this.pushToken;
+    if (!mayAsk && token === old) return;
+    this.pushToken = token;
+    const known = token ?? old;
+    const body = new URLSearchParams({ ...(known ? { token: known } : {}), permission: token ? "granted" : "denied" });
+    let isDone = false;
+    try {
+      const response = await this.send("POST", url, "fragment", body.toString());
+      isDone = response.status < 400;
+      return response;
+    } finally {
+      // It is sent again next time.
+      if (!isDone && url === this.pushTo) this.pushToken = old;
+    }
+  }
+
   /** `sent` is what the inputs held, if a change sent the request. */
   private async apply(
     response: Response, method: string, sentAt: number, control: HyperElement, screen: Screen, sent?: Map<string, string>,
@@ -698,6 +848,7 @@ export class HyperApp {
     const updates: HyperElement[] = [];
     const content: HyperElement[] = [];
     let newScreen: HyperElement | undefined;
+    const message = parseMessage(response.headers.get("nav-message"));
     let isNothing = false;
     const files = succeeded && !sent ? new Map<string, File>() : this.filesOn(screen);
 
@@ -705,13 +856,16 @@ export class HyperApp {
     if (response.body) {
       const root = this.document(response);
       if (root.tag === "app") {
-        if (response.status !== 401 || this.layerOf(screen)) await this.replace(root, response);
+        if (response.status !== 401 || this.layerOf(screen)) {
+          this.say(message);
+          await this.replace(root, response);
+        }
         return;
       }
       if (root.tag === "screen") newScreen = root;
       else flatten([root], updates, content);
       isNothing = root.tag === "response" && !root.children.length;
-    } else if (!succeeded) throw new Error(`Status ${response.status}`);
+    } else if (!succeeded && !navigates(response)) throw new Error(`Status ${response.status}`);
 
     const typed = sent && this.typedSince(sent, screen);
 
@@ -745,13 +899,20 @@ export class HyperApp {
     if (typed) this.keep(typed, screen);
     this.keepFiles(files, screen);
 
-    // 3. Navigation: close, tab, open.
+    // 3. The message, and navigation: close, tab, open.
+    this.say(message);
     const scope = parseClose(response.headers.get("nav-close"));
     if (scope) this.close(scope, screen, true);
     const tab = response.headers.get("nav-tab");
     if (tab && this.tabs.some(({ id }) => id === tab)) this.navigate(() => (this.selectedTab = tab));
     const [, word, address] = /^(\w+) (.+)$/.exec(response.headers.get("nav-open") ?? "") ?? [];
+    if (word === "auth") {
+      const [, callback, page] = /^(\S+) (.+)$/.exec(address) ?? [];
+      this.startSignIn(page ?? "", callback, screen, response.url);
+    }
     const open = parseOpen(word);
+    // It can take a moment to see whether that worked.
+    if (open === "browser") void this.leave(address, response.url);
     const url = this.resolve(address, response.url);
     if (open && url && this.visibleScreen) await this.open(url, open, this.visibleScreen);
     await this.settle();
@@ -766,6 +927,61 @@ export class HyperApp {
   }
 
   // Navigation
+
+  /** Undefined for anything that may not be opened outside the app. */
+  external(address: string, base: URL) {
+    return this.schemes.resolve(address, base);
+  }
+
+  // Signing in
+
+  private startSignIn(address: string, callback: string | undefined, screen: Screen, base = screen.url) {
+    const url = URL.parse(address, base);
+    const path = this.resolve(callback, base);
+    const state = url?.searchParams.get("state");
+    if (!url || !/^https?:$/.test(url.protocol) || !path || !state) {
+      return this.log(`Signing in needs a web address with a state, and a callback on this server: ${address}`);
+    }
+    void this.signIn({ callback: path.pathname + path.search, state }, url, screen);
+  }
+
+  /** `url` is undefined if the page is open already, from before this app started. */
+  private async signIn(signIn: SignIn, url?: URL, screen?: Screen) {
+    this.signingIn = signIn;
+    const result = (await this.options.signIn?.(url)) ?? "failed";
+    // Only the latest one counts, and only once.
+    if (this.signingIn !== signIn) return;
+    this.signingIn = undefined;
+    if (result === "failed") return this.say({ text: "Couldn't open the page to sign in.", tone: "danger" });
+    const address = answerAddress(signIn, result);
+    // Someone else's link, which could sign this user in to their account.
+    if (!address) return this.say({ text: "Signing in didn't work. Please try again.", tone: "danger" });
+    const from = screen && this.layerOf(screen) ? screen : this.visibleScreen;
+    if (!from) return;
+    const start = this.changeCount;
+    try {
+      const response = await this.send("GET", this.resolve(address, this.options.home)!, "fragment");
+      // A GET only because the way back is one. It changes things like a form.
+      await this.apply(response, "POST", start, HyperElement.parse("<sign-in/>"), from);
+    } catch (error) {
+      // Nobody waits for the answer to that.
+      if (result === "cancelled") return this.log(error);
+      from.errorMessage = this.describe(error);
+      this.changed();
+    }
+  }
+
+  private async handOver(share: string | undefined, copy: string) {
+    if (share !== undefined && (await this.options.share?.(share))) return;
+    const isCopied = await this.options.copy?.(share ?? copy);
+    this.say({ text: isCopied ? "Copied" : "Couldn't copy this." });
+  }
+
+  private async leave(address: string, base: URL) {
+    const url = this.external(address, base);
+    if (url) this.say((await this.options.openExternally?.(url)) || undefined);
+    else if (this.options.isDebug) this.log(`Not an allowed scheme: ${address}`);
+  }
 
   private async open(url: URL, style: OpenStyle, from: Screen, title?: string) {
     const destination = this.make(style, from, url, title);
@@ -968,8 +1184,8 @@ export class HyperApp {
   // Requests
 
   /** Undefined for anything outside the app's own origin. */
-  resolve(address: string | undefined, base: URL): URL | undefined {
-    const url = address === undefined ? null : URL.parse(address, base);
+  resolve(address: unknown, base: URL): URL | undefined {
+    const url = typeof address === "string" ? URL.parse(address, base) : null;
     return url?.origin === this.options.home.origin ? url : undefined;
   }
 
@@ -984,6 +1200,8 @@ export class HyperApp {
         "Hyper-Request": kind,
         "Hyper-Platform": "web",
         "Hyper-Catalogs": catalogs.join(", "),
+        ...deviceHeaders(this.options),
+        ...(method !== "GET" && this.pushToken && /^[!-~]+$/.test(this.pushToken) ? { "Hyper-Push-Token": this.pushToken } : {}),
         // The browser says itself where the parts of a multipart body begin.
         ...(typeof body !== "string" ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),
       },
@@ -1046,6 +1264,11 @@ class TooLargeError extends Error {}
 /** The server was reached, but can't do its work now. */
 class OutageError extends Error {}
 const isOutage = (error: unknown) => error instanceof OutageError || error instanceof UnreachableError;
+
+/** Whether a response without markup still says what should happen. */
+const navigates = ({ headers }: Response) => ["nav-close", "nav-tab", "nav-open", "nav-message"].some((name) => headers.has(name));
+/** Whether two addresses on this server have the same screen. */
+const isSame = (a: URL, b: URL) => a.pathname + a.search === b.pathname + b.search;
 
 /** A `<response>` may hold others, so servers can compose them. */
 function flatten(elements: readonly HyperElement[], updates: HyperElement[], content: HyperElement[]) {

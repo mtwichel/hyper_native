@@ -18,7 +18,7 @@
     let node: Node
 
     var body: some View {
-      let people = node.element.children.filter { $0.tag == "avatar" }
+      let people = node.element.children.drawn.filter { $0.tag == "avatar" }
       let shown = people.prefix(max(1, node.int("max") ?? 5))
       let size = node.avatarSize
       HStack(spacing: -size / 4) {

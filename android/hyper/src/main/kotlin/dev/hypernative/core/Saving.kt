@@ -19,7 +19,10 @@ internal fun Layer.saved(tab: String?, input: (Screen) -> Map<String, String>): 
     mapOf("tab" to tab, "style" to style.name.lowercase()),
     screens.map { screen ->
         element(
-            "screen", mapOf("key" to "${screen.key}", "url" to "${screen.url}", "title" to screen.title),
+            "screen", mapOf(
+                "key" to "${screen.key}", "url" to "${screen.url}", "title" to screen.title,
+                "linked" to if (screen.isLinked) "true" else null,
+            ),
             input(screen).map { (key, value) -> element("input", mapOf("key" to key, "value" to value)) },
         )
     } + listOfNotNull(presented?.saved(tab = null, input)),

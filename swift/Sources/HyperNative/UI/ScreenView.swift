@@ -15,6 +15,7 @@
         .safeAreaInset(edge: .top, spacing: 0) {
           if let date = screen.outdatedSince { OutdatedNotice(date: date) }
         }
+        .modifier(MessageOverlay(screen: screen))
         .navigationTitle(screen.title)
         .navigationBarTitleDisplayMode(titleDisplay)
         // The native one, and the swipe, would go back without asking.
@@ -31,12 +32,14 @@
         .toolbarVisibility(items("bottom").isEmpty ? .automatic : .hidden, for: .tabBar)
         .modifier(Search(element: child("search"), screen: screen))
         .alert(
-          screen.confirming?["confirm"] ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming
+          screen.confirming?.question?.title ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming
         ) { element in
-          Button(element["label"] ?? "OK", role: element["role"] == "destructive" ? .destructive : nil) {
+          Button(element.question?.button ?? "OK", role: element["role"] == "destructive" ? .destructive : nil) {
             Task { await app.perform(element, on: screen) }
           }
           Button("Cancel", role: .cancel) {}
+        } message: { element in
+          if let message = element.question?.message { Text(message) }
         }
         .alert(screen.errorMessage ?? "", isPresented: isPresent(\.errorMessage)) {
           Button("OK") {}
@@ -47,13 +50,18 @@
 
     @ViewBuilder private var content: some View {
       if let content = screen.content {
-        let body = content.children.filter { !["toolbar", "search"].contains($0.tag) }
-        if body.contains(where: \.fillsScreen) {
+        let body = content.children
+        let drawn = body.drawn
+        if body.contains(where: \.holdsList) {
+          ListView(elements: body, screen: screen)
+        } else if drawn.count == 1, drawn[0].fillsScreen {
           Elements(elements: body, screen: screen)
         } else {
           ScrollView {
             VStack(alignment: .leading, spacing: 12) { Elements(elements: body, screen: screen) }
               .frame(maxWidth: .infinity, alignment: .leading)
+              // As beside a list, which an empty state often stands in for.
+              .scenePadding(drawn.contains(where: \.fillsScreen) ? .horizontal : [])
           }
           .refreshable { await reload() }
         }
@@ -98,7 +106,7 @@
     ]
 
     private func items(_ placement: String) -> [Element] {
-      (screen.content?.children ?? []).filter { $0.tag == "toolbar" }.flatMap(\.children)
+      (screen.content?.children ?? []).filter { $0.tag == "toolbar" }.flatMap(\.children).drawn
         .filter { ($0["placement"] ?? "primary") == placement }
     }
 
@@ -167,9 +175,9 @@
   }
 
   extension Element {
-    /// Lists scroll by themselves, and an empty state is centered.
+    /// An empty state is centered.
     fileprivate var fillsScreen: Bool {
-      tag == "list" || tag == "empty" || (tag == "form" && children.contains(where: \.fillsScreen))
+      tag == "empty" || (["form", "slot"].contains(tag) && children.contains(where: \.fillsScreen))
     }
   }
 #endif

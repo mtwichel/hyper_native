@@ -1,13 +1,10 @@
 package dev.hypernative.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -16,25 +13,10 @@ import dev.hypernative.core.Element
 import dev.hypernative.core.Screen
 import dev.hypernative.core.Trigger
 import dev.hypernative.core.isTappable
+import dev.hypernative.core.keyed
 import dev.hypernative.core.trigger
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
-
-/** Tags that are part of their parent rather than something to draw. */
-private val parts = setOf("fallback", "option", "swipe-actions", "toolbar", "search", "hidden")
-
-/** Ids keep a composable's identity, and so its state and animations, across swaps. */
-internal fun List<Element>.keyed(): List<Pair<String, Element>> {
-    val seen = mutableSetOf<String>()
-    return mapIndexedNotNull { index, element ->
-        val id = element.id
-        when {
-            element.tag in parts -> null
-            id != null && seen.add(id) -> "#$id" to element
-            else -> "${element.tag}/$index" to element
-        }
-    }
-}
 
 @Composable
 internal fun Elements(elements: List<Element>, screen: Screen) {
@@ -50,10 +32,17 @@ internal fun ElementView(element: Element, screen: Screen) {
         component != null -> {
             Triggers(element, screen)
             val node = Node(element, screen, session, LocalIsRow.current)
-            if (element.isTappable && !component.handlesTaps) {
-                Box(Modifier.clickable(enabled = !node.isBusy, onClick = node::perform)) { component.content(node) }
-            } else {
-                component.content(node)
+            when {
+                !element.isControl(component.handlesTaps) -> component.content(node)
+                component.handlesTaps || !element.isTappable -> OwnTaps { component.content(node) }
+                else -> {
+                    val shape = when (element.tag) {
+                        "card" -> MaterialTheme.shapes.large
+                        "banner" -> MaterialTheme.shapes.medium
+                        else -> null
+                    }
+                    TapArea(!node.isBusy, shape, node::perform) { component.content(node) }
+                }
             }
         }
         fallback != null -> Elements(fallback.children, screen)
@@ -66,7 +55,7 @@ internal fun ElementView(element: Element, screen: Screen) {
 }
 
 @Composable
-private fun Triggers(element: Element, screen: Screen) {
+internal fun Triggers(element: Element, screen: Screen) {
     val app = LocalSession.current.app
     when (val trigger = element.trigger) {
         Trigger.Appear -> LaunchedEffect(element.uid) { app.appear(element, screen) }

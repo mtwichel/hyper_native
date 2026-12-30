@@ -50,6 +50,10 @@ The root element of a response says what it is.
 Each tab owns a stack whose first screen is its `href`, loaded when the tab is first
 shown. For an app with no tabs, use `<app href="/home"/>`.
 
+The first tab is the one that shows. To begin somewhere else, such as with a welcome after signing in, name
+the screen: `<app start="/welcome">`. It opens as [an address](#opening-an-address) does. It is left out when
+there is something better to show: an address that was opened, or the place that the user returns to.
+
 ### A screen
 
 ```xml
@@ -72,29 +76,62 @@ Because a placement is only a purpose, each platform draws it its own way:
 | --- | --- | --- | --- |
 | `cancel` | A text button | An X, unless the button has its own icon | A text button |
 | `secondary` | A "more" menu | An overflow menu | A "more" menu |
-| `bottom` | A bottom toolbar, which hides the tab bar | One `style="primary"` button floats. Anything else gets a bottom bar. | A bottom bar |
+| `bottom` | A bottom toolbar | One `style="primary"` button floats. Anything else gets a bottom bar. | A bottom bar |
 
 The Flutter client looks like the Android column on both systems, except that `cancel` is a
 text button on iOS.
+
+`bottom` differs the most:
+
+- **iOS** draws buttons of their own size in the middle of the toolbar, also with `style="primary"`, which only
+  fills them with color. The toolbar takes the place of the tab bar for as long as the screen shows.
+- **Android** and **Flutter** draw one lone `style="primary"` button as a floating one in the corner. Otherwise there
+  is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tab
+  bar stays below it.
+- **The web** has a bar as wide as the screen, in which a `style="primary"` button takes all the room that is
+  left. The tabs stay too.
+
+For one wide button on every platform, put it in the content instead.
 
 Don't put a `<menu>` in `secondary`, since that is already a menu.
 
 A screen may have any number of toolbars, and ids work inside them, so a fragment can
 replace one toolbar button.
 
+#### A list, and what is around it
+
+A `<list>` scrolls with its screen. What is before and after it in the `<screen>`, such as the header of a profile,
+is part of the same scrolling. It is not drawn as rows, and has the same margins as the list, so it needs none
+of its own. The same margins hold beside an `<empty>`, which often takes a list's place.
+
+```xml
+<screen title="Zoe">
+  <column align="center"><text style="title">Zoe</text><text>12 trips</text></column>
+  <list id="trips">...</list>
+  <text style="caption">Since 2024</text>
+</screen>
+```
+
+The list must be a child of the `<screen>`, or of a `<form>` or `<slot>` that is one itself. There may be several.
+The native clients then draw only the rows in view, however many there are. Anywhere else, such as in a
+`<column>`, they draw every row at once and without swipe actions on iOS, and all clients warn in the log of a
+debug build.
+
 ## Controls
 
 | Attribute | Meaning |
 | --- | --- |
 | `get` `post` `put` `patch` `delete` | The method and URL. One per element. |
-| `open` | `push`, `sheet`, `cover` (full screen), `replace` (this screen), `browser` |
+| `open` | `push`, `sheet`, `cover` (full screen), `replace` (this screen), `browser` ([outside the app](#leaving-the-app)), `auth` ([to sign in](#signing-in-on-a-page)) |
 | `target` | `#id` in the same screen, or `this` |
 | `swap` | `outer` (default), `inner`, `append`, `prepend`, `before`, `after`, `delete`, `none` |
 | `trigger` | When to send. See below. |
-| `confirm` | Ask this question first, in a native dialog. |
+| `confirm` | Ask this question first, in a native dialog. See below. |
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
 | `include` | `form`: send every value of the [form](#forms) around this element. |
+| `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
+| `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -103,6 +140,79 @@ response decide, using updates and headers.
 inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 
 **Swaps replace the whole target by default**, unlike htmx's `innerHTML`.
+
+### Asking first
+
+```xml
+<button label="Remove" delete="/members/7" role="destructive"
+        confirm-title="Remove Zoë?" confirm="She loses access at once." confirm-label="Remove Zoë"/>
+```
+
+`confirm` alone is the whole question. With a `confirm-title`, that is the question, and `confirm` is
+the smaller text under it. `confirm-label` names the button that goes ahead, which is otherwise the control's own
+`label`. A client from before these two shows only `confirm`, so write it to make sense alone.
+
+### Signing in on a page
+
+`open="auth"` opens a page in the system's browser for signing in, and comes back from it. It is for a
+service's own sign-in page, or to connect an account there.
+
+```
+POST /sign-in/google  ->  204, Nav-Open: auth /sign-in/google/callback https://accounts.example.com/authorize?state=…
+```
+
+A control can do the same with `get` for the page, and `callback` for the path:
+`<button label="Connect" get="https://…?state=…" open="auth" callback="/connected"/>`. The header is usually
+better, since that answer can also set the cookie that the callback is checked against.
+
+- The page opens in `ASWebAuthenticationSession` on iOS and in a Custom Tab on Android. On the web, the whole page
+  goes there. It comes back to the app's own scheme, or on the web to the callback path itself.
+- The client then sends `GET` to the callback path with the query it was given, exactly as it was. The
+  answer counts like that to any control, and can be the `<app>`, a `<screen>`, updates or `Nav-` headers. It
+  goes to the screen that the user left, and its `Cache-Group-Invalidation` counts too.
+- If the user closes the page, the query is `cancelled=true`. They are back on the same screen. An error at
+  the service has that service's own query, usually `error=…`. If the server fails to answer a
+  `cancelled=true`, nobody is told.
+- The page's address must be `http` or `https` and have a `state`. A callback whose `state` is another one, or that comes
+  when no sign-in is open, is refused without a request. Each counts once, and a new sign-in ends the one before.
+- The server has to check the `state` too, and should use PKCE. See [the guide](auth/browser.md).
+
+A client from before this does nothing on such a control or header.
+
+### Leaving the app
+
+`open="browser"` hands an address to the system: a web page, or something another app is for.
+
+```xml
+<button label="Subscribe" get="webcal://example.com/team.ics" open="browser"/>
+<button label="Write to us" get="mailto:help@example.com?subject=Order%207" open="browser"/>
+```
+
+`http` and `https` always work. Every other scheme has to be in the app's own list, so a server can't
+reach for more than the app was built for:
+
+| Client | |
+| --- | --- |
+| SwiftUI, Compose, Flutter | `HyperView(…, schemes: ["mailto", "webcal"])`, `schemes = setOf(…)`, `schemes: {…}` |
+| Web | `mount(document.body, { registry, schemes: ["mailto", "webcal"] })` |
+
+A scheme that isn't listed does nothing, and a debug build logs it. `javascript`, `data`, `vbscript`, `blob` and
+`file` can't be listed, however they are spelled. If no app can open the address, the user is told. A
+page in a browser can't know that, so there the message says "If nothing opened, …" when the user has not left it.
+
+### Sharing and copying
+
+```xml
+<button label="Invite a friend" share="https://example.com/join/K7"/>
+<item title="Code" detail="K7" copy="K7"/>
+```
+
+Both work on anything that can be tapped, menu entries too, and `confirm` still asks first. If `share` is one whole
+`http` or `https` address, it is shared as a link. It is given to other apps as it is, so an address has to be
+absolute. Where a browser can't share, the text is copied instead.
+
+After copying, the user briefly sees "Copied". On Android 13 and later the system shows that itself. An old client
+does nothing on such a control, so put what matters on the screen too.
 
 ### Triggers
 
@@ -118,6 +228,41 @@ inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 - A control ignores taps while its own request is running.
 - A newer `change` request cancels the older one from the same control.
 - Different controls never wait for each other. Responses apply in the order they arrive.
+
+### Controls inside controls
+
+A component with something to do can hold others: a row that opens a person can have an Accept button
+in it. **The innermost control under the finger gets the tap**, and no other one does. A tap anywhere
+else runs the outer one.
+
+- Inputs and menus count as controls too, and so do a `link` in a `text` and an `image` with `zoom`.
+- Each is busy by itself: only the control that was tapped shows that it is loading. A tap on one that is
+  busy or disabled does nothing, rather than run the one around it.
+- A screen reader and a keyboard reach each of them separately. On iOS and the web the outer one is then
+  called by its `title` or `label`, or else by the text in it, so give a component of your own one of these.
+
+This holds for elements that the client draws inside a component. What a registered component draws by
+itself is one control, unless it handles its own taps.
+
+### A place for later
+
+A `<slot>` keeps a place for something that comes later, such as a warning or search results. It draws only
+what is in it, as if that stood there by itself: nothing while it is empty, and in a list a row for each child.
+
+```xml
+<list>
+  <slot id="warning"/>
+  <item title="Milk"/>
+</list>
+
+<update target="#warning" swap="inner"><text tone="warning">The shop closes at 6.</text></update>
+<update target="#warning" swap="inner"/>          <!-- empty again -->
+```
+
+Fill it with `swap="inner"`, `append` or `prepend`, which keep the slot for the next time. The default swap,
+`outer`, replaces the slot as it does any other target. After that nothing has the id, unless the new content
+is a `<slot>` with the same one. A slot has no request or look of its own. A client from before it draws
+nothing in its place, in a release build.
 
 ## Forms
 
@@ -223,7 +368,7 @@ after the request was sent, and in a password field without a `value`. Those kee
 ### Unsaved changes
 
 `<form guard="Discard changes?">` asks that before the user loses what they entered. It covers every way that
-the user can close its screen: swiping a sheet away, going back, and a control with `close`. On the web that includes
+the user can close its screen: swiping a sheet away, going back, a control with `close`, and a link from outside the app that closes it. Another tab closes nothing, so it does not ask. On the web that includes
 the browser's back button, and leaving or reloading the page, where the browser asks in its own words. A control with
 a `confirm` of its own asks only that.
 
@@ -360,9 +505,36 @@ A link says how it opens. The response can then move the user, using headers:
 | `Nav-Close: root` | Pop to the first screen, dismissing any sheets. |
 | `Nav-Tab: orders` | Switch to a tab. |
 | `Nav-Open: push /orders/7` | Then open a URL, in any `open` style. |
+| `Nav-Open: browser https://…` | The same, [outside the app](#leaving-the-app), such as to connect an account. The same schemes are allowed. |
+| `Hyper-Ask: push` | Last, ask for permission to show [notifications](#notifications). |
 
 They always run in that order: updates, close, tab, open. "Place order" in a sheet can
 therefore dismiss the sheet, switch to Orders and push the new order in one response.
+
+A browser may block a new tab that opens some time after the tap that asked for it. The web client then shows a
+message with a link.
+
+They work with any status. A 410 can close the screen of something that has gone, and a 409 can open
+the newer version. An error with neither markup nor one of these headers, or the next one, shows a
+general message.
+
+### A brief message
+
+```
+Nav-Message: success Invitation%20sent
+```
+
+This shows a short text for a few seconds, over whatever the user sees once the response has been applied.
+So it is still there when the same response closes a sheet, opens a screen or replaces the whole app. A
+screen reader reads it aloud. It works on success and on an error.
+
+First comes a tone, `accent`, `secondary`, `success`, `warning` or `danger`, and one space. Both can
+be left out. The text is UTF-8 and percent-encoded, as `encodeURIComponent` does it, since a
+header can't carry every character by itself. The TypeScript server encodes it.
+
+It is for what the user may miss without harm. What they have to act on belongs on a screen, such as an
+`error` on the field it is about. Like the other `Nav-` headers, it counts in the answer to a control,
+not in one that only loads a screen.
 
 ### Back
 
@@ -393,23 +565,38 @@ sees them.
 HTTP redirects work as in a browser, but only within the app's own origin. A screen's URL is
 the last one in the chain. After anything but a `get`, use 303, which always becomes a `get`.
 
+### Opening an address
+
+Every screen has a URL, so an address can open one directly: in a browser, from a link to the server's domain that iOS or
+Android gives to the installed app, or from a notification. [Links](https://github.com/mtwichel/hyper_native/blob/main/docs/links.md) says how to set that up.
+
+- The address of a tab selects that tab. Any other screen is pushed in the tab whose `href` is the closest one
+  above it, or else in the tab that is showing, which is the first one when the app has just opened.
+- The screen can name another tab: `<screen title="Receipt" tab="orders">`. That moves it there when it arrives.
+  It counts only for a screen that was opened by its address, and not for one that the user got to by themselves.
+- In an app that is already running it goes on top of what the tab shows, a sheet included, so nothing is lost. A
+  screen that is already on top is fetched again instead.
+- The address of a sheet opens as an ordinary screen, and `close="sheet"` then closes that screen.
+- **The server decides who may see it.** An answer other than a 401 is shown, also to someone who is signed out,
+  so a public address such as `/sign-up` just works. After a 401 with an `<app>`, the address waits, and opens once an
+  `<app>` arrives without an error, which is what signing in answers. It also waits if the app is ended meanwhile.
+- An address that has been shown is done. After signing in at `/sign-in` or `/sign-up`, the user therefore gets the first tab, or the
+  `start` of the new `<app>`.
+
 ## In a browser
 
 The web client follows the same rules, and adds what people expect of a web page.
 
 **Every screen has its own address**, the same one that its markup has. A server that has a web client
 answers a request that accepts `text/html` with the page, whatever the address, and the page then asks for
-the `<app>` and the screen. Both answers need `Vary: Accept`. Opening an address selects the tab
-that starts there. Any other screen is pushed in the tab whose `href` is the closest one above it, or
-else in the first tab. The address of a sheet opens as an ordinary screen, and
-`close="sheet"` then closes that screen. If the `<app>` came with a 401, the address waits until the user has signed in.
+the `<app>` and the screen. Both answers need `Vary: Accept`. The rest is as for [any address](#opening-an-address).
 
 **Anything that opens a screen is a link**, so it can be opened in a new tab or copied. This is one more
 reason why a `get` must never change anything.
 
 **The browser's back button closes** what was opened last: a screen, a sheet, or a change of tab. The
 forward button opens it again. The app's own back button and the browser's do the same. A screen that the server closed with
-`Nav-Close`, such as a form that was sent, is skipped both ways.
+`Nav-Close`, such as a form that was sent, is skipped both ways. So is everything from before the user signed in or out.
 
 **Reloading the page is the refresh.** The user returns to the same place, with what they had
 typed, as in [Reopening](#reopening). That lasts until they close the browser's tab.
@@ -453,6 +640,8 @@ POST /sign-out  ->  200, Set-Cookie: session=; Max-Age=0,        <app href="/sig
 A session can also end by itself. Answer **401 with an `<app>`** that leads to signing in,
 whatever was asked for: the shell, a screen or a change. The client then also forgets the
 stacks it had saved. If several requests get that answer at once, only the first one counts.
+
+To sign in on a service's own page, use [`open="auth"`](#signing-in-on-a-page).
 
 To sign in with a service's own library, register a component for it. It runs the library's
 sign-in, and then its control, such as `post="/session"`. That request carries the new token, and the
@@ -500,8 +689,9 @@ With no such header nothing is stored: the client never guesses. Fragments are n
 neither is any answer to a change.
 
 A copy belongs to its URL, which after a redirect is the last one. The shell and screens are
-stored apart, so one URL can have both. An app update that changes `Hyper-Catalogs` empties the
-cache, since the server may now answer differently.
+stored apart, so one URL can have both. The whole cache is emptied when `Hyper-Catalogs`, the app's
+version or build, the time zone or the languages change, also while the app runs, since the server may
+now answer differently.
 
 ### When a copy is shown
 
@@ -615,7 +805,7 @@ In a browser, neither the web client nor the Flutter one keeps copies. Both alwa
 Built-in components and registered ones are the same thing: a tag, and a native view
 registered for it. The `core` catalog has these.
 
-- **Layout**: `column` `row` `card` `list` `section` `spacer` `divider`
+- **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
 - **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
@@ -677,6 +867,22 @@ all that follows it go below the words. With no icon and no picture, there is on
 </empty>
 ```
 
+An `item` draws its `title`, `subtitle`, `detail` and `icon`, and what is in its two slots: `<leading>`, in
+front, and `<trailing>`, at the end. Any element can be in them, also a registered one, and
+[a control there](#controls-inside-controls) gets its own taps.
+
+```xml
+<item title="Zoe" subtitle="Wants to follow you" get="/people/zoe">
+  <leading><image src="/zoe.jpg"/></leading>
+  <trailing><button label="Accept" post="/requests/zoe"/></trailing>
+</item>
+```
+
+A slot takes only the room it needs. An `image` in one is 40 wide, and the label of a `toggle`, `picker` or
+`stepper` is only read aloud, since the row says what it is for. Titles line up with those of rows with an
+`icon` as long as `<leading>` is no wider than one. Other children of an `item` are ignored, with a warning
+in the log of a debug build. A client from before the slots ignores these too.
+
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen
 reader's menu. If an action
@@ -705,6 +911,10 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | `Accept` | `application/vnd.hyper+xml` |
 | `Hyper-Request` | `app`, `screen`, `fragment` or `upload` |
 | `Hyper-Platform` | `ios`, `android` or `web`: the system, whichever client runs on it |
+| `Hyper-Client` | `ios; version="2.1.0"; build="45"; push`: the system again, the app's own version, and whether it can have notifications |
+| `Hyper-Time-Zone` | `Europe/Paris` |
+| `Accept-Language` | `fr-CA, en;q=0.9`: the user's languages, best first |
+| `Hyper-Push-Token` | What the app registered for notifications, in every request but a `get` |
 | `Hyper-Catalogs` | `core/1, coffee/1` |
 | `If-None-Match` | The `ETag` of the client's copy, if it has one |
 | `Cookie` | What the server set earlier |
@@ -713,10 +923,76 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 One response should work everywhere. A server that wants to tailor one reads these, and
 must then list what it read in `Vary`.
 
+A client leaves out what it doesn't know, and an app from before a header existed never sends it. So
+treat a missing or odd value as unknown, never as an error. The TypeScript server gives handlers and
+`auth.user` a typed `device`, where such a value is undefined:
+
+```tsx
+app.get("/visits", ({ device }) => {
+  const format = new Intl.DateTimeFormat(device.languages, { timeStyle: "short", timeZone: device.timeZone });
+  return <VisitsScreen times={visits.map((visit) => format.format(visit.at))} />;
+});
+```
+
+A web page has no version of its own, unless the app passes one to `mount`.
+
+### Making people update
+
+Answer an app that is too old with another shell. It has nowhere else to go, and the link
+opens the store:
+
+```tsx
+const oldest: Record<string, number> = { ios: 40, android: 38 };
+/** False for an app that doesn't say, so that a mistake here locks nobody out. */
+const isTooOld = ({ platform = "", build }: Device) => Number(build) < oldest[platform];
+
+app.public.get("/", ({ device, user }) =>
+  isTooOld(device) ? <app href="/update" /> : user ? <Shell user={user} /> : reply(<app href="/sign-in" />, { status: 401 }));
+app.public.get("/update", ({ device }) => (
+  <screen title="Time to update">
+    <empty title="This version no longer works" message="The new one is in the store." icon="info" />
+    <button label="Update" style="primary" open="browser"
+      get={device.platform === "ios" ? "https://apps.apple.com/app/id123" : "https://play.google.com/store/apps/details?id=com.example.shop"} />
+  </screen>
+));
+```
+
+This reaches an app when it opens. To stop one that is already open, give the same `<app>` as the answer to
+anything else it asks for. Give this shell no `cache`, so that the updated app starts afresh.
+
+## Notifications
+
+The server sends notifications itself, through a push service such as Apple's or Firebase's. The protocol has
+only what surrounds that: when to ask, where the token goes, and what a tap opens. A
+[guide](https://github.com/mtwichel/hyper_native/blob/main/docs/push.md) shows one complete setup.
+
+The shell says where tokens go: `<app push="/devices">`. The app that embeds the client has a function that returns
+the device's token, and that may ask the user only when the client says so. Without either, nothing here happens.
+
+- **The server decides when to ask**, with a control, `<button label="Notify me" ask="push"/>`, or with the
+  header `Hyper-Ask: push` on the answer to a control. `confirm` works too, to explain it first. The system asks only once, ever, so ask when the reason is
+  clear, never at the start.
+- After asking, the client posts `token=…&permission=granted` to that path as a form, or `permission=denied`. The answer is
+  used like that of any control, so it can change the button. It can't ask again.
+- Without asking, the client posts the same whenever a shell arrives, the app returns, or the push service has a new token, but only if
+  this shell's server doesn't have that token yet. When the user has turned notifications off, it posts the old `token` with
+  `permission=denied`. The answer to these is ignored, and a request that failed is sent again the next time.
+- **Signing out**: every request but a `get` carries the registered token as `Hyper-Push-Token`, so the handler
+  knows which device to forget. When a shell without `push` arrives, the client forgets it as well, and after the next one with `push`
+  it registers again, for whoever is signed in then.
+- **A tap** opens the path in the notification as [an address](#opening-an-address), so it is safe with any path, works
+  when the app was closed, and waits until the user has signed in.
+
+A token only says where to send. Never take it as proof of who someone is. An app that can't have notifications has no
+`push` in `Hyper-Client`: don't show it the button.
+
 ## Security
 
 - Requests go only to the app's own origin. Any other URL opens only with
-  `open="browser"`. Images may come from anywhere, and files may go where an `<upload>` says.
+  `open="browser"`, and only with a scheme that [the app allows](#leaving-the-app). Images may come from
+  anywhere, and files may go where an `<upload>` says.
+- Any app or page can make a link, so a link from outside opens only if its scheme, host and port are the
+  server's own, and it has no user name in it. What it opens is a `get`, which must never change anything.
 - Cookies are kept in the app's private storage, not in the system's keychain. A token is never
   stored: the app's function gives it for each request.
 - Images are loaded apart from all this, and the client adds no cookie or token to them. See below.
@@ -753,5 +1029,5 @@ can see the picture until then, so keep it out of logs, and answer with `Cache-C
 - Every action costs a round trip.
 - After reopening, lists start at their top. Only the Compose client also tries to keep the
   scroll position.
-- Not designed yet: deep links from outside the app, except on the web, animation hints, server push
+- Not designed yet: animation hints, updates that the server sends to an open screen
   and changes made offline.

@@ -8,6 +8,8 @@ struct SavedApp: Codable {
     var title: String
     /// By field key.
     var input: [String: String]
+    /// Missing in what an earlier version saved, as is `SavedApp.link`.
+    var isLinked: Bool?
   }
 
   final class Layer: Codable {
@@ -22,11 +24,13 @@ struct SavedApp: Codable {
     init(_ layer: HyperNative.Layer, tab: String?, input: (HyperNative.Screen) -> [String: String]) {
       self.tab = tab
       isCover = layer.style == .cover
-      screens = layer.screens.map { Screen(url: $0.url, title: $0.title, input: input($0)) }
+      screens = layer.screens.map { Screen(url: $0.url, title: $0.title, input: input($0), isLinked: $0.isLinked) }
       presented = layer.presented.map { Layer($0, tab: nil, input: input) }
     }
   }
 
   var tab: String
   var layers: [Layer]
+  /// One that waits until the user has signed in.
+  var link: URL?
 }

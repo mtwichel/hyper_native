@@ -16,8 +16,8 @@ class FormTest {
     private lateinit var app: HyperApp
 
     /** An app with one screen. */
-    private fun test(screen: String, block: suspend CoroutineScope.() -> Unit) = runBlocking {
-        server.on("GET /", "<app href=\"/form\"/>")
+    private fun test(screen: String, shell: String = "<app href=\"/form\"/>", block: suspend CoroutineScope.() -> Unit) = runBlocking {
+        server.on("GET /", shell)
         server.on("GET /form", screen)
         app = HyperApp(
             home = URI("http://shop.test/"), transport = server,
@@ -145,6 +145,31 @@ class FormTest {
         assertEquals("Sure?", question)
         agree()
         assertEquals("Edit", visible.title)
+    }
+
+    @Test fun aLinkAsksIfItClosesAFormAndNotIfItOpensOnTop() = testGuarded {
+        app.enter("y", named("a"), visible)
+        app.openLink("/more")!!.join()
+        assertEquals("More" to null, visible.title to question)
+        val before = server.requests.size
+        app.openLink("/form")!!.join()
+        assertEquals("More" to "Discard changes?", visible.title to question)
+        assertEquals(before, server.requests.size)
+        agree()
+        assertEquals("Home", visible.title)
+        assertEquals(listOf("GET /form"), server.requests.drop(before))
+    }
+
+    @Test fun anotherTabAndWhatTheServerOpensLoseNothingAndAskNothing() = test("""<screen title="Form"><form guard="Sure?"><text-field name="a"/></form></screen>""", """<app><tab id="form" href="/form"/><tab id="more" href="/more"/></app>""") {
+        server.on("GET /more", "<screen title=\"More\"/>")
+        app.enter("y", named("a"), visible)
+        app.select("more").join()
+        assertEquals("More" to null, visible.title to question)
+        app.select("form").join()
+        assertEquals("y", app.value(named("a"), visible))
+        server.on("POST /go", "", status = 204, headers = mapOf("nav-open" to "sheet /more"))
+        app.perform(Element.parse("<button post=\"/go\"/>".toByteArray()), visible)
+        assertEquals("More" to null, visible.title to question)
     }
 
     @Test fun nothingIsAskedIfNothingWasChangedOrWithoutAGuard() = testGuarded {

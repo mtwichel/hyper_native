@@ -142,6 +142,7 @@ void main() {
     http.listen((request) async {
       got.addAll([request.method, await utf8.decodeStream(request)]);
       got.addAll([request.headers.value('cookie'), request.headers.value('authorization')]);
+      request.headers.forEach((name, _) => name.startsWith('hyper-') ? got.add(name) : null);
       request.response.statusCode = 201;
       await request.response.close();
     });

@@ -51,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
 import dev.hypernative.core.Layer
 import dev.hypernative.core.Screen
+import dev.hypernative.core.question
+import dev.hypernative.core.drawn
+import dev.hypernative.core.holdsList
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +61,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
     val session = LocalSession.current
     val app = session.app
     val content = screen.content
-    val items = content?.children.orEmpty().filter { it.tag == "toolbar" }.flatMap { it.children }
+    val items = content?.children.orEmpty().filter { it.tag == "toolbar" }.flatMap { it.children }.drawn()
     fun placed(vararg placements: String) = items.filter { (it["placement"] ?: "primary") in placements }
 
     val isLarge = content?.get("title-display") == "large"
@@ -98,6 +101,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             screen.errorMessage = null
         }
     }
+    AppMessage(app, screen, snackbar)
 
     // One main action floats, as Android's own apps have it. Anything more needs a bar.
     val bottom = placed("bottom")
@@ -131,7 +135,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar) { MessageView(it) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             screen.outdatedSince?.let { OutdatedNotice(it) }
@@ -149,13 +153,15 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
     }
 
     screen.confirming?.let { element ->
+        val question = element.question ?: return@let
         AlertDialog(
             onDismissRequest = { screen.confirming = null },
-            title = { Text(element["confirm"].orEmpty()) },
+            title = { Text(question.title) },
+            text = question.message?.let { { Text(it) } },
             confirmButton = {
                 TextButton(onClick = { app.confirm(element, screen) }) {
                     val isDestructive = element["role"] == "destructive"
-                    Text(element["label"] ?: "OK", color = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified)
+                    Text(question.button, color = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified)
                 }
             },
             dismissButton = { TextButton(onClick = { screen.confirming = null }) { Text("Cancel") } },
@@ -180,17 +186,22 @@ private fun OutdatedNotice(since: Long) {
 
 @Composable
 private fun ScreenBody(content: Element, screen: Screen, bottomSpace: Dp) {
-    val body = content.children.filter { it.tag != "toolbar" && it.tag != "search" }
-    // Lists scroll by themselves, and an empty state is centered.
+    val body = content.children
+    val drawn = body.drawn()
+    // An empty state is centered.
     fun fills(element: Element): Boolean =
-        element.tag == "list" || element.tag == "empty" || (element.tag == "form" && element.children.any(::fills))
+        element.tag == "empty" || (element.tag in setOf("form", "slot") && element.children.any(::fills))
 
     CompositionLocalProvider(LocalBottomSpace provides bottomSpace) {
-        if (body.any(::fills)) {
+        if (body.any { it.holdsList }) {
+            ListView(body, screen)
+        } else if (drawn.size == 1 && fills(drawn[0])) {
             Box(Modifier.fillMaxSize()) { Elements(body, screen) }
         } else {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomSpace),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomSpace)
+                    // As beside a list, which an empty state often stands in for.
+                    .padding(horizontal = if (drawn.any(::fills)) 16.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { Elements(body, screen) }
         }

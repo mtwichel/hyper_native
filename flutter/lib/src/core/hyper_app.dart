@@ -4,11 +4,15 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'control.dart';
+import 'device.dart';
 import 'element.dart';
 import 'files.dart';
+import 'links.dart';
+import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
 import 'screen_cache.dart';
+import 'sign_in.dart';
 import 'swap.dart';
 import 'transport.dart';
 import 'uploads.dart';
@@ -23,6 +27,12 @@ const _outages = {500, 502, 503, 504};
 /// [isRejected] is true after a 401. Then get a new one, even if the old one looks valid.
 typedef BearerToken = FutureOr<String?> Function(bool isRejected);
 
+/// Returns the token that the server needs to send this device a notification, or null without the user's
+/// permission.
+///
+/// Only when [mayAsk] is true may it ask the user for that.
+typedef PushToken = FutureOr<String?> Function(bool mayAsk);
+
 /// The whole app: its shell, every live screen, and the rules in docs/protocol.md for what a
 /// response does to them.
 ///
@@ -35,11 +45,18 @@ class HyperApp extends ChangeNotifier {
     required List<String> catalogs,
     this.platform = 'android',
     this.openExternally,
+    this.share,
+    this.copy,
+    this.signIn,
+    Set<String> schemes = const {},
     this.token,
+    this.push,
     required this._cache,
     this.patience = const Duration(seconds: 5),
     this.uploader = uploadFile,
-  }) : _catalogs = catalogs.join(', ');
+    this._device = _noDevice,
+  }) : _catalogs = catalogs.join(', '),
+       _schemes = Schemes(schemes);
 
   /// Sends files to a storage service.
   final Uploader uploader;
@@ -53,9 +70,25 @@ class HyperApp extends ChangeNotifier {
   /// Maps each input's tag to the value it has when the server gave none.
   final Map<String, String Function(Element)> inputs;
   final String platform;
-  final void Function(Uri)? openExternally;
+
+  /// Returns what to tell the user if it didn't work.
+  final Future<Message?> Function(Uri)? openExternally;
+
+  /// False if there is no share sheet here.
+  final Future<bool> Function(String text)? share;
+
+  /// False if it didn't work.
+  final Future<bool> Function(String text)? copy;
+
+  /// Opens a page for signing in. Without an address, waits for the one that [save] told about.
+  final Future<SignInResult> Function(Uri? page)? signIn;
+  SignIn? _signingIn;
+  final Schemes _schemes;
   final BearerToken? token;
+  final PushToken? push;
   final String _catalogs;
+  final Device Function() _device;
+  static Device _noDevice() => const Device();
   final ScreenCache _cache;
 
   /// How long to wait for the server before a copy is shown instead.
@@ -72,6 +105,10 @@ class HyperApp extends ChangeNotifier {
   /// Where [single] started.
   Uri? _singleUrl;
 
+  /// Where this shell takes the token for notifications, and the one it has.
+  Uri? _pushUrl;
+  String? _pushToken;
+
   List<AppTab> tabs = const [];
 
   /// Set instead of [tabs] by an app that has none.
@@ -79,7 +116,13 @@ class HyperApp extends ChangeNotifier {
   String? shellError;
   String selectedTab = '';
 
+  /// The latest thing to tell the user briefly.
+  Message? message;
+
   String? _saved;
+
+  /// An address to open, until the server has answered it with something else than a way to sign in.
+  ({Uri url, bool isRefused})? _link;
   final Map<int, Timer> _delays = {};
   final Map<int, int> _changes = {};
   bool _isDisposed = false;
@@ -119,13 +162,27 @@ class HyperApp extends ChangeNotifier {
   Layer? _layerOf(Screen screen) =>
       _baseLayers.expand((layer) => layer.stack).where((layer) => layer.screens.contains(screen)).firstOrNull;
 
+  void _say(Message? message) {
+    if (message != null) _navigate(() => this.message = message);
+  }
+
+  /// The message has been on screen long enough.
+  void finish(Message message) {
+    if (this.message == message) this.message = null;
+  }
+
   // Loading
 
   /// Pass what [save] returned before the system ended the app, to return to the same place.
   Future<void> start({String? restoring}) async {
     _saved = restoring ?? _saved;
+    if (_link == null) {
+      if (_readSaved()?['link'] case final String link) {
+        if (_address(link) case final url?) _link = (url: url, isRefused: false);
+      }
+    }
     _navigate(() => shellError = null);
-    await _cache.open(_catalogs);
+    await _cache.open(_reader);
     final found = await _copy('app', home);
     final use = found?.copy.use(_cache.now());
     if (found != null && (use == Use.fresh || use == Use.whileRevalidating) && _showShell(found)) {
@@ -171,7 +228,8 @@ class HyperApp extends ChangeNotifier {
         if (isCopy()) return await _update(root, response.url);
       }
       // With an error, it is not the app that was saved, but a way to sign in.
-      _build(root, response.url, restoring: response.status < 400 ? _readSaved() : null);
+      final isSignedOut = response.status >= 400;
+      _build(root, response.url, restoring: isSignedOut ? null : _readSaved(), isSignedOut: isSignedOut);
       await _settle();
     } on Exception catch (error) {
       if (!isCopy() && _baseLayers.isNotEmpty) return;
@@ -217,7 +275,7 @@ class HyperApp extends ChangeNotifier {
   Future<void> _replace(Element shell, Response response) async {
     // Someone else may be signed in now.
     _cache.clear();
-    _build(shell, response.url);
+    _build(shell, response.url, isSignedOut: response.status >= 400);
     _isReplaced = true;
     try {
       await _settle();
@@ -226,7 +284,9 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
-  void _build(Element shell, Uri base, {_Json? restoring}) {
+  void _build(Element shell, Uri base, {_Json? restoring, bool isSignedOut = false}) {
+    // Also when the shell is only a way to sign in. That is where it began.
+    final waiting = _readSaved();
     _saved = null;
     _shellVersion++;
     Layer layer(Uri url, {String? tab, String? title}) {
@@ -246,7 +306,18 @@ class HyperApp extends ChangeNotifier {
       final ids = [for (final tab in tabs) tab.id];
       final old = restoring?['tab'];
       selectedTab = ids.contains(old) ? '$old' : ids.firstOrNull ?? '';
+      if (_link case (:final url, :final isRefused)) {
+        // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
+        if (!isSignedOut || !isRefused) _follow(url);
+      } else if (restoring == null) {
+        if (_resolve(shell['start'], base) case final start?) _follow(start);
+      }
     });
+    _pushUrl = _resolve(shell['push'], base);
+    _pushToken = null;
+    refreshPush();
+    final signIn = SignIn.restored(_resolve(waiting?['callback'] as String?, home), waiting?['state']);
+    if (signIn != null) unawaited(_signIn(signIn));
   }
 
   List<(String, Uri, Element)> _tabsIn(Element shell, Uri base) {
@@ -279,13 +350,110 @@ class HyperApp extends ChangeNotifier {
         if (!tabs.any((tab) => tab.id == selectedTab)) selectedTab = tabs.firstOrNull?.id ?? '';
       });
     }
+    final push = _resolve(shell['push'], base);
+    if (push != _pushUrl) {
+      _pushUrl = push;
+      _pushToken = null;
+      refreshPush();
+    }
     await _settle();
+  }
+
+  // Links
+
+  /// Opens a link from outside the app. False if it leads to another server.
+  Future<bool> openLink(String text) async {
+    final url = _address(text);
+    if (url == null) {
+      _log('Not a link to this server: $text');
+      return false;
+    }
+    // If there is nothing yet, it opens with the shell.
+    if (_baseLayers.isEmpty) {
+      _link = (url: url, isRefused: false);
+      return true;
+    }
+    final closing = switch (_placeOf(url)) {
+      (:final layer, isRoot: true, tab: _) => _screensIn(layer).sublist(1),
+      _ => const <Screen>[],
+    };
+    await _askToLeave(closing, () {
+      _link = (url: url, isRefused: false);
+      _navigate(() => _follow(url));
+      // Also if it was there already, since something may have happened to it.
+      if (_link != null) visibleScreen?.isStale = true;
+    });
+    return true;
+  }
+
+  /// An address on this server, written as the app's own are. Null for any other, however much it looks like one.
+  Uri? _address(String text) {
+    final url = _absolute(text, home);
+    final isHere = url != null && url.hasSameOrigin(home) && !url.authority.contains('@');
+    return isHere ? Uri.parse('${home.origin}${url.screen}') : null;
+  }
+
+  /// Shows the screen at an address: in the tab that starts there, or on top of the closest one.
+  void _follow(Uri url) {
+    final place = _placeOf(url);
+    if (place == null) {
+      _link = null;
+      return;
+    }
+    final (:tab, :layer, :isRoot) = place;
+    if (tab != null) selectedTab = tab.id;
+    if (isRoot) {
+      layer
+        ..path = const []
+        ..presented = null;
+    } else if (layer.top.visibleScreen.url.screen != url.screen) {
+      layer.top.path = [...layer.top.path, Screen(url)..isLinked = true];
+    }
+  }
+
+  /// Where a link opens, and whether that is the first screen there. Null for the app itself.
+  ({AppTab? tab, Layer layer, bool isRoot})? _placeOf(Uri url) {
+    if (url.screen == home.screen) return null;
+    int closeness(AppTab tab) {
+      if (tab.url.screen == url.screen) return 1 << 30;
+      final folder = tab.url.path.endsWith('/') ? tab.url.path : '${tab.url.path}/';
+      return url.path.startsWith(folder) ? folder.length : 0;
+    }
+
+    var tab = tabs.where((tab) => tab.id == selectedTab).firstOrNull;
+    for (final each in tabs) {
+      if (closeness(each) > (tab == null ? 0 : closeness(tab))) tab = each;
+    }
+    final layer = single ?? tab?.layer;
+    if (layer == null) return null;
+    return (tab: tab, layer: layer, isRoot: (tab?.url ?? layer.root.url).screen == url.screen);
+  }
+
+  /// Moves a screen that was opened by its address to the tab that the server says it belongs to.
+  void _move(Screen screen, String? id) {
+    final tab = tabs.where((tab) => tab.id == id).firstOrNull;
+    final layer = _layerOf(screen);
+    if (tab == null || layer == null) return;
+    if (!layer.path.contains(screen) || tab.layer.stack.contains(layer)) return;
+    final isVisible = identical(screen, visibleScreen);
+    _navigate(() {
+      layer.path = [
+        for (final each in layer.path)
+          if (each != screen) each,
+      ];
+      tab.layer.top.path = [...tab.layer.top.path, screen];
+      if (isVisible) selectedTab = tab.id;
+    });
   }
 
   // Copies
 
+  /// Everything the server may have made an answer for. A copy for another is not shown.
+  String get _reader => [_catalogs, ..._device().headers(platform, canPush: push != null).values].join('\n');
+
   /// What the cache has, unless the user it was for has gone.
   Future<Found?> _copy(String kind, Uri url) async {
+    _cache.keepFor(_reader);
     if (!_cache.contains(kind, url)) return null;
     if (_cache.hasToken && await _isTokenGone()) {
       _cache.clear();
@@ -326,6 +494,8 @@ class HyperApp extends ChangeNotifier {
   /// Pass how long the app was in the background. After a while, other people and devices have
   /// changed things that no response told this app about.
   Future<void> comeBack({required Duration after}) async {
+    // The user may have been in the settings.
+    refreshPush();
     if (after >= const Duration(minutes: 1)) {
       _expiry = ++_changeCount;
       for (final screen in _liveScreens) {
@@ -341,13 +511,17 @@ class HyperApp extends ChangeNotifier {
   Future<void> load(Screen screen) async {
     final load = ++screen.latestLoad;
     if (screen.content == null) screen.update(() => screen.phase = Phase.loading);
+    final isLink = _link?.url.screen == screen.url.screen;
 
     // A copy is only for a screen with nothing to show. For others, its ETag may save a download.
     final found = await _copy('screen', screen.url);
     if (load != screen.latestLoad) return;
     final use = found?.copy.use(_cache.now());
     if (found != null && screen.content == null && (use == Use.fresh || use == Use.whileRevalidating)) {
-      if (_displayCopy(found, screen) && use == Use.fresh) return _finish(screen);
+      if (_displayCopy(found, screen) && use == Use.fresh) {
+        if (isLink) _link = null;
+        return _finish(screen);
+      }
     }
     final cover = _afterPatience(found, () {
       if (load == screen.latestLoad && screen.content == null) _displayOutdated(found, screen);
@@ -357,6 +531,7 @@ class HyperApp extends ChangeNotifier {
     try {
       final response = await _send('GET', screen.url, kind: 'screen', etag: found?.copy.etag);
       if (load != screen.latestLoad) return;
+      if (isLink && response.status != 401 && !_outages.contains(response.status)) _link = null;
       if (response.status == 304 && found != null) {
         final copy = _cache.confirm(found.copy, response, since: since);
         final origin = ScreenOrigin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag);
@@ -374,7 +549,9 @@ class HyperApp extends ChangeNotifier {
         throw _Outage();
       }
       final root = _document(response);
-      if (root.tag == 'app' && !_isReplaced) {
+      final isRefused = isLink && root.tag == 'app' && response.status == 401;
+      if (isRefused) _link = (url: screen.url, isRefused: true);
+      if (root.tag == 'app' && (isRefused || !_isReplaced)) {
         // An older screen may still be loading when the user has already signed in again.
         if (_layerOf(screen) != null) await _replace(root, response);
         return;
@@ -462,6 +639,7 @@ class HyperApp extends ChangeNotifier {
   /// [isLoad] keeps what the user has typed.
   void _display(Element root, Screen screen, ScreenOrigin origin, int start, {required bool isLoad}) {
     final old = screen.content;
+    if (isLoad && screen.isLinked && old == null) _move(screen, root['tab']);
     final Map<String, String> byKey;
     if (old == null) {
       byKey = screen.restoredInput;
@@ -514,12 +692,19 @@ class HyperApp extends ChangeNotifier {
       'cover': layer.style == LayerStyle.cover,
       'screens': [
         for (final screen in layer.screens)
-          {'url': '${screen.url}', 'title': screen.title, 'input': _unsent(screen)},
+          {
+            'url': '${screen.url}',
+            'title': screen.title,
+            'input': _unsent(screen),
+            'linked': screen.isLinked,
+          },
       ],
       if (layer.presented case final presented?) 'presented': saved(presented, null),
     };
     return jsonEncode({
       'tab': selectedTab,
+      if (_signingIn case SignIn(:final callback, :final state)) ...{'callback': '$callback', 'state': state},
+      'link': ?_link?.url.toString(),
       'layers': [
         if (single case final layer?)
           saved(layer, null)
@@ -572,14 +757,16 @@ class HyperApp extends ChangeNotifier {
   Screen? _restoreScreen(_Json old) {
     final url = _resolve('${old['url']}', home);
     if (url == null) return null;
-    return Screen(url, loadingTitle: '${old['title'] ?? ''}')..restoredInput = _strings(old['input']);
+    return Screen(url, loadingTitle: '${old['title'] ?? ''}')
+      ..restoredInput = _strings(old['input'])
+      ..isLinked = old['linked'] == true;
   }
 
   // What the user does
 
-  /// Runs a control, asking its `confirm` question first.
+  /// Runs a control, asking its question first.
   Future<void> tap(Element element, Screen screen) async {
-    if (element['confirm'] != null) {
+    if (element.question != null) {
       screen.update(() => screen.confirming = element);
     } else {
       await perform(element, screen);
@@ -675,14 +862,14 @@ class HyperApp extends ChangeNotifier {
   }
 
   /// For native gestures: swiping back, or the back button.
-  Future<void> setPath(List<Screen> path, Layer layer) => _leave([
+  Future<void> setPath(List<Screen> path, Layer layer) => _askToLeave([
     for (final screen in layer.path)
       if (!path.contains(screen)) screen,
   ], () => _navigate(() => layer.path = path));
 
   /// For native gestures: swiping a sheet down.
   Future<void> dismiss({required Layer over}) =>
-      _leave(_screensIn(over.presented), () => _navigate(() => over.presented = null));
+      _askToLeave(_screensIn(over.presented), () => _navigate(() => over.presented = null));
 
   // Unsaved changes
 
@@ -708,7 +895,7 @@ class HyperApp extends ChangeNotifier {
   }
 
   /// Closes screens for the user, who is asked first if that loses anything.
-  Future<void> _leave(List<Screen> closing, VoidCallback go) async {
+  Future<void> _askToLeave(List<Screen> closing, VoidCallback go) async {
     final question = guardQuestion(closing);
     final screen = visibleScreen;
     if (question == null || screen == null) {
@@ -758,9 +945,13 @@ class HyperApp extends ChangeNotifier {
     }
     if (element.close case final scope?) {
       // Someone who has just answered its own question is not asked another.
-      final closing = element['confirm'] == null ? _closedBy(scope, screen) : const <Screen>[];
-      return _leave(closing, () => _close(scope, screen));
+      final closing = element.question == null ? _closedBy(scope, screen) : const <Screen>[];
+      return _askToLeave(closing, () => _close(scope, screen));
     }
+    if (element.share ?? element.copy case final text?) {
+      return _handOver(text, isShared: element.share != null);
+    }
+    if (element.asksForPush) return _askForPush(element, screen);
 
     var control = element;
     // What has the values.
@@ -778,11 +969,8 @@ class HyperApp extends ChangeNotifier {
     if (request == null) return;
     final (method, address) = request;
 
-    if (control.open == OpenStyle.browser) {
-      final url = _absolute(address, screen.url);
-      if (url != null && (url.isScheme('http') || url.isScheme('https'))) openExternally?.call(url);
-      return;
-    }
+    if (control.isSignIn) return _startSignIn(address, control['callback'], screen.url, screen);
+    if (control.open == OpenStyle.browser) return _leave(address, screen.url);
     var url = _resolve(address, screen.url);
     if (url == null) return _log('Not on this server: $address');
 
@@ -849,8 +1037,10 @@ class HyperApp extends ChangeNotifier {
         }
       }
       if (element['submit'] != null && method != 'GET' && response.status < 400) _markSaved(source, sent, screen);
-      if (change == _changes[element.uid]) {
-        await _apply(response, method, start, control, screen, replacesEarlier ? sent : null);
+      if (change != _changes[element.uid]) return;
+      await _apply(response, method, start, control, screen, replacesEarlier ? sent : null);
+      if ((response.headers['hyper-ask'], visibleScreen) case ('push', final screen?)) {
+        await _askForPush(Element.parse(utf8.encode('<button/>')), screen);
       }
     } on Exception catch (error) {
       final message = _describe(error);
@@ -872,6 +1062,64 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
+  // Notifications
+
+  /// Gives the server the token, if it is another one than it has. Never asks the user.
+  void refreshPush() {
+    if (push == null || _pushUrl == null || _isDisposed) return;
+    unawaited(_register(mayAsk: false).then((_) {}, onError: (Object error) => _log('$error')));
+  }
+
+  Future<void> _askForPush(Element element, Screen screen) async {
+    if (screen.busy.contains(element.uid)) return;
+    screen.update(() => screen.busy.add(element.uid));
+    final start = _changeCount;
+    try {
+      final response = await _register(mayAsk: true);
+      if (response != null) await _apply(response, 'POST', start, element, screen, null);
+    } on Exception catch (error) {
+      final message = _describe(error);
+      screen.update(() => screen.errorMessage = message);
+    } finally {
+      screen.update(() => screen.busy.remove(element.uid));
+    }
+  }
+
+  /// Null if there was nothing to tell the server.
+  Future<Response?> _register({required bool mayAsk}) async {
+    final (push, url) = (this.push, _pushUrl);
+    if (push == null || url == null) {
+      _log('Notifications need a push function, and an <app push>.');
+      return null;
+    }
+    final shell = _shellVersion;
+    bool isSame() => shell == _shellVersion && url == _pushUrl;
+    final token = await push(mayAsk);
+    // Someone has signed in or out meanwhile.
+    if (!isSame()) {
+      refreshPush();
+      return null;
+    }
+    final old = _pushToken;
+    if (!mayAsk && token == old) return null;
+    _pushToken = token;
+    var isDone = false;
+    try {
+      final known = token ?? old;
+      final body = RequestBody.form(encodeForm([
+        if (known != null) ('token', known),
+        ('permission', token == null ? 'denied' : 'granted'),
+      ]));
+      final response = await _send('POST', url, kind: 'fragment', body: body);
+      isDone = response.status < 400;
+      if (isDone) _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      return response;
+    } finally {
+      // It is sent again next time.
+      if (!isDone && isSame()) _pushToken = old;
+    }
+  }
+
   /// [sent] is what the inputs held, if a change sent the request.
   Future<void> _apply(
     Response response,
@@ -885,17 +1133,21 @@ class HyperApp extends ChangeNotifier {
     final updates = <Element>[];
     final content = <Element>[];
     Element? newScreen;
+    final message = Message.parse(response.headers['nav-message']);
     var isNothing = false;
     final files = succeeded && sent == null ? <String, PickedFile>{} : _filesOn(screen);
 
     if (response.status == 413 && !_isMarkup(response)) throw _TooLarge();
     if (response.body.isEmpty) {
-      if (!succeeded) throw _HttpException('Status ${response.status}');
+      if (!succeeded && !response.navigates) throw _HttpException('Status ${response.status}');
     } else {
       final root = _document(response);
       switch (root.tag) {
         case 'app':
-          if (response.status != 401 || _layerOf(screen) != null) await _replace(root, response);
+          if (response.status != 401 || _layerOf(screen) != null) {
+            _say(message);
+            await _replace(root, response);
+          }
           return;
         case 'screen':
           newScreen = root;
@@ -952,7 +1204,8 @@ class HyperApp extends ChangeNotifier {
     if (typed != null) _keep(typed, screen);
     screen.update(() => _keepFiles(files, screen));
 
-    // 3. Navigation: close, tab, open.
+    // 3. The message, and navigation: close, tab, open.
+    _say(message);
     if (CloseScope.values.asNameMap()[response.headers['nav-close']] case final scope?) _close(scope, screen);
     if (response.headers['nav-tab'] case final tab? when tabs.any((each) => each.id == tab)) {
       _navigate(() => selectedTab = tab);
@@ -960,7 +1213,13 @@ class HyperApp extends ChangeNotifier {
     if (response.headers['nav-open'] case final header?) {
       final space = header.indexOf(' ');
       final open = OpenStyle.values.asNameMap()[space < 0 ? '' : header.substring(0, space)];
-      final url = _resolve(header.substring(space + 1), response.url);
+      final address = header.substring(space + 1);
+      if (header.split(' ') case ['auth', final callback, ...final page] when page.isNotEmpty) {
+        _startSignIn(page.join(' '), callback, response.url, screen);
+      }
+      // It can take a moment to see whether that worked.
+      if (open == OpenStyle.browser) unawaited(_leave(address, response.url));
+      final url = _resolve(address, response.url);
       final from = visibleScreen;
       if (open != null && url != null && from != null) await _open(url, open, from);
     }
@@ -992,7 +1251,62 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
+  // Signing in
+
+  void _startSignIn(String address, String? callback, Uri base, Screen screen) {
+    final page = _schemes.resolve(address, base);
+    final signIn = SignIn.of(page, _resolve(callback, base));
+    if (signIn != null) {
+      unawaited(_signIn(signIn, page: page, screen: screen));
+    } else {
+      _log('Signing in needs a web address with a state, and a callback on this server: $address');
+    }
+  }
+
+  /// [page] is null if it is open already, from before this app started.
+  Future<void> _signIn(SignIn started, {Uri? page, Screen? screen}) async {
+    _signingIn = started;
+    final result = await signIn?.call(page) ?? const SignInFailed();
+    // Only the latest one counts, and only once.
+    if (_isDisposed || !identical(_signingIn, started)) return;
+    _signingIn = null;
+    if (result is SignInFailed) {
+      return _say(Message("Couldn't open the page to sign in.", tone: MessageTone.danger));
+    }
+    final url = started.answer(result);
+    if (url == null) {
+      // Someone else's link, which could sign this user in to their account.
+      return _say(Message("Signing in didn't work. Please try again.", tone: MessageTone.danger));
+    }
+    final from = screen != null && _layerOf(screen) != null ? screen : visibleScreen;
+    if (from == null) return;
+    final start = _changeCount;
+    try {
+      final response = await _send('GET', url, kind: 'fragment');
+      if (response.status < 400) _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      // A GET only because the way back is one. It changes things like a form.
+      await _apply(response, 'POST', start, Element.parse(utf8.encode('<sign-in/>')), from, null);
+    } on Exception catch (error) {
+      // Nobody waits for the answer to that.
+      if (result is SignInCancelled) return;
+      final message = _describe(error);
+      from.update(() => from.errorMessage = message);
+    }
+  }
+
   // Navigation
+
+  Future<void> _handOver(String text, {required bool isShared}) async {
+    if (isShared && (await share?.call(text) ?? false)) return;
+    final isCopied = await copy?.call(text) ?? false;
+    _say(Message(isCopied ? 'Copied' : "Couldn't copy this."));
+  }
+
+  Future<void> _leave(String address, Uri base) async {
+    final url = _schemes.resolve(address, base);
+    if (url != null) return _say(await openExternally?.call(url));
+    if (kDebugMode) _log('Not an allowed scheme: $address');
+  }
 
   Future<void> _open(Uri url, OpenStyle style, Screen from, {String? title}) async {
     if (_place(style, from, url, title: title) case final destination?) await load(destination);
@@ -1049,7 +1363,13 @@ class HyperApp extends ChangeNotifier {
             layer.presented = null;
           }
         case CloseScope.sheet:
-          layer.parent?.presented = null;
+          final linked = layer.path.indexWhere((screen) => screen.isLinked);
+          if (layer.parent case final parent?) {
+            parent.presented = null;
+          } else if (linked >= 0 && linked <= layer.path.indexOf(from)) {
+            // The address of a sheet opens as a screen, and has to close as one.
+            layer.path = layer.path.sublist(0, linked);
+          }
         case CloseScope.root:
           var base = layer;
           while (base.parent != null) {
@@ -1206,6 +1526,9 @@ class HyperApp extends ChangeNotifier {
         'Hyper-Request': kind,
         'Hyper-Platform': platform,
         'Hyper-Catalogs': _catalogs,
+        ..._device().headers(platform, canPush: push != null),
+        if (_pushToken case final token? when method != 'GET' && RegExp(r'^[!-~]+$').hasMatch(token))
+          'Hyper-Push-Token': token,
         'If-None-Match': ?etag,
         'Content-Type': ?body?.type,
       }, body?.text, bytes: body?.bytes, onProgress: body?.onProgress);
@@ -1270,6 +1593,10 @@ class HyperApp extends ChangeNotifier {
 
 /// Input to keep, and the inputs from before an answer.
 typedef _Typed = ({Set<int> uids, Map<String, ({String value, bool isNewer})> values});
+extension on Uri {
+  /// What tells two screens on the same server apart.
+  String get screen => '${path.isEmpty ? '/' : path}${hasQuery ? '?$query' : ''}';
+}
 
 /// The server can't be reached, or can't do its work now.
 class _Outage implements Exception {

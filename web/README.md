@@ -13,8 +13,13 @@ const registry = new Registry("shop/1")
 mount(document.body, { registry });
 ```
 
+Pass `version` and `build` too, if the server should know which page it is talking to.
+
 Bundle that with any bundler, and serve it with `web` from `hyper-native/web`, so that the page and the
 screens share one address.
+
+To open a screen from the page's own code, pass `controller: hyper`, a `new HyperController()`, and call
+`hyper.open("/orders/7")`.
 
 ## Components
 
@@ -49,6 +54,11 @@ If the server gives a component something to do, all of it becomes a link or a b
 `{ handlesTaps: true }` to call `node.perform()` yourself.
 
 `h(tag, attributes, ...children)` makes an HTML element. Text is always only text.
+
+## Links to other apps
+
+`mount(document.body, { registry, schemes: ["mailto", "webcal"] })` lets the server's `open="browser"` use
+these besides `http` and `https`. Schemes that run code, such as `javascript`, are never allowed.
 
 ## Looks
 

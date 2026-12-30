@@ -114,6 +114,15 @@ function finishFlutter() {
   edit("flutter/android/app/src/main/AndroidManifest.xml", "android.permission.INTERNET", (xml) => xml
     .replace(/android:label="[^"]*"/, `android:label="${replacements.__NAME__}"`)
     .replace("    <application", '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application'));
+  edit("flutter/android/app/src/main/AndroidManifest.xml", "android:autoVerify", (xml) => xml
+    .replace("</activity>", `    <!-- Links to the server. Put its host here: see ${repository}/blob/main/docs/links.md -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="localhost"/>
+            </intent-filter>
+        $&`));
   edit("flutter/ios/Runner/Info.plist", `<string>${replacements.__NAME__}</string>`, (xml) => xml
     .replace(/(<key>CFBundleDisplayName<\/key>\s*<string>)[^<]*/, `$1${replacements.__NAME__}`));
   // Flutter makes up an id from the project's name, and it is hard to change after a release.

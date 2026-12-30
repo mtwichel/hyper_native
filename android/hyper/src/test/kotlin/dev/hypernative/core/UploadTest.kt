@@ -140,6 +140,6 @@ class UploadTest {
         answering.join()
         val request = got.toString().lowercase()
         assertTrue(request.startsWith("put /8f2 "))
-        assertFalse("cookie:" in request || "authorization:" in request)
+        assertFalse("cookie:" in request || "authorization:" in request || "hyper-" in request)
     }
 }

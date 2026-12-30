@@ -84,7 +84,7 @@ function escape(text: string): string {
     .replace(/\t/g, "&#9;");
 }
 
-type Open = "push" | "sheet" | "cover" | "replace" | "browser";
+type Open = "push" | "sheet" | "cover" | "replace" | "browser" | "auth";
 type Swap = "outer" | "inner" | "append" | "prepend" | "before" | "after" | "delete" | "none";
 
 /** What any element can carry. */
@@ -99,11 +99,23 @@ export interface Control {
   target?: `#${string}` | "this";
   swap?: Swap;
   trigger?: "tap" | "change" | "appear" | `every ${number}s`;
+  /** Asks first. With a `confirm-title`, this is the smaller text under it. */
   confirm?: string;
+  "confirm-title"?: string;
+  /** The name of the button that goes ahead. By default, the control's own `label`. */
+  "confirm-label"?: string;
   "loading-title"?: string;
   close?: "screen" | "sheet" | "root";
   /** Sends every value of the form around it. */
   include?: "form";
+  /** For `open="auth"`: what to ask this server for when the user is back. */
+  callback?: `/${string}`;
+  /** Text, or an absolute address, for the system's share sheet. Needs no request. */
+  share?: string;
+  /** Text for the clipboard. Needs no request. */
+  copy?: string;
+  /** Asks for permission to show notifications, with no request of its own. See `push` on `<app>`. */
+  ask?: "push";
   children?: Child;
 }
 
@@ -141,7 +153,7 @@ interface TextHints {
 }
 
 type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
-type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
+export type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
 
 export namespace JSX {
   export type Element = Markup;
@@ -153,9 +165,11 @@ export namespace JSX {
 
   /** The core catalog. Add your own components by merging into this interface. */
   export interface IntrinsicElements {
-    app: { href?: string; children?: Child };
+    /** `push` is where the app posts its token for notifications. */
+    app: { href?: string; start?: string; push?: string; children?: Child };
     tab: { id: string; title: string; icon: string; href: string; badge?: string | number };
-    screen: { title?: string; "title-display"?: "large" | "inline"; children?: Child };
+    /** `tab` is the id of the tab that the screen belongs to, when it is opened by its address. */
+    screen: { title?: string; "title-display"?: "large" | "inline"; tab?: string; children?: Child };
     toolbar: { id?: string; children?: Child };
     search: Control & { name: string; placeholder?: string };
     response: { children?: Child };
@@ -167,6 +181,8 @@ export namespace JSX {
     card: Control & { spacing?: number; padding?: number };
     list: Control;
     section: Control & { header?: string; footer?: string };
+    /** A place to fill later. It draws only what is in it. */
+    slot: { id: string; children?: Child };
     spacer: {};
     divider: {};
 
@@ -191,6 +207,9 @@ export namespace JSX {
     avatar: Control & { name: string; src?: string; size?: "small" | "medium" | "large" };
     "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     item: Control & { title: string; subtitle?: string; detail?: string; icon?: string };
+    /** What an `item` has in front, and at its end. */
+    leading: { id?: string; children?: Child };
+    trailing: { id?: string; children?: Child };
     badge: Control & { tone?: Tone };
     chip: Control & { icon?: string; tone?: Tone };
     banner: Control & { tone?: Tone; title?: string; message?: string; icon?: string };

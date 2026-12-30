@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { HyperApp } from "../src/core/app.ts";
+import { HyperElement } from "../src/core/element.ts";
 import { Registry } from "../src/index.ts";
 import { FakeServer } from "./fake-server.ts";
 
@@ -139,6 +140,33 @@ test("nothing is asked if nothing was changed, or without a guard", async () => 
   app.enter("y", named("a"), visible());
   await closeSheet();
   assert.equal(visible().title, "Home");
+});
+
+test("a link asks if it closes a form, and not if it opens on top", async () => {
+  await openGuarded();
+  app.enter("y", named("a"), visible());
+  await app.openLink("/more");
+  assert.deepEqual([visible().title, question()], ["More", undefined]);
+  const before = server.requests.length;
+  await app.openLink("/form");
+  assert.deepEqual([visible().title, question(), server.requests.length], ["More", "Discard changes?", before]);
+  await app.perform(visible().confirming!, visible());
+  assert.equal(visible().title, "Home");
+  assert.deepEqual(server.requests.slice(before), ["GET /form"]);
+});
+
+test("another tab, and what the server opens, lose nothing and ask nothing", async () => {
+  await start('<screen title="Form"><form guard="Sure?"><text-field name="a"/></form></screen>');
+  server.on("GET /", '<app><tab id="form" href="/form"/><tab id="more" href="/more"/></app>').on("GET /more", '<screen title="More"/>');
+  await app.start();
+  app.enter("y", named("a"), visible());
+  await app.select("more");
+  assert.deepEqual([visible().title, question()], ["More", undefined]);
+  await app.select("form");
+  assert.equal(app.value(named("a"), visible()), "y");
+  server.on("POST /go", "", { status: 204, "nav-open": "sheet /more" });
+  await app.perform(HyperElement.parse('<button post="/go"/>'), visible());
+  assert.deepEqual([visible().title, question()], ["More", undefined]);
 });
 
 test("the server closes a guarded form without a question", async () => {

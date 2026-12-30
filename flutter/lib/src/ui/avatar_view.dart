@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/slot.dart';
 import 'image_view.dart';
 import 'list_view.dart';
 import 'registry.dart';
@@ -34,7 +35,7 @@ class AvatarStackView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final people = [
-      for (final child in node.element.children)
+      for (final child in drawn(node.element.children))
         if (child.tag == 'avatar') node.at(child),
     ];
     final max = node.integer('max') ?? 5;

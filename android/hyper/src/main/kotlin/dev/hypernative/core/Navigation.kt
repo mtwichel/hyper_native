@@ -79,6 +79,9 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
     val appeared = mutableSetOf<Int>()
     var latestLoad = 0
 
+    /** Whether it was opened by its address, and so may stand in for a sheet. */
+    var isLinked = false
+
     /** A control waiting for the user to answer its `confirm` question. */
     var confirming by mutableStateOf<Element?>(null)
     var errorMessage by mutableStateOf<String?>(null)

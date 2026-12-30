@@ -10,13 +10,13 @@ final class FormTests {
   var app: HyperApp!
 
   /// An app with one screen.
-  func start(_ screen: String) async {
-    server.on("GET /", "<app href=\"/form\"/>")
+  func start(_ screen: String, shell: String = "<app href=\"/form\"/>") async {
+    server.on("GET /", shell)
     server.on("GET /form", screen)
     app = HyperApp(
       home: URL(string: "http://shop.test/")!, transport: server,
       inputs: ["text-field": { _ in "" }, "toggle": { _ in "false" }, "hidden": { _ in "" }],
-      catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in })
+      catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in true })
     await app.start()
   }
 
@@ -165,6 +165,33 @@ final class FormTests {
     #expect(question == "Sure?")
     try await agree()
     #expect(visible.title == "Edit")
+  }
+
+  @Test func aLinkAsksIfItClosesAFormAndNotIfItOpensOnTop() async throws {
+    try await openGuarded()
+    try enter("y", "a")
+    await app.open(link: "/more")
+    #expect(visible.title == "More" && question == nil)
+    let before = server.requests.count
+    await app.open(link: "/form")
+    #expect(visible.title == "More" && question == "Discard changes?")
+    #expect(server.requests.count == before)
+    try await agree()
+    #expect(visible.title == "Home")
+    #expect(server.requests.dropFirst(before) == ["GET /form"])
+  }
+
+  @Test func anotherTabAndWhatTheServerOpensLoseNothingAndAskNothing() async throws {
+    await start("<screen title=\"Form\"><form guard=\"Sure?\"><text-field name=\"a\"/></form></screen>", shell: "<app><tab id=\"form\" href=\"/form\"/><tab id=\"more\" href=\"/more\"/></app>")
+    server.on("GET /more", "<screen title=\"More\"/>")
+    try enter("y", "a")
+    await app.select(tab: "more").value
+    #expect(visible.title == "More" && question == nil)
+    await app.select(tab: "form").value
+    #expect(app.value(of: try named("a"), on: visible) == "y")
+    server.on("POST /go", "", status: 204, headers: ["Nav-Open": "sheet /more"])
+    await app.perform(try Element.parse(Data("<button post=\"/go\"/>".utf8)), on: visible)
+    #expect(visible.title == "More" && question == nil)
   }
 
   @Test func nothingIsAskedIfNothingWasChangedOrWithoutAGuard() async throws {

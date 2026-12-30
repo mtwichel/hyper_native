@@ -3,15 +3,18 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
-import 'package:url_launcher/url_launcher.dart';
 
+import '../core/device.dart';
 import '../core/files.dart';
 import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/screen_cache.dart';
 import '../core/transport.dart';
+import 'external.dart';
+import 'hyper_controller.dart';
 import 'registry.dart';
 import 'screen_view.dart';
+import 'sign_in.dart';
 
 /// A whole app, driven by the server at [url].
 ///
@@ -24,7 +27,11 @@ class HyperView extends StatefulWidget {
     required this.registry,
     this.token,
     this.pickFile,
+    this.push,
+    this.controller,
     this.transport,
+    this.schemes = const {},
+    this.authScheme,
   });
 
   final Uri url;
@@ -36,23 +43,54 @@ class HyperView extends StatefulWidget {
   /// Opens a picker for `file-field`, which does nothing without it. Use any package, such as
   /// `image_picker` for photos and `file_selector` for files.
   final PickFile? pickFile;
+
+  /// For notifications. Returns the device's token, and may ask for permission only when `mayAsk` is true.
+  final PushToken? push;
+
+  /// Opens links from outside the app.
+  final HyperController? controller;
   final Transport? transport;
+
+  /// What `open="browser"` may open besides `http` and `https`, such as `{'mailto', 'webcal'}`.
+  final Set<String> schemes;
+
+  /// Where a page that `open="auth"` opened comes back to on iOS, by default the app's bundle ID. On Android
+  /// the manifest has it.
+  final String? authScheme;
 
   @override
   State<HyperView> createState() => _HyperViewState();
 }
 
 class _HyperViewState extends State<HyperView> with RestorationMixin {
-  late final _app = HyperApp(
+  final _device = DeviceReader();
+  late final HyperApp _app = HyperApp(
+    device: _device.call,
     home: widget.url,
     transport: widget.transport ?? HttpTransport(),
     token: (isRejected) => widget.token?.call(isRejected),
+    push: widget.push == null ? null : (mayAsk) => widget.push?.call(mayAsk),
     cache: ScreenCache.shared(widget.url),
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,
     platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
-    openExternally: (url) => unawaited(launchUrl(url, mode: LaunchMode.externalApplication)),
+    schemes: widget.schemes,
+    openExternally: openOutside,
+    share: shareOutside,
+    copy: _copy,
+    signIn: _signIn.run,
   );
+  late final SignInPage _signIn = SignInPage(scheme: widget.authScheme, save: () => _app.save());
+
+  static Future<bool> _copy(String text) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   final _saved = RestorableStringN(null);
   late final AppLifecycleListener _lifecycle;
   DateTime? _leftAt;
@@ -74,13 +112,24 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
     registerForRestoration(_saved, 'app');
-    if (initialRestore) unawaited(_app.start(restoring: _saved.value));
+    if (!initialRestore) return;
+    final saved = _signIn.saved ?? _saved.value;
+    widget.controller?.attach(_app, isRestored: saved != null);
+    unawaited(_start(saved));
   }
 
-  void _comeBack() {
+  Future<void> _start(String? saved) async {
+    await _device.load();
+    if (mounted) await _app.start(restoring: saved);
+  }
+
+  Future<void> _comeBack() async {
     final leftAt = _leftAt;
     _leftAt = null;
-    if (leftAt != null) unawaited(_app.comeBack(after: DateTime.now().difference(leftAt)));
+    if (leftAt == null) return;
+    final after = DateTime.now().difference(leftAt);
+    await _device.load();
+    if (mounted) await _app.comeBack(after: after);
   }
 
   void _save() {
@@ -90,7 +139,16 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   }
 
   @override
+  void didUpdateWidget(HyperView old) {
+    super.didUpdateWidget(old);
+    if (old.controller == widget.controller) return;
+    old.controller?.detach(_app);
+    widget.controller?.attach(_app, isRestored: false);
+  }
+
+  @override
   void dispose() {
+    widget.controller?.detach(_app);
     _lifecycle.dispose();
     _saved.dispose();
     _app.dispose();

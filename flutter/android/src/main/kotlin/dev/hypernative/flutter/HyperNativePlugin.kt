@@ -1,0 +1,75 @@
+package dev.hypernative.flutter
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+
+/** Opens a page for signing in. Everything else is in Dart. */
+class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
+    private var channel: MethodChannel? = null
+    private var activity: Activity? = null
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method != "signIn") return result.notImplemented()
+        val url = call.argument<String>("url")
+        val activity = activity
+        if (url != null && activity == null) return result.error("failed", "No activity", null)
+        // An earlier one no longer counts.
+        waiting?.success(null)
+        waiting = result
+        if (url != null) {
+            ended = null
+            activity!!.startActivity(Intent(activity, SignInActivity::class.java).setData(Uri.parse(url)))
+        }
+        deliver()
+    }
+
+    override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        channel = MethodChannel(binding.binaryMessenger, "dev.hypernative/sign_in").also { it.setMethodCallHandler(this) }
+    }
+
+    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        channel?.setMethodCallHandler(null)
+        waiting = null
+    }
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        activity = binding.activity
+    }
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = onAttachedToActivity(binding)
+
+    override fun onDetachedFromActivity() {
+        activity = null
+    }
+
+    override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
+
+    internal companion object {
+        /** Kept here until an app takes it, since Android may have ended that one meanwhile. */
+        private var ended: SignInResult? = null
+        private var waiting: MethodChannel.Result? = null
+
+        fun end(result: SignInResult) {
+            ended = result
+            deliver()
+        }
+
+        private fun deliver() {
+            val result = ended ?: return
+            val waiting = waiting ?: return
+            ended = null
+            this.waiting = null
+            when (result) {
+                is SignInResult.Returned -> waiting.success(result.url)
+                SignInResult.Cancelled -> waiting.success(null)
+                SignInResult.Failed -> waiting.error("failed", "No browser", null)
+            }
+        }
+    }
+}

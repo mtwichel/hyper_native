@@ -31,7 +31,7 @@ final class UploadTests {
       uploader: { [unowned self] request, _, onProgress in
         onProgress(0.5)
         return await self.receive(request)
-      }, openExternally: { _ in })
+      }, openExternally: { _ in true })
     await app.start()
   }
 
@@ -174,6 +174,6 @@ final class UploadTests {
     var requestsLeft = requests.makeAsyncIterator()
     let got = await requestsLeft.next()?.lowercased() ?? ""
     #expect(got.hasPrefix("put /8f2 "))
-    #expect(!got.contains("cookie:") && !got.contains("authorization:"))
+    #expect(!got.contains("cookie:") && !got.contains("authorization:") && !got.contains("hyper-"))
   }
 }

@@ -123,7 +123,8 @@ test("the request itself has the file, and no cookies", async (t) => {
   const http = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
-    if (request.method === "PUT") got = [request.url, body, request.headers["x-kind"], request.headers.cookie, request.headers.authorization];
+    if (request.method === "PUT") got = [request.url, body, request.headers["x-kind"], request.headers.cookie, request.headers.authorization,
+      Object.keys(request.headers).filter((name) => name.startsWith("hyper-")).length];
     response.writeHead(request.method === "PUT" ? 201 : 204, {
       "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "PUT",
     }).end();
@@ -137,5 +138,5 @@ test("the request itself has the file, and no cookies", async (t) => {
   page.cookieJar.setCookieSync("session=1", url.href);
   const file = new File(["abc"], "a.png", { type: "image/png" });
   assert.equal(await uploadFile({ url, headers: { "X-Kind": "photo" }, file, onProgress: () => {} }), 201);
-  assert.deepEqual(got, ["/8f2?s=1", "abc", "photo", undefined, undefined]);
+  assert.deepEqual(got, ["/8f2?s=1", "abc", "photo", undefined, undefined, 0]);
 });

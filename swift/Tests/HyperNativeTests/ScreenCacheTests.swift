@@ -335,7 +335,7 @@ final class ScreenCacheTests {
   @Test func whatWasUsedLongestAgoGoesFirst() async {
     let storage = MemoryStorage()
     let cache = ScreenCache(storage: storage, limit: 100) { self.time }
-    await cache.open(catalogs: "1")
+    await cache.open(for: "1")
     let url = { (path: String) in URL(string: "http://shop.test\(path)")! }
     func store(_ path: String, _ size: Int, _ headers: [String: String] = [:]) {
       pass(1)
@@ -365,11 +365,11 @@ final class ScreenCacheTests {
     pass(1000)
 
     let next = ScreenCache(storage: storage) { self.time }
-    await next.open(catalogs: "1")
+    await next.open(for: "1")
     #expect(next.contains("screen", url("/3")))
     #expect(!next.contains("screen", url("/1")))
     let updated = ScreenCache(storage: storage) { self.time }
-    await updated.open(catalogs: "2")
+    await updated.open(for: "2")
     #expect(!updated.contains("screen", url("/3")))
     #expect(storage.files.count == 1)
   }

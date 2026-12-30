@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/slot.dart';
 import 'element_view.dart';
+import 'item.dart';
 import 'registry.dart';
 
 extension ButtonState on Node {
@@ -21,7 +23,7 @@ class ToolbarButton extends StatelessWidget {
     final onPressed = node.isEnabled ? node.perform : null;
     if (node.element.tag == 'menu') {
       return OverflowMenu(node.label, icon ?? Icons.adaptive.more, [
-        for (final item in node.element.children) node.at(item),
+        for (final item in drawn(node.element.children)) node.at(item),
       ]);
     }
     if (node.element.tag != 'button') return ElementView(node.element, node.screen);
@@ -62,7 +64,7 @@ class OverflowMenu extends StatelessWidget {
       // A menu inside a menu becomes part of it.
       for (final item in items)
         if (item.element.tag == 'menu')
-          for (final inner in item.element.children) _item(context, item.at(inner))
+          for (final inner in drawn(item.element.children)) _item(context, item.at(inner))
         else
           _item(context, item),
     ],
@@ -107,7 +109,7 @@ class ButtonView extends StatelessWidget {
       'primary' => FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: isCompact(context) ? null : const Size.fromHeight(48),
           backgroundColor: node.isDestructive ? scheme.error : null,
           foregroundColor: node.isDestructive ? scheme.onError : null,
         ),

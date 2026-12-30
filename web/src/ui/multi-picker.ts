@@ -29,7 +29,7 @@ export const multiPicker: Component = (node) => {
   const list = h("div", { class: "h-inline h-options" });
   const panel = h("div", { class: "h-panel", id: newId() }, field, add, list);
   const open = h("button", {
-    type: "button", class: "h-button", "aria-controls": panel.id,
+    type: "button", class: "h-button h-flush", "aria-controls": panel.id,
     onclick: () => {
       isOpen = !isOpen;
       update();

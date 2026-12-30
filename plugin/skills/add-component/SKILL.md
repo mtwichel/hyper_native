@@ -19,12 +19,13 @@ interactive on the device such as a map or a slider, or an animation between sta
 - Name it for what it shows: `trip-card`, not `blue-box`. Use dashes, lowercase.
 - Attributes are strings that carry meaning, already formatted: `price="$4.50"`, `step="2"`.
   No layout, and no business rules left for the client to work out.
-- One control per component, on the element itself. A tap anywhere runs it.
+- One control per component, on the element itself. A tap anywhere runs it, except on a control among its
+  `children`, which gets its own taps.
 - An **input** also has a `name`, and its value goes with the form it is in. Use one only for
   what the user fills in and then sends. If the server owns the value, as with a tick in a
   checklist, use a component with `put` and `delete` and `target="this"`.
-- `item` ignores other children, so a list row with something extra is one component: the whole
-  row, not only the ring or chart in it.
+- An `item` takes any component in its `<leading>` or `<trailing>`, such as a ring or an avatar. A row with
+  another layout is one component: the whole row, not only the chart in it.
 
 ## 2. Server types
 

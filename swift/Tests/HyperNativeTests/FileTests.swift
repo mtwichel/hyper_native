@@ -17,7 +17,7 @@ final class FileTests {
     app = HyperApp(
       home: URL(string: "http://shop.test/")!, transport: server,
       inputs: ["text-field": empty, "file-field": empty, "multi-picker": empty],
-      catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in })
+      catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in true })
     await app.start()
   }
 
