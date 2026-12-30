@@ -456,6 +456,7 @@ class HyperApp extends ChangeNotifier {
     if (old == null) {
       byKey = screen.restoredInput;
       screen.restoredInput = {};
+      screen.edited = byKey.keys.toSet();
     } else {
       byKey = {
         if (isLoad)
@@ -575,6 +576,7 @@ class HyperApp extends ChangeNotifier {
   /// Stores what the user entered, and runs the input's control if it has one.
   void enter(String value, Element element, Screen screen, {Duration delay = Duration.zero}) {
     if (screen.drafts[element.uid] == value) return;
+    if (_keyOf(element, screen) case final key?) screen.edited.add(key);
     screen.update(() => screen.drafts[element.uid] = value);
     final trigger = element.trigger;
     if (element.request != null && (trigger == null || trigger is ChangeTrigger)) _schedule(element, screen, delay);
@@ -636,15 +638,61 @@ class HyperApp extends ChangeNotifier {
   }
 
   /// For native gestures: swiping back, or the back button.
-  Future<void> setPath(List<Screen> path, Layer layer) {
-    _navigate(() => layer.path = path);
-    return _settle();
-  }
+  Future<void> setPath(List<Screen> path, Layer layer) => _leave([
+    for (final screen in layer.path)
+      if (!path.contains(screen)) screen,
+  ], () => _navigate(() => layer.path = path));
 
   /// For native gestures: swiping a sheet down.
-  Future<void> dismiss({required Layer over}) {
-    _navigate(() => over.presented = null);
-    return _settle();
+  Future<void> dismiss({required Layer over}) =>
+      _leave(_screensIn(over.presented), () => _navigate(() => over.presented = null));
+
+  // Unsaved changes
+
+  static List<Screen> _screensIn(Layer? layer) => [for (final each in layer?.stack ?? const <Layer>[]) ...each.screens];
+
+  /// Whether closing a sheet that the user sees would lose anything.
+  bool isGuarded(Layer layer) =>
+      identical(layer.parent?.presented, layer) && guardQuestion(_screensIn(layer)) != null;
+
+  /// The question of a form with changes that would be lost with these screens.
+  String? guardQuestion(List<Screen> closing) {
+    for (final screen in closing.reversed) {
+      bool isChanged(({Element element, String name, String key}) field) =>
+          screen.edited.contains(field.key) &&
+          !_savesItself(field.element) &&
+          value(field.element, screen) != (screen.loadedInput[field.key] ?? _initialValue(field.element));
+      final form = screen.content?.first(
+        (each) => each.tag == 'form' && (each['guard'] ?? '').isNotEmpty && _fields(each).any(isChanged),
+      );
+      if (form != null) return form['guard'];
+    }
+    return null;
+  }
+
+  /// Closes screens for the user, who is asked first if that loses anything.
+  Future<void> _leave(List<Screen> closing, VoidCallback go) async {
+    final question = guardQuestion(closing);
+    final screen = visibleScreen;
+    if (question == null || screen == null) {
+      go();
+      return _settle();
+    }
+    final button = Element.parse(
+      utf8.encode('<button/>'),
+    ).copyWith(attributes: {'label': 'Discard', 'role': 'destructive', 'confirm': question});
+    screen.leaving = (uid: button.uid, go: go);
+    screen.update(() => screen.confirming = button);
+  }
+
+  /// A form that was sent has nothing left to lose, except what the user changed since.
+  void _markSaved(Element form, Map<String, String> sent, Screen screen) {
+    for (final (:element, name: _, :key) in _fields(form)) {
+      final value = this.value(element, screen);
+      if (value != sent[key]) continue;
+      screen.edited.remove(key);
+      screen.loadedInput[key] = value;
+    }
   }
 
   /// Whether the back button does something other than leave the app.
@@ -666,9 +714,15 @@ class HyperApp extends ChangeNotifier {
   // Running a control
 
   Future<void> perform(Element element, Screen screen, {bool replacesEarlier = false}) async {
-    if (element.close case final scope?) {
-      _close(scope, screen);
+    if (screen.leaving case final leaving? when leaving.uid == element.uid) {
+      screen.leaving = null;
+      leaving.go();
       return _settle();
+    }
+    if (element.close case final scope?) {
+      // Someone who has just answered its own question is not asked another.
+      final closing = element['confirm'] == null ? _closedBy(scope, screen) : const <Screen>[];
+      return _leave(closing, () => _close(scope, screen));
     }
 
     var control = element;
@@ -711,15 +765,16 @@ class HyperApp extends ChangeNotifier {
     final change = _changes[element.uid] = (_changes[element.uid] ?? 0) + 1;
     screen.update(() => screen.busy.add(element.uid));
     final start = _changeCount;
-    final sent = replacesEarlier
-        ? {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)}
-        : null;
+    final sent = {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)};
     try {
       final response = await _send(method, url, kind: 'fragment', body: method == 'GET' ? null : values);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
       }
-      if (change == _changes[element.uid]) await _apply(response, method, start, control, screen, sent);
+      if (element['submit'] != null && method != 'GET' && response.status < 400) _markSaved(source, sent, screen);
+      if (change == _changes[element.uid]) {
+        await _apply(response, method, start, control, screen, replacesEarlier ? sent : null);
+      }
     } on Exception catch (error) {
       final message = _describe(error);
       // A failed poll will try again by itself.
@@ -875,6 +930,18 @@ class HyperApp extends ChangeNotifier {
         return null;
     }
     return destination;
+  }
+
+  /// The screens that [_close] would close.
+  List<Screen> _closedBy(CloseScope scope, Screen from) {
+    final layer = _layerOf(from);
+    if (layer == null) return const [];
+    if (scope == CloseScope.root) {
+      return _screensIn(_baseLayers.firstWhere((base) => base.stack.contains(layer))).sublist(1);
+    }
+    final index = layer.path.indexOf(from);
+    if (scope == CloseScope.screen && index >= 0) return _screensIn(layer).sublist(index + 1);
+    return layer.parent == null ? const [] : _screensIn(layer);
   }
 
   void _close(CloseScope scope, Screen from) {

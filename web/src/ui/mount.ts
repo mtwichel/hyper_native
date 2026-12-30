@@ -72,6 +72,9 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   };
   document.addEventListener("visibilitychange", onVisibility);
   addEventListener("pagehide", save);
+  // The browser asks, in its own words.
+  const onLeave = (event: Event) => app.isGuarded && event.preventDefault();
+  addEventListener("beforeunload", onLeave);
 
   const link = new URL(location.href);
   link.hash = "";
@@ -81,6 +84,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
     isStopped = true;
     document.removeEventListener("visibilitychange", onVisibility);
     removeEventListener("pagehide", save);
+    removeEventListener("beforeunload", onLeave);
     browser.stop();
     app.stop();
     view.remove();

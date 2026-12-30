@@ -168,6 +168,17 @@ pause while the user is typing. Submitting the form cancels a request that is st
 The answer to such a request may replace inputs. The server's values count, except in an input that the user changed
 after the request was sent, and in a password field without a `value`. Those keep what the user typed.
 
+### Unsaved changes
+
+`<form guard="Discard changes?">` asks that before the user loses what they entered. It covers every way that
+the user can close its screen: swiping a sheet away, going back, and a control with `close`. On the web that includes
+the browser's back button, and leaving or reloading the page, where the browser asks in its own words. A control with
+a `confirm` of its own asks only that.
+
+Nothing is asked if every input is as the screen was loaded, or as the form was last sent
+with success (a status under 400). A `Nav-Close` or any other change by the server never asks. Without
+`guard`, a form is closed at once.
+
 ### When markup replaces an input
 
 When markup is swapped in, the server's `value` replaces the draft. A background refresh

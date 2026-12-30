@@ -459,6 +459,7 @@ public final class HyperApp {
     }
     if screen.content == nil {
       for field in fields(in: root) { drafts[field.element.uid] = screen.restoredInput[field.key] }
+      screen.edited = Set(screen.restoredInput.keys)
       screen.restoredInput = [:]
     }
     screen.drafts = drafts
@@ -486,6 +487,7 @@ public final class HyperApp {
   /// Stores what the user entered, and runs the input's control if it has one.
   func enter(_ value: String, into element: Element, on screen: Screen, delay: Duration = .zero) {
     guard screen.drafts[element.uid] != value else { return }
+    if let key = key(of: element, on: screen) { screen.edited.insert(key) }
     screen.drafts[element.uid] = value
     if element.request != nil, element.trigger == nil || element.trigger == .change {
       schedule(element, on: screen, delay: delay)
@@ -547,24 +549,76 @@ public final class HyperApp {
   /// For native gestures: swiping back, or tapping the back button.
   @discardableResult
   func setPath(_ path: [Screen], of layer: Layer) -> Task<Void, Never> {
-    layer.path = path
-    return Task { await settle() }
+    let closing = layer.path.filter { !path.contains($0) }
+    if guardQuestion(closing: closing) != nil { layer.refusals += 1 }
+    return leave(closing) { layer.path = path }
+  }
+
+  /// Goes back from a screen on top of a stack.
+  func pop(_ screen: Screen) {
+    guard let layer = layer(of: screen), let index = layer.path.firstIndex(of: screen) else { return }
+    setPath(Array(layer.path[..<index]), of: layer)
   }
 
   /// For native gestures: swiping a sheet down.
   @discardableResult
   func dismiss(over layer: Layer) -> Task<Void, Never> {
-    layer.presented = nil
+    leave(layer.presented?.stack.flatMap(\.screens) ?? []) { layer.presented = nil }
+  }
+
+  // MARK: Unsaved changes
+
+  /// The question of a form with changes that would be lost with these screens.
+  func guardQuestion(closing screens: [Screen]) -> String? {
+    for screen in screens.reversed() {
+      let form = screen.content?.first { each in
+        each.tag == "form" && each["guard"]?.isEmpty == false && fields(in: each).contains { element, _, key in
+          screen.edited.contains(key) && !savesItself(element)
+            && value(of: element, on: screen) != screen.loadedInput[key] ?? initialValue(of: element)
+        }
+      }
+      if let form { return form["guard"] }
+    }
+    return nil
+  }
+
+  /// Closes screens for the user, who is asked first if that loses anything.
+  @discardableResult
+  private func leave(_ closing: [Screen], go: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+    if let question = guardQuestion(closing: closing), let screen = visibleScreen,
+      var button = try? Element.parse(Data("<button label=\"Discard\" role=\"destructive\"/>".utf8))
+    {
+      button.attributes["confirm"] = question
+      screen.leaving = (button.uid, go)
+      screen.confirming = button
+      return Task {}
+    }
+    go()
     return Task { await settle() }
+  }
+
+  /// A form that was sent has nothing left to lose, except what the user changed since.
+  private func markSaved(_ form: Element, sent: [String: String], on screen: Screen) {
+    for (element, _, key) in fields(in: form) {
+      let value = value(of: element, on: screen)
+      guard value == sent[key] else { continue }
+      screen.edited.remove(key)
+      screen.loadedInput[key] = value
+    }
   }
 
   // MARK: Running a control
 
   func perform(_ element: Element, on screen: Screen, replacesEarlier: Bool = false) async {
+    if let leaving = screen.leaving, leaving.uid == element.uid {
+      screen.leaving = nil
+      leaving.go()
+      return await settle()
+    }
     if let scope = element.close {
-      close(scope, from: screen)
-      await settle()
-      return
+      // Someone who has just answered its own question is not asked another.
+      let closing = element["confirm"] == nil ? closed(by: scope, from: screen) : []
+      return await leave(closing) { self.close(scope, from: screen) }.value
     }
 
     var control = element
@@ -616,14 +670,16 @@ public final class HyperApp {
     screen.busy.insert(element.uid)
     defer { screen.busy.remove(element.uid) }
     let start = changeCount
-    let sent = replacesEarlier ? entered(on: screen) : nil
+    let sent = entered(on: screen)
     do {
       let (data, response) = try await send(method, url, kind: "fragment", body: body)
       if method != "GET", response.statusCode < 400 {
         cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url)
       }
+      if element["submit"] != nil, method != "GET", response.statusCode < 400 { markSaved(source, sent: sent, on: screen) }
       try Task.checkCancellation()
-      try await apply(data, response, method: method, sentAt: start, from: control, on: screen, sent: sent)
+      try await apply(
+        data, response, method: method, sentAt: start, from: control, on: screen, sent: replacesEarlier ? sent : nil)
     } catch is CancellationError {
     } catch let error as URLError where error.code == .cancelled {
     } catch {
@@ -756,6 +812,18 @@ public final class HyperApp {
       return nil
     }
     return destination
+  }
+
+  /// The screens that `close` would close.
+  private func closed(by scope: CloseScope, from screen: Screen) -> [Screen] {
+    guard let layer = layer(of: screen) else { return [] }
+    if scope == .root {
+      let base = baseLayers.first { $0.stack.contains { $0 === layer } }
+      return Array((base?.stack ?? []).flatMap(\.screens).dropFirst())
+    }
+    let all = layer.stack.flatMap(\.screens)
+    if scope == .screen, let index = layer.path.firstIndex(of: screen) { return Array(all[(index + 1)...]) }
+    return layer.parent == nil ? [] : all
   }
 
   private func close(_ scope: CloseScope, from screen: Screen) {

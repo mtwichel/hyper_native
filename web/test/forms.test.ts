@@ -90,3 +90,77 @@ test("a submit button can have its own address", async () => {
   assert.deepEqual(server.requests.slice(2), ["POST /orders a=1"]);
   assert.equal(find("buy").text, "Thanks");
 });
+
+/** A sheet with a guarded form, over the first screen. */
+async function openGuarded() {
+  await start('<screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>');
+  server.on("GET /edit", `<screen title="Edit"><button id="cancel" close="sheet"/><button id="more" get="/more"/>
+    <form id="f" post="/save" guard="Discard changes?"><hidden name="v" value="1"/><text-field name="a" value="x"/></form>
+    <button id="save" submit="f"/></screen>`).on("GET /more", '<screen title="More"/>');
+  await tap("edit");
+}
+const question = () => visible().confirming?.get("confirm");
+const closeSheet = () => app.dismiss(app.baseLayer!);
+
+test("a form with changes asks before it is closed", async () => {
+  await openGuarded();
+  app.enter("y", named("a"), visible());
+  await tap("cancel");
+  assert.equal(question(), "Discard changes?");
+  assert.equal(visible().title, "Edit");
+  visible().confirming = undefined;
+  // Also from a screen on top of it.
+  await tap("more");
+  await closeSheet();
+  assert.equal(question(), "Discard changes?");
+  await app.perform(visible().confirming!, visible());
+  assert.equal(visible().title, "Home");
+});
+
+test("going back in a stack asks too", async () => {
+  await openGuarded();
+  server.on("GET /more", '<screen title="More"><form guard="Sure?"><text-field name="b"/></form></screen>');
+  await tap("more");
+  app.enter("y", named("b"), visible());
+  await app.setPath([], app.baseLayer!.presented!);
+  assert.equal(question(), "Sure?");
+  await app.perform(visible().confirming!, visible());
+  assert.equal(visible().title, "Edit");
+});
+
+test("nothing is asked if nothing was changed, or without a guard", async () => {
+  await openGuarded();
+  app.enter("y", named("a"), visible());
+  app.enter("x", named("a"), visible());
+  await closeSheet();
+  assert.equal(visible().title, "Home");
+  server.on("GET /edit", '<screen title="Edit"><form><text-field name="a"/></form></screen>');
+  await tap("edit");
+  app.enter("y", named("a"), visible());
+  await closeSheet();
+  assert.equal(visible().title, "Home");
+});
+
+test("the server closes a guarded form without a question", async () => {
+  await openGuarded();
+  server.on("POST /save", "", { status: 204, "nav-close": "sheet" });
+  app.enter("y", named("a"), visible());
+  await tap("save");
+  assert.equal(visible().title, "Home");
+  assert.equal(question(), undefined);
+});
+
+test("changes stay unsaved after an error, and not after a success", async () => {
+  await openGuarded();
+  server.on("POST /save", '<screen title="Edit"><form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="y" error="No"/></form><button id="save" submit="f"/></screen>', { status: 422 });
+  app.enter("y", named("a"), visible());
+  await tap("save");
+  assert.equal(named("a").get("error"), "No");
+  await closeSheet();
+  assert.equal(question(), "Discard changes?");
+  visible().confirming = undefined;
+  server.on("POST /save", "", { status: 204 });
+  await tap("save");
+  await closeSheet();
+  assert.equal(visible().title, "Home");
+});

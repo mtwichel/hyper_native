@@ -57,6 +57,12 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
     /** What the inputs held when the screen loaded, by field key. */
     var loadedInput: Map<String, String> = emptyMap()
 
+    /** Inputs that the user has changed since the form was last saved, by field key. */
+    var edited by mutableStateOf<Set<String>>(emptySet())
+
+    /** What to do once the user agrees to lose that, and the `uid` of the button that says so. */
+    var leaving: Pair<Int, () -> Unit>? = null
+
     /** Controls with a request running, by `uid`. */
     val busy = mutableStateListOf<Int>()
 

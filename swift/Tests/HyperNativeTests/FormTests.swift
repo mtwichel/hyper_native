@@ -119,4 +119,93 @@ final class FormTests {
     #expect(server.requests.dropFirst(2) == ["POST /orders a=1"])
     #expect(try find("buy").text == "Thanks")
   }
+
+  // MARK: Unsaved changes
+
+  /// A sheet with a guarded form, over the first screen.
+  func openGuarded() async throws {
+    await start("""
+      <screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>
+      """)
+    server.on("GET /edit", """
+      <screen title="Edit"><button id="cancel" close="sheet"/><button id="more" get="/more"/>
+      <form id="f" post="/save" guard="Discard changes?"><hidden name="v" value="1"/><text-field name="a" value="x"/></form>
+      <button id="save" submit="f"/></screen>
+      """)
+    server.on("GET /more", "<screen title=\"More\"/>")
+    try await tap("edit")
+  }
+  var question: String? { visible.confirming?["confirm"] }
+  func closeSheet() async { await app.dismiss(over: app.single!).value }
+  func agree() async throws { await app.perform(try #require(visible.confirming), on: visible) }
+
+  @Test func aFormWithChangesAsksBeforeItIsClosed() async throws {
+    try await openGuarded()
+    try enter("y", "a")
+    try await tap("cancel")
+    #expect(question == "Discard changes?")
+    #expect(visible.title == "Edit")
+    visible.confirming = nil
+    // Also from a screen on top of it.
+    try await tap("more")
+    await closeSheet()
+    #expect(question == "Discard changes?")
+    try await agree()
+    #expect(visible.title == "Home")
+  }
+
+  @Test func goingBackInAStackAsksToo() async throws {
+    try await openGuarded()
+    server.on("GET /more", """
+      <screen title="More"><form guard="Sure?"><text-field name="b"/></form></screen>
+      """)
+    try await tap("more")
+    try enter("y", "b")
+    await app.setPath([], of: app.single!.presented!).value
+    #expect(question == "Sure?")
+    try await agree()
+    #expect(visible.title == "Edit")
+  }
+
+  @Test func nothingIsAskedIfNothingWasChangedOrWithoutAGuard() async throws {
+    try await openGuarded()
+    try enter("y", "a")
+    try enter("x", "a")
+    await closeSheet()
+    #expect(visible.title == "Home")
+    server.on("GET /edit", """
+      <screen title="Edit"><form><text-field name="a"/></form></screen>
+      """)
+    try await tap("edit")
+    try enter("y", "a")
+    await closeSheet()
+    #expect(visible.title == "Home")
+  }
+
+  @Test func theServerClosesAGuardedFormWithoutAQuestion() async throws {
+    try await openGuarded()
+    server.on("POST /save", "", status: 204, headers: ["Nav-Close": "sheet"])
+    try enter("y", "a")
+    try await tap("save")
+    #expect(visible.title == "Home")
+    #expect(question == nil)
+  }
+
+  @Test func changesStayUnsavedAfterAnErrorAndNotAfterASuccess() async throws {
+    try await openGuarded()
+    server.on("POST /save", """
+      <screen title="Edit"><form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="y" error="No"/></form>
+      <button id="save" submit="f"/></screen>
+      """, status: 422)
+    try enter("y", "a")
+    try await tap("save")
+    #expect(try named("a")["error"] == "No")
+    await closeSheet()
+    #expect(question == "Discard changes?")
+    visible.confirming = nil
+    server.on("POST /save", "", status: 204)
+    try await tap("save")
+    await closeSheet()
+    #expect(visible.title == "Home")
+  }
 }

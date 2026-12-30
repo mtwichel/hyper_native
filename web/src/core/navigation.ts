@@ -22,6 +22,10 @@ export class Screen {
   restoredInput: Record<string, string> = {};
   /** What the inputs held when the screen loaded, by field key. */
   loadedInput: Record<string, string> = {};
+  /** Inputs that the user has changed since the form was last saved, by field key. */
+  edited = new Set<string>();
+  /** What to do once the user agrees to lose that, and the button that says so. */
+  leaving?: { uid: number; go: () => void };
   /** Controls with a request running, by `uid`. */
   readonly busy = new Set<number>();
   /** Elements whose `appear` has already fired, by `uid`. */

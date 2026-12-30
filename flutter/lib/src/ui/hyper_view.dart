@@ -127,6 +127,7 @@ class _Layers extends StatelessWidget {
             key: ObjectKey(layer),
             isFullscreenDialog: true,
             isOnTop: () => app.baseLayer?.top == layer && layer.path.isEmpty,
+            keeps: () => _keeps(app, layer),
             child: _LayerView(layer),
           ),
     ],
@@ -207,6 +208,12 @@ class _LayerView extends StatelessWidget {
             _ShellPage(
               key: ObjectKey(screen),
               isOnTop: () => app.visibleScreen == screen,
+              keeps: () {
+                final index = layer.path.indexOf(screen);
+                if (index < 0 || app.guardQuestion([screen]) == null) return false;
+                unawaited(app.setPath(layer.path.sublist(0, index), layer));
+                return true;
+              },
               child: ScreenView(screen, layer),
             ),
         ],
@@ -219,6 +226,13 @@ class _LayerView extends StatelessWidget {
   }
 }
 
+/// Whether a sheet stays although the user closed it, because it asks something first.
+bool _keeps(HyperApp app, Layer layer) {
+  if (!app.isGuarded(layer)) return false;
+  unawaited(app.dismiss(over: layer.parent!));
+  return true;
+}
+
 /// A page whose back gesture works only while it is on top of everything.
 ///
 /// Each tab and sheet has a navigator, and every one of them hears about the gesture.
@@ -226,10 +240,14 @@ class _ShellPage extends Page<void> {
   const _ShellPage({
     required super.key,
     required this.isOnTop,
+    this.keeps,
     required this.child,
     this.isFullscreenDialog = false,
   });
   final bool Function() isOnTop;
+
+  /// Runs when the user has closed the page. If true, it comes back.
+  final bool Function()? keeps;
   final bool isFullscreenDialog;
   final Widget child;
 
@@ -249,6 +267,15 @@ class _ShellRoute extends PageRoute<void> with MaterialRouteTransitionMixin<void
   bool get popGestureEnabled => super.popGestureEnabled && _page.isOnTop();
 
   @override
+  bool didPop(void result) {
+    if (!(_page.keeps?.call() ?? false)) return super.didPop(result);
+    // After the gesture, which has its own idea of where the page goes.
+    WidgetsBinding.instance.addPostFrameCallback((_) => controller?.forward());
+    WidgetsBinding.instance.scheduleFrame();
+    return false;
+  }
+
+  @override
   Widget buildContent(BuildContext context) => _page.child;
 }
 
@@ -257,14 +284,34 @@ class _SheetPage extends Page<void> {
   final Layer layer;
 
   @override
-  Route<void> createRoute(BuildContext context) => ModalBottomSheetRoute(
-    settings: this,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    clipBehavior: Clip.antiAlias,
+  Route<void> createRoute(BuildContext context) => _SheetRoute(
+    this,
+    HyperScope.of(context).app,
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
     barrierLabel: MaterialLocalizations.of(context).scrimLabel,
-    builder: (_) => FractionallySizedBox(heightFactor: 0.94, child: _LayerView(layer)),
   );
+}
+
+class _SheetRoute extends ModalBottomSheetRoute<void> {
+  _SheetRoute(_SheetPage page, this._app, {super.backgroundColor, super.barrierLabel})
+    : super(
+        settings: page,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        clipBehavior: Clip.antiAlias,
+        builder: (_) => FractionallySizedBox(heightFactor: 0.94, child: _LayerView(page.layer)),
+      );
+  final HyperApp _app;
+  Layer get _layer => (settings as _SheetPage).layer;
+
+  @override
+  RoutePopDisposition get popDisposition =>
+      _app.isGuarded(_layer) ? RoutePopDisposition.doNotPop : super.popDisposition;
+
+  @override
+  void onPopInvokedWithResult(bool didPop, void result) {
+    super.onPopInvokedWithResult(didPop, result);
+    if (!didPop) _keeps(_app, _layer);
+  }
 }

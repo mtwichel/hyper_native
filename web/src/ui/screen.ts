@@ -141,6 +141,7 @@ export class ScreenView {
       dialog.remove();
     };
     const id = `h-question-${element.uid}`;
+    this.element.querySelector(":scope > .h-alert")?.remove();
     const dialog = h("dialog", { class: "h-alert", role: "alertdialog", "aria-labelledby": id, oncancel: (event: Event) => {
       event.preventDefault();
       close();

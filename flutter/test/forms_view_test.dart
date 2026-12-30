@@ -26,4 +26,66 @@ void main() {
     expect(find.textContaining('hidden'), findsNothing);
     expect(find.byType(TextField), findsOneWidget);
   });
+
+  Future<void> openEdit(WidgetTester tester, String how) async {
+    server.on('GET /edit', '''
+      <screen title="Edit"><form post="/save" guard="Discard changes?"><list><text-field name="a" label="Name"/></list>
+      </form></screen>''');
+    await pump(tester, '<screen title="Home"><list><item title="Change" get="/edit" open="$how"/></list></screen>');
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> answer(WidgetTester tester, String label) async {
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsNothing);
+    expect(find.text('Edit').hitTestable(), label == 'Cancel' ? findsOneWidget : findsNothing);
+  }
+
+  for (final (name, close) in <(String, Future<void> Function(WidgetTester))>[
+    ('swiping', (tester) => tester.fling(find.text('Edit'), const Offset(0, 500), 2000)),
+    (
+      'dragging slowly',
+      (tester) => tester.timedDrag(find.text('Edit'), const Offset(0, 450), const Duration(seconds: 2)),
+    ),
+    ('a tap beside it', (tester) => tester.tapAt(const Offset(400, 5))),
+    ('the back button', (tester) => tester.binding.handlePopRoute()),
+  ]) {
+    testWidgets('$name asks before it closes a sheet with changes', (tester) async {
+      await openEdit(tester, 'sheet');
+      await tester.enterText(find.byType(TextField), 'x');
+      final place = tester.getTopLeft(find.text('Edit'));
+      await close(tester);
+      await tester.pumpAndSettle();
+      await answer(tester, 'Cancel');
+      expect(tester.getTopLeft(find.text('Edit')), place, reason: 'it comes back');
+      expect(find.text('x'), findsOneWidget);
+      await close(tester);
+      await tester.pumpAndSettle();
+      await answer(tester, 'Discard');
+      expect(find.text('Change').hitTestable(), findsOneWidget);
+    });
+  }
+
+  testWidgets('an unchanged sheet closes at once', (tester) async {
+    await openEdit(tester, 'sheet');
+    await tester.fling(find.text('Edit'), const Offset(0, 500), 2000);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsNothing);
+    expect(find.text('Discard changes?'), findsNothing);
+  });
+
+  testWidgets('an iOS edge swipe asks before it closes a screen with changes', (tester) async {
+    await openEdit(tester, 'push');
+    await tester.enterText(find.byType(TextField), 'x');
+    await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
+    await tester.pumpAndSettle();
+    await answer(tester, 'Cancel');
+    expect(tester.getTopLeft(find.byType(TextField)).dx, lessThan(50));
+    await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
+    await tester.pumpAndSettle();
+    await answer(tester, 'Discard');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

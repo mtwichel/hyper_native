@@ -37,6 +37,10 @@ public final class Screen: Identifiable, Hashable {
   @ObservationIgnored var restoredInput: [String: String] = [:]
   /// What the inputs held when the screen loaded, by field key.
   @ObservationIgnored var loadedInput: [String: String] = [:]
+  /// Inputs that the user has changed since the form was last saved, by field key.
+  var edited: Set<String> = []
+  /// What to do once the user agrees to lose that, and the button that says so.
+  @ObservationIgnored var leaving: (uid: Int, go: @MainActor () -> Void)?
   /// Controls with a request running, by `uid`.
   var busy: Set<Int> = []
   /// Elements whose `appear` has already fired, by `uid`.
@@ -67,6 +71,8 @@ final class Layer: Identifiable {
   let root: Screen
   var path: [Screen] = []
   var presented: Layer?
+  /// How often the user went back but the app did not, so that the native stack looks again.
+  var refusals = 0
   @ObservationIgnored weak var parent: Layer?
 
   init(root: Screen, style: Style = .base, parent: Layer? = nil) {

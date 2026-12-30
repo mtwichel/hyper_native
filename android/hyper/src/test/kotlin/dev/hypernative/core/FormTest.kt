@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** The same rules as forms.test.ts, FormTests.swift and forms_test.dart. */
@@ -105,5 +106,79 @@ class FormTest {
         delay(50)
         assertEquals(listOf("POST /orders a=1"), server.requests.drop(2))
         assertEquals("Thanks", find("buy").text)
+    }
+
+    // Unsaved changes
+
+    /** A sheet with a guarded form, over the first screen. */
+    private fun testGuarded(block: suspend CoroutineScope.() -> Unit) = test("""<screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>""") {
+        server.on("GET /edit", """<screen title="Edit"><button id="cancel" close="sheet"/><button id="more" get="/more"/>
+        <form id="f" post="/save" guard="Discard changes?"><hidden name="v" value="1"/><text-field name="a" value="x"/></form>
+        <button id="save" submit="f"/></screen>""")
+        server.on("GET /more", "<screen title=\"More\"/>")
+        tap("edit")
+        block()
+    }
+    private val question get() = visible.confirming?.get("confirm")
+    private suspend fun closeSheet() = app.dismiss(over = app.single!!).join()
+    private suspend fun agree() = app.confirm(visible.confirming!!, visible).join()
+
+    @Test fun aFormWithChangesAsksBeforeItIsClosed() = testGuarded {
+        app.enter("y", named("a"), visible)
+        tap("cancel")
+        assertEquals("Discard changes?", question)
+        assertEquals("Edit", visible.title)
+        visible.confirming = null
+        // Also from a screen on top of it.
+        tap("more")
+        closeSheet()
+        assertEquals("Discard changes?", question)
+        agree()
+        assertEquals("Home", visible.title)
+    }
+
+    @Test fun goingBackInAStackAsksToo() = testGuarded {
+        server.on("GET /more", """<screen title="More"><form guard="Sure?"><text-field name="b"/></form></screen>""")
+        tap("more")
+        app.enter("y", named("b"), visible)
+        app.setPath(emptyList(), app.single!!.presented!!).join()
+        assertEquals("Sure?", question)
+        agree()
+        assertEquals("Edit", visible.title)
+    }
+
+    @Test fun nothingIsAskedIfNothingWasChangedOrWithoutAGuard() = testGuarded {
+        app.enter("y", named("a"), visible)
+        app.enter("x", named("a"), visible)
+        closeSheet()
+        assertEquals("Home", visible.title)
+        server.on("GET /edit", """<screen title="Edit"><form><text-field name="a"/></form></screen>""")
+        tap("edit")
+        app.enter("y", named("a"), visible)
+        closeSheet()
+        assertEquals("Home", visible.title)
+    }
+
+    @Test fun theServerClosesAGuardedFormWithoutAQuestion() = testGuarded {
+        server.on("POST /save", "", status = 204, headers = mapOf("nav-close" to "sheet"))
+        app.enter("y", named("a"), visible)
+        tap("save")
+        assertEquals("Home", visible.title)
+        assertNull(question)
+    }
+
+    @Test fun changesStayUnsavedAfterAnErrorAndNotAfterASuccess() = testGuarded {
+        server.on("POST /save", """<screen title="Edit"><form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="y" error="No"/></form>
+        <button id="save" submit="f"/></screen>""", status = 422)
+        app.enter("y", named("a"), visible)
+        tap("save")
+        assertEquals("No", named("a")["error"])
+        closeSheet()
+        assertEquals("Discard changes?", question)
+        visible.confirming = null
+        server.on("POST /save", "", status = 204)
+        tap("save")
+        closeSheet()
+        assertEquals("Home", visible.title)
     }
 }

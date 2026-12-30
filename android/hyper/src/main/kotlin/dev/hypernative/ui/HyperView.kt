@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -238,6 +239,12 @@ private fun Presented(layer: Layer) {
     fun dismiss() {
         if (layer.presented === sheet) app.dismiss(over = layer)
     }
+    // A sheet that asks first comes back up.
+    fun mayHide(): Boolean {
+        if (layer.presented !== sheet || app.guardQuestion(sheet.stack.flatMap { it.screens }) == null) return true
+        if (app.visibleScreen?.confirming == null) dismiss()
+        return false
+    }
 
     key(sheet.root.key) {
         if (sheet.style == Layer.Style.Cover) {
@@ -259,7 +266,9 @@ private fun Presented(layer: Layer) {
                 Surface(Modifier.fillMaxSize(), color = background) { LayerView(sheet) }
             }
         } else {
-            val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val state = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || mayHide() },
+            )
             LaunchedEffect(presented) {
                 if (presented !== sheet) state.hide()
                 shown = presented

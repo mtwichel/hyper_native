@@ -448,6 +448,7 @@ internal class HyperApp(
         }
         if (old == null) {
             for (field in fields(root)) screen.restoredInput[field.key]?.let { drafts[field.element.uid] = it }
+            screen.edited = screen.restoredInput.keys
             screen.restoredInput = emptyMap()
         }
         // The new drafts go in first, so an input never shows its old value in between.
@@ -487,6 +488,7 @@ internal class HyperApp(
     /** Stores what the user entered, and runs the input's control if it has one. */
     fun enter(value: String, element: Element, screen: Screen, delay: Duration = Duration.ZERO) {
         if (screen.drafts[element.uid] == value) return
+        keyOf(element, screen)?.let { screen.edited += it }
         screen.drafts[element.uid] = value
         if (element.request != null && (element.trigger == null || element.trigger == Trigger.Change)) {
             schedule(element, screen, delay)
@@ -540,24 +542,57 @@ internal class HyperApp(
     }
 
     /** For native gestures: swiping back, or the back button. */
-    fun setPath(path: List<Screen>, layer: Layer): Job {
-        layer.path = path
-        return scope.launch { settle() }
-    }
+    fun setPath(path: List<Screen>, layer: Layer): Job = leave(layer.path - path.toSet()) { layer.path = path }
 
     /** For native gestures: swiping a sheet down. */
-    fun dismiss(over: Layer): Job {
-        over.presented = null
-        return scope.launch { settle() }
+    fun dismiss(over: Layer): Job =
+        leave(over.presented?.stack.orEmpty().flatMap { it.screens }) { over.presented = null }
+
+    // Unsaved changes
+
+    /** The question of a form with changes that would be lost with these screens. */
+    fun guardQuestion(closing: List<Screen>): String? = closing.asReversed().firstNotNullOfOrNull { screen ->
+        screen.content?.first { form ->
+            form.tag == "form" && !form["guard"].isNullOrEmpty() && fields(form).any {
+                it.key in screen.edited && !savesItself(it.element) &&
+                    value(it.element, screen) != (screen.loadedInput[it.key] ?: initialValue(it.element))
+            }
+        }?.get("guard")
+    }
+
+    /** Closes screens for the user, who is asked first if that loses anything. */
+    private fun leave(closing: List<Screen>, go: () -> Unit): Job {
+        val question = guardQuestion(closing)
+        val screen = visibleScreen
+        if (question == null || screen == null) {
+            go()
+            return scope.launch { settle() }
+        }
+        val button = element("button", mapOf("label" to "Discard", "role" to "destructive", "confirm" to question))
+        screen.leaving = button.uid to go
+        screen.confirming = button
+        return scope.launch { }
+    }
+
+    /** A form that was sent has nothing left to lose, except what the user changed since. */
+    private fun markSaved(form: Element, sent: Map<String, String>, screen: Screen) {
+        val saved = fields(form).filter { value(it.element, screen) == sent[it.key] }
+        screen.edited -= saved.map { it.key }.toSet()
+        screen.loadedInput += saved.map { it.key to value(it.element, screen) }
     }
 
     // Running a control
 
     suspend fun perform(element: Element, screen: Screen, replacesEarlier: Boolean = false) {
+        screen.leaving?.takeIf { it.first == element.uid }?.let { (_, go) ->
+            screen.leaving = null
+            go()
+            return settle()
+        }
         element.close?.let {
-            close(it, screen)
-            settle()
-            return
+            // Someone who has just answered its own question is not asked another.
+            val closing = if (element["confirm"] == null) closedBy(it, screen) else emptyList()
+            return leave(closing) { close(it, screen) }.join()
         }
 
         var control = element
@@ -595,11 +630,12 @@ internal class HyperApp(
         if (!replacesEarlier && element.uid in screen.busy) return
         screen.busy += element.uid
         val start = changeCount
-        val sent = if (replacesEarlier) inputsOf(screen).associate { it.key to value(it.element, screen) } else null
+        val sent = inputsOf(screen).associate { it.key to value(it.element, screen) }
         try {
             val response = send(method, url, kind = "fragment", body = values.takeIf { method != "GET" })
             if (method != "GET" && response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
-            apply(response, method, start, control, screen, sent)
+            if (id != null && method != "GET" && response.status < 400) markSaved(source, sent, screen)
+            apply(response, method, start, control, screen, sent.takeIf { replacesEarlier })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -720,6 +756,19 @@ internal class HyperApp(
             OpenStyle.Browser -> return null
         }
         return destination
+    }
+
+    /** The screens that [close] would close. */
+    private fun closedBy(scope: CloseScope, from: Screen): List<Screen> {
+        val layer = layerOf(from) ?: return emptyList()
+        val all = layer.stack.flatMap { it.screens }
+        val index = layer.path.indexOf(from)
+        return when {
+            scope == CloseScope.Root -> generateSequence(layer) { it.parent }.last().stack.flatMap { it.screens }.drop(1)
+            scope == CloseScope.Screen && index >= 0 -> all.drop(index + 1)
+            layer.parent != null -> all
+            else -> emptyList()
+        }
     }
 
     private fun close(scope: CloseScope, from: Screen) {

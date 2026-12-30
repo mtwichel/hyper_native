@@ -62,7 +62,7 @@ out other fields.
 
 | Tag | Attributes |
 | --- | --- |
-| `form` * | Holds inputs, usually in a `list`. With `trigger="change"`, it sends its request whenever one of them changes. |
+| `form` * | Holds inputs, usually in a `list`. With `trigger="change"`, it sends its request whenever one of them changes. With `guard="Discard changes?"`, it asks that before the user closes a screen with unsaved changes. |
 | `hidden` | `id`, `name`, `value`. Sent with its form, and takes no space. Users can read and change it, so check it on the server. |
 | `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`) |
 | `toggle` * | |

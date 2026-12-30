@@ -140,7 +140,10 @@ export namespace JSX {
     "swipe-actions": { edge?: "leading" | "trailing"; children?: Child };
 
     /** With `trigger="change"`, it sends its request whenever an input in it changes. */
-    form: Control;
+    form: Control & {
+      /** Asked before the user closes the screen and loses changes in this form. */
+      guard?: string;
+    };
     /** Sent with its form, and not shown. Users can still read and change it. */
     hidden: { id?: string; name: string; value: string | number };
     "text-field": Field & { value?: string; placeholder?: string; kind?: "text" | "email" | "number" | "password" };

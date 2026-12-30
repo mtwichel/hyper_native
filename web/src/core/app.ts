@@ -247,6 +247,7 @@ export class HyperApp {
     if (!screen.content) {
       for (const [key, value] of Object.entries(screen.restoredInput)) typed.set(key, value);
       screen.restoredInput = {};
+      screen.edited = new Set(typed.keys());
     } else if (isLoad) {
       for (const { element, key } of this.fields(screen.content)) {
         const draft = screen.drafts.get(element.uid);
@@ -366,6 +367,13 @@ export class HyperApp {
     return this.done.has(key);
   }
 
+  /** The screens that `go` would close. */
+  closedAt({ tab, layers }: Place) {
+    const base = this.tabs.find(({ id }) => id === tab)?.layer ?? this.single;
+    const stay = new Set(layers.flatMap(({ screens }) => screens.map(({ key }) => key)));
+    return base ? base.stack.flatMap((layer) => layer.screens).filter((screen) => screen !== base.root && !stay.has(screen.key)) : [];
+  }
+
   /** Returns to a place. False if the shell it was in has gone. */
   go(place: Place): boolean {
     const base = this.single && !place.tab ? this.single : this.tabs.find((tab) => tab.id === place.tab)?.layer;
@@ -422,6 +430,8 @@ export class HyperApp {
   /** Stores what the user entered, and runs the input's control if it has one, after `delay` ms. */
   enter(value: string, element: HyperElement, screen: Screen, delay = 0) {
     if (screen.drafts.get(element.uid) === value) return;
+    const key = this.keyOf(element, screen);
+    if (key !== undefined) screen.edited.add(key);
     screen.drafts.set(element.uid, value);
     this.changed();
     const { trigger } = element;
@@ -486,22 +496,72 @@ export class HyperApp {
   }
 
   setPath(path: readonly Screen[], layer: Layer) {
-    this.navigate(() => (layer.path = path));
-    return this.settle();
+    return this.leave(layer.path.filter((screen) => !path.includes(screen)), () => this.navigate(() => (layer.path = path)));
   }
 
   /** Closes the sheet over a layer. */
   dismiss(over: Layer) {
-    this.navigate(() => (over.presented = undefined));
-    return this.settle();
+    const closing = over.presented?.stack.flatMap((layer) => layer.screens) ?? [];
+    return this.leave(closing, () => this.navigate(() => (over.presented = undefined)));
+  }
+
+  // Unsaved changes
+
+  /** The question of a form with changes that would be lost with these screens. */
+  guard(closing: readonly Screen[]): string | undefined {
+    for (const screen of closing.toReversed()) {
+      const form = screen.content?.first((each) =>
+        each.tag === "form" && !!each.get("guard") && this.fields(each).some(({ element, key }) =>
+          screen.edited.has(key) && !this.savesItself(element)
+          && this.value(element, screen) !== (screen.loadedInput[key] ?? this.initialValue(element))));
+      if (form) return form.get("guard");
+    }
+  }
+
+  /** Whether leaving the page would lose something. */
+  get isGuarded() {
+    return this.guard(this.liveScreens) !== undefined;
+  }
+
+  /** Closes screens for the user, who is asked first if that loses anything. */
+  leave(closing: readonly Screen[], go: () => void): Promise<void> {
+    const question = this.guard(closing);
+    const screen = this.visibleScreen;
+    if (question === undefined || !screen) {
+      go();
+      return this.settle();
+    }
+    const button = HyperElement.parse('<button label="Discard" role="destructive"/>');
+    screen.leaving = { uid: button.uid, go };
+    screen.confirming = button.with({ attributes: { ...button.attributes, confirm: question } });
+    this.changed();
+    return Promise.resolve();
+  }
+
+  /** A form that was sent has nothing left to lose, except what the user changed since. */
+  private markSaved(form: HyperElement, sent: Map<string, string>, screen: Screen) {
+    for (const { element, key } of this.fields(form)) {
+      const value = this.value(element, screen);
+      if (value !== sent.get(key)) continue;
+      screen.edited.delete(key);
+      screen.loadedInput[key] = value;
+    }
   }
 
   // Running a control
 
   async perform(element: HyperElement, screen: Screen, replacesEarlier = false): Promise<void> {
-    if (element.close) {
-      this.close(element.close, screen);
+    if (element.uid === screen.leaving?.uid) {
+      const { go } = screen.leaving;
+      screen.leaving = undefined;
+      go();
       return this.settle();
+    }
+    if (element.close) {
+      const scope = element.close;
+      // Someone who has just answered its own question is not asked another.
+      const closing = element.get("confirm") === undefined ? this.closedBy(scope, screen) : [];
+      return this.leave(closing, () => this.close(scope, screen));
     }
 
     let control = element;
@@ -546,10 +606,11 @@ export class HyperApp {
     screen.busy.add(element.uid);
     this.changed();
     const start = this.changeCount;
-    const sent = replacesEarlier ? this.entered(screen) : undefined;
+    const sent = this.entered(screen);
     try {
       const response = await this.send(method, url, "fragment", method === "GET" ? undefined : values);
-      if (isLatest()) await this.apply(response, method, start, control, screen, sent);
+      if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
+      if (isLatest()) await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
     } catch (error) {
       const message = this.describe(error);
       // A failed poll will try again by itself.
@@ -659,6 +720,19 @@ export class HyperApp {
     return destination;
   }
 
+  /** The screens that `close` would close. */
+  private closedBy(scope: CloseScope, from: Screen): Screen[] {
+    const layer = this.layerOf(from);
+    if (!layer) return [];
+    const all = (layers: Layer[]) => layers.flatMap((each) => each.screens);
+    if (scope === "root") return all(this.baseLayers.find((base) => base.stack.includes(layer))!.stack).slice(1);
+    const index = layer.path.indexOf(from);
+    const linked = layer.path.findIndex((screen) => screen.isLinked);
+    const first = scope === "screen" ? index : !layer.parent && linked <= index ? linked : -1;
+    if (first >= 0) return [...layer.path.slice(first), ...all(layer.stack.slice(1))];
+    return layer.parent ? all(layer.stack) : [];
+  }
+
   private close(scope: CloseScope, from: Screen, isDone = false) {
     const layer = this.layerOf(from);
     if (!layer) return;
@@ -704,7 +778,7 @@ export class HyperApp {
   }
 
   private entered(screen: Screen) {
-    return new Map(this.fields(screen.content!).map(({ element, key }) => [key, this.value(element, screen)]));
+    return new Map((screen.content ? this.fields(screen.content) : []).map(({ element, key }) => [key, this.value(element, screen)]));
   }
 
   /** Input that an answer must not replace: what is newer than the request, and passwords, which no answer repeats. */

@@ -74,6 +74,15 @@ export class BrowserHistory {
       screens.some(({ key }, position) => (index > 0 || position > 0) && this.app.isDone(key)));
     const isBack = entry.trail.length < (old?.trail.length ?? 0);
     if (isDone && (!isBack || entry.trail.length > 0)) return history.go(-1);
+    const closing = isDone ? [] : this.app.closedAt(entry.place);
+    if (old && this.app.guard(closing) !== undefined) {
+      // The browser has moved already, and has to wait where it was for the answer.
+      this.entry = old;
+      const steps = old.trail.length - entry.trail.length;
+      this.isMoving = steps !== 0;
+      if (steps) history.go(steps);
+      return void this.app.leave(closing, () => this.app.go(entry.place));
+    }
     if (isDone || !this.app.go(entry.place)) this.sync();
   }
 

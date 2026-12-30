@@ -80,6 +80,8 @@
     @Environment(HyperApp.self) private var app
 
     var body: some View {
+      // Drawn again when the app has refused to go back.
+      let _ = layer.refusals
       NavigationStack(
         path: Binding {
           layer.path
@@ -90,7 +92,7 @@
         ScreenView(screen: layer.root)
           .navigationDestination(for: Screen.self) { ScreenView(screen: $0, isPushed: true) }
       }
-      .sheet(item: presented(.sheet)) { LayerView(layer: $0) }
+      .sheet(item: presented(.sheet)) { LayerView(layer: $0).modifier(GuardedSheet(layer: $0)) }
       .fullScreenCover(item: presented(.cover)) { LayerView(layer: $0) }
     }
 
