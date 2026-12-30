@@ -143,7 +143,8 @@ an input that saves itself with its own `post`, `put` or `patch`: once that requ
 a refresh shows what the server has.
 
 A failed form is an ordinary response: status 422 with a `<screen>` or fragment that shows
-the errors. The client applies markup whatever its status code.
+the errors. The client applies markup whatever its status code. Every input shows its `error`
+under itself, and a screen reader reads it with the input.
 
 ## Where a response goes
 

@@ -269,7 +269,7 @@ private fun ToggleView(node: Node) {
             .heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(node.string("label").orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        InputLabel(node, Modifier.weight(1f))
         Switch(isOn, onCheckedChange = null)
     }
 }
@@ -280,13 +280,16 @@ private fun PickerView(node: Node) {
         .map { it["value"].orEmpty() to it["label"].orEmpty() }
     val label = node.string("label").orEmpty()
     when (node.string("style")) {
-        "segmented" -> SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().then(rowPadding)) {
-            options.forEachIndexed { index, (value, text) ->
-                SegmentedButton(
-                    selected = node.value == value, onClick = { node.value = value },
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                ) { Text(text) }
+        "segmented" -> Column(Modifier.fillMaxWidth().then(rowPadding)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                options.forEachIndexed { index, (value, text) ->
+                    SegmentedButton(
+                        selected = node.value == value, onClick = { node.value = value },
+                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    ) { Text(text) }
+                }
             }
+            ErrorText(node)
         }
         "inline" -> Column {
             if (label.isNotEmpty()) Text(label, rowPadding, style = MaterialTheme.typography.titleSmall)
@@ -299,6 +302,7 @@ private fun PickerView(node: Node) {
                     Text(text, Modifier.padding(start = 16.dp))
                 }
             }
+            ErrorText(node, rowPadding)
         }
         else -> {
             var isOpen by remember { mutableStateOf(false) }
@@ -307,7 +311,7 @@ private fun PickerView(node: Node) {
                     .heightIn(min = 56.dp).then(rowPadding).semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                InputLabel(node, Modifier.weight(1f))
                 Box {
                     Text(options.find { it.first == node.value }?.second.orEmpty(), color = MaterialTheme.colorScheme.primary)
                     DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
@@ -332,7 +336,7 @@ private fun StepperView(node: Node) {
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        InputLabel(node, Modifier.weight(1f).semantics(mergeDescendants = true) {})
         FilledTonalIconButton(
             onClick = { node.value = (value - 1).toString() }, enabled = value > (node.int("min") ?: 0),
             modifier = Modifier.semantics { contentDescription = "Decrease $label" },

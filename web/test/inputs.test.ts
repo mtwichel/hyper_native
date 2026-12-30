@@ -1,0 +1,55 @@
+import "./setup.ts";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
+import { mount, Registry } from "../src/index.ts";
+import { FakeServer } from "./fake-server.ts";
+
+// Inputs as the user meets them.
+
+let server: FakeServer;
+let stop = () => {};
+const host = document.getElementById("app")!;
+const all = <T extends HTMLElement = HTMLElement>(selector: string) => [...host.querySelectorAll<T>(selector)].filter((each) => !each.closest("[hidden]"));
+const one = <T extends HTMLElement = HTMLInputElement>(selector: string) => all<T>(selector)[0] ?? assert.fail(`No ${selector}`);
+const button = (label: string) =>
+  all("button").find((each) => (each.getAttribute("aria-label") ?? each.textContent) === label) ?? assert.fail(`No button ${label}`);
+
+/** Opens a screen with these inputs in a form, and a button that sends it. */
+async function open(inputs: string) {
+  server.on("GET /form", `<screen title="Form"><form id="f" post="/send">${inputs}</form><button label="Send" submit="f"/></screen>`);
+  stop = mount(host, { registry: new Registry(), transport: server.send, isDebug: true });
+  await wait(20);
+}
+async function send() {
+  button("Send").click();
+  await wait(20);
+  return server.requests.at(-1);
+}
+function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+async function reopen() {
+  stop();
+  stop = mount(host, { registry: new Registry(), transport: server.send, isDebug: true });
+  await wait(20);
+}
+
+beforeEach(() => {
+  server = new FakeServer().on("GET /", '<app href="/form"/>').on("POST /send", "", { status: 204 });
+  history.replaceState(null, "", "/");
+});
+afterEach(() => {
+  stop();
+  sessionStorage.clear();
+});
+
+test("every input shows its error, and has it read aloud", async () => {
+  const options = '<option value="a" label="A"/><option value="b" label="B"/>';
+  await open(`<text-field name="n" error="1"/><toggle name="t" error="2"/><stepper name="s" error="3"/>
+    <picker name="p" error="4">${options}</picker><picker name="q" style="segmented" error="5">${options}</picker>
+    <picker name="r" style="inline" error="6">${options}</picker>`);
+  const described = all("[aria-describedby]").map((each) => document.getElementById(each.getAttribute("aria-describedby")!)!.textContent);
+  assert.deepEqual(described, ["1", "2", "3", "4", "5", "6"]);
+});

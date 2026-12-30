@@ -80,12 +80,12 @@
       input("text-field") { TextFieldView(node: $0) }
       input("toggle", default: { _ in "false" }) { node in
         Toggle(
-          node.string("label") ?? "",
           isOn: Binding {
             node.value.wrappedValue == "true"
           } set: {
             node.value.wrappedValue = $0 ? "true" : "false"
-          })
+          }
+        ) { InputLabel(node: node) }
       }
       input("picker", default: { $0.children.first { $0.tag == "option" }?["value"] ?? "" }) { PickerView(node: $0) }
       input("stepper", default: { $0["min"] ?? "0" }) { node in
@@ -97,7 +97,7 @@
             node.value.wrappedValue = String($0)
           }, in: node.stepperRange
         ) {
-          LabeledContent(node.string("label") ?? "", value: "\(value)")
+          LabeledContent { Text("\(value)") } label: { InputLabel(node: node) }
         }
       }
     }
@@ -310,10 +310,8 @@
               .textInputAutocapitalization(node.string("kind") == "email" ? .never : nil)
           }
         }
-        .accessibilityLabel(node.string("label") ?? node.string("placeholder") ?? "")
-        if let error = node.string("error") {
-          Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.red)
-        }
+        .accessibilityLabel(node.spokenLabel)
+        if let error = node.string("error") { ErrorText(error: error).accessibilityHidden(true) }
       }
     }
 
@@ -335,10 +333,22 @@
           Text(option["label"] ?? "").tag(option["value"] ?? "")
         }
       }
+      let error = node.string("error").map { ErrorText(error: $0) }
       switch node.string("style") {
-      case "segmented": picker.pickerStyle(.segmented)
-      case "inline": picker.pickerStyle(.inline)
-      default: picker.pickerStyle(.menu)
+      case "segmented":
+        VStack(alignment: .leading, spacing: 6) {
+          picker.pickerStyle(.segmented)
+          error
+        }
+      case "inline":
+        // Not in a stack, where it would become a wheel.
+        picker.pickerStyle(.inline)
+        error
+      default:
+        VStack(alignment: .leading, spacing: 4) {
+          picker.pickerStyle(.menu).accessibilityLabel(node.spokenLabel)
+          error?.accessibilityHidden(true)
+        }
       }
     }
   }

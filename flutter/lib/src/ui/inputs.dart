@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'core_components.dart';
+import 'input_error.dart';
 import 'registry.dart';
 
 class TextFieldView extends StatefulWidget {
@@ -63,6 +64,7 @@ class ToggleView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SwitchListTile.adaptive(
     title: Text(node.string('label') ?? ''),
+    subtitle: ErrorText.of(node),
     value: node.value == 'true',
     onChanged: (isOn) => node.value = '$isOn',
   );
@@ -86,11 +88,19 @@ class PickerView extends StatelessWidget {
           padding: rowPadding,
           child: SizedBox(
             width: double.infinity,
-            child: SegmentedButton<String>(
-              segments: [for (final (value, text) in options) ButtonSegment(value: value, label: Text(text))],
-              selected: {node.value},
-              showSelectedIcon: false,
-              onSelectionChanged: (selected) => node.value = selected.single,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SegmentedButton<String>(
+                  segments: [
+                    for (final (value, text) in options) ButtonSegment(value: value, label: Text(text)),
+                  ],
+                  selected: {node.value},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (selected) => node.value = selected.single,
+                ),
+                ?ErrorText.of(node),
+              ],
             ),
           ),
         );
@@ -107,6 +117,7 @@ class PickerView extends StatelessWidget {
                   child: Text(label, style: textTheme.titleSmall),
                 ),
               for (final (value, text) in options) RadioListTile<String>(value: value, title: Text(text)),
+              if (ErrorText.of(node) case final error?) Padding(padding: rowPadding, child: error),
             ],
           ),
         );
@@ -124,6 +135,7 @@ class PickerView extends StatelessWidget {
           ],
           child: ListTile(
             title: Text(label),
+            subtitle: ErrorText.of(node),
             trailing: Text(current, style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary)),
           ),
         );
@@ -142,6 +154,7 @@ class StepperView extends StatelessWidget {
     final max = node.integer('max');
     return ListTile(
       title: Text(label),
+      subtitle: ErrorText.of(node),
       contentPadding: const EdgeInsets.only(left: 16, right: 8),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
