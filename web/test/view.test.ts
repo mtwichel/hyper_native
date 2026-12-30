@@ -285,3 +285,17 @@ test("the app fits above the on-screen keyboard", async () => {
     Object.assign(window, { visualViewport: undefined });
   }
 });
+
+test("the room for the camera is left only once", async () => {
+  const setWidth = (value: number) => {
+    Object.defineProperty(document.documentElement, "clientWidth", { value, configurable: true });
+    window.dispatchEvent(new window.Event("resize"));
+  };
+  Object.defineProperty(window, "screen", { value: { width: 924, height: 412 }, configurable: true });
+  await open();
+  const isClear = () => host.querySelector(".h-app")!.classList.contains("h-clear");
+  setWidth(869);
+  assert.ok(isClear());
+  setWidth(924);
+  assert.ok(!isClear());
+});

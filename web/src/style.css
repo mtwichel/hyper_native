@@ -29,6 +29,7 @@
     --h-top: env(safe-area-inset-top, 0px); --h-right: env(safe-area-inset-right, 0px);
     --h-bottom: env(safe-area-inset-bottom, 0px); --h-left: env(safe-area-inset-left, 0px);
   }
+  .h-app.h-clear { --h-right: 0px; --h-left: 0px; }
   .h-app [hidden] { display: none !important; }
   :where(.h-app) :where(h1, h2, h3, p, ul) { margin: 0; padding: 0; font: inherit; }
   :where(.h-app) :where(button, input, select, textarea) { font: inherit; color: inherit; }

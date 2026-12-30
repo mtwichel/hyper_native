@@ -3,6 +3,7 @@ import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
 import type { HyperController } from "./controller.ts";
 import { h, setAttribute, setText } from "./dom.ts";
+import { avoidEdgesOnce } from "./edges.ts";
 import { openExternally } from "./external.ts";
 import { BrowserHistory } from "./history.ts";
 import { avoidKeyboard } from "./keyboard.ts";
@@ -123,13 +124,13 @@ class AppView {
   private toast = new Toast();
   private pageTitle = document.title;
   private shown?: Screen;
-  private stopAvoiding: () => void;
+  private stopAvoiding: (() => void)[];
 
   constructor(private host: HTMLElement, private context: Context) {
     this.root = h("div", { class: "h-app" }, this.tabBar, this.stage, this.status);
     host.append(this.root);
     this.status.append(loadingView());
-    this.stopAvoiding = avoidKeyboard(this.root);
+    this.stopAvoiding = [avoidKeyboard(this.root), avoidEdgesOnce(this.root)];
   }
 
   update() {
@@ -177,7 +178,7 @@ class AppView {
   }
 
   remove() {
-    this.stopAvoiding();
+    for (const stop of this.stopAvoiding) stop();
     this.toast.remove();
     for (const dialog of this.dialogs.values()) dialog.close();
     for (const view of this.layers.values()) view.remove();
