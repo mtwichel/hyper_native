@@ -8,6 +8,7 @@ import 'element.dart';
 import 'links.dart';
 import 'message.dart';
 import 'navigation.dart';
+import 'options.dart';
 import 'screen_cache.dart';
 import 'sign_in.dart';
 import 'swap.dart';
@@ -619,6 +620,13 @@ class HyperApp extends ChangeNotifier {
     });
   }
 
+  /// Stores a suggestion that the user chose. That is no reason to ask for more of them.
+  void fillIn(String value, Element element, Screen screen) {
+    if (!element.fetchesSuggestions) return enter(value, element, screen);
+    _delays.remove(element.uid)?.cancel();
+    screen.update(() => screen.drafts[element.uid] = value);
+  }
+
   Future<void> appear(Element element, Screen screen) async {
     if (screen.appeared.add(element.uid)) await perform(element, screen);
   }
@@ -714,8 +722,9 @@ class HyperApp extends ChangeNotifier {
       if (change == _changes[element.uid]) await _apply(response, method, start, control, screen);
     } on Exception catch (error) {
       final message = _describe(error);
-      // A failed poll will try again by itself.
-      if (change == _changes[element.uid] && control.trigger is! EveryTrigger) {
+      // A failed poll will try again by itself, and suggestions only help.
+      final isQuiet = control.trigger is EveryTrigger || control.fetchesSuggestions;
+      if (change == _changes[element.uid] && !isQuiet) {
         screen.update(() => screen.errorMessage = message);
       }
     } finally {
@@ -732,6 +741,7 @@ class HyperApp extends ChangeNotifier {
     final content = <Element>[];
     Element? newScreen;
     final message = Message.parse(response.headers['nav-message']);
+    var isNothing = false;
 
     if (response.body.isEmpty) {
       if (!succeeded && !response.navigates) throw _HttpException('Status ${response.status}');
@@ -748,6 +758,7 @@ class HyperApp extends ChangeNotifier {
           newScreen = root;
         case 'response':
           _flatten(root, updates, content);
+          isNothing = root.children.isEmpty;
         case 'update':
           updates.add(root);
         default:
@@ -758,7 +769,10 @@ class HyperApp extends ChangeNotifier {
     // 1. The control's own target, then out-of-band updates.
     final style = SwapStyle.values.asNameMap()[control['swap']] ?? SwapStyle.outer;
     final target = parseTarget(control['target'], on: control);
-    if (target != null && (content.isNotEmpty || (style == SwapStyle.delete && succeeded))) {
+    final empties =
+        succeeded &&
+        (style == SwapStyle.delete || (style == SwapStyle.inner && method == 'GET' && isNothing));
+    if (target != null && (content.isNotEmpty || empties)) {
       final swapped = screen.content?.swap(target, style, content);
       if (swapped == null) {
         _log('No target ${control['target']} on ${screen.url}');
@@ -970,7 +984,7 @@ class HyperApp extends ChangeNotifier {
 
   List<(String, String)> _submitted(Element control, Screen screen) => [
     for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
-      (field.name, value(field.element, screen)),
+      for (final value in field.element.valuesOf(value(field.element, screen))) (field.name, value),
   ];
 
   /// The form with an id, or the closest one around an element when [id] is empty or "true".

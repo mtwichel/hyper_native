@@ -46,7 +46,7 @@ export function jsx(tag: string | Component, props: Props, key?: string): Markup
   let attributes = "";
   for (const [name, value] of Object.entries(props)) {
     if (name === "children" || value === undefined || value === null || value === false) continue;
-    attributes += ` ${name}="${escape(String(value))}"`;
+    attributes += ` ${name}="${escape(Array.isArray(value) ? value.join("\n") : String(value))}"`;
   }
   const children = render(props.children);
   return new Markup(children.length ? joined([`<${tag}${attributes}>`, ...children, `</${tag}>`]) : `<${tag}${attributes}/>`);
@@ -79,7 +79,9 @@ function escape(text: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
-    .replace(/\n/g, "&#10;");
+    // Unescaped, these become spaces in an attribute.
+    .replace(/\r\n?|\n/g, "&#10;")
+    .replace(/\t/g, "&#9;");
 }
 
 type Open = "push" | "sheet" | "cover" | "replace" | "browser" | "auth";
@@ -119,6 +121,17 @@ interface Field extends Control {
   error?: string;
 }
 
+/** What helps the user type. Anything left out depends on the `kind`. */
+interface TextHints {
+  value?: string;
+  placeholder?: string;
+  /** As JavaScript's `length` counts. */
+  "max-length"?: number;
+  autofocus?: boolean;
+  autocapitalize?: "none" | "sentences" | "words" | "characters";
+  autocorrect?: "on" | "off";
+}
+
 type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
 export type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
 
@@ -142,7 +155,8 @@ export namespace JSX {
     fallback: { children?: Child };
 
     column: Control & { spacing?: number; align?: "leading" | "center" | "trailing"; padding?: number };
-    row: Control & { spacing?: number; align?: "top" | "center" | "bottom" };
+    row: Control & { spacing?: number; align?: "top" | "center" | "bottom"; wrap?: boolean };
+    card: Control & { spacing?: number; padding?: number };
     list: Control;
     section: Control & { header?: string; footer?: string };
     spacer: {};
@@ -153,10 +167,25 @@ export namespace JSX {
       weight?: "regular" | "semibold" | "bold";
       tone?: Tone;
     };
+    /** These three only work inside `text`. */
+    b: { children?: Child };
+    i: { children?: Child };
+    link: Control & { trigger?: "tap" };
     icon: Control & { name: string; size?: "small" | "medium" | "large"; tone?: Tone };
-    image: Control & { src: string; label?: string; ratio?: number };
+    image: Control & {
+      src: string;
+      label?: string;
+      ratio?: number;
+      shape?: "rounded" | "circle";
+      fit?: "cover" | "contain";
+      zoom?: boolean;
+    };
+    avatar: Control & { name: string; src?: string; size?: "small" | "medium" | "large" };
+    "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     item: Control & { title: string; subtitle?: string; detail?: string; icon?: string };
     badge: Control & { tone?: Tone };
+    chip: Control & { icon?: string; tone?: Tone };
+    banner: Control & { tone?: Tone; title?: string; message?: string; icon?: string };
     progress: Control & { value?: number };
     empty: Control & { title: string; message?: string; icon?: string };
 
@@ -174,9 +203,27 @@ export namespace JSX {
     "swipe-actions": { edge?: "leading" | "trailing"; children?: Child };
 
     form: Control;
-    "text-field": Field & { value?: string; placeholder?: string; kind?: "text" | "email" | "number" | "password" };
+    "text-field": Field & TextHints & { kind?: "text" | "email" | "number" | "password" | "code" | "url" | "username" };
+    "text-area": Field & TextHints & { "min-lines"?: number; "max-lines"?: number };
+    /** Values are local, such as `2027-01-10`, `18:00` or `2027-01-10T18:00`. The time zone is up to the server. */
+    "date-field": Field & {
+      kind?: "date" | "time" | "datetime";
+      value?: string;
+      min?: string;
+      max?: string;
+      placeholder?: string;
+      clearable?: boolean;
+    };
     toggle: Field & { value?: boolean };
     picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
+    /** `value` is a list, or has one value on each line. */
+    "multi-picker": Field & {
+      value?: string | string[];
+      search?: boolean;
+      custom?: boolean;
+      max?: number;
+      placeholder?: string;
+    };
     option: { value: string; label: string };
     stepper: Field & { value?: number; min?: number; max?: number };
   }

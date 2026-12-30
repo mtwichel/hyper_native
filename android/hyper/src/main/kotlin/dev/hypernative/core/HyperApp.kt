@@ -523,6 +523,13 @@ internal class HyperApp(
         }
     }
 
+    /** Stores a suggestion that the user chose. That is no reason to ask for more of them. */
+    fun fillIn(value: String, element: Element, screen: Screen) {
+        if (!element.fetchesSuggestions) return enter(value, element, screen)
+        changes.remove(element.uid)?.cancel()
+        screen.drafts[element.uid] = value
+    }
+
     fun appear(element: Element, screen: Screen) {
         if (screen.appeared.add(element.uid)) scope.launch { perform(element, screen) }
     }
@@ -599,8 +606,8 @@ internal class HyperApp(
             throw e
         } catch (e: Exception) {
             val message = describe(e)
-            // A failed poll will try again by itself.
-            if (control.trigger !is Trigger.Every) screen.errorMessage = message
+            // A failed poll will try again by itself, and suggestions only help.
+            if (control.trigger !is Trigger.Every && !control.fetchesSuggestions) screen.errorMessage = message
         } finally {
             screen.busy -= element.uid
         }
@@ -612,6 +619,7 @@ internal class HyperApp(
         val content = mutableListOf<Element>()
         var newScreen: Element? = null
         val message = Message.of(response.headers["nav-message"])
+        var isNothing = false
 
         if (response.body.isEmpty()) {
             if (!succeeded && !response.navigates) throw IOException("Status ${response.status}")
@@ -626,7 +634,10 @@ internal class HyperApp(
                     return
                 }
                 "screen" -> newScreen = root
-                "response" -> flatten(root, updates, content)
+                "response" -> {
+                    flatten(root, updates, content)
+                    isNothing = root.children.isEmpty()
+                }
                 "update" -> updates += root
                 else -> content += root
             }
@@ -635,7 +646,8 @@ internal class HyperApp(
         // 1. The control's own target, then out-of-band updates.
         val style = SwapStyle.of(control["swap"]) ?: SwapStyle.Outer
         val target = Target.of(control["target"], on = control)
-        if (target != null && (content.isNotEmpty() || (style == SwapStyle.Delete && succeeded))) {
+        val empties = succeeded && (style == SwapStyle.Delete || (style == SwapStyle.Inner && method == "GET" && isNothing))
+        if (target != null && (content.isNotEmpty() || empties)) {
             val swapped = screen.content?.swap(target, style, content)
             if (swapped != null) change(screen, swapped) else log("No target ${control["target"]} on ${screen.url}")
         }
@@ -813,7 +825,7 @@ internal class HyperApp(
 
     private fun submitted(control: Element, screen: Screen): List<Pair<String, String>> =
         fields(if (control.tag == "form") control else control.with(children = emptyList()))
-            .map { it.name to value(it.element, screen) }
+            .flatMap { field -> field.element.valuesOf(value(field.element, screen)).map { field.name to it } }
 
     /** The form with an id, or the closest one around an element when [id] is empty or "true". */
     private fun formFor(id: String, element: Element, screen: Screen): Element? {

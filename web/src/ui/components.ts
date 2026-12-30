@@ -1,14 +1,13 @@
 import type { HyperElement } from "../core/element.ts";
+import { avatar, avatarStack } from "./avatar.ts";
+import { banner, card, chip, toneClass } from "./card.ts";
 import { h, setAttribute, setText } from "./dom.ts";
+import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
 import { menuButton } from "./menu.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 
 const sides: Record<string, string> = { top: "start", leading: "start", center: "center", bottom: "end", trailing: "end" };
-const toneClass = (node: Node) => {
-  const tone = node.string("tone");
-  return tone && /^(accent|secondary|success|warning|danger)$/.test(tone) ? ` h-tone-${tone}` : "";
-};
 const oneOf = (value: string | undefined, values: string[], fallback: string) => (values.includes(value ?? "") ? value! : fallback);
 
 /** A box around other elements. It stays when they change. */
@@ -23,10 +22,14 @@ const container = (tag: "div" | "form", className: string, style?: (node: Node, 
 };
 
 const stack = (className: string, align: string) =>
-  container("div", className, (node, { style }) => {
+  container("div", className, (node, element) => {
+    const { style } = element;
     style.gap = `${node.number("spacing") ?? 8}px`;
     style.alignItems = sides[node.string("align") ?? ""] ?? align;
     style.padding = `${node.number("padding") ?? 0}px`;
+    if (className === "h-line") element.classList.toggle("h-wrap", node.boolean("wrap"));
+    // For lines of text. Only a column has a say in those.
+    if (className === "h-column") style.setProperty("--h-align", style.alignItems);
   });
 
 /** Rows in groups. Those outside a section form groups of their own. */
@@ -89,27 +92,12 @@ const text: Component = (node) => {
   const style = oneOf(node.string("style"), ["title", "headline", "subheadline", "caption"], "body");
   const weight = oneOf(node.string("weight"), ["regular", "semibold", "bold"], "");
   const tag = style === "title" ? "h2" : style === "headline" ? "h3" : "p";
-  return h(tag, {
+  const element = h(tag, {
     class: `h-text h-text-${style}${weight && ` h-weight-${weight}`}${toneClass(node)}${node.isRow ? " h-pad" : ""}`,
-  }, node.text);
-};
-
-const image: Component = (node) => {
-  const picture = h("img", { loading: "lazy", decoding: "async" });
-  const element = h("div", { class: "h-image" }, picture);
-  // Without a picture, the box is a placeholder.
-  picture.onload = () => (picture.hidden = false);
-  picture.onerror = () => (picture.hidden = true);
-  const update = () => {
-    const ratio = node.number("ratio") ?? 1;
-    element.style.aspectRatio = String(ratio > 0 ? ratio : 1);
-    picture.alt = node.string("label") ?? "";
-    const source = node.url("src")?.href;
-    if (picture.getAttribute("src") !== (source ?? null)) setAttribute(picture, "src", source);
-    if (!source) picture.hidden = true;
-  };
-  update();
-  return { element, update };
+  });
+  if (node.element.children.length) node.fillInline(element);
+  else element.textContent = node.text;
+  return element;
 };
 
 const spinner = () => h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });
@@ -133,10 +121,31 @@ const progress: Component = (node) => {
   }, bar);
 };
 
-const empty: Component = (node) => h("div", { class: "h-empty" },
-  node.icon("icon"),
-  h("h2", {}, node.string("title") ?? ""),
-  node.string("message") && h("p", { class: "h-muted" }, node.string("message")));
+const empty: Component = (node) => {
+  const icon = h("span", { class: "h-empty-icon" });
+  const picture = h("div", { class: "h-empty-part" });
+  const title = h("h2");
+  const message = h("p", { class: "h-muted" });
+  const actions = h("div", { class: "h-empty-part h-empty-actions" });
+  const update = () => {
+    // Whatever comes before the first button takes the icon's place, and the rest goes below the words.
+    const { children } = node.element;
+    const first = children.findIndex((child) => child.tag === "button");
+    const start = first < 0 ? children.length : first;
+    const drawn = start === 0 && node.icon("icon");
+    icon.replaceChildren(...(drawn ? [drawn] : []));
+    icon.hidden = !drawn;
+    picture.hidden = start === 0;
+    actions.hidden = start === children.length;
+    setText(title, node.string("title") ?? "");
+    setText(message, node.string("message") ?? "");
+    message.hidden = !node.string("message");
+    node.fill(picture, children.slice(0, start), "picture/");
+    node.fill(actions, children.slice(start), "actions/");
+  };
+  update();
+  return { element: h("div", { class: "h-empty" }, icon, picture, title, message, actions), update };
+};
 
 const button: Component = (node) => {
   const element = h("button", { type: "button", onclick: () => node.perform() });
@@ -172,6 +181,7 @@ export function registerCore(registry: Registry) {
     .component("row", stack("h-line", "center"))
     .component("list", list)
     .component("section", section)
+    .component("card", card)
     .component("spacer", () => h("div", { class: "h-spacer" }))
     .component("divider", () => h("hr", { class: "h-divider" }))
     // Content
@@ -181,8 +191,12 @@ export function registerCore(registry: Registry) {
       return h("span", { class: `h-icon-${size}${toneClass(node)}` }, node.icon("name"));
     })
     .component("image", image)
+    .component("avatar", avatar)
+    .component("avatar-stack", avatarStack)
     .component("item", item)
     .component("badge", (node) => h("span", { class: `h-badge${toneClass(node)}` }, node.text))
+    .component("chip", chip)
+    .component("banner", banner)
     .component("progress", progress)
     .component("empty", empty)
     // Actions

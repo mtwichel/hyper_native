@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,24 +32,30 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.limited
+import dev.hypernative.core.suggestions
 
-private val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+/** The side that lines of a `text` align to, which is that of the column around it. */
+internal val LocalTextAlign = compositionLocalOf { TextAlign.Start }
+
+internal val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
 
 internal fun Registry.registerCore() {
     // Layout
@@ -64,9 +68,17 @@ internal fun Registry.registerCore() {
                 "trailing" -> Alignment.End
                 else -> Alignment.Start
             },
-        ) { node.Children() }
+        ) {
+            val lines = when (node.string("align")) {
+                "center" -> TextAlign.Center
+                "trailing" -> TextAlign.End
+                else -> TextAlign.Start
+            }
+            CompositionLocalProvider(LocalTextAlign provides lines) { node.Children() }
+        }
     }
     component("row") { node ->
+        if (node.bool("wrap")) return@component WrappingRow(node)
         Row(
             // A list gives its rows no padding, and what is inside one gives itself none.
             if (node.isRow) rowPadding else Modifier,
@@ -90,10 +102,11 @@ internal fun Registry.registerCore() {
     component("section") { node ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             node.string("header")?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-            node.Children()
+            CompositionLocalProvider(LocalTextAlign provides TextAlign.Start) { node.Children() }
             node.string("footer")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
+    component("card") { CardView(it) }
     component("spacer") { Spacer(Modifier.size(8.dp)) }
     component("divider") { HorizontalDivider() }
 
@@ -109,7 +122,9 @@ internal fun Registry.registerCore() {
             Icon(it, contentDescription = null, Modifier.size(size), tint = node.tone() ?: MaterialTheme.colorScheme.onSurface)
         }
     }
-    component("image") { RemoteImage(it) }
+    component("image") { ImageView(it) }
+    component("avatar") { AvatarView(it) }
+    component("avatar-stack") { AvatarStackView(it) }
     component("item") { ItemView(it) }
     component("badge") { node ->
         val color = node.tone() ?: MaterialTheme.colorScheme.onSurfaceVariant
@@ -119,6 +134,8 @@ internal fun Registry.registerCore() {
             color = color, style = MaterialTheme.typography.labelMedium,
         )
     }
+    component("chip", handlesTaps = true) { ChipView(it) }
+    component("banner") { BannerView(it) }
     component("progress") { node ->
         val value = node.float("value")
         if (value == null) CircularProgressIndicator() else LinearProgressIndicator({ value.coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
@@ -137,13 +154,16 @@ internal fun Registry.registerCore() {
     // Input
     component("form") { it.Children() }
     input("text-field") { TextFieldView(it) }
+    input("text-area") { TextFieldView(it, isArea = true) }
+    input("date-field") { DateFieldView(it) }
     input("toggle", default = { "false" }) { ToggleView(it) }
     input("picker", default = { picker -> picker.children.find { it.tag == "option" }?.get("value").orEmpty() }) { PickerView(it) }
+    input("multi-picker") { MultiPickerView(it) }
     input("stepper", default = { it["min"] ?: "0" }) { StepperView(it) }
 }
 
 @Composable
-private fun Node.tone(): Color? = when (string("tone")) {
+internal fun Node.tone(): Color? = when (string("tone")) {
     "accent" -> MaterialTheme.colorScheme.primary
     "secondary" -> MaterialTheme.colorScheme.onSurfaceVariant
     "success" -> Color(0xFF2E7D32)
@@ -156,7 +176,7 @@ private fun Node.tone(): Color? = when (string("tone")) {
 private fun TextView(node: Node) {
     val type = MaterialTheme.typography
     Text(
-        node.text,
+        inlineText(node),
         // In a list, text needs the padding of a row. Elsewhere its container spaces it.
         if (LocalIsRow.current) rowPadding else Modifier,
         color = node.tone() ?: MaterialTheme.colorScheme.onSurface,
@@ -172,6 +192,7 @@ private fun TextView(node: Node) {
             "bold" -> FontWeight.Bold
             else -> null
         },
+        textAlign = LocalTextAlign.current,
     )
 }
 
@@ -202,53 +223,44 @@ private fun ItemView(node: Node) {
 }
 
 @Composable
-private fun EmptyView(node: Node) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        node.icon("icon")?.let {
-            Icon(it, contentDescription = null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(node.string("title").orEmpty(), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        node.string("message")?.let {
-            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+private fun TextFieldView(node: Node, isArea: Boolean = false) {
+    // Whether the user is typing, rather than done with it.
+    var isSuggesting by remember { mutableStateOf(false) }
+    // Also has the focus while a suggestion does.
+    Column(Modifier.onFocusChanged { if (!it.hasFocus) isSuggesting = false }) {
+        TextInput(node, isArea) { isSuggesting = true }
+        val suggestions = if (isSuggesting && !isArea) node.element.suggestions(node.value) else emptyList()
+        if (suggestions.isNotEmpty()) {
+            Suggestions(suggestions) {
+                isSuggesting = false
+                node.fillIn(it.value)
+            }
         }
     }
 }
 
 @Composable
-private fun RemoteImage(node: Node) {
-    RemoteImage(
-        node.url("src"), node.string("label"),
-        Modifier.fillMaxWidth().aspectRatio(node.float("ratio")?.takeIf { it > 0 } ?: 1f)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-    )
-}
-
-@Composable
-private fun TextFieldView(node: Node) {
+private fun TextInput(node: Node, isArea: Boolean, onType: () -> Unit) {
     val error = node.string("error")
-    val isPassword = node.string("kind") == "password"
+    val kind = if (isArea) null else node.string("kind")
+    val isPassword = kind == "password"
+    val minLines = if (isArea) maxOf(1, node.int("min-lines") ?: 3) else 1
     OutlinedTextField(
         value = node.value,
-        onValueChange = { node.enter(it, delay = Node.typingDelay) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        onValueChange = {
+            onType()
+            node.enter(it.limited(node.int("max-length"), old = node.value), delay = Node.typingDelay)
+        },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).textHints(node, kind),
         label = (node.string("label") ?: node.string("placeholder"))?.let { { Text(it) } },
         placeholder = node.string("placeholder")?.takeIf { node.string("label") != null }?.let { { Text(it) } },
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
-        singleLine = true,
+        singleLine = !isArea,
+        minLines = minLines,
+        maxLines = if (isArea) maxOf(minLines, node.int("max-lines") ?: 8) else 1,
         visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = when (node.string("kind")) {
-                "email" -> KeyboardType.Email
-                "number" -> KeyboardType.Decimal
-                "password" -> KeyboardType.Password
-                else -> KeyboardType.Text
-            },
-        ),
+        keyboardOptions = keyboardFor(node, kind),
     )
 }
 
@@ -261,7 +273,7 @@ private fun ToggleView(node: Node) {
             .heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(node.string("label").orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        InputLabel(node, Modifier.weight(1f))
         Switch(isOn, onCheckedChange = null)
     }
 }
@@ -272,13 +284,16 @@ private fun PickerView(node: Node) {
         .map { it["value"].orEmpty() to it["label"].orEmpty() }
     val label = node.string("label").orEmpty()
     when (node.string("style")) {
-        "segmented" -> SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().then(rowPadding)) {
-            options.forEachIndexed { index, (value, text) ->
-                SegmentedButton(
-                    selected = node.value == value, onClick = { node.value = value },
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                ) { Text(text) }
+        "segmented" -> Column(Modifier.fillMaxWidth().then(rowPadding)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                options.forEachIndexed { index, (value, text) ->
+                    SegmentedButton(
+                        selected = node.value == value, onClick = { node.value = value },
+                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    ) { Text(text) }
+                }
             }
+            ErrorText(node)
         }
         "inline" -> Column {
             if (label.isNotEmpty()) Text(label, rowPadding, style = MaterialTheme.typography.titleSmall)
@@ -291,6 +306,7 @@ private fun PickerView(node: Node) {
                     Text(text, Modifier.padding(start = 16.dp))
                 }
             }
+            ErrorText(node, rowPadding)
         }
         else -> {
             var isOpen by remember { mutableStateOf(false) }
@@ -299,7 +315,7 @@ private fun PickerView(node: Node) {
                     .heightIn(min = 56.dp).then(rowPadding).semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                InputLabel(node, Modifier.weight(1f))
                 Box {
                     Text(options.find { it.first == node.value }?.second.orEmpty(), color = MaterialTheme.colorScheme.primary)
                     DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
@@ -324,7 +340,7 @@ private fun StepperView(node: Node) {
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        InputLabel(node, Modifier.weight(1f).semantics(mergeDescendants = true) {})
         FilledTonalIconButton(
             onClick = { node.value = (value - 1).toString() }, enabled = value > (node.int("min") ?: 0),
             modifier = Modifier.semantics { contentDescription = "Decrease $label" },

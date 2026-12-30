@@ -58,4 +58,36 @@ void main() {
     expect(find.text('Copied').hitTestable(), findsOneWidget);
     expect(server.requests, ['GET /', 'GET /home']);
   });
+
+  testWidgets('a link, card, banner and chip can copy too', (tester) async {
+    final server = FakeServer()
+      ..on('GET /', '<app href="/home"/>')
+      ..on('GET /home', '''
+        <screen title="Home">
+          <text><link copy="link">In text</link></text>
+          <card copy="card"><text>In card</text></card>
+          <banner title="In banner" copy="banner"/>
+          <chip copy="chip">In chip</chip>
+        </screen>''');
+    final copied = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text']);
+      return null;
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HyperView(url: Uri.parse('http://shop.test/'), registry: Registry(), transport: server),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapOnText(find.textRange.ofSubstring('In text'));
+    for (final text in ['In card', 'In banner', 'In chip']) {
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text));
+    }
+    await tester.pumpAndSettle();
+    expect(copied, ['link', 'card', 'banner', 'chip']);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+  });
 }

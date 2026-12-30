@@ -6,11 +6,16 @@
       // Layout
       component("column") { node in
         VStack(alignment: node.horizontalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
+          .environment(\.textAlignment, node.textAlignment)
           .frame(maxWidth: .infinity, alignment: Alignment(horizontal: node.horizontalAlignment, vertical: .center))
           .padding(node.double("padding") ?? 0)
       }
       component("row") { node in
-        HStack(alignment: node.verticalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
+        if node.bool("wrap") {
+          WrappingRow(node: node)
+        } else {
+          HStack(alignment: node.verticalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
+        }
       }
       component("list") { ListView(node: $0) }
       component("section") { node in
@@ -19,34 +24,23 @@
           node.children
           if let footer = node.string("footer") { Text(footer).font(.footnote).foregroundStyle(.secondary) }
         }
+        .environment(\.textAlignment, .leading)
       }
+      component("card") { CardView(node: $0) }
       component("spacer") { _ in Spacer() }
       component("divider") { _ in Divider() }
 
       // Content
-      component("text") { node in
-        Text(node.text)
-          .font(node.font)
-          .fontWeight(node.weight)
-          .foregroundStyle(node.tone ?? .primary)
-      }
+      component("text") { TextView(node: $0) }
       component("icon") { node in
         Image(systemName: node.symbol("name") ?? "questionmark.square.dashed")
           .font(node.string("size") == "large" ? .system(size: 56) : node.string("size") == "small" ? .caption : .body)
           .foregroundStyle(node.tone ?? .primary)
           .accessibilityHidden(true)
       }
-      component("image") { node in
-        AsyncImage(url: node.url("src")) { image in
-          image.resizable().scaledToFill()
-        } placeholder: {
-          Color(.secondarySystemFill)
-        }
-        .aspectRatio(node.double("ratio") ?? 1, contentMode: .fit)
-        .clipped()
-        .accessibilityLabel(node.string("label") ?? "")
-        .accessibilityHidden(node.string("label") == nil)
-      }
+      component("image") { ImageView(node: $0) }
+      component("avatar") { AvatarView(node: $0) }
+      component("avatar-stack") { AvatarStackView(node: $0) }
       component("item") { ItemView(node: $0) }
       component("badge") { node in
         Text(node.text)
@@ -56,14 +50,12 @@
           .background((node.tone ?? node.theme.secondary ?? .secondary).opacity(0.15), in: .capsule)
           .foregroundStyle(node.tone ?? node.theme.secondary ?? .secondary)
       }
+      component("chip") { ChipView(node: $0) }
+      component("banner") { BannerView(node: $0) }
       component("progress") { node in
         if let value = node.double("value") { ProgressView(value: min(max(value, 0), 1)) } else { ProgressView() }
       }
-      component("empty") { node in
-        ContentUnavailableView(
-          node.string("title") ?? "", systemImage: node.symbol("icon") ?? "tray",
-          description: node.string("message").map { Text($0) })
-      }
+      component("empty") { EmptyStateView(node: $0) }
 
       // Actions
       component("button", handlesTaps: true) { ButtonView(node: $0) }
@@ -78,16 +70,19 @@
       // Input
       component("form") { $0.children }
       input("text-field") { TextFieldView(node: $0) }
+      input("text-area") { TextFieldView(node: $0, isArea: true) }
+      input("date-field") { DateFieldView(node: $0) }
       input("toggle", default: { _ in "false" }) { node in
         Toggle(
-          node.string("label") ?? "",
           isOn: Binding {
             node.value.wrappedValue == "true"
           } set: {
             node.value.wrappedValue = $0 ? "true" : "false"
-          })
+          }
+        ) { InputLabel(node: node) }
       }
       input("picker", default: { $0.children.first { $0.tag == "option" }?["value"] ?? "" }) { PickerView(node: $0) }
+      input("multi-picker") { MultiPickerView(node: $0) }
       input("stepper", default: { $0["min"] ?? "0" }) { node in
         let value = Int(node.value.wrappedValue) ?? 0
         Stepper(
@@ -97,7 +92,7 @@
             node.value.wrappedValue = String($0)
           }, in: node.stepperRange
         ) {
-          LabeledContent(node.string("label") ?? "", value: "\(value)")
+          LabeledContent { Text("\(value)") } label: { InputLabel(node: node) }
         }
       }
     }
@@ -105,6 +100,14 @@
 
   extension Node {
     fileprivate var horizontalAlignment: HorizontalAlignment {
+      switch string("align") {
+      case "center": .center
+      case "trailing": .trailing
+      default: .leading
+      }
+    }
+
+    fileprivate var textAlignment: TextAlignment {
       switch string("align") {
       case "center": .center
       case "trailing": .trailing
@@ -120,7 +123,7 @@
       }
     }
 
-    fileprivate var tone: Color? { theme.tone(string("tone")) }
+    var tone: Color? { theme.tone(string("tone")) }
 
     fileprivate var font: Font {
       switch string("style") {
@@ -143,6 +146,23 @@
     fileprivate var stepperRange: ClosedRange<Int> {
       let low = int("min") ?? 0
       return low...max(low, int("max") ?? .max)
+    }
+  }
+
+  private struct TextView: View {
+    let node: Node
+    @Environment(\.textAlignment) private var alignment
+
+    var body: some View {
+      sentence
+        .font(node.font)
+        .fontWeight(node.weight)
+        .foregroundStyle(node.tone ?? .primary)
+        .multilineTextAlignment(alignment)
+    }
+
+    @ViewBuilder private var sentence: some View {
+      if node.element.children.isEmpty { Text(node.text) } else { InlineText(node: node) }
     }
   }
 
@@ -189,6 +209,8 @@
   extension EnvironmentValues {
     @Entry var isRow = false
     @Entry fileprivate var isInSwipe = false
+    /// The side that lines of a `text` align to, which is that of the column around it.
+    @Entry var textAlignment = TextAlignment.leading
     /// Whether a button is a list row by itself, which then reacts wherever it is tapped.
     @Entry fileprivate var isWholeRow = false
   }
@@ -201,7 +223,7 @@
       let element = node.element
       guard element.isTappable else { return false }
       if let open = element.open { return open == .push }
-      return element.request?.method == "GET" && element["target"] == nil
+      return element.request?.method == "GET" && element["target"] == nil && !element.isSignIn
     }
 
     var body: some View {
@@ -291,36 +313,49 @@
 
   private struct TextFieldView: View {
     let node: Node
+    /// Whether it holds several lines, and grows with them.
+    var isArea = false
+    @FocusState private var focus: TextFocus?
+    /// Whether the user is typing, rather than done with it.
+    @State private var isSuggesting = false
 
     var body: some View {
-      let text = node.value(delay: Node.typingDelay)
+      let value = node.limitedValue(delay: Node.typingDelay)
+      let text = Binding {
+        value.wrappedValue
+      } set: {
+        // SwiftUI also sets the text that is already there, such as when the field gets the focus.
+        if $0 != value.wrappedValue { isSuggesting = true }
+        value.wrappedValue = $0
+      }
+      let suggestions = isSuggesting && !isArea ? node.element.suggestions(for: value.wrappedValue) : []
       VStack(alignment: .leading, spacing: 4) {
         if let label = node.string("label") {
           Text(label).font(.caption).foregroundStyle(.secondary)
         }
         Group {
-          if node.string("kind") == "password" {
+          if isArea {
+            let least = max(1, node.int("min-lines") ?? 3)
+            // The Return key adds a line, since the axis is vertical.
+            TextField(node.string("placeholder") ?? "", text: text, axis: .vertical)
+              .lineLimit(least...max(least, node.int("max-lines") ?? 8))
+          } else if node.string("kind") == "password" {
             SecureField(node.string("placeholder") ?? "", text: text)
           } else {
             TextField(node.string("placeholder") ?? "", text: text)
-              .keyboardType(keyboard)
-              .textInputAutocapitalization(node.string("kind") == "email" ? .never : nil)
           }
         }
-        .accessibilityLabel(node.string("label") ?? node.string("placeholder") ?? "")
-        if let error = node.string("error") {
-          Label(error, systemImage: "exclamationmark.circle").font(.footnote)
-            .foregroundStyle(node.theme.danger ?? .red)
+        .textHints(node, isArea: isArea, focus: $focus)
+        .accessibilityLabel(node.spokenLabel)
+        if !suggestions.isEmpty {
+          SuggestionList(suggestions: suggestions, focus: $focus) {
+            isSuggesting = false
+            node.fillIn($0.value)
+          }
         }
+        ErrorText(node: node).accessibilityHidden(true)
       }
-    }
-
-    private var keyboard: UIKeyboardType {
-      switch node.string("kind") {
-      case "email": .emailAddress
-      case "number": .decimalPad
-      default: .default
-      }
+      .onChange(of: focus) { if focus == nil { isSuggesting = false } }
     }
   }
 
@@ -333,10 +368,22 @@
           Text(option["label"] ?? "").tag(option["value"] ?? "")
         }
       }
+      let error = ErrorText(node: node)
       switch node.string("style") {
-      case "segmented": picker.pickerStyle(.segmented)
-      case "inline": picker.pickerStyle(.inline)
-      default: picker.pickerStyle(.menu)
+      case "segmented":
+        VStack(alignment: .leading, spacing: 6) {
+          picker.pickerStyle(.segmented)
+          error
+        }
+      case "inline":
+        // Not in a stack, where it would become a wheel.
+        picker.pickerStyle(.inline)
+        error
+      default:
+        VStack(alignment: .leading, spacing: 4) {
+          picker.pickerStyle(.menu).accessibilityLabel(node.spokenLabel)
+          error.accessibilityHidden(true)
+        }
       }
     }
   }
