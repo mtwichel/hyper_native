@@ -71,14 +71,14 @@ struct OrderProgress: View {
         ForEach(symbols.indices, id: \.self) { index in
           if index > 0 {
             Capsule()
-              .fill(index <= step ? Color.accentColor : Color(.systemFill))
+              .fill(fill(index))
               .frame(height: 4)
           }
           Image(systemName: symbols[index])
             .font(.footnote.bold())
             .foregroundStyle(index <= step ? .white : .secondary)
             .frame(width: 34, height: 34)
-            .background(index <= step ? Color.accentColor : Color(.systemFill), in: .circle)
+            .background(fill(index), in: .circle)
             .scaleEffect(index == step ? 1.15 : 1)
         }
       }
@@ -91,6 +91,11 @@ struct OrderProgress: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Order status")
     .accessibilityValue(label)
+  }
+
+  // `.tint` is the theme's accent. `Color.accentColor` is only ever the asset catalog's.
+  private func fill(_ index: Int) -> AnyShapeStyle {
+    index <= step ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.systemFill))
   }
 }
 
@@ -114,8 +119,9 @@ struct CupSizePicker: View {
           }
           .frame(maxWidth: .infinity)
           .padding(.vertical, 12)
-          .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-          .background(isSelected ? Color.accentColor.opacity(0.12) : .clear, in: .rect(cornerRadius: 12))
+          .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+          .background(
+            isSelected ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12))
           .contentShape(.rect)
         }
         .buttonStyle(.plain)

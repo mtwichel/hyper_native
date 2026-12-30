@@ -1,35 +1,74 @@
 /** Turns JSX into the protocol's XML. Text and attributes are always escaped. */
 
-/** XML that is already safe to send. */
+/** XML that is already safe to send, with gaps where async components are still loading. */
 export class Markup {
-  constructor(readonly xml: string) {}
+  private parts: Part[];
+
+  constructor(xml: string | Part[]) {
+    this.parts = typeof xml === "string" ? [xml] : xml;
+  }
+
+  /** Only for markup without async components. For any other, use `render`. */
+  get xml(): string {
+    return this.parts.map((part) => {
+      if (typeof part === "string") return part;
+      throw new Error("This markup has an async component. Use `await markup.render()`.");
+    }).join("");
+  }
+
+  /** The XML, once every async component in it has loaded. Fails with the first one that fails. */
+  async render(): Promise<string> {
+    const loaded = await Promise.all(this.parts.map(async (part) =>
+      typeof part === "string" ? part : new Markup(render(await part)).render()));
+    return loaded.join("");
+  }
+
   toString() {
     return this.xml;
   }
 }
 
 export type Child = Markup | string | number | boolean | null | undefined | Child[];
+type Part = string | Promise<Child>;
+type Component = (props: any) => Markup | Promise<Markup>;
 type Props = Record<string, unknown> & { children?: Child };
 
 export const Fragment = (props: { children?: Child }) => new Markup(render(props.children));
 
-export function jsx(tag: string | ((props: any) => Markup), props: Props, key?: string): Markup {
-  if (typeof tag === "function") return tag(props);
+export function jsx(tag: string | Component, props: Props, key?: string): Markup {
+  if (typeof tag === "function") {
+    const result = tag(props);
+    if (!(result instanceof Promise)) return result;
+    // Whoever renders it gets the error. Nobody does if the handler failed first, and Node would stop.
+    result.catch(() => {});
+    return new Markup([result]);
+  }
   let attributes = "";
   for (const [name, value] of Object.entries(props)) {
     if (name === "children" || value === undefined || value === null || value === false) continue;
     attributes += ` ${name}="${escape(String(value))}"`;
   }
   const children = render(props.children);
-  return new Markup(children ? `<${tag}${attributes}>${children}</${tag}>` : `<${tag}${attributes}/>`);
+  return new Markup(children.length ? joined([`<${tag}${attributes}>`, ...children, `</${tag}>`]) : `<${tag}${attributes}/>`);
 }
 export const jsxs = jsx;
 export const jsxDEV = jsx;
 
-function render(child: Child): string {
-  if (child === null || child === undefined || typeof child === "boolean") return "";
-  if (Array.isArray(child)) return child.map(render).join("");
-  return child instanceof Markup ? child.xml : escape(String(child));
+function render(child: Child): Part[] {
+  if (child === null || child === undefined || typeof child === "boolean" || child === "") return [];
+  if (Array.isArray(child)) return joined(child.flatMap(render));
+  return child instanceof Markup ? child["parts"] : [escape(String(child))];
+}
+
+/** Text next to text becomes one part, so that markup without async components always is one. */
+function joined(parts: Part[]): Part[] {
+  const result: Part[] = [];
+  for (const part of parts) {
+    const last = result.length - 1;
+    if (typeof part === "string" && typeof result[last] === "string") result[last] += part;
+    else result.push(part);
+  }
+  return result;
 }
 
 function escape(text: string): string {
@@ -88,6 +127,8 @@ type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
 
 export namespace JSX {
   export type Element = Markup;
+  /** A tag, or a component, which may be async. */
+  export type ElementType = keyof IntrinsicElements | Component;
   export interface ElementChildrenAttribute {
     children: {};
   }

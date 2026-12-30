@@ -1,12 +1,14 @@
 #if os(iOS)
   import SwiftUI
 
-  /// What is wrong with an input.
+  /// What is wrong with an input, if anything.
   struct ErrorText: View {
-    let error: String
+    let node: Node
 
     var body: some View {
-      Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.red)
+      if let error = node.string("error") {
+        Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(node.theme.danger ?? .red)
+      }
     }
   }
 
@@ -17,7 +19,7 @@
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
         Text(node.string("label") ?? "")
-        if let error = node.string("error") { ErrorText(error: error) }
+        ErrorText(node: node)
       }
     }
   }

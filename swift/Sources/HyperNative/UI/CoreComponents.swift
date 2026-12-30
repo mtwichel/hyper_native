@@ -37,7 +37,7 @@
           .accessibilityHidden(true)
       }
       component("image") { node in
-        AsyncImage(url: node.string("src").flatMap { URL(string: $0, relativeTo: node.screen.url) }) { image in
+        AsyncImage(url: node.url("src")) { image in
           image.resizable().scaledToFill()
         } placeholder: {
           Color(.secondarySystemFill)
@@ -53,8 +53,8 @@
           .font(.caption.weight(.semibold))
           .padding(.horizontal, 8)
           .padding(.vertical, 3)
-          .background((node.tone ?? .secondary).opacity(0.15), in: .capsule)
-          .foregroundStyle(node.tone ?? .secondary)
+          .background((node.tone ?? node.theme.secondary ?? .secondary).opacity(0.15), in: .capsule)
+          .foregroundStyle(node.tone ?? node.theme.secondary ?? .secondary)
       }
       component("progress") { node in
         if let value = node.double("value") { ProgressView(value: min(max(value, 0), 1)) } else { ProgressView() }
@@ -122,16 +122,7 @@
       }
     }
 
-    fileprivate var tone: Color? {
-      switch string("tone") {
-      case "accent": .accentColor
-      case "secondary": .secondary
-      case "success": .green
-      case "warning": .orange
-      case "danger": .red
-      default: nil
-      }
-    }
+    fileprivate var tone: Color? { theme.tone(string("tone")) }
 
     fileprivate var font: Font {
       switch string("style") {
@@ -183,7 +174,9 @@
 
     private func row(_ element: Element) -> some View {
       ElementView(element: element, screen: node.screen)
+        .environment(\.isRow, true)
         .environment(\.isWholeRow, element.tag == "button")
+        .listRowBackground(node.theme.row)
         .swipeActions(edge: .trailing) { actions(element, trailing: true) }
         .swipeActions(edge: .leading) { actions(element, trailing: false) }
     }
@@ -196,6 +189,7 @@
   }
 
   extension EnvironmentValues {
+    @Entry var isRow = false
     @Entry fileprivate var isInSwipe = false
     /// Whether a button is a list row by itself, which then reacts wherever it is tapped.
     @Entry fileprivate var isWholeRow = false
@@ -216,7 +210,7 @@
       HStack(spacing: 12) {
         if let symbol = node.symbol("icon") {
           Image(systemName: symbol)
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(node.theme.accent ?? .accentColor)
             .frame(width: 24)
             .accessibilityHidden(true)
         }
@@ -254,16 +248,19 @@
     var body: some View {
       if isInSwipe {
         // A destructive role would remove the row before the server has agreed.
-        button(role: nil).tint(isDestructive ? .red : .accentColor)
+        button(role: nil).tint(node.theme.tone(isDestructive ? "danger" : "accent"))
       } else {
         styled
+          .tinted(isDestructive ? node.theme.danger : nil)
           .disabled(node.bool("disabled") || node.isBusy)
           .badge(node.string("badge").map { Text($0) })
       }
     }
 
     @ViewBuilder private var styled: some View {
-      let button = button(role: isDestructive ? .destructive : nil)
+      // The role's own red wins over a tint, and only menus need the role for more than that.
+      let hasRole = isDestructive && (node.theme.danger == nil || isInToolbar)
+      let button = button(role: hasRole ? .destructive : nil)
       switch node.string("style") {
       case "primary" where isInToolbar:
         button.buttonStyle(.borderedProminent)
@@ -303,7 +300,7 @@
     @State private var isSuggesting = false
 
     var body: some View {
-      let value = node.limitedValue(delay: .milliseconds(300))
+      let value = node.limitedValue(delay: Node.typingDelay)
       let text = Binding {
         value.wrappedValue
       } set: {
@@ -336,7 +333,7 @@
             node.fillIn($0.value)
           }
         }
-        if let error = node.string("error") { ErrorText(error: error).accessibilityHidden(true) }
+        ErrorText(node: node).accessibilityHidden(true)
       }
       .onChange(of: focus) { if focus == nil { isSuggesting = false } }
     }
@@ -351,7 +348,7 @@
           Text(option["label"] ?? "").tag(option["value"] ?? "")
         }
       }
-      let error = node.string("error").map { ErrorText(error: $0) }
+      let error = ErrorText(node: node)
       switch node.string("style") {
       case "segmented":
         VStack(alignment: .leading, spacing: 6) {
@@ -365,7 +362,7 @@
       default:
         VStack(alignment: .leading, spacing: 4) {
           picker.pickerStyle(.menu).accessibilityLabel(node.spokenLabel)
-          error?.accessibilityHidden(true)
+          error.accessibilityHidden(true)
         }
       }
     }

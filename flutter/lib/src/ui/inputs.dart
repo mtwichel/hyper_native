@@ -53,7 +53,7 @@ class _TextFieldViewState extends State<TextFieldView> {
         controller: _controller,
         onChanged: (text) {
           setState(() => _isSuggesting = true);
-          node.enter(text, delay: const Duration(milliseconds: 300));
+          node.enter(text, delay: Node.typingDelay);
         },
         minLines: minLines,
         maxLines: isArea ? max(minLines, node.integer('max-lines') ?? 8) : 1,

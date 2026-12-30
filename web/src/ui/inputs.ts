@@ -5,7 +5,7 @@ import { suggestionList } from "./suggestions.ts";
 import { focusFirst, setHints } from "./text-hints.ts";
 
 /** How long to wait for the next key before asking the server. */
-const typingDelay = 300;
+export const typingDelay = 300;
 let lastId = 0;
 export const newId = () => `h-${++lastId}`;
 

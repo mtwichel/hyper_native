@@ -32,6 +32,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,11 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.limited
 import dev.hypernative.core.suggestions
-import kotlin.time.Duration.Companion.milliseconds
 
 private val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
 
@@ -71,6 +69,8 @@ internal fun Registry.registerCore() {
     }
     component("row") { node ->
         Row(
+            // A list gives its rows no padding, and what is inside one gives itself none.
+            if (node.isRow) rowPadding else Modifier,
             horizontalArrangement = Arrangement.spacedBy((node.float("spacing") ?: 8f).dp),
             verticalAlignment = when (node.string("align")) {
                 "top" -> Alignment.Top
@@ -79,7 +79,11 @@ internal fun Registry.registerCore() {
             },
         ) {
             for (child in node.element.children) {
-                if (child.tag == "spacer") Spacer(Modifier.weight(1f)) else Elements(listOf(child), node.screen)
+                if (child.tag == "spacer") {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    CompositionLocalProvider(LocalIsRow provides false) { Elements(listOf(child), node.screen) }
+                }
             }
         }
     }
@@ -219,23 +223,11 @@ private fun EmptyView(node: Node) {
 
 @Composable
 private fun RemoteImage(node: Node) {
-    val url = node.string("src")?.let { runCatching { node.screen.url.resolve(it) }.getOrNull() }
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    val image = rememberRemoteImage(url, size)
-    val label = node.string("label")
-    Box(
+    RemoteImage(
+        node.url("src"), node.string("label"),
         Modifier.fillMaxWidth().aspectRatio(node.float("ratio")?.takeIf { it > 0 } ?: 1f)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .onSizeChanged { size = it }
-            .semantics { if (label != null) contentDescription = label },
-    ) {
-        if (image != null) {
-            androidx.compose.foundation.Image(
-                image, contentDescription = null, Modifier.fillMaxSize(),
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            )
-        }
-    }
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+    )
 }
 
 @Composable
@@ -265,7 +257,7 @@ private fun TextInput(node: Node, isArea: Boolean, onType: () -> Unit) {
         value = node.value,
         onValueChange = {
             onType()
-            node.enter(it.limited(node.int("max-length"), old = node.value), delay = 300.milliseconds)
+            node.enter(it.limited(node.int("max-length"), old = node.value), delay = Node.typingDelay)
         },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).textHints(node, kind),
         label = (node.string("label") ?: node.string("placeholder"))?.let { { Text(it) } },
