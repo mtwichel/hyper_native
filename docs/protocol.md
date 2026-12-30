@@ -483,6 +483,17 @@ them. Each can be a control, and then all of it reacts to a tap.
 <row wrap="true"><chip icon="check" tone="success">Paid</chip><chip get="/trips?with=ada">Ada</chip></row>
 ```
 
+An `empty` says that there is nothing to show, in the middle of the space there is. What is inside it before the first
+`button` takes the icon's place, such as an `image` or a component of the app's own. The first `button` and
+all that follows it go below the words. With no icon and no picture, there is only text.
+
+```xml
+<empty title="No friends yet" message="Plan a trip together.">
+  <image src="/art/friends.png" fit="contain"/>
+  <button label="Add friends" style="primary" get="/friends/new" open="sheet"/>
+</empty>
+```
+
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen
 reader's menu. If an action

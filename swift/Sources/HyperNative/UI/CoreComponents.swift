@@ -55,11 +55,7 @@
       component("progress") { node in
         if let value = node.double("value") { ProgressView(value: min(max(value, 0), 1)) } else { ProgressView() }
       }
-      component("empty") { node in
-        ContentUnavailableView(
-          node.string("title") ?? "", systemImage: node.symbol("icon") ?? "tray",
-          description: node.string("message").map { Text($0) })
-      }
+      component("empty") { EmptyStateView(node: $0) }
 
       // Actions
       component("button", handlesTaps: true) { ButtonView(node: $0) }

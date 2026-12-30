@@ -32,6 +32,15 @@ public struct Element: Sendable {
 }
 
 extension Element {
+  /// What is inside an `empty`: whatever comes before the first button takes the icon's place, and the rest
+  /// goes below the words.
+  var emptyParts: (picture: [Element], actions: [Element]) {
+    let start = children.firstIndex { $0.tag == "button" } ?? children.endIndex
+    return (Array(children[..<start]), Array(children[start...]))
+  }
+}
+
+extension Element {
   struct ParseError: Error {
     let message: String
   }

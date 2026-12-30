@@ -4,6 +4,7 @@ import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
 import 'element_view.dart';
+import 'empty_view.dart';
 import 'image_view.dart';
 import 'inline_text.dart';
 import 'inputs.dart';
@@ -122,7 +123,7 @@ void registerCore(Registry registry) {
           ? const CircularProgressIndicator.adaptive()
           : LinearProgressIndicator(value: value.clamp(0, 1));
     })
-    ..component('empty', (context, node) => _Empty(node))
+    ..component('empty', (context, node) => EmptyView(node))
     // Actions
     ..component('button', handlesTaps: true, (context, node) {
       // In a list, a button is a row like any other.
@@ -243,42 +244,6 @@ class _Item extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty(this.node);
-  final Node node;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    final content = Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: 8,
-        children: [
-          if (node.icon('icon') case final icon?) Icon(icon, size: 48, color: colorScheme.onSurfaceVariant),
-          Text(node.string('title') ?? '', style: textTheme.titleLarge, textAlign: TextAlign.center),
-          if (node.string('message') case final message?)
-            Text(
-              message,
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-        ],
-      ),
-    );
-    return LayoutBuilder(
-      // Scrolls when it fills a screen, so that pulling to refresh works.
-      builder: (context, constraints) => constraints.hasBoundedHeight
-          ? CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [SliverFillRemaining(hasScrollBody: false, child: content)],
-            )
-          : content,
     );
   }
 }

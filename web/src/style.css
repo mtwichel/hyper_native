@@ -254,9 +254,14 @@
   .h-status .h-spinner { width: 32px; height: 32px; }
   @keyframes h-spin { to { transform: rotate(1turn); } }
   .h-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 32px; text-align: center; }
-  .h-empty .h-icon { width: 48px; height: 48px; color: var(--hyper-muted); }
+  .h-empty { --h-align: center; }
+  .h-empty-icon { margin-bottom: 8px; }
+  .h-empty-icon .h-icon { width: 48px; height: 48px; color: var(--hyper-muted); }
+  .h-empty-part { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; max-width: 240px; margin-bottom: 8px; }
+  .h-empty .h-empty-actions { max-width: 360px; margin: 8px 0 0; }
+  .h-empty-actions > .h-primary { align-self: stretch; }
   .h-app .h-empty h2 { font-size: 20px; font-weight: 600; }
-  .h-empty .h-button { margin-top: 8px; }
+  .h-empty > .h-button { margin-top: 8px; }
   .h-unknown { color: var(--hyper-danger); }
 
   /* Actions */

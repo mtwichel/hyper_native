@@ -219,23 +219,6 @@ private fun ItemView(node: Node) {
 }
 
 @Composable
-private fun EmptyView(node: Node) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        node.icon("icon")?.let {
-            Icon(it, contentDescription = null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(node.string("title").orEmpty(), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        node.string("message")?.let {
-            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        }
-    }
-}
-
-@Composable
 private fun TextFieldView(node: Node) {
     val error = node.string("error")
     val isPassword = node.string("kind") == "password"

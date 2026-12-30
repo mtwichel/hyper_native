@@ -121,10 +121,31 @@ const progress: Component = (node) => {
   }, bar);
 };
 
-const empty: Component = (node) => h("div", { class: "h-empty" },
-  node.icon("icon"),
-  h("h2", {}, node.string("title") ?? ""),
-  node.string("message") && h("p", { class: "h-muted" }, node.string("message")));
+const empty: Component = (node) => {
+  const icon = h("span", { class: "h-empty-icon" });
+  const picture = h("div", { class: "h-empty-part" });
+  const title = h("h2");
+  const message = h("p", { class: "h-muted" });
+  const actions = h("div", { class: "h-empty-part h-empty-actions" });
+  const update = () => {
+    // Whatever comes before the first button takes the icon's place, and the rest goes below the words.
+    const { children } = node.element;
+    const first = children.findIndex((child) => child.tag === "button");
+    const start = first < 0 ? children.length : first;
+    const drawn = start === 0 && node.icon("icon");
+    icon.replaceChildren(...(drawn ? [drawn] : []));
+    icon.hidden = !drawn;
+    picture.hidden = start === 0;
+    actions.hidden = start === children.length;
+    setText(title, node.string("title") ?? "");
+    setText(message, node.string("message") ?? "");
+    message.hidden = !node.string("message");
+    node.fill(picture, children.slice(0, start), "picture/");
+    node.fill(actions, children.slice(start), "actions/");
+  };
+  update();
+  return { element: h("div", { class: "h-empty" }, icon, picture, title, message, actions), update };
+};
 
 const button: Component = (node) => {
   const element = h("button", { type: "button", onclick: () => node.perform() });

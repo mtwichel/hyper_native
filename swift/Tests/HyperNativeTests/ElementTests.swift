@@ -28,4 +28,14 @@ private func outline(_ element: Element) -> String {
     #expect(outline(column) == "[column [badge New][divider ]]")
     #expect(column.text == "loose")
   }
+
+  @Test func whatComesBeforeTheFirstButtonTakesTheIconsPlace() throws {
+    func parts(_ xml: String) throws -> [[String]] {
+      let parts = try Element.parse(Data("<empty>\(xml)</empty>".utf8)).emptyParts
+      return [parts.picture.map(\.tag), parts.actions.map(\.tag)]
+    }
+    #expect(try parts("<art/><button/><text>or</text><button/>") == [["art"], ["button", "text", "button"]])
+    #expect(try parts("<image/>") == [["image"], []])
+    #expect(try parts("") == [[], []])
+  }
 }

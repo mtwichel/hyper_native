@@ -129,9 +129,12 @@ export class Node {
     void this.context.app.tap(this.element, this.screen);
   }
 
-  /** Draws the elements inside this one into `container`, and keeps them up to date. Call it in `update` too. */
-  fill(container: HTMLElement, elements: readonly HyperElement[] = this.element.children) {
-    this.children?.fill(container, elements);
+  /**
+   * Draws the elements inside this one into `container`, and keeps them up to date. Call it in `update` too.
+   * With several containers, a `prefix` for each keeps their elements apart.
+   */
+  fill(container: HTMLElement, elements: readonly HyperElement[] = this.element.children, prefix = "") {
+    this.children?.fill(container, elements, { prefix });
   }
 
   /** The same for rows of a list. `prefix` keeps those of different groups apart. */

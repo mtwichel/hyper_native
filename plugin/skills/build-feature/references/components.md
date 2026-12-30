@@ -42,7 +42,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
 | `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
-| `empty` * | `title`, `message`, `icon` |
+| `empty` * | `title`, `message`, `icon`. `button`s inside go below the words. An `image` or a component of yours before them takes the icon's place. |
 
 `tone` is `accent`, `secondary`, `success`, `warning` or `danger`.
 

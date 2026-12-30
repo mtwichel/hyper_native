@@ -140,3 +140,16 @@ test("cards, banners, chips and rows that wrap", async () => {
   assert.match(banner.textContent!, /Fixed/);
   assert.equal(banner.querySelector(".h-icon"), null);
 });
+
+test("an empty state takes buttons, and a picture in place of its icon", async () => {
+  server.on("POST /more", '<update target="#e" title="Changed"/>').on("POST /plain", '<update target="#e"><empty id="e" title="Bare"/></update>');
+  await show('<empty id="e" title="None" message="Yet" icon="home"><image id="art" src="/a.png"/><button label="More" post="/more"/><button label="Plain" post="/plain"/></empty>');
+  const parts = () => [...find(".h-empty").children].filter((part) => !(part as HTMLElement).hidden);
+  assert.deepEqual(parts().map((part) => part.className || part.localName), ["h-empty-part", "h2", "h-muted", "h-empty-part h-empty-actions"]);
+  const picture = find(".h-image");
+  await click(all(".h-empty .h-button").find((button) => button.textContent === "More")!);
+  assert.equal(find(".h-empty h2").textContent, "Changed");
+  assert.equal(find(".h-image"), picture);
+  await click(all(".h-empty .h-button").find((button) => button.textContent === "Plain")!);
+  assert.deepEqual(parts().map((part) => part.localName), ["h2"]);
+});

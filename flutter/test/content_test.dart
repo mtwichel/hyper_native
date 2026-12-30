@@ -199,6 +199,37 @@ void main() {
     expect(second.dy, first.dy);
     expect(last.dy, greaterThan(first.dy));
   });
+
+  testWidgets('an empty state takes buttons, and a picture in place of its icon', (tester) async {
+    server.on('POST /add', '', status: 204);
+    await show(tester, """
+      <empty title="No friends yet" message="Add one" icon="home">
+        <avatar name="Ada Lovelace"/><button label="Add" style="primary" post="/add"/><button label="Not now" post="/no"/>
+      </empty>""");
+    expect(find.byIcon(Icons.home_outlined), findsNothing);
+    final heights = [
+      for (final text in ['AL', 'No friends yet', 'Add one', 'Add', 'Not now'])
+        tester.getCenter(find.text(text)).dy,
+    ];
+    expect(heights, [...heights]..sort());
+    for (final text in ['AL', 'No friends yet', 'Add', 'Not now']) {
+      expect(tester.getCenter(find.text(text)).dx, moreOrLessEquals(400, epsilon: 1), reason: text);
+    }
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(server.requests.last, 'POST /add');
+  });
+
+  testWidgets('an empty state scrolls when the text is large', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final long = List.filled(60, 'words').join(' ');
+    await show(tester, '<empty title="Nothing" message="$long"><button label="Add" post="/add"/></empty>');
+    expect(find.text('Add').hitTestable(), findsNothing);
+    await tester.drag(find.text('Nothing'), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(find.text('Add').hitTestable(), findsOneWidget);
+  });
 }
 
 /// Answers with a picture of one pixel, or not at all for an address with `bad` in it.
