@@ -20,9 +20,15 @@ void main() {
   }
 
   testWidgets('a hidden value takes no space', (tester) async {
-    await pump(tester, '''
-      <screen><form><list><text-field name="name" label="Name"/><hidden name="id" value="7"/></list></form></screen>''');
-    expect(find.byType(KeyedSubtree).evaluate().where((each) => each.widget.key == const ValueKey('hidden/1')), isEmpty);
+    await pump(
+      tester,
+      '''
+      <screen><form><list><text-field name="name" label="Name"/><hidden name="id" value="7"/></list></form></screen>''',
+    );
+    expect(
+      find.byType(KeyedSubtree).evaluate().where((each) => each.widget.key == const ValueKey('hidden/1')),
+      isEmpty,
+    );
     expect(find.textContaining('hidden'), findsNothing);
     expect(find.byType(TextField), findsOneWidget);
   });
@@ -31,7 +37,10 @@ void main() {
     server.on('GET /edit', '''
       <screen title="Edit"><form post="/save" guard="Discard changes?"><list><text-field name="a" label="Name"/></list>
       </form></screen>''');
-    await pump(tester, '<screen title="Home"><list><item title="Change" get="/edit" open="$how"/></list></screen>');
+    await pump(
+      tester,
+      '<screen title="Home"><list><item title="Change" get="/edit" open="$how"/></list></screen>',
+    );
     await tester.tap(find.text('Change'));
     await tester.pumpAndSettle();
   }
@@ -77,15 +86,19 @@ void main() {
     expect(find.text('Discard changes?'), findsNothing);
   });
 
-  testWidgets('an iOS edge swipe asks before it closes a screen with changes', (tester) async {
-    await openEdit(tester, 'push');
-    await tester.enterText(find.byType(TextField), 'x');
-    await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
-    await tester.pumpAndSettle();
-    await answer(tester, 'Cancel');
-    expect(tester.getTopLeft(find.byType(TextField)).dx, lessThan(50));
-    await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
-    await tester.pumpAndSettle();
-    await answer(tester, 'Discard');
-  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  testWidgets(
+    'an iOS edge swipe asks before it closes a screen with changes',
+    (tester) async {
+      await openEdit(tester, 'push');
+      await tester.enterText(find.byType(TextField), 'x');
+      await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
+      await tester.pumpAndSettle();
+      await answer(tester, 'Cancel');
+      expect(tester.getTopLeft(find.byType(TextField)).dx, lessThan(50));
+      await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
+      await tester.pumpAndSettle();
+      await answer(tester, 'Discard');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 }

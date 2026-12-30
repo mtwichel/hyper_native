@@ -10,8 +10,7 @@ import 'package:hyper_native/src/core/uploads.dart';
 
 import 'fake_server.dart';
 
-String form([String field = '']) =>
-    '''
+String form([String field = '']) => '''
   <screen title="Home"><button id="cancel" close="sheet"/><form id="f" post="/send"><text-field id="note" name="note" value="hi"/>
   <file-field id="photo" name="photo" upload="/uploads" $field/></form><button id="send" submit="f"/></screen>''';
 const answer = '''

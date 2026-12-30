@@ -14,7 +14,8 @@ class FileFieldView extends StatelessWidget {
 
   Future<void> _choose(BuildContext context, PickFile pick) async {
     final accept = acceptedTypes(node.string('accept'));
-    final hasPhotos = accept.isEmpty || accept.any((type) => type.startsWith('image/') || type.startsWith('video/'));
+    final hasPhotos =
+        accept.isEmpty || accept.any((type) => type.startsWith('image/') || type.startsWith('video/'));
     final source = hasPhotos ? await _askSource(context) : FileSource.files;
     if (source == null) return;
     try {

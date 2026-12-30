@@ -674,9 +674,7 @@ class HyperApp extends ChangeNotifier {
 
   /// An input that saves itself has nothing to keep once the server has answered.
   bool _isSaved(Element input) =>
-      _savesItself(input) &&
-      !_delays.containsKey(input.uid) &&
-      !_changes.containsKey(input.uid);
+      _savesItself(input) && !_delays.containsKey(input.uid) && !_changes.containsKey(input.uid);
 
   bool _savesItself(Element input) => (input.request?.$1 ?? 'GET') != 'GET' && input['include'] != 'form';
 
@@ -779,7 +777,9 @@ class HyperApp extends ChangeNotifier {
     if (_keyOf(element, screen) case final key?) screen.edited.add(key);
     screen.update(() => screen.drafts[element.uid] = value);
     final trigger = element.trigger;
-    if (element.request != null && (trigger == null || trigger is ChangeTrigger)) _schedule(element, screen, delay);
+    if (element.request != null && (trigger == null || trigger is ChangeTrigger)) {
+      _schedule(element, screen, delay);
+    }
     final form = _formFor('', element, screen);
     if (form?.request != null && form?.trigger is ChangeTrigger) _schedule(form!, screen, delay);
   }
@@ -873,7 +873,9 @@ class HyperApp extends ChangeNotifier {
 
   // Unsaved changes
 
-  static List<Screen> _screensIn(Layer? layer) => [for (final each in layer?.stack ?? const <Layer>[]) ...each.screens];
+  static List<Screen> _screensIn(Layer? layer) => [
+    for (final each in layer?.stack ?? const <Layer>[]) ...each.screens,
+  ];
 
   /// Whether closing a sheet that the user sees would lose anything.
   bool isGuarded(Layer layer) =>
@@ -885,7 +887,8 @@ class HyperApp extends ChangeNotifier {
       bool isChanged(({Element element, String name, String key}) field) =>
           screen.edited.contains(field.key) &&
           !_savesItself(field.element) &&
-          value(field.element, screen) != (screen.savedInput[field.key] ?? screen.loadedInput[field.key] ?? _initialValue(field.element));
+          value(field.element, screen) !=
+              (screen.savedInput[field.key] ?? screen.loadedInput[field.key] ?? _initialValue(field.element));
       final form = screen.content?.first(
         (each) => each.tag == 'form' && (each['guard'] ?? '').isNotEmpty && _fields(each).any(isChanged),
       );
@@ -1026,7 +1029,10 @@ class HyperApp extends ChangeNotifier {
           ? RequestBody.form(values)
           : withFiles.every((field) => field['upload'] != null)
           ? RequestBody.form(encodeForm([for (final part in parts) (part.name, part.text ?? '')]))
-          : await RequestBody.multipart(parts, (sent) => report(parts.where((part) => part.text == null), sent));
+          : await RequestBody.multipart(
+              parts,
+              (sent) => report(parts.where((part) => part.text == null), sent),
+            );
       final response = await _send(method, url, kind: 'fragment', body: body);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
@@ -1036,7 +1042,9 @@ class HyperApp extends ChangeNotifier {
           if (file != null) _references[file] = null;
         }
       }
-      if (element['submit'] != null && method != 'GET' && response.status < 400) _markSaved(source, sent, screen);
+      if (element['submit'] != null && method != 'GET' && response.status < 400) {
+        _markSaved(source, sent, screen);
+      }
       if (change != _changes[element.uid]) return;
       await _apply(response, method, start, control, screen, replacesEarlier ? sent : null);
       if ((response.headers['hyper-ask'], visibleScreen) case ('push', final screen?)) {
@@ -1106,10 +1114,12 @@ class HyperApp extends ChangeNotifier {
     var isDone = false;
     try {
       final known = token ?? old;
-      final body = RequestBody.form(encodeForm([
-        if (known != null) ('token', known),
-        ('permission', token == null ? 'denied' : 'granted'),
-      ]));
+      final body = RequestBody.form(
+        encodeForm([
+          if (known != null) ('token', known),
+          ('permission', token == null ? 'denied' : 'granted'),
+        ]),
+      );
       final response = await _send('POST', url, kind: 'fragment', body: body);
       isDone = response.status < 400;
       if (isDone) _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
@@ -1517,21 +1527,34 @@ class HyperApp extends ChangeNotifier {
     return isHere ? url : null;
   }
 
-  Future<Response> _send(String method, Uri url, {required String kind, RequestBody? body, String? etag}) async {
+  Future<Response> _send(
+    String method,
+    Uri url, {
+    required String kind,
+    RequestBody? body,
+    String? etag,
+  }) async {
     Future<Response> send(String? token) async {
       _sentToken = token != null;
-      final request = Request(method, url, {
-        if (token != null) 'Authorization': 'Bearer $token',
-        'Accept': _mimeType,
-        'Hyper-Request': kind,
-        'Hyper-Platform': platform,
-        'Hyper-Catalogs': _catalogs,
-        ..._device().headers(platform, canPush: push != null),
-        if (_pushToken case final token? when method != 'GET' && RegExp(r'^[!-~]+$').hasMatch(token))
-          'Hyper-Push-Token': token,
-        'If-None-Match': ?etag,
-        'Content-Type': ?body?.type,
-      }, body?.text, bytes: body?.bytes, onProgress: body?.onProgress);
+      final request = Request(
+        method,
+        url,
+        {
+          if (token != null) 'Authorization': 'Bearer $token',
+          'Accept': _mimeType,
+          'Hyper-Request': kind,
+          'Hyper-Platform': platform,
+          'Hyper-Catalogs': _catalogs,
+          ..._device().headers(platform, canPush: push != null),
+          if (_pushToken case final token? when method != 'GET' && RegExp(r'^[!-~]+$').hasMatch(token))
+            'Hyper-Push-Token': token,
+          'If-None-Match': ?etag,
+          'Content-Type': ?body?.type,
+        },
+        body?.text,
+        bytes: body?.bytes,
+        onProgress: body?.onProgress,
+      );
       try {
         return await transport.send(request);
       } on UnreachableException catch (error) {
@@ -1593,6 +1616,7 @@ class HyperApp extends ChangeNotifier {
 
 /// Input to keep, and the inputs from before an answer.
 typedef _Typed = ({Set<int> uids, Map<String, ({String value, bool isNewer})> values});
+
 extension on Uri {
   /// What tells two screens on the same server apart.
   String get screen => '${path.isEmpty ? '/' : path}${hasQuery ? '?$query' : ''}';

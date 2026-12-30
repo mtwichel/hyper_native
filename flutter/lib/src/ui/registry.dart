@@ -140,7 +140,13 @@ class Node {
 
 /// Gives everything below a `HyperView` its app and registry.
 class HyperScope extends InheritedWidget {
-  const HyperScope({super.key, required this.app, required this.registry, this.pickFile, required super.child});
+  const HyperScope({
+    super.key,
+    required this.app,
+    required this.registry,
+    this.pickFile,
+    required super.child,
+  });
 
   final HyperApp app;
   final Registry registry;
@@ -149,5 +155,6 @@ class HyperScope extends InheritedWidget {
   static HyperScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<HyperScope>()!;
 
   @override
-  bool updateShouldNotify(HyperScope old) => app != old.app || registry != old.registry || pickFile != old.pickFile;
+  bool updateShouldNotify(HyperScope old) =>
+      app != old.app || registry != old.registry || pickFile != old.pickFile;
 }

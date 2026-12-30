@@ -20,7 +20,10 @@ class FileServer implements Transport {
   @override
   Future<Response> send(Request request) async {
     final bytes = request.bytes;
-    last = (bytes == null ? request.body ?? '' : utf8.decode(bytes)).replaceAll(RegExp('hyper-[0-9a-f]{32}'), 'B');
+    last = (bytes == null ? request.body ?? '' : utf8.decode(bytes)).replaceAll(
+      RegExp('hyper-[0-9a-f]{32}'),
+      'B',
+    );
     if (bytes != null) await during?.call(request);
     return server.send(request);
   }

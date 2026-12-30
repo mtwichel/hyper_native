@@ -87,7 +87,12 @@ void main() {
       ..enter('secret', named('p'), visible())
       ..enter('1', named('a'), visible());
     await wait(20);
-    expect([for (final name in ['a', 'b', 'p']) app.value(named(name), visible())], ['10', 'new', 'secret']);
+    expect(
+      [
+        for (final name in ['a', 'b', 'p']) app.value(named(name), visible()),
+      ],
+      ['10', 'new', 'secret'],
+    );
   });
 
   test('a change is sent even if an answer replaced its form meanwhile', () async {
@@ -177,7 +182,10 @@ void main() {
   });
 
   test('another tab, and what the server opens, lose nothing and ask nothing', () async {
-    await start('<screen title="Form"><form guard="Sure?"><text-field name="a"/></form></screen>', shell: '<app><tab id="form" href="/form"/><tab id="more" href="/more"/></app>');
+    await start(
+      '<screen title="Form"><form guard="Sure?"><text-field name="a"/></form></screen>',
+      shell: '<app><tab id="form" href="/form"/><tab id="more" href="/more"/></app>',
+    );
     server.on('GET /more', '<screen title="More"/>');
     app.enter('y', named('a'), visible());
     await app.select('more');

@@ -103,7 +103,9 @@ class HttpTransport implements Transport {
 
   Future<(Response, List<String>)> _sendOnce(Request request) async {
     try {
-      final response = await (request.bytes == null ? _sendText(request) : _sendFiles(request, request.bytes!));
+      final response = await (request.bytes == null
+          ? _sendText(request)
+          : _sendFiles(request, request.bytes!));
       final url = response is http.BaseResponseWithUrl
           ? (response as http.BaseResponseWithUrl).url
           : request.url;

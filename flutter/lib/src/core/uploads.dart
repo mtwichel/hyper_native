@@ -10,7 +10,8 @@ import 'files.dart';
 typedef Upload = ({Uri url, Map<String, String> headers, String reference});
 
 /// Sends a file with PUT, and returns the status. It must send no cookies and no token.
-typedef Uploader = Future<int> Function(Upload upload, PickedFile file, void Function(double sent) onProgress);
+typedef Uploader =
+    Future<int> Function(Upload upload, PickedFile file, void Function(double sent) onProgress);
 
 class UploadException implements Exception {
   UploadException(this.cause);
@@ -82,7 +83,8 @@ Upload parseUpload(Element root, Uri base, String type) {
   final headers = {
     for (final header in root.children)
       if (header.tag == 'header')
-        if (header['name'] case final name? when !const {'cookie', 'authorization'}.contains(name.toLowerCase()))
+        if (header['name'] case final name?
+            when !const {'cookie', 'authorization'}.contains(name.toLowerCase()))
           name: header['value'] ?? '',
   };
   if (!headers.keys.any((name) => name.toLowerCase() == 'content-type')) headers['Content-Type'] = type;
