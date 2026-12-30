@@ -164,7 +164,7 @@ private fun Node.tone(): Color? = when (string("tone")) {
 private fun TextView(node: Node) {
     val type = MaterialTheme.typography
     Text(
-        node.text,
+        inlineText(node),
         // In a list, text needs the padding of a row. Elsewhere its container spaces it.
         if (LocalIsRow.current) rowPadding else Modifier,
         color = node.tone() ?: MaterialTheme.colorScheme.onSurface,

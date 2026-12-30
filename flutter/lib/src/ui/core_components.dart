@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'buttons.dart';
 import 'element_view.dart';
+import 'inline_text.dart';
 import 'inputs.dart';
 import 'list_view.dart';
 import 'registry.dart';
@@ -167,9 +168,9 @@ class _Text extends StatelessWidget {
     // In a list, text needs the padding of a row. Elsewhere its container spaces it.
     return Padding(
       padding: RowScope.isRow(context) ? rowPadding : EdgeInsets.zero,
-      child: Text(
-        node.text,
-        textAlign: TextAlignScope.of(context),
+      child: InlineText(
+        node,
+        align: TextAlignScope.of(context),
         style: style?.copyWith(
           color: _tone(context, node) ?? colorScheme.onSurface,
           fontWeight: switch (node.string('weight')) {

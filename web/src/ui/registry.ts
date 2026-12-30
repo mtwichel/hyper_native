@@ -133,6 +133,11 @@ export class Node {
     this.children?.fill(container, elements, { areRows: true, prefix });
   }
 
+  /** The same for the parts of a sentence. */
+  fillInline(container: HTMLElement) {
+    this.children?.fill(container, this.element.children, { isInline: true });
+  }
+
   /** The same for another element of this screen. */
   at(element: HyperElement) {
     return new Node(element, this.screen, this.context);

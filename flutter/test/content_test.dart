@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
@@ -34,5 +35,34 @@ void main() {
       TextAlign.end,
       TextAlign.start,
     ]);
+  });
+
+  const sentence = '''<text>
+    By <b> continuing</b> you <i>really <b>do</b></i> accept the <link get="/terms">Ter<i>ms</i></link>
+    or <link post="/no">not</link> &lt;b&gt;.
+  </text>''';
+
+  testWidgets('a sentence can have bold words and links in it', (tester) async {
+    final semantics = tester.ensureSemantics();
+    server.on('GET /terms', '<screen title="Conditions"/>');
+    await show(tester, sentence);
+    final text = tester.widget<RichText>(find.textContaining('By  continuing', findRichText: true));
+    expect(text.text.toPlainText(), matches(RegExp(r'^By  continuing you really do accept the Terms\s+or not <b>\.$')));
+    expect(find.semantics.byPredicate((node) => node.label == 'not' && node.flagsCollection.isLink), findsOne);
+    await tester.tapOnText(find.textRange.ofSubstring('Ter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Conditions'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('links in text can be reached with a keyboard, in order', (tester) async {
+    server.on('POST /no', '', status: 204);
+    server.on('GET /terms', '', status: 204);
+    await show(tester, sentence);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(server.requests.last, 'POST /no');
   });
 }

@@ -31,6 +31,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | Tag | Attributes |
 | --- | --- |
 | `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`), `weight` (`regular`, `semibold`, `bold`), `tone` |
+| `b`, `i`, `link` * | Only inside `text`, around some of its words: `<text>Read the <link get="/terms">Terms</link>.</text>`. In JSX, a line break before or after a tag drops the space there, so write `{" "}`. |
 | `icon` * | `name`, `size` (`small`, `medium`, `large`), `tone` |
 | `image` * | `src`, `label` (read aloud), `ratio` (width divided by height) |
 | `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`. **Draws only these**: other children are ignored, except `swipe-actions`. For more, register the whole row as a component. |

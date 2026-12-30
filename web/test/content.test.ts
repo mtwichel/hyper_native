@@ -37,3 +37,26 @@ test("lines of text align as the nearest column does", async () => {
   const aligned = all(".h-text").map((text) => text.closest<HTMLElement>(".h-column")!.style.getPropertyValue("--h-align"));
   assert.deepEqual(aligned, ["center", "center", "start", "end"]);
 });
+
+test("a sentence can have bold words and links in it", async () => {
+  server.on("GET /terms", '<screen title="Terms"/>').on("POST /yes", '<update target="#t"><text id="t">Yes <b>it</b> is</text></update>');
+  await show(`<text id="t">
+    By <b>continuing</b> you <i>really <b>do</b></i> accept the <link get="/terms">Ter<i>ms</i></link>, <link post="/yes">or not</link> &lt;b&gt; <nope>x</nope>
+  </text><text> plain </text>`);
+  const [text, plain] = all(".h-text");
+  assert.equal(text.textContent, "By continuing you really do accept the Terms, or not <b> x");
+  assert.equal(text.querySelectorAll("b").length, 2);
+  assert.equal(plain.textContent, "plain");
+  const [terms, yes] = text.querySelectorAll<HTMLElement>(".h-tap");
+  assert.equal((terms as HTMLAnchorElement).href, "http://shop.test/terms");
+  assert.deepEqual([yes.getAttribute("role"), yes.tabIndex], ["button", 0]);
+  await click(yes);
+  assert.equal(find(".h-text").textContent, "Yes it is");
+});
+
+test("a link in text opens a screen", async () => {
+  server.on("GET /terms", '<screen title="Terms"/>');
+  await show('<text>The <link get="/terms">Terms</link></text>');
+  await click(find(".h-text a"));
+  assert.equal(all("h1").at(-1)!.textContent, "Terms");
+});

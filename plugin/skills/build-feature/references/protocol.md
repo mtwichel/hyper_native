@@ -440,6 +440,14 @@ registered for it. The `core` catalog has these.
 A `column` aligns what is in it, and also the lines of each `text` in it, to its `align`: `leading`
 (the default), `center` or `trailing`. The nearest `column` or `section` counts, and a `section` is always leading.
 
+A `text` can have `b`, `i` and `link` in it, also inside each other. A `link` is a control like any other, except
+that only a tap triggers it. Space is dropped at both ends of the `text`, and kept between its parts. Any other tag in
+there shows only its words. To change a part, replace the whole `text`.
+
+```xml
+<text>By continuing you <b>accept</b> the <link get="/terms" open="sheet">Terms</link>.</text>
+```
+
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen
 reader's menu. If an action

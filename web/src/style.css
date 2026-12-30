@@ -173,6 +173,9 @@
 
   /* Content */
   .h-text { white-space: pre-line; overflow-wrap: anywhere; text-align: var(--h-align, start); }
+  .h-text .h-tap { display: inline; }
+  .h-app .h-text .h-tap:focus-visible { outline-offset: 2px; border-radius: 3px; }
+  .h-link { color: var(--hyper-accent); text-decoration: underline; text-underline-offset: .15em; }
   .h-app .h-text-title { font-size: 24px; line-height: 1.25; font-weight: 600; }
   .h-app .h-text-headline { font-size: 17px; font-weight: 600; }
   .h-app .h-text-subheadline { font-size: 14px; }

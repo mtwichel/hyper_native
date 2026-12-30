@@ -102,6 +102,10 @@ export namespace JSX {
       weight?: "regular" | "semibold" | "bold";
       tone?: Tone;
     };
+    /** These three only work inside `text`. */
+    b: { children?: Child };
+    i: { children?: Child };
+    link: Control & { trigger?: "tap" };
     icon: Control & { name: string; size?: "small" | "medium" | "large"; tone?: Tone };
     image: Control & { src: string; label?: string; ratio?: number };
     item: Control & { title: string; subtitle?: string; detail?: string; icon?: string };

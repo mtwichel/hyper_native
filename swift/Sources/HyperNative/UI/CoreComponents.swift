@@ -165,11 +165,15 @@
     @Environment(\.textAlignment) private var alignment
 
     var body: some View {
-      Text(node.text)
+      sentence
         .font(node.font)
         .fontWeight(node.weight)
         .foregroundStyle(node.tone ?? .primary)
         .multilineTextAlignment(alignment)
+    }
+
+    @ViewBuilder private var sentence: some View {
+      if node.element.children.isEmpty { Text(node.text) } else { InlineText(node: node) }
     }
   }
 

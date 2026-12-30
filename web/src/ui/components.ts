@@ -91,9 +91,12 @@ const text: Component = (node) => {
   const style = oneOf(node.string("style"), ["title", "headline", "subheadline", "caption"], "body");
   const weight = oneOf(node.string("weight"), ["regular", "semibold", "bold"], "");
   const tag = style === "title" ? "h2" : style === "headline" ? "h3" : "p";
-  return h(tag, {
+  const element = h(tag, {
     class: `h-text h-text-${style}${weight && ` h-weight-${weight}`}${toneClass(node)}${node.isRow ? " h-pad" : ""}`,
-  }, node.text);
+  });
+  if (node.element.children.length) node.fillInline(element);
+  else element.textContent = node.text;
+  return element;
 };
 
 const image: Component = (node) => {

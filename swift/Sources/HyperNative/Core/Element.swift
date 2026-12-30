@@ -11,6 +11,9 @@ public struct Element: Sendable {
   /// running request) goes away when the server replaces the element.
   let uid: Int
 
+  /// The tag of plain words among the markup inside a `text`, where their order matters.
+  static let words = "#text"
+
   public subscript(name: String) -> String? { attributes[name] }
   public var id: String? { attributes["id"] }
 
@@ -53,7 +56,19 @@ private final class TreeBuilder: NSObject, XMLParserDelegate {
     _ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
     qualifiedName: String?, attributes: [String: String]
   ) {
+    keepWords()
     open.append(Element(tag: name, attributes: attributes, children: [], text: "", uid: .nextUID()))
+  }
+
+  /// Whether the innermost open element is inside a `text`, where even the space around words counts.
+  private var isInText: Bool { open.dropLast().contains { $0.tag == "text" } }
+
+  /// Inside a `text`, turns what was read since the last tag into an element of its own.
+  private func keepWords() {
+    guard let last = open.last, !last.text.isEmpty, isInText || last.tag == "text" else { return }
+    open[open.count - 1].text = ""
+    open[open.count - 1].children.append(
+      Element(tag: Element.words, attributes: [:], children: [], text: last.text, uid: .nextUID()))
   }
 
   func parser(_ parser: XMLParser, foundCharacters string: String) {
@@ -63,13 +78,29 @@ private final class TreeBuilder: NSObject, XMLParserDelegate {
   func parser(
     _ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?
   ) {
+    if !open[open.count - 1].children.isEmpty { keepWords() }
+    let isInText = isInText
     var element = open.removeLast()
-    element.text = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !isInText { element.text = element.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    if element.tag == "text" { element.trimWords() }
     if open.isEmpty {
       root = element
     } else {
       open[open.count - 1].children.append(element)
     }
+  }
+}
+
+extension Element {
+  /// Drops the space at both ends of a `text`, and keeps what is between its parts.
+  fileprivate mutating func trimWords() {
+    if let first = children.first, first.tag == Element.words {
+      children[0].text = String(first.text.drop { $0.isWhitespace })
+    }
+    if let last = children.last, last.tag == Element.words {
+      children[children.count - 1].text = String(last.text.reversed().drop { $0.isWhitespace }.reversed())
+    }
+    children.removeAll { $0.tag == Element.words && $0.text.isEmpty }
   }
 }
 

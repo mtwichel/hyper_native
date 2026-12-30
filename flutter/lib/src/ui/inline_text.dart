@@ -1,0 +1,98 @@
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart' hide Element;
+
+import '../core/control.dart';
+import '../core/element.dart';
+import 'registry.dart';
+
+/// The words of a `text`, with its `b`, `i` and `link`. Any other tag shows only its words.
+class InlineText extends StatefulWidget {
+  const InlineText(this.node, {super.key, this.align, this.style});
+  final Node node;
+  final TextAlign? align;
+  final TextStyle? style;
+
+  @override
+  State<InlineText> createState() => _InlineTextState();
+}
+
+class _InlineTextState extends State<InlineText> {
+  final _recognizers = <TapGestureRecognizer>[];
+  int? _focused;
+
+  @override
+  void dispose() {
+    _forget();
+    super.dispose();
+  }
+
+  void _forget() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final InlineText(:node, :align, :style) = widget;
+    _forget();
+    if (node.element.children.isEmpty) return Text(node.text, textAlign: align, style: style);
+
+    final color = Theme.of(context).colorScheme.primary;
+    final links = <VoidCallback>[];
+    InlineSpan span(Element element, {GestureRecognizer? link}) {
+      TextStyle? style;
+      switch (element.tag) {
+        case 'b':
+          style = const TextStyle(fontWeight: FontWeight.bold);
+        case 'i':
+          style = const TextStyle(fontStyle: FontStyle.italic);
+        case 'link' when element.isTappable:
+          final perform = node.at(element).perform;
+          _recognizers.add(link = TapGestureRecognizer()..onTap = perform);
+          style = TextStyle(
+            color: color,
+            decoration: TextDecoration.underline,
+            decorationColor: color,
+            backgroundColor: _focused == links.length ? color.withValues(alpha: 0.2) : null,
+          );
+          links.add(perform);
+      }
+      final isLeaf = element.children.isEmpty;
+      return TextSpan(
+        text: isLeaf ? element.text : null,
+        // Flutter asks only the span that was hit, not the ones around it.
+        recognizer: isLeaf ? link : null,
+        mouseCursor: isLeaf && link != null ? SystemMouseCursors.click : null,
+        style: style,
+        children: isLeaf ? null : [for (final child in element.children) span(child, link: link)],
+      );
+    }
+
+    Widget child = Text.rich(span(node.element), textAlign: align, style: style);
+    if (links.isEmpty) return child;
+    // Words can't have the keyboard's focus in Flutter, so each link has something around the text that can.
+    for (final (index, perform) in links.indexed) {
+      child = FocusTraversalOrder(
+        order: NumericFocusOrder(index.toDouble()),
+        child: FocusableActionDetector(
+          includeFocusSemantics: false,
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => perform()),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: (_) => perform()),
+          },
+          onShowFocusHighlight: (isFocused) => setState(() {
+            if (isFocused) {
+              _focused = index;
+            } else if (_focused == index) {
+              _focused = null;
+            }
+          }),
+          child: child,
+        ),
+      );
+    }
+    return FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: child);
+  }
+}
