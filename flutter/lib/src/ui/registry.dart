@@ -102,6 +102,7 @@ class Node {
   /// An input's value, as the server will get it.
   String get value => _scope.app.value(element, _screen);
   set value(String value) => enter(value);
+  void fillIn(String value) => _scope.app.fillIn(value, element, _screen);
   void enter(String value, {Duration delay = Duration.zero}) =>
       _scope.app.enter(value, element, _screen, delay: delay);
 }

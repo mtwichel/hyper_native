@@ -145,6 +145,10 @@ export class Node {
   set value(value: string) {
     this.enter(value);
   }
+  /** Sets the value to a suggestion of this element's. */
+  fillIn(value: string) {
+    this.context.app.fillIn(value, this.element, this.screen);
+  }
   /** Sets the value, and waits `delay` milliseconds for another one before it saves itself. */
   enter(value: string, delay = 0) {
     this.context.app.enter(value, this.element, this.screen, delay);

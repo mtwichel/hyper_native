@@ -3,13 +3,15 @@
 
   extension View {
     /// The keyboard that suits what a text field is for, and what the system can fill in.
-    func textHints(_ node: Node, isArea: Bool) -> some View { modifier(TextHints(node: node, isArea: isArea)) }
+    func textHints(_ node: Node, isArea: Bool, focus: FocusState<TextFocus?>.Binding) -> some View {
+      modifier(TextHints(node: node, isArea: isArea, focus: focus))
+    }
   }
 
   private struct TextHints: ViewModifier {
     let node: Node
     let isArea: Bool
-    @FocusState private var isFocused: Bool
+    let focus: FocusState<TextFocus?>.Binding
     @State private var hasAppeared = false
 
     private var kind: String? { isArea ? nil : node.string("kind") }
@@ -22,11 +24,11 @@
         .textContentType(contentType)
         .textInputAutocapitalization(capitalization)
         .autocorrectionDisabled(node.string("autocorrect").map { $0 == "off" } ?? !isProse)
-        .focused($isFocused)
+        .focused(focus, equals: .field)
         .onAppear {
           guard !hasAppeared else { return }
           hasAppeared = true
-          if node.bool("autofocus") { Task { isFocused = true } }
+          if node.bool("autofocus") { Task { focus.wrappedValue = .field } }
         }
     }
 

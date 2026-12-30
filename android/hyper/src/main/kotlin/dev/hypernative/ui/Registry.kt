@@ -78,6 +78,8 @@ class Node internal constructor(val element: Element, internal val screen: Scree
         get() = session.app.value(element, screen)
         set(value) = session.app.enter(value, element, screen)
 
+    internal fun fillIn(value: String) = session.app.fillIn(value, element, screen)
+
     internal fun enter(value: String, delay: Duration) = session.app.enter(value, element, screen, delay)
 
     internal fun icon(attribute: String): ImageVector? =

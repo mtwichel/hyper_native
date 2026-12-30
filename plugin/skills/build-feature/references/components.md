@@ -58,7 +58,7 @@ itself when it changes.
 | Tag | Attributes |
 | --- | --- |
 | `form` * | Holds inputs, usually in a `list` |
-| `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`, `code`, `url`, `username`), `max-length`, `autofocus`, `autocapitalize` (`none`, `sentences`, `words`, `characters`), `autocorrect` (`on`, `off`). The last two have good defaults for each kind. |
+| `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`, `code`, `url`, `username`), `max-length`, `autofocus`, `autocapitalize` (`none`, `sentences`, `words`, `characters`), `autocorrect` (`on`, `off`). The last two have good defaults for each kind. Holds `option`s to suggest, or gets them with `get`, `target="this"` and `swap="inner"`. |
 | `text-area` * | Several lines. `placeholder`, `min-lines` (3), `max-lines` (8), and all of `text-field` but `kind` |
 | `date-field` * | `kind` (`date`, `time`, `datetime`), `min`, `max`, `placeholder`, `clearable`. Values are local, such as `2027-01-10T18:00`: the server applies the time zone. |
 | `toggle` * | |

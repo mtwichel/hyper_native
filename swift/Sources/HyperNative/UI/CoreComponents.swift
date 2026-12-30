@@ -298,9 +298,20 @@
     let node: Node
     /// Whether it holds several lines, and grows with them.
     var isArea = false
+    @FocusState private var focus: TextFocus?
+    /// Whether the user is typing, rather than done with it.
+    @State private var isSuggesting = false
 
     var body: some View {
-      let text = node.limitedValue(delay: .milliseconds(300))
+      let value = node.limitedValue(delay: .milliseconds(300))
+      let text = Binding {
+        value.wrappedValue
+      } set: {
+        // SwiftUI also sets the text that is already there, such as when the field gets the focus.
+        if $0 != value.wrappedValue { isSuggesting = true }
+        value.wrappedValue = $0
+      }
+      let suggestions = isSuggesting && !isArea ? node.element.suggestions(for: value.wrappedValue) : []
       VStack(alignment: .leading, spacing: 4) {
         if let label = node.string("label") {
           Text(label).font(.caption).foregroundStyle(.secondary)
@@ -317,10 +328,17 @@
             TextField(node.string("placeholder") ?? "", text: text)
           }
         }
-        .textHints(node, isArea: isArea)
+        .textHints(node, isArea: isArea, focus: $focus)
         .accessibilityLabel(node.spokenLabel)
+        if !suggestions.isEmpty {
+          SuggestionList(suggestions: suggestions, focus: $focus) {
+            isSuggesting = false
+            node.fillIn($0.value)
+          }
+        }
         if let error = node.string("error") { ErrorText(error: error).accessibilityHidden(true) }
       }
+      .onChange(of: focus) { if focus == nil { isSuggesting = false } }
     }
   }
 

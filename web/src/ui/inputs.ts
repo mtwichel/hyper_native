@@ -1,12 +1,13 @@
 import { dateField } from "./date-field.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import type { Component, Node, Registry } from "./registry.ts";
+import { suggestionList } from "./suggestions.ts";
 import { focusFirst, setHints } from "./text-hints.ts";
 
 /** How long to wait for the next key before asking the server. */
 const typingDelay = 300;
 let lastId = 0;
-const newId = () => `h-${++lastId}`;
+export const newId = () => `h-${++lastId}`;
 
 function setValue(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
   // Even the same value would move the cursor.
@@ -37,16 +38,19 @@ const textInput = (isArea: boolean): Component => (node) => {
   const input: HTMLInputElement | HTMLTextAreaElement = h(isArea ? "textarea" : "input", {
     class: `h-input${isArea ? " h-area" : ""}`,
     oninput: () => {
+      suggestions?.open();
       node.enter(input.value, typingDelay);
+      suggestions?.update();
       if (isArea) grow(input as HTMLTextAreaElement);
     },
     onkeydown: (event: KeyboardEvent) => {
-      if (isArea || event.key !== "Enter" || event.isComposing) return;
+      if (suggestions?.handleKey(event) || isArea || event.key !== "Enter" || event.isComposing) return;
       event.preventDefault();
       node.context.app.submitFrom(node.element, node.screen);
     },
   });
   const label = h("span", { class: "h-input-label" });
+  const suggestions = isArea ? undefined : suggestionList(node, input);
   const error = errorText(node, input);
   const update = () => {
     const kind = isArea ? undefined : node.string("kind");
@@ -67,11 +71,12 @@ const textInput = (isArea: boolean): Component => (node) => {
       // It has no height until it is on the page.
       requestAnimationFrame(() => grow(input as HTMLTextAreaElement));
     }
+    suggestions?.update();
     error.update();
   };
   update();
   if (node.boolean("autofocus")) focusFirst(input);
-  return { element: h("div", { class: "h-field h-pad" }, h("label", {}, label, input), error.element), update };
+  return { element: h("div", { class: "h-field h-pad" }, h("label", {}, label, input), ...(suggestions?.elements ?? []), error.element), update };
 };
 
 const toggle: Component = (node) => {

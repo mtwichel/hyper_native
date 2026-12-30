@@ -37,8 +37,7 @@ enum DateKind {
   /// The closest value from [min] to [max].
   DateTime clamp(DateTime value, String? min, String? max) {
     final (low, high) = (parse(min), parse(max));
-    if (low != null && value.isBefore(low)) return low;
-    if (high != null && value.isAfter(high)) return high;
-    return value;
+    final capped = high != null && value.isAfter(high) ? high : value;
+    return low != null && capped.isBefore(low) ? low : capped;
   }
 }

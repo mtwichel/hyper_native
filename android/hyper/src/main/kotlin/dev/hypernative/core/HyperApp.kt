@@ -496,6 +496,13 @@ internal class HyperApp(
         }
     }
 
+    /** Stores a suggestion that the user chose. That is no reason to ask for more of them. */
+    fun fillIn(value: String, element: Element, screen: Screen) {
+        if (!element.fetchesSuggestions) return enter(value, element, screen)
+        changes.remove(element.uid)?.cancel()
+        screen.drafts[element.uid] = value
+    }
+
     fun appear(element: Element, screen: Screen) {
         if (screen.appeared.add(element.uid)) scope.launch { perform(element, screen) }
     }
@@ -569,8 +576,8 @@ internal class HyperApp(
             throw e
         } catch (e: Exception) {
             val message = describe(e)
-            // A failed poll will try again by itself.
-            if (control.trigger !is Trigger.Every) screen.errorMessage = message
+            // A failed poll will try again by itself, and suggestions only help.
+            if (control.trigger !is Trigger.Every && !control.fetchesSuggestions) screen.errorMessage = message
         } finally {
             screen.busy -= element.uid
         }
@@ -581,6 +588,7 @@ internal class HyperApp(
         val updates = mutableListOf<Element>()
         val content = mutableListOf<Element>()
         var newScreen: Element? = null
+        var isNothing = false
 
         if (response.body.isEmpty()) {
             if (!succeeded) throw IOException("Status ${response.status}")
@@ -592,7 +600,10 @@ internal class HyperApp(
                     return
                 }
                 "screen" -> newScreen = root
-                "response" -> flatten(root, updates, content)
+                "response" -> {
+                    flatten(root, updates, content)
+                    isNothing = root.children.isEmpty()
+                }
                 "update" -> updates += root
                 else -> content += root
             }
@@ -601,7 +612,8 @@ internal class HyperApp(
         // 1. The control's own target, then out-of-band updates.
         val style = SwapStyle.of(control["swap"]) ?: SwapStyle.Outer
         val target = Target.of(control["target"], on = control)
-        if (target != null && (content.isNotEmpty() || (style == SwapStyle.Delete && succeeded))) {
+        val empties = succeeded && (style == SwapStyle.Delete || (style == SwapStyle.Inner && method == "GET" && isNothing))
+        if (target != null && (content.isNotEmpty() || empties)) {
             val swapped = screen.content?.swap(target, style, content)
             if (swapped != null) change(screen, swapped) else log("No target ${control["target"]} on ${screen.url}")
         }

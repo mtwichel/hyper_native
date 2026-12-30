@@ -2,9 +2,11 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/options.dart';
 import 'core_components.dart';
 import 'input_error.dart';
 import 'registry.dart';
+import 'suggestions.dart';
 import 'text_hints.dart';
 
 class TextFieldView extends StatefulWidget {
@@ -20,6 +22,9 @@ class TextFieldView extends StatefulWidget {
 
 class _TextFieldViewState extends State<TextFieldView> {
   late final _controller = TextEditingController(text: widget.node.value);
+
+  /// Whether the user is typing, rather than done with it.
+  bool _isSuggesting = false;
 
   @override
   void didUpdateWidget(TextFieldView old) {
@@ -42,11 +47,14 @@ class _TextFieldViewState extends State<TextFieldView> {
     final minLines = isArea ? max(1, node.integer('min-lines') ?? 3) : 1;
     final label = node.string('label');
     final placeholder = node.string('placeholder');
-    return Padding(
+    final field = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: TextField(
         controller: _controller,
-        onChanged: (text) => node.enter(text, delay: const Duration(milliseconds: 300)),
+        onChanged: (text) {
+          setState(() => _isSuggesting = true);
+          node.enter(text, delay: const Duration(milliseconds: 300));
+        },
         minLines: minLines,
         maxLines: isArea ? max(minLines, node.integer('max-lines') ?? 8) : 1,
         obscureText: hints.kind == 'password',
@@ -62,6 +70,33 @@ class _TextFieldViewState extends State<TextFieldView> {
           alignLabelWithHint: isArea,
           hintText: label == null ? null : placeholder,
           errorText: node.string('error'),
+        ),
+      ),
+    );
+    if (isArea) return field;
+    final suggestions = _isSuggesting ? node.element.suggestions(node.value) : const <Option>[];
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      // Also true while the focus is on a suggestion.
+      onFocusChange: (hasFocus) {
+        if (!hasFocus) setState(() => _isSuggesting = false);
+      },
+      // With a mouse, the field would lose the focus before the click on a suggestion counts.
+      child: TextFieldTapRegion(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            field,
+            if (suggestions.isNotEmpty)
+              Suggestions(
+                suggestions,
+                onChoose: (option) {
+                  setState(() => _isSuggesting = false);
+                  node.fillIn(option.value);
+                },
+              ),
+          ],
         ),
       ),
     );

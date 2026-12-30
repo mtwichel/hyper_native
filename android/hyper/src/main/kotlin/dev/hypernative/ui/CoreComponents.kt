@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.limited
+import dev.hypernative.core.suggestions
 import kotlin.time.Duration.Companion.milliseconds
 
 private val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -238,13 +240,33 @@ private fun RemoteImage(node: Node) {
 
 @Composable
 private fun TextFieldView(node: Node, isArea: Boolean = false) {
+    // Whether the user is typing, rather than done with it.
+    var isSuggesting by remember { mutableStateOf(false) }
+    // Also has the focus while a suggestion does.
+    Column(Modifier.onFocusChanged { if (!it.hasFocus) isSuggesting = false }) {
+        TextInput(node, isArea) { isSuggesting = true }
+        val suggestions = if (isSuggesting && !isArea) node.element.suggestions(node.value) else emptyList()
+        if (suggestions.isNotEmpty()) {
+            Suggestions(suggestions) {
+                isSuggesting = false
+                node.fillIn(it.value)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextInput(node: Node, isArea: Boolean, onType: () -> Unit) {
     val error = node.string("error")
     val kind = if (isArea) null else node.string("kind")
     val isPassword = kind == "password"
     val minLines = if (isArea) maxOf(1, node.int("min-lines") ?: 3) else 1
     OutlinedTextField(
         value = node.value,
-        onValueChange = { node.enter(it.limited(node.int("max-length"), old = node.value), delay = 300.milliseconds) },
+        onValueChange = {
+            onType()
+            node.enter(it.limited(node.int("max-length"), old = node.value), delay = 300.milliseconds)
+        },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).textHints(node, kind),
         label = (node.string("label") ?: node.string("placeholder"))?.let { { Text(it) } },
         placeholder = node.string("placeholder")?.takeIf { node.string("label") != null }?.let { { Text(it) } },

@@ -1,0 +1,24 @@
+import type { HyperElement } from "./element.ts";
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+export const optionsOf = (element: HyperElement): Option[] =>
+  element.children.filter((child) => child.tag === "option")
+    .map((option) => ({ value: option.get("value") ?? "", label: option.get("label") ?? option.get("value") ?? "" }));
+
+export const contains = ({ label, value }: Option, text: string) =>
+  [label, value].some((each) => each.toLowerCase().includes(text.trim().toLowerCase()));
+
+/** Whether a text field asks the server for its options while the user types. */
+export const fetchesSuggestions = (element: HyperElement) =>
+  element.tag === "text-field" && element.request?.method === "GET" && element.get("target") === "this";
+
+/** The first few options that fit what was typed. Those from a `get` were chosen by the server. */
+export function suggestions(element: HyperElement, text: string): Option[] {
+  if (!text.trim()) return [];
+  const options = optionsOf(element);
+  return (fetchesSuggestions(element) ? options : options.filter((option) => contains(option, text))).slice(0, 5);
+}

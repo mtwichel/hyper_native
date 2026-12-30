@@ -166,6 +166,34 @@ kind it doesn't know as `text`. A `text-area` has no kind, but takes the rest of
 | `autocapitalize` | `none`, `sentences`, `words` or `characters`. `sentences` for `text`, and `none` for every other kind. |
 | `autocorrect` | `on` or `off`. `on` for `text`, and `off` for every other kind. |
 
+### Suggestions
+
+A `text-field` can hold `option`s, as a `picker` does. While the user types, up to five that fit are listed under it.
+Choosing one puts its `value` in the field. The user can always type something else.
+
+```xml
+<text-field name="roast" label="Roast">
+  <option value="Light" label="Light"/>
+  <option value="Dark" label="Dark"/>
+</text-field>
+```
+
+For a long list, let the server choose. The field asks with what was typed, such as `GET /cities?city=par`, and the
+answer takes the place of its options:
+
+```xml
+<text-field name="city" label="City" get="/cities" target="this" swap="inner"/>
+```
+
+```xml
+<response><option value="Paris" label="Paris, France"/><option value="Parma" label="Parma, Italy"/></response>
+```
+
+This is an ordinary `change` request, so an answer that comes late never replaces a newer one. All of the first five
+are shown, whether or not they contain what was typed. Choosing one sends nothing, and a failed request shows no error.
+
+With `swap="inner"`, an empty `<response/>` to a `get` empties the target. That is how to say that nothing fits.
+
 ### Dates and times
 
 ```xml

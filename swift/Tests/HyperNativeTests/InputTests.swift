@@ -3,7 +3,34 @@ import Testing
 
 @testable import HyperNative
 
+@MainActor
 struct InputTests {
+  let server = FakeServer()
+  let app: HyperApp
+
+  init() {
+    app = HyperApp(
+      home: URL(string: "http://shop.test/")!, transport: server,
+      inputs: Dictionary(uniqueKeysWithValues: ["text-field", "date-field", "multi-picker"].map { ($0, { @Sendable _ in "" }) }),
+      catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in })
+  }
+
+  /// Opens a screen with these inputs, and returns it.
+  func open(_ inputs: String) async throws -> Screen {
+    server.on("GET /", "<app href=\"/form\"/>")
+    server.on("GET /form", "<screen title=\"Form\"><form id=\"f\" post=\"/send\">\(inputs)</form><button submit=\"f\"/></screen>")
+    server.on("POST /send", "", status: 204)
+    await app.start()
+    return try #require(app.visibleScreen)
+  }
+
+  func input(_ screen: Screen) throws -> Element { try #require(screen.content?.first { $0["name"] != nil }) }
+
+  func send(_ screen: Screen) async throws -> String? {
+    await app.tap(try #require(screen.content?.first { $0.tag == "button" }), on: screen)
+    return server.requests.last
+  }
+
   @Test func maximumLength() {
     #expect("abcd".limited(to: nil, after: "") == "abcd")
     #expect("abcd".limited(to: 3, after: "") == "abc")
@@ -31,5 +58,30 @@ struct InputTests {
     #expect(now(.datetime) == "2027-01-11T08:30")
     #expect(now(.date) == "2027-01-11")
     #expect(now(.time, max: "07:00") == "07:00")
+  }
+
+  @Test func suggestionsFromTheMarkup() async throws {
+    let field = try input(await open("<text-field name=\"r\"><option value=\"dark\" label=\"Dark roast\"/><option value=\"Light\"/></text-field>"))
+    #expect(field.suggestions(for: "ROAST").map(\.value) == ["dark"])
+    #expect(field.suggestions(for: "li").map(\.label) == ["Light"])
+    #expect(field.suggestions(for: " ").isEmpty)
+  }
+
+  @Test func suggestionsFromTheServer() async throws {
+    server.on("GET /cities?city=par", "<response><option value=\"Paris\"/><option value=\"Lutetia\"/></response>")
+    server.on("GET /cities?city=parx", "<response/>")
+    let screen = try await open("<text-field name=\"city\" get=\"/cities\" target=\"this\" swap=\"inner\"/>")
+    app.enter("par", into: try input(screen), on: screen)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(try input(screen).suggestions(for: "par").map(\.value) == ["Paris", "Lutetia"])
+    let count = server.requests.count
+    app.fillIn("Paris", into: try input(screen), on: screen)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(app.value(of: try input(screen), on: screen) == "Paris")
+    #expect(server.requests.count == count)
+    app.enter("parx", into: try input(screen), on: screen)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(try input(screen).options.isEmpty)
+    #expect(try await send(screen) == "POST /send city=parx")
   }
 }

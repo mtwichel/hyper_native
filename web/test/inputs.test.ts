@@ -110,3 +110,60 @@ test("a date field sends local values, saves itself, and stays within its limits
   // Half a year was typed, so the last whole date counts.
   assert.equal(await send(), "POST /send a=2027-01-10&b=&c=2027-01-10T18%3A00");
 });
+
+const cities = '<text-field name="city" label="City" get="/cities" target="this" swap="inner"/>';
+
+test("a text field suggests its own options, and takes something else too", async () => {
+  await open('<text-field name="roast"><option value="light" label="Light roast"/><option value="dark" label="Dark roast"/></text-field>');
+  const input = one("input");
+  assert.equal(input.getAttribute("role"), "combobox");
+  assert.equal(all("[role=option]").length, 0);
+  type(input, "DARK");
+  assert.deepEqual(all("[role=option]").map((each) => each.textContent), ["Dark roast"]);
+  one("[role=option]").click();
+  await wait(0);
+  assert.equal(input.value, "dark");
+  assert.equal(all("[role=option]").length, 0);
+  type(input, "burnt");
+  assert.equal(all("[role=option]").length, 0);
+  assert.equal(await send(), "POST /send roast=burnt");
+});
+
+test("suggestions from the server are chosen with the keyboard, without another request", async () => {
+  server.on("GET /cities?city=par", '<response><option value="Paris" label="Paris, France"/><option value="Parma" label="Parma, Italy"/></response>')
+    .on("GET /cities?city=parx", "<response/>");
+  await open(cities);
+  const input = one("input");
+  const press = (key: string) => input.dispatchEvent(new KeyboardEvent("keydown", { key, cancelable: true, bubbles: true }));
+  type(input, "par");
+  await wait(330);
+  assert.equal(all("[role=option]").length, 2);
+  assert.equal(one(".h-field [role=status]").textContent, "2 suggestions");
+  press("ArrowDown");
+  press("ArrowDown");
+  assert.equal(document.getElementById(input.getAttribute("aria-activedescendant")!)!.textContent, "Parma, Italy");
+  const { length } = server.requests;
+  press("Enter");
+  await wait(330);
+  assert.equal(input.value, "Parma");
+  assert.equal(server.requests.length, length);
+  type(input, "parx");
+  await wait(330);
+  assert.equal(all("[role=option]").length, 0);
+  assert.equal(await send(), "POST /send city=parx");
+});
+
+test("late suggestions never replace newer ones, and a failure is quiet", async () => {
+  server.on("GET /cities?city=p", '<option value="Late" label="Late"/>').on("GET /cities?city=pa", '<option value="Paris" label="Paris"/>');
+  server.during.set("GET /cities?city=p", () => wait(500));
+  await open(cities);
+  type(one("input"), "p");
+  await wait(330);
+  type(one("input"), "pa");
+  await wait(600);
+  assert.deepEqual(all("[role=option]").map((each) => each.textContent), ["Paris"]);
+  server.isDown = true;
+  type(one("input"), "par");
+  await wait(330);
+  assert.equal(all(".h-toast").length, 0);
+});

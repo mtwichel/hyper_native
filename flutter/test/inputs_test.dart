@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
 import 'package:hyper_native/src/core/local_date.dart';
@@ -124,5 +125,44 @@ void main() {
     }
     expect(DateKind.time.parse('24:00'), isNull);
     expect(DateKind.of('nope'), DateKind.date);
+  });
+
+  testWidgets('a text field suggests its own options, and takes something else too', (tester) async {
+    await pump(tester, '''
+      <text-field name="roast" label="Roast">
+        <option value="light" label="Light roast"/><option value="dark" label="Dark roast"/>
+      </text-field>''');
+    await tester.enterText(find.byType(TextField), 'DARK');
+    await tester.pumpAndSettle();
+    expect(find.text('Light roast'), findsNothing);
+    await tester.tap(find.text('Dark roast'));
+    await tester.pumpAndSettle();
+    expect(find.text('dark'), findsOneWidget);
+    expect(find.text('Dark roast'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'burnt');
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(server.requests.last, 'POST /send roast=burnt');
+  });
+
+  testWidgets('suggestions from the server are chosen with the keyboard, without another request', (tester) async {
+    server
+      ..on('GET /cities?city=par', '<response><option value="Paris" label="Paris, France"/></response>')
+      ..on('GET /cities?city=parx', '<response/>');
+    await pump(tester, '<text-field name="city" label="City" get="/cities" target="this" swap="inner"/>');
+    await tester.enterText(find.byType(TextField), 'par');
+    await tester.pumpAndSettle(const Duration(milliseconds: 350));
+    expect(find.text('Paris, France'), findsOneWidget);
+    final count = server.requests.length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle(const Duration(milliseconds: 350));
+    expect(find.text('Paris'), findsOneWidget);
+    expect(find.text('Paris, France'), findsNothing);
+    expect(server.requests.length, count);
+    await tester.enterText(find.byType(TextField), 'parx');
+    await tester.pumpAndSettle(const Duration(milliseconds: 350));
+    expect(find.text('Paris, France'), findsNothing);
   });
 }
