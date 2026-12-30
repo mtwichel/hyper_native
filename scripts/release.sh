@@ -52,14 +52,24 @@ else
 fi
 (cd android && ./gradlew :hyper:testDebugUnitTest :hyper:publishReleasePublicationToDistRepository)
 node scripts/pack-npm.mjs
+# Stops the release if an app created by this version of the plugin doesn't install or pass its tests.
+node scripts/check-new-app.mjs
 
 if [ "$2" != --publish ]; then
     echo "Built $version in dist/. The version files changed. Nothing was published."
     exit 0
 fi
 
+# Fails if someone else has pushed to main.
+git push -q --dry-run origin main
 git commit -qam "Release $version" --allow-empty
 git tag "v$version"
 (cd dist/maven && git add -A && git commit -qm "hyper-native $version" && git push -q "$(git -C ../.. remote get-url origin)" maven)
-git push -q origin main "v$version"
-gh release create "v$version" "dist/hyper-native-$version.tgz" "dist/hyper-native-web-$version.tgz" --title "$version" --generate-notes
+git push -q origin "v$version"
+gh release create "v$version" dist/*.tgz --verify-tag --title "$version" --generate-notes
+if ! node scripts/check-new-app.mjs --published; then
+    echo "v$version is out, but a new app does not work with it. main was not pushed, so the plugin still installs the release before it." >&2
+    exit 1
+fi
+# Last, since this is what makes the plugin install the new version.
+git push -q origin main

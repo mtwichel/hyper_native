@@ -53,11 +53,14 @@ With [Claude Code](https://claude.com/claude-code), install the plugin and say w
 
 It creates a server and the clients you choose from [templates](plugin/skills/new-app/template),
 and knows how to build screens, add native components, and check its work in the real apps. The
-same without Claude:
+plugin comes from the latest release, not from `main`. The same without Claude:
 
 ```bash
-node plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter,web
+git clone --depth 1 --branch v0.1.0 https://github.com/mtwichel/hyper_native.git
+node hyper_native/plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter
 ```
+
+From 0.2.0, `web` is a client too.
 
 To add a package to a project you have, take the version from the latest
 [release](https://github.com/mtwichel/hyper_native/releases). None is on a registry yet.
@@ -198,8 +201,9 @@ npm test & swift test & (cd android && ./gradlew :hyper:testDebugUnitTest) & (cd
 ./scripts/release.sh 0.2.0
 ```
 
-This builds and tests every package. Add `--publish` to also tag it, push it and create the
-GitHub release. Until 1.0, a new minor version may break apps.
+This builds and tests every package, and creates apps with the plugin that install them and run their own tests. Add
+`--publish` to also tag it, push it and create the GitHub release. The plugin that people install changes only with a
+release. To try the one in your checkout, run `claude --plugin-dir ./plugin`. Until 1.0, a new minor version may break apps.
 
 ## License
 
