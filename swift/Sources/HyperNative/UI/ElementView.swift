@@ -12,12 +12,9 @@
   }
 
   extension [Element] {
-    /// Tags that are part of their parent rather than something to draw.
-    private static let parts: Set = ["fallback", "option", "swipe-actions", "toolbar", "search"]
-
     var keyed: [(key: String, element: Element)] {
       var seen: Set<String> = []
-      return enumerated().filter { !Self.parts.contains($0.element.tag) }.map { index, element in
+      return enumerated().filter { !$0.element.isPart }.map { index, element in
         let position = "\(element.tag)/\(index)"
         guard let id = element.id, seen.insert(id).inserted else { return (position, element) }
         return ("#\(id)", element)
@@ -50,7 +47,21 @@
     }
 
     @ViewBuilder private func tappable(_ component: Registry.Component, _ node: Node) -> some View {
-      if element.isTappable, !component.handlesTaps {
+      if element.isTappable || component.handlesTaps {
+        control(component, node)
+          .modifier(OwnTaps(isDisabled: node.isBusy || node.bool("disabled")))
+      } else {
+        component.view(node)
+      }
+    }
+
+    @ViewBuilder private func control(_ component: Registry.Component, _ node: Node) -> some View {
+      let handlesTaps = { registry?.components[$0]?.handlesTaps }
+      if element.isTappable, !component.handlesTaps, element.holdsControl(handlesTaps) {
+        TapArea(name: element.spokenName(handlesTaps), isBusy: node.isBusy, action: node.perform) {
+          component.view(node)
+        }
+      } else if element.isTappable, !component.handlesTaps {
         Button(action: node.perform) {
           component.view(node).contentShape(.rect)
         }

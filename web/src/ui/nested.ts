@@ -1,0 +1,26 @@
+import type { HyperElement } from "../core/element.ts";
+import type { Registry } from "./registry.ts";
+import { parts } from "./view.ts";
+
+/** Whether something inside an element has taps of its own. */
+export function holdsControl(element: HyperElement, registry: Registry): boolean {
+  return element.children.some((child) => {
+    if (child.tag === "fallback") return !registry.lookUp(element.tag) && holdsControl(child, registry);
+    if (parts.has(child.tag)) return false;
+    return child.isTappable || registry.lookUp(child.tag)?.handlesTaps || holdsControl(child, registry);
+  });
+}
+
+/** What a screen reader calls a control that lies behind what it shows. */
+export const nameOf = (element: HyperElement, shown: Element) =>
+  element.get("title") ?? element.get("label") ?? (textOf(shown) || undefined);
+
+/** All text but that of the controls inside. */
+function textOf(element: Element): string {
+  const texts = [...element.childNodes].map((node) => {
+    if (node.nodeType === 3) return node.nodeValue ?? "";
+    if (node.nodeType !== 1 || (node as Element).hasAttribute("data-control")) return "";
+    return (node as Element).localName === "img" ? (node as HTMLImageElement).alt : textOf(node as Element);
+  });
+  return texts.map((text) => text.trim()).filter(Boolean).join(" ");
+}

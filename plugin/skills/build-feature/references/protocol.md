@@ -118,6 +118,21 @@ inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 - A newer `change` request cancels the older one from the same control.
 - Different controls never wait for each other. Responses apply in the order they arrive.
 
+### Controls inside controls
+
+A component with something to do can hold others: a row that opens a person can have an Accept button
+in it. **The innermost control under the finger gets the tap**, and no other one does. A tap anywhere
+else runs the outer one.
+
+- Inputs and menus count as controls too.
+- Each is busy by itself: only the control that was tapped shows that it is loading. A tap on one that is
+  busy or disabled does nothing, rather than run the one around it.
+- A screen reader and a keyboard reach each of them separately. On iOS and the web the outer one is then
+  called by its `title` or `label`, or else by the text in it, so give a component of your own one of these.
+
+This holds for elements that the client draws inside a component. What a registered component draws by
+itself is one control, unless it handles its own taps.
+
 ## Forms
 
 ```xml

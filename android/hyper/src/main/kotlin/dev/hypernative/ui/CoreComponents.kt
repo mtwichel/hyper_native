@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.isTappable
 import kotlin.time.Duration.Companion.milliseconds
 
 private val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -175,7 +176,9 @@ private fun TextView(node: Node) {
 private fun ItemView(node: Node) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).then(rowPadding).semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).then(rowPadding)
+            // One that can be tapped is read as a whole already.
+            .then(if (node.element.isTappable) Modifier else Modifier.semantics(mergeDescendants = true) {}),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         node.icon("icon")?.let {

@@ -1,13 +1,10 @@
 package dev.hypernative.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -50,10 +47,10 @@ internal fun ElementView(element: Element, screen: Screen) {
         component != null -> {
             Triggers(element, screen)
             val node = Node(element, screen, session)
-            if (element.isTappable && !component.handlesTaps) {
-                Box(Modifier.clickable(enabled = !node.isBusy, onClick = node::perform)) { component.content(node) }
-            } else {
-                component.content(node)
+            when {
+                component.handlesTaps -> OwnTaps { component.content(node) }
+                element.isTappable -> TapArea(!node.isBusy, node::perform) { component.content(node) }
+                else -> component.content(node)
             }
         }
         fallback != null -> Elements(fallback.children, screen)

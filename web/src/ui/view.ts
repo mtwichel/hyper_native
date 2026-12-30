@@ -1,10 +1,11 @@
 import type { HyperElement } from "../core/element.ts";
 import type { Screen } from "../core/navigation.ts";
 import { h, setAttribute } from "./dom.ts";
+import { holdsControl, nameOf } from "./nested.ts";
 import { Node, type Component, type Context, type Drawn } from "./registry.ts";
 
 /** Tags that are part of their parent rather than something to draw. */
-const parts = new Set(["fallback", "option", "swipe-actions", "toolbar", "search"]);
+export const parts = new Set(["fallback", "option", "swipe-actions", "toolbar", "search"]);
 
 interface FillOptions {
   areRows?: boolean;
@@ -66,6 +67,8 @@ export class Children {
   }
 }
 
+type WrapperKind = "" | "a" | "div" | "split a" | "split button";
+
 /** One element on the page. */
 class View {
   /** The outermost HTML element. Another one may take its place after `set`. */
@@ -74,6 +77,9 @@ class View {
   private node: Node;
   private drawn!: Drawn;
   private wrapper?: HTMLElement;
+  private wrapperKind: WrapperKind = "";
+  /** What takes the taps: the wrapper, or with controls inside, what lies behind them. */
+  private tap?: HTMLElement;
   private children: Children;
   private actions?: { bar: HTMLElement; children: Children };
   private wasBusy = false;
@@ -109,18 +115,19 @@ class View {
     this.node.element = element;
     this.remember();
     const { update } = this.drawn;
-    if (update && this.wrapperKind === (this.wrapper?.localName ?? "")) {
+    if (update && this.neededWrapper === this.wrapperKind) {
       this.children.pass(() => update(this.node));
       this.updateWrapper();
     } else {
       const old = this.inner;
-      const hadFocus = old.contains(document.activeElement);
+      const focused = old.contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined;
       this.drawn.remove?.();
       this.draw();
       if (old !== this.inner) {
         old.replaceWith(this.inner);
         if (this.outer === old) this.outer = this.inner;
-        if (hadFocus) (this.inner.matches(focusable) ? (this.inner as HTMLElement) : this.inner.querySelector<HTMLElement>(focusable))?.focus();
+        // A control inside may still be there.
+        if (focused) (this.inner.contains(focused) ? focused : this.inner.matches(focusable) ? (this.inner as HTMLElement) : this.inner.querySelector<HTMLElement>(focusable))?.focus();
       }
     }
     if (this.isRow) this.updateActions();
@@ -152,11 +159,17 @@ class View {
       const result = draw(this.node);
       this.drawn = "element" in result ? result : { element: result };
     });
-    const kind = this.wrapperKind;
-    if (kind !== (this.wrapper?.localName ?? "")) this.wrapper = kind ? this.makeWrapper(kind) : undefined;
-    this.wrapper?.replaceChildren(this.drawn.element);
+    const kind = this.neededWrapper;
+    if (kind !== this.wrapperKind) {
+      this.wrapperKind = kind;
+      this.tap = kind ? this.makeTap(kind) : undefined;
+      this.wrapper = kind.startsWith("split") ? h("div", { class: "h-split" }) : this.tap;
+    }
+    if (this.wrapper === this.tap) this.wrapper?.replaceChildren(this.drawn.element);
+    else this.wrapper?.replaceChildren(this.tap!, this.drawn.element);
     this.updateWrapper();
     this.inner = this.wrapper ?? this.drawn.element;
+    setAttribute(this.inner, "data-control", kind !== "" || this.component?.handlesTaps);
   }
 
   private get component() {
@@ -164,8 +177,10 @@ class View {
   }
 
   /** A link, so that it opens in a new tab too, if it leads to a screen or a page. */
-  private get wrapperKind(): "a" | "div" | "" {
+  private get neededWrapper(): WrapperKind {
     if (!this.component || this.component.handlesTaps || !this.element.isTappable) return "";
+    // A link or button can't hold another one.
+    if (holdsControl(this.element, this.context.registry)) return this.link ? "split a" : "split button";
     return this.link ? "a" : "div";
   }
   private get link(): URL | undefined {
@@ -176,12 +191,22 @@ class View {
     return this.context.app.resolve(request.address, this.screen.url);
   }
 
-  private makeWrapper(kind: "a" | "div") {
+  private makeTap(kind: WrapperKind) {
+    if (kind.startsWith("split")) {
+      return h(kind === "split a" ? "a" : "button", {
+        class: "h-behind", type: kind === "split a" ? undefined : "button",
+        onclick: (event: MouseEvent) => {
+          if (kind === "split a" && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+          event.preventDefault();
+          this.node.perform();
+        },
+      });
+    }
     const isInside = (event: Event) => {
       const control = (event.target as Element).closest("a, button, input, select, textarea, label, [role=button]");
       return control !== this.wrapper;
     };
-    return h(kind, {
+    return h(kind === "a" ? "a" : "div", {
       class: "h-tap",
       ...(kind === "div" ? { role: "button", tabindex: 0 } : {}),
       onclick: (event: MouseEvent) => {
@@ -199,9 +224,10 @@ class View {
   }
 
   private updateWrapper() {
-    if (!this.wrapper) return;
-    setAttribute(this.wrapper, "href", this.link?.href);
-    setAttribute(this.wrapper, "aria-busy", this.node.isBusy && "true");
+    if (!this.tap) return;
+    setAttribute(this.tap, "href", this.link?.href);
+    setAttribute(this.tap, "aria-busy", this.node.isBusy && "true");
+    if (this.tap !== this.wrapper) setAttribute(this.tap, "aria-label", nameOf(this.element, this.drawn.element));
   }
 
   /** On a touch screen, swiping reveals these. With a mouse they are always there. */

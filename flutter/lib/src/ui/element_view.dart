@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import '../core/control.dart';
 import '../core/element.dart';
 import '../core/navigation.dart';
+import 'nested.dart';
 import 'registry.dart';
 
 /// Tags that are part of their parent rather than something to draw.
@@ -79,8 +80,9 @@ class ElementView extends StatelessWidget {
     final node = Node(element, screen, scope);
     Widget child = Builder(builder: (context) => component.build(context, node));
     if (element.isTappable && !component.handlesTaps) {
-      child = InkWell(onTap: node.isBusy ? null : node.perform, child: child);
+      child = TapArea(onTap: node.isBusy ? null : node.perform, child: child);
     }
+    if (element.isTappable || component.handlesTaps) child = OwnTaps(child: child);
     return switch (element.trigger) {
       AppearTrigger() || EveryTrigger() => _Triggers(element, screen, child: child),
       _ => child,
