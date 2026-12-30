@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
+import 'package:hyper_native/src/ui/avatar_view.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'fake_server.dart';
@@ -116,6 +117,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(InteractiveViewer), findsNothing);
     });
+  });
+
+  test('initials come from the first and last word', () {
+    const expected = {
+      'Ada Lovelace': 'AL',
+      'Ada King  Lovelace': 'AL',
+      ' ada ': 'A',
+      'Zoë': 'Z',
+      'élodie du Pont': 'ÉP',
+      '山田 太郎': '山太',
+      '👩‍🚀 Sally': '👩‍🚀S',
+      '': '',
+      ' ': '',
+    };
+    expect({for (final name in expected.keys) name: initials(name)}, expected);
+  });
+
+  testWidgets('an avatar shows initials without a picture, or when it fails', (tester) async {
+    await withPictures(tester, () async {
+      await show(
+        tester,
+        '<row><avatar name="Ada Lovelace"/><avatar name="Bo" src="/bad.png"/><avatar name="Cy" src="/a.png"/></row>',
+      );
+      await load(tester);
+      expect(find.text('AL'), findsOneWidget);
+      expect(find.text('B'), findsOneWidget);
+      expect(find.text('C'), findsNothing);
+      expect(find.bySemanticsLabel('Cy'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a stack of avatars shows how many more, and is read once', (tester) async {
+    const stack = '<row><avatar-stack max="2"><avatar name="Ada B"/><avatar name="Cy"/><avatar name="Di"/></avatar-stack></row>';
+    for (final direction in TextDirection.values) {
+      await show(tester, stack, direction: direction);
+      expect(find.bySemanticsLabel('Ada B, Cy, Di'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Ada')), findsOneWidget);
+      final [first, second, more] = [for (final text in ['AB', 'C', '+1']) tester.getCenter(find.text(text)).dx];
+      final step = moreOrLessEquals(direction == TextDirection.ltr ? 34 : -34, epsilon: 1);
+      expect([second - first, more - second], [step, step]);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }
 

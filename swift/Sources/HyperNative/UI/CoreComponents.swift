@@ -34,6 +34,8 @@
           .accessibilityHidden(true)
       }
       component("image") { ImageView(node: $0) }
+      component("avatar") { AvatarView(node: $0) }
+      component("avatar-stack") { AvatarStackView(node: $0) }
       component("item") { ItemView(node: $0) }
       component("badge") { node in
         Text(node.text)

@@ -1,4 +1,5 @@
 import type { HyperElement } from "../core/element.ts";
+import { avatar, avatarStack } from "./avatar.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
@@ -169,6 +170,8 @@ export function registerCore(registry: Registry) {
       return h("span", { class: `h-icon-${size}${toneClass(node)}` }, node.icon("name"));
     })
     .component("image", image)
+    .component("avatar", avatar)
+    .component("avatar-stack", avatarStack)
     .component("item", item)
     .component("badge", (node) => h("span", { class: `h-badge${toneClass(node)}` }, node.text))
     .component("progress", progress)

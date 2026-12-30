@@ -115,6 +115,8 @@ export namespace JSX {
       fit?: "cover" | "contain";
       zoom?: boolean;
     };
+    avatar: Control & { name: string; src?: string; size?: "small" | "medium" | "large" };
+    "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     item: Control & { title: string; subtitle?: string; detail?: string; icon?: string };
     badge: Control & { tone?: Tone };
     progress: Control & { value?: number };

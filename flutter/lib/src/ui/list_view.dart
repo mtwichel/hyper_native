@@ -25,6 +25,12 @@ class _Row extends _Line {
   final bool isLast;
 }
 
+/// In either mode, a row is lighter than what is behind it.
+Color rowColor(BuildContext context) {
+  final ThemeData(:colorScheme, :brightness) = Theme.of(context);
+  return brightness == Brightness.dark ? colorScheme.surfaceContainerHigh : colorScheme.surfaceContainerLowest;
+}
+
 /// Sections as rounded groups with a small gap between rows.
 class ListComponent extends StatelessWidget {
   const ListComponent(this.node, {super.key});
@@ -98,9 +104,6 @@ class ListComponent extends StatelessWidget {
   }
 
   Widget _row(BuildContext context, _Row row) {
-    final ThemeData(:colorScheme, :brightness) = Theme.of(context);
-    // In either mode, a row is lighter than what is behind it.
-    final isDark = brightness == Brightness.dark;
     final top = Radius.circular(row.isFirst ? 20 : 4);
     final bottom = Radius.circular(row.isLast ? 20 : 4);
     final shape = BorderRadius.vertical(top: top, bottom: bottom);
@@ -112,7 +115,7 @@ class ListComponent extends StatelessWidget {
           row.element,
           node,
           child: Material(
-            color: isDark ? colorScheme.surfaceContainerHigh : colorScheme.surfaceContainerLowest,
+            color: rowColor(context),
             borderRadius: shape,
             clipBehavior: Clip.antiAlias,
             child: RowScope(

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import 'avatar_view.dart';
 import 'buttons.dart';
 import 'element_view.dart';
 import 'image_view.dart';
@@ -90,6 +91,8 @@ void registerCore(Registry registry) {
       ),
     )
     ..component('image', (context, node) => ImageView(node))
+    ..component('avatar', (context, node) => AvatarView(node))
+    ..component('avatar-stack', (context, node) => AvatarStackView(node))
     ..component('item', (context, node) => _Item(node))
     ..component('badge', (context, node) {
       final color = _tone(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;

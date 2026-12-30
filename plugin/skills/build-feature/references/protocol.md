@@ -433,7 +433,7 @@ Built-in components and registered ones are the same thing: a tag, and a native 
 registered for it. The `core` catalog has these.
 
 - **Layout**: `column` `row` `list` `section` `spacer` `divider`
-- **Content**: `text` `icon` `image` `item` `badge` `progress` `empty`
+- **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `text-field` `toggle` `picker` `stepper`
 
@@ -457,6 +457,18 @@ An `image` is as wide as it can be, and `ratio` is its width divided by its heig
 | `zoom` | With `true`, a tap opens it full screen, where the user can pinch. A control on the image comes first. |
 
 A plain box shows while it loads, and a box with a broken picture if it can't be loaded.
+
+An `avatar` shows the picture at `src`, or the initials of `name` while there is none. An `avatar-stack` holds
+avatars, and shows the first `max` of them, 5 by default, and then how many more there are. Its own `size`
+counts for all of them. A screen reader reads the stack as one thing, with every name in it, so a control goes on the
+stack and not on an avatar inside.
+
+```xml
+<avatar-stack max="3" size="small" get="/trips/7/people">
+  <avatar name="Ada Lovelace" src="/people/1.jpg"/>
+  <avatar name="Alan Turing"/>
+</avatar-stack>
+```
 
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { mount, Registry } from "../src/index.ts";
+import { initials } from "../src/ui/avatar.ts";
 import { zoomBy } from "../src/ui/image.ts";
 import { FakeServer } from "./fake-server.ts";
 
@@ -95,4 +96,29 @@ test("zooming keeps what is under the fingers there, and the picture on the scre
   assert.deepEqual(zoomBy(start, 2, none, none, screen), { scale: 2, x: 50, y: 100 });
   assert.deepEqual(zoomBy({ scale: 2, x: 0, y: 0 }, 1, none, { x: 900, y: -900 }, screen), { scale: 2, x: 50, y: -100 });
   assert.equal(zoomBy(start, 9, none, none, screen).scale, 5);
+});
+
+test("initials come from the first and last word", () => {
+  const expected = {
+    "Ada Lovelace": "AL", "Ada King  Lovelace": "AL", " ada ": "A", "Zoë": "Z", "élodie du Pont": "ÉP",
+    "山田 太郎": "山太", "👩‍🚀 Sally": "👩‍🚀S", "": "", " ": "",
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(expected).map((name) => [name, initials(name)])), expected);
+});
+
+test("an avatar shows initials without a picture, or when it fails", async () => {
+  await show('<avatar name="Ada Lovelace" size="large"/><avatar name="Alan Turing" src="/a.png"/><avatar name="Bo" src="/b.png"/>');
+  const [ada, alan, bo] = all(".h-avatar");
+  assert.deepEqual([ada.textContent, ada.className, ada.getAttribute("aria-label")], ["AL", "h-avatar h-avatar-large", "Ada Lovelace"]);
+  alan.querySelector("img")!.dispatchEvent(new Event("error"));
+  bo.querySelector("img")!.dispatchEvent(new Event("load"));
+  assert.deepEqual([alan.textContent, alan.querySelector("img"), bo.textContent], ["AT", null, ""]);
+});
+
+test("a stack of avatars shows how many more, and is read once", async () => {
+  await show('<avatar-stack max="2" get="/people"><avatar name="Ada B"/><avatar name="Cy"/><avatar name="Di"/><avatar name="Ed"/></avatar-stack>');
+  const stack = find(".h-avatars");
+  assert.deepEqual([...stack.children].map((each) => each.textContent), ["AB", "C", "+2"]);
+  assert.equal(stack.getAttribute("aria-label"), "Ada B, Cy, Di, Ed");
+  assert.equal(host.querySelectorAll("[aria-label*=Ada]").length, 1);
 });

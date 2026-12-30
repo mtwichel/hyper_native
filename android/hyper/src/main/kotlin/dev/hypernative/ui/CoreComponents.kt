@@ -115,6 +115,8 @@ internal fun Registry.registerCore() {
         }
     }
     component("image") { ImageView(it) }
+    component("avatar") { AvatarView(it) }
+    component("avatar-stack") { AvatarStackView(it) }
     component("item") { ItemView(it) }
     component("badge") { node ->
         val color = node.tone() ?: MaterialTheme.colorScheme.onSurfaceVariant
