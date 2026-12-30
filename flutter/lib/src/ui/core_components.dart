@@ -1,9 +1,16 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import 'avatar_view.dart';
 import 'buttons.dart';
+import 'card_view.dart';
+import 'date_field.dart';
 import 'element_view.dart';
+import 'empty_view.dart';
+import 'image_view.dart';
+import 'inline_text.dart';
 import 'inputs.dart';
 import 'list_view.dart';
+import 'multi_picker.dart';
 import 'registry.dart';
 
 const rowPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 10);
@@ -24,7 +31,18 @@ void registerCore(Registry registry) {
               'trailing' => CrossAxisAlignment.end,
               _ => CrossAxisAlignment.start,
             },
-            children: node.children,
+            children: [
+              for (final child in node.children)
+                TextAlignScope(
+                  switch (node.string('align')) {
+                    'center' => TextAlign.center,
+                    'trailing' => TextAlign.end,
+                    _ => TextAlign.start,
+                  },
+                  key: child.key,
+                  child: child,
+                ),
+            ],
           ),
         ),
       ),
@@ -33,24 +51,26 @@ void registerCore(Registry registry) {
       'row',
       (context, node) => _padRow(
         context,
-        Row(
-          spacing: node.number('spacing') ?? 8,
-          crossAxisAlignment: switch (node.string('align')) {
-            'top' => CrossAxisAlignment.start,
-            'bottom' => CrossAxisAlignment.end,
-            _ => CrossAxisAlignment.center,
-          },
-          children: [
-            for (final (key, child) in keyed(node.element.children))
-              if (child.tag == 'spacer')
-                const Spacer()
-              else
-                Flexible(
-                  key: ValueKey(key),
-                  child: RowScope(isRow: false, child: ElementView(child, node.screen)),
-                ),
-          ],
-        ),
+        node.boolean('wrap')
+            ? WrappingRow(node)
+            : Row(
+                spacing: node.number('spacing') ?? 8,
+                crossAxisAlignment: switch (node.string('align')) {
+                  'top' => CrossAxisAlignment.start,
+                  'bottom' => CrossAxisAlignment.end,
+                  _ => CrossAxisAlignment.center,
+                },
+                children: [
+                  for (final (key, child) in keyed(node.element.children))
+                    if (child.tag == 'spacer')
+                      const Spacer()
+                    else
+                      Flexible(
+                        key: ValueKey(key),
+                        child: RowScope(isRow: false, child: ElementView(child, node.screen)),
+                      ),
+                ],
+              ),
       ),
     )
     ..component('list', (context, node) => ListComponent(node))
@@ -61,11 +81,12 @@ void registerCore(Registry registry) {
         spacing: 8,
         children: [
           if (node.string('header') case final header?) Text(header, style: text.titleSmall),
-          ...node.children,
+          for (final child in node.children) TextAlignScope(TextAlign.start, key: child.key, child: child),
           if (node.string('footer') case final footer?) Text(footer, style: text.bodySmall),
         ],
       );
     })
+    ..component('card', (context, node) => CardView(node))
     ..component('spacer', (context, node) => const SizedBox.square(dimension: 8))
     ..component('divider', (context, node) => const Divider(height: 1))
     // Content
@@ -79,13 +100,15 @@ void registerCore(Registry registry) {
           'large' => 56,
           _ => 24,
         },
-        color: _tone(context, node) ?? Theme.of(context).colorScheme.onSurface,
+        color: toneOf(context, node) ?? Theme.of(context).colorScheme.onSurface,
       ),
     )
-    ..component('image', (context, node) => _RemoteImage(node))
+    ..component('image', (context, node) => ImageView(node))
+    ..component('avatar', (context, node) => AvatarView(node))
+    ..component('avatar-stack', (context, node) => AvatarStackView(node))
     ..component('item', (context, node) => _Item(node))
     ..component('badge', (context, node) {
-      final color = _tone(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;
+      final color = toneOf(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;
       return DecoratedBox(
         decoration: ShapeDecoration(color: color.withValues(alpha: 0.15), shape: const StadiumBorder()),
         child: Padding(
@@ -94,13 +117,15 @@ void registerCore(Registry registry) {
         ),
       );
     })
+    ..component('chip', handlesTaps: true, (context, node) => ChipView(node))
+    ..component('banner', (context, node) => BannerView(node))
     ..component('progress', (context, node) {
       final value = node.number('value');
       return value == null
           ? const CircularProgressIndicator.adaptive()
           : LinearProgressIndicator(value: value.clamp(0, 1));
     })
-    ..component('empty', (context, node) => _Empty(node))
+    ..component('empty', (context, node) => EmptyView(node))
     // Actions
     ..component('button', handlesTaps: true, (context, node) {
       // In a list, a button is a row like any other.
@@ -122,6 +147,8 @@ void registerCore(Registry registry) {
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: node.children),
     )
     ..input('text-field', (context, node) => TextFieldView(node))
+    ..input('text-area', (context, node) => TextFieldView(node, isArea: true))
+    ..input('date-field', (context, node) => DateFieldView(node))
     ..input('toggle', initial: (_) => 'false', (context, node) => ToggleView(node))
     ..input(
       'picker',
@@ -129,6 +156,7 @@ void registerCore(Registry registry) {
           picker.children.where((child) => child.tag == 'option').firstOrNull?['value'] ?? '',
       (context, node) => PickerView(node),
     )
+    ..input('multi-picker', (context, node) => MultiPickerView(node))
     ..input('stepper', initial: (stepper) => stepper['min'] ?? '0', (context, node) => StepperView(node));
 }
 
@@ -136,7 +164,8 @@ void registerCore(Registry registry) {
 Widget _padRow(BuildContext context, Widget child) =>
     Padding(padding: RowScope.isRow(context) ? rowPadding : EdgeInsets.zero, child: child);
 
-Color? _tone(BuildContext context, Node node) {
+/// The color of an element's `tone`.
+Color? toneOf(BuildContext context, Node node) {
   final ThemeData(:colorScheme, :brightness) = Theme.of(context);
   final isDark = brightness == Brightness.dark;
   return switch (node.string('tone')) {
@@ -166,10 +195,11 @@ class _Text extends StatelessWidget {
     // In a list, text needs the padding of a row. Elsewhere its container spaces it.
     return Padding(
       padding: RowScope.isRow(context) ? rowPadding : EdgeInsets.zero,
-      child: Text(
-        node.text,
+      child: InlineText(
+        node,
+        align: TextAlignScope.of(context),
         style: style?.copyWith(
-          color: _tone(context, node) ?? colorScheme.onSurface,
+          color: toneOf(context, node) ?? colorScheme.onSurface,
           fontWeight: switch (node.string('weight')) {
             'semibold' => FontWeight.w600,
             'bold' => FontWeight.bold,
@@ -219,67 +249,6 @@ class _Item extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty(this.node);
-  final Node node;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    final content = Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: 8,
-        children: [
-          if (node.icon('icon') case final icon?) Icon(icon, size: 48, color: colorScheme.onSurfaceVariant),
-          Text(node.string('title') ?? '', style: textTheme.titleLarge, textAlign: TextAlign.center),
-          if (node.string('message') case final message?)
-            Text(
-              message,
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-        ],
-      ),
-    );
-    return LayoutBuilder(
-      // Scrolls when it fills a screen, so that pulling to refresh works.
-      builder: (context, constraints) => constraints.hasBoundedHeight
-          ? CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [SliverFillRemaining(hasScrollBody: false, child: content)],
-            )
-          : content,
-    );
-  }
-}
-
-class _RemoteImage extends StatelessWidget {
-  const _RemoteImage(this.node);
-  final Node node;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = node.url('src');
-    final ratio = node.number('ratio') ?? 1;
-    final placeholder = ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHigh);
-    return AspectRatio(
-      aspectRatio: ratio > 0 ? ratio : 1,
-      child: url == null
-          ? placeholder
-          : Image.network(
-              '$url',
-              fit: BoxFit.cover,
-              semanticLabel: node.string('label'),
-              excludeFromSemantics: node.string('label') == null,
-              frameBuilder: (context, child, frame, _) => frame == null ? placeholder : child,
-              errorBuilder: (context, _, _) => placeholder,
-            ),
     );
   }
 }

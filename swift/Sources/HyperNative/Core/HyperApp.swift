@@ -585,6 +585,13 @@ public final class HyperApp {
     }
   }
 
+  /// Stores a suggestion that the user chose. That is no reason to ask for more of them.
+  func fillIn(_ value: String, into element: Element, on screen: Screen) {
+    guard element.fetchesSuggestions else { return enter(value, into: element, on: screen) }
+    changes.removeValue(forKey: element.uid)?.cancel()
+    screen.drafts[element.uid] = value
+  }
+
   func appear(_ element: Element, on screen: Screen) async {
     guard screen.appeared.insert(element.uid).inserted else { return }
     await perform(element, on: screen)
@@ -679,8 +686,9 @@ public final class HyperApp {
     } catch is CancellationError {
     } catch let error as URLError where error.code == .cancelled {
     } catch {
-      // A failed poll will try again by itself.
+      // A failed poll will try again by itself, and suggestions only help.
       if case .every = control.trigger { return }
+      if control.fetchesSuggestions { return }
       screen.errorMessage = describe(error)
     }
   }
@@ -692,6 +700,7 @@ public final class HyperApp {
     var updates: [Element] = []
     var content: [Element] = []
     var newScreen: Element?
+    var isNothing = false
 
     if data.isEmpty {
       guard response.statusCode < 400 else { throw URLError(.badServerResponse) }
@@ -702,7 +711,9 @@ public final class HyperApp {
         if response.statusCode != 401 || layer(of: screen) != nil { await replace(shell: root, response: response) }
         return
       case "screen": newScreen = root
-      case "response": flatten(root, updates: &updates, content: &content)
+      case "response":
+        flatten(root, updates: &updates, content: &content)
+        isNothing = root.children.isEmpty
       case "update": updates = [root]
       default: content = [root]
       }
@@ -711,7 +722,8 @@ public final class HyperApp {
     // 1. The control's own target, then out-of-band updates.
     let style = control["swap"].flatMap(SwapStyle.init) ?? .outer
     let succeeded = response.statusCode < 400
-    if !content.isEmpty || (style == .delete && succeeded),
+    let empties = succeeded && (style == .delete || (style == .inner && method == "GET" && isNothing))
+    if !content.isEmpty || empties,
       let target = control["target"].flatMap({ Target($0, on: control) })
     {
       if screen.content?.swap(target, style, with: content) == true {
@@ -860,7 +872,7 @@ public final class HyperApp {
 
   private func submitted(by control: Element, on screen: Screen) -> [(name: String, value: String)] {
     fields(in: control.tag == "form" ? control : control.withoutChildren)
-      .map { ($0.name, value(of: $0.element, on: screen)) }
+      .flatMap { field in field.element.values(of: value(of: field.element, on: screen)).map { (field.name, $0) } }
   }
 
   /// The form with an id, or the closest one around an element when `id` is empty or "true".

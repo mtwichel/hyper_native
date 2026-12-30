@@ -8,4 +8,5 @@ export 'src/core/transport.dart'
     show HttpTransport, RedirectException, Request, Response, Transport, UnreachableException;
 export 'src/ui/hyper_controller.dart' show HyperController;
 export 'src/ui/hyper_view.dart' show HyperView;
+export 'src/ui/image_view.dart' show RemoteImage;
 export 'src/ui/registry.dart' show Node, Registry;

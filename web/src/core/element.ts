@@ -22,15 +22,38 @@ export class HyperElement {
     return HyperElement.from(parsed.documentElement);
   }
 
-  private static from(xml: Element): HyperElement {
+  /** The tag of plain words among the markup inside a `text`, where their order matters. */
+  static readonly words = "#text";
+
+  private static from(xml: Element, isInText = false): HyperElement {
     // Without a prototype, so that `constructor` is not an attribute of everything.
     const attributes: Record<string, string> = Object.create(null);
     for (const { name, value } of xml.attributes) attributes[name] = value;
+    const isText = xml.nodeName === "text";
+    const keepsWords = (isInText || isText) && xml.children.length > 0;
+    const children: HyperElement[] = [];
     let text = "";
     for (const node of xml.childNodes) {
-      if (node.nodeType === 3 || node.nodeType === 4) text += node.nodeValue;
+      const isWords = node.nodeType === 3 || node.nodeType === 4;
+      if (node.nodeType === 1) children.push(HyperElement.from(node as Element, isInText || isText));
+      else if (isWords && keepsWords) children.push(new HyperElement(HyperElement.words, {}, [], node.nodeValue ?? "", ++HyperElement.lastUid));
+      else if (isWords) text += node.nodeValue;
     }
-    return new HyperElement(xml.nodeName, attributes, [...xml.children].map(HyperElement.from), text.trim(), ++HyperElement.lastUid);
+    return new HyperElement(
+      xml.nodeName, attributes, isText ? HyperElement.trimmed(children) : children,
+      isInText ? text : text.trim(), ++HyperElement.lastUid,
+    );
+  }
+
+  /** Drops the space at both ends of a `text`, and keeps what is between its parts. */
+  private static trimmed(children: HyperElement[]) {
+    return children.map((child, index) => {
+      if (child.tag !== HyperElement.words) return child;
+      let { text } = child;
+      if (index === 0) text = text.trimStart();
+      if (index === children.length - 1) text = text.trimEnd();
+      return child.with({ text });
+    }).filter((child) => child.tag !== HyperElement.words || child.text);
   }
 
   get(name: string): string | undefined {
