@@ -37,7 +37,7 @@
           .accessibilityHidden(true)
       }
       component("image") { node in
-        AsyncImage(url: node.string("src").flatMap { URL(string: $0, relativeTo: node.screen.url) }) { image in
+        AsyncImage(url: node.url("src")) { image in
           image.resizable().scaledToFill()
         } placeholder: {
           Color(.secondarySystemFill)
@@ -172,6 +172,7 @@
 
     private func row(_ element: Element) -> some View {
       ElementView(element: element, screen: node.screen)
+        .environment(\.isRow, true)
         .environment(\.isWholeRow, element.tag == "button")
         .listRowBackground(node.theme.row)
         .swipeActions(edge: .trailing) { actions(element, trailing: true) }
@@ -186,6 +187,7 @@
   }
 
   extension EnvironmentValues {
+    @Entry var isRow = false
     @Entry fileprivate var isInSwipe = false
     /// Whether a button is a list row by itself, which then reacts wherever it is tapped.
     @Entry fileprivate var isWholeRow = false
@@ -291,7 +293,7 @@
     let node: Node
 
     var body: some View {
-      let text = node.value(delay: .milliseconds(300))
+      let text = node.value(delay: Node.typingDelay)
       VStack(alignment: .leading, spacing: 4) {
         if let label = node.string("label") {
           Text(label).font(.caption).foregroundStyle(.secondary)

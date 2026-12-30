@@ -67,11 +67,14 @@ class Registry {
 
 /// What a component gets: its element, and the one thing it can do.
 class Node {
-  Node(this.element, this._screen, this._scope);
+  Node(this.element, this._screen, this._scope, {this.isRow = false});
 
   final Element element;
   final Screen _screen;
   final HyperScope _scope;
+
+  /// Whether it is a row of a list itself, rather than inside one.
+  final bool isRow;
 
   String? string(String name) => element[name];
   int? integer(String name) => int.tryParse(element[name] ?? '');
@@ -79,9 +82,20 @@ class Node {
   bool boolean(String name) => element[name] == 'true';
   String get text => element.text;
 
-  /// Resolves an address against the screen's own.
-  Uri? url(String name) => element[name] == null ? null : _screen.url.resolve(element[name]!);
+  /// Resolves an address against the screen's own. Null unless it is `http` or `https`.
+  Uri? url(String name) {
+    final text = element[name];
+    final reference = text == null ? null : Uri.tryParse(text);
+    if (reference == null) return null;
+    final url = _screen.url.resolveUri(reference);
+    return url.isScheme('http') || url.isScheme('https') ? url : null;
+  }
+
+  /// The icon that an attribute names, or a question mark if this version of the app lacks it.
   IconData? icon(String name) => _scope.registry.iconNamed(element[name]);
+
+  /// The same for a name of your own.
+  IconData iconNamed(String name) => _scope.registry.iconNamed(name)!;
 
   /// Whether this element's request is running.
   bool get isBusy => _screen.busy.contains(element.uid);
@@ -102,6 +116,11 @@ class Node {
   /// An input's value, as the server will get it.
   String get value => _scope.app.value(element, _screen);
   set value(String value) => enter(value);
+
+  /// How long `text-field` waits for the next key.
+  static const typingDelay = Duration(milliseconds: 300);
+
+  /// Sets the value, and waits [delay] for another one before it saves itself.
   void enter(String value, {Duration delay = Duration.zero}) =>
       _scope.app.enter(value, element, _screen, delay: delay);
 }

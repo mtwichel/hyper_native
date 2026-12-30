@@ -76,7 +76,7 @@ class ElementView extends StatelessWidget {
     final component = scope.registry.lookUp(element.tag);
     if (component == null) return _unknown(context);
 
-    final node = Node(element, screen, scope);
+    final node = Node(element, screen, scope, isRow: RowScope.isRow(context));
     Widget child = Builder(builder: (context) => component.build(context, node));
     if (element.isTappable && !component.handlesTaps) {
       child = InkWell(onTap: node.isBusy ? null : node.perform, child: child);

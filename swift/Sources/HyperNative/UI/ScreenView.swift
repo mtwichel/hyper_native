@@ -146,7 +146,7 @@
           text: Binding {
             app.value(of: element, on: screen)
           } set: {
-            app.enter($0, into: element, on: screen, delay: .milliseconds(300))
+            app.enter($0, into: element, on: screen, delay: Node.typingDelay)
           },
           prompt: element["placeholder"].map { Text($0) })
       } else {

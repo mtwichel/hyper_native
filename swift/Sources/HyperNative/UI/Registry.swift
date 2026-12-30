@@ -63,6 +63,8 @@
     let screen: Screen
     let app: HyperApp
     let registry: Registry
+    /// Whether it is a row of a list itself, rather than inside one.
+    public var isRow = false
     var theme: Theme { registry.theme }
 
     public func string(_ name: String) -> String? { element[name] }
@@ -70,6 +72,22 @@
     public func double(_ name: String) -> Double? { element[name].flatMap { Double($0) } }
     public func bool(_ name: String) -> Bool { element[name] == "true" }
     public var text: String { element.text }
+
+    /// Resolves an address against the screen's own. Nil unless it is `http` or `https`.
+    public func url(_ name: String) -> URL? {
+      guard let text = element[name], let url = URL(string: text, relativeTo: screen.url)?.absoluteURL,
+        ["http", "https"].contains(url.scheme?.lowercased())
+      else { return nil }
+      return url
+    }
+
+    /// The icon that an attribute names, or a question mark if this version of the app lacks it.
+    public func icon(_ name: String) -> Image? { element[name].map(iconNamed) }
+
+    /// The same for a name of your own.
+    public func iconNamed(_ name: String) -> Image {
+      Image(systemName: registry.icons[name] ?? "questionmark.square.dashed")
+    }
 
     /// Whether this element's request is running.
     public var isBusy: Bool { screen.busy.contains(element.uid) }
@@ -81,13 +99,17 @@
 
     /// The native views for the elements inside this one.
     public var children: some View {
-      Elements(elements: element.children, screen: screen)
+      Elements(elements: element.children, screen: screen).environment(\.isRow, false)
     }
 
     /// An input's value, as the server will get it.
     public var value: Binding<String> { value(delay: .zero) }
 
-    func value(delay: Duration) -> Binding<String> {
+    /// How long `text-field` waits for the next key.
+    nonisolated public static let typingDelay = Duration.milliseconds(300)
+
+    /// The same, but waits `delay` for another change before it saves itself.
+    public func value(delay: Duration) -> Binding<String> {
       Binding {
         app.value(of: element, on: screen)
       } set: {

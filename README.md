@@ -204,6 +204,12 @@ give any of the three scripts `--railway` first to use it instead of localhost:
 npm test & swift test & (cd android && ./gradlew :hyper:testDebugUnitTest) & (cd flutter && flutter test) & wait
 ```
 
+`swift test` leaves out what needs iOS. This runs that too, on the Mac and without a simulator:
+
+```bash
+xcodebuild test -scheme HyperNative -destination 'platform=macOS,variant=Mac Catalyst'
+```
+
 ## Release
 
 ```bash

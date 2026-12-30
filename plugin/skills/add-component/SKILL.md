@@ -99,13 +99,32 @@ current. The same works for React, Vue or Lit: render in `update`, and unmount i
 | Decimal | `double` | `float` | `number` | `number` |
 | Handle taps yourself | `handlesTaps: true` | `handlesTaps = true` | `handlesTaps: true` | `{ handlesTaps: true }` |
 
-All also have `text` and `isBusy`, and `children`, which on the web is `node.fill(container)`. Handle taps yourself only when the component has
+All also have `text` and `isBusy`, and `children`, which on the web is `node.fill(container)`.
+
+**Icons, addresses, typing and rows** work as in the built-in components:
+
+| | SwiftUI | Compose | Flutter | Web |
+| --- | --- | --- | --- | --- |
+| Icon that attribute `icon` names | `icon("icon")`, an `Image` | `icon("icon")`, an `ImageVector` | `icon('icon')`, an `IconData` | `icon("icon")`, an `SVGElement` |
+| Registered icon of your choice | `iconNamed("plane")` | `iconNamed("plane")` | `iconNamed('plane')` | `iconNamed("plane")` |
+| Address in `src`, from the screen's own | `url("src")` | `url("src")` | `url('src')` | `url("src")` |
+| Image from it | `AsyncImage(url: node.url("src"))` | `RemoteImage(node.url("src"), label, modifier)` | `Image.network('$url')` | `h("img", { src: url.href })` |
+| Wait while the user types | `value(delay: Node.typingDelay)`, a `Binding` | `enter(text, Node.typingDelay)` | `enter(text, delay: Node.typingDelay)` | `enter(text, Node.typingDelay)` |
+| Is it a row of a list itself? | `isRow` | `isRow` | `isRow` | `isRow` |
+
+- Register an icon once, and take it from the node. One that is missing is a question mark.
+- `url` gives nothing unless the address is `http` or `https`. Show a placeholder then.
+- Use the delay for an input that asks the server on every change, such as a search. Without its own
+  request it makes no difference.
+
+Handle taps yourself only when the component has
 several places to tap, and call `node.perform()` from them.
 
 **As a row in a list**, the clients differ:
 
 - SwiftUI adds the row's padding. In Compose, in Flutter and on the web the component adds its own: 16
-  at the sides, 10 above and below, and a height of at least 56.
+  at the sides, 10 above and below, and a height of at least 56. If it is also used outside lists,
+  do so only when `node.isRow`.
 - On iOS, a row that opens a screen has a chevron. Draw it in your component when
   `node.string("get") != nil`. The others have none.
 - `<swipe-actions>` inside the component works without any code.
