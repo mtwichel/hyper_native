@@ -12,7 +12,10 @@ fi
 
 # The server listens on your computer only. This makes localhost:4100 on each connected
 # Android device reach it. Simulators need nothing.
-PATH="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}/platform-tools:$PATH"
+# Where Android Studio puts the SDK on a Mac and on Linux, and where Homebrew does.
+for folder in /usr/local/share/android-commandlinetools /opt/homebrew/share/android-commandlinetools "$HOME/Android/Sdk" "$HOME/Library/Android/sdk" "$ANDROID_HOME"; do
+    if [ -n "$folder" ]; then PATH="$folder/platform-tools:$PATH"; fi
+done
 if command -v adb >/dev/null; then
     for device in $(adb devices | awk '$2 == "device" { print $1 }'); do
         adb -s "$device" reverse tcp:4100 tcp:4100 >/dev/null

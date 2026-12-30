@@ -3,14 +3,22 @@ package dev.hypernative.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -20,6 +28,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/**
+ * An image from [url], such as from [Node.url]. It needs a size from [modifier], and shows nothing
+ * until it has loaded, so give it a background. [contentDescription] is read aloud.
+ */
+@Composable
+fun RemoteImage(
+    url: URI?, contentDescription: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop,
+) {
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val image = rememberRemoteImage(url, size)
+    Box(
+        modifier.onSizeChanged { size = it }
+            .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
+    ) {
+        if (image != null) Image(image, contentDescription = null, Modifier.fillMaxSize(), contentScale = contentScale)
+    }
+}
 
 /**
  * Compose has no image loader of its own. This one is small: it keeps images in memory only, no

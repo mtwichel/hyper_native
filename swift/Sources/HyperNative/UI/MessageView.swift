@@ -22,6 +22,7 @@
 
   private struct MessageView: View {
     let message: Message
+    @Environment(\.registry) private var registry
 
     var body: some View {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -47,15 +48,7 @@
       }
     }
 
-    private var color: Color {
-      switch message.tone {
-      case .success: .green
-      case .warning: .orange
-      case .danger: .red
-      case .accent: .accentColor
-      case .secondary, nil: .secondary
-      }
-    }
+    private var color: Color { registry?.theme.tone(message.tone?.rawValue) ?? .secondary }
   }
 
   /// Reads each message aloud, and ends it after a while. Once for the whole app, since a screen may go meanwhile.

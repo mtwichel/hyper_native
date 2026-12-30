@@ -330,7 +330,7 @@ class _SearchFieldState extends State<_SearchField> {
         elevation: const WidgetStatePropertyAll(0),
         leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search)),
         textInputAction: TextInputAction.search,
-        onChanged: (text) => widget.node.enter(text, delay: const Duration(milliseconds: 300)),
+        onChanged: (text) => widget.node.enter(text, delay: Node.typingDelay),
         trailing: [
           if (widget.node.value.isNotEmpty)
             IconButton(

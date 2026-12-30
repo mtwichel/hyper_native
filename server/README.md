@@ -13,10 +13,20 @@ await app.listen(4100);
 ```
 
 `app.use(web({ folder }))`, from `hyper-native/web`, also serves a
-[web client](https://github.com/mtwichel/hyper_native/tree/main/web) from the same addresses.
+[web client](https://github.com/mtwichel/hyper_native/tree/main/web) from the same addresses. It knows the
+usual types of image and font. For another, add `types: { ".mp3": "audio/mpeg" }`.
 
 `reply(markup, { cookies: { session: { value, maxAge } } })` sets a cookie, and `null` deletes one.
+A component may be `async` and load its own data. Those next to each other load at the same time, and an error
+in one is an error in the handler. How to
+[organize an app with many features](https://github.com/mtwichel/hyper_native/blob/main/plugin/skills/build-feature/references/patterns.md#an-app-with-many-features).
+
 `new HyperServer({ auth })` asks for a user on every route except those added to `app.public`.
+
+`new HyperServer({ onError })` decides what the user sees when a handler or `auth.user` throws. It gets the
+error and the request, and answers as a handler does, with status 500 unless it says otherwise. Without it, or
+if it returns undefined, the answer is an empty 500. The error is logged either way. If `auth.user` throws, a public
+route still runs, with `user` undefined, and `onError` is not asked.
 
 `reply(markup, { cache: { staleWhileRevalidate: 86400, staleIfError: 604800 } })` lets the app keep a copy
 of a screen, in seconds: it opens at once, and works with no connection. The server adds an `ETag` and

@@ -37,7 +37,7 @@ class _TextFieldViewState extends State<TextFieldView> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: TextField(
         controller: _controller,
-        onChanged: (text) => node.enter(text, delay: const Duration(milliseconds: 300)),
+        onChanged: (text) => node.enter(text, delay: Node.typingDelay),
         obscureText: kind == 'password',
         autocorrect: kind != 'email' && kind != 'password',
         keyboardType: switch (kind) {
