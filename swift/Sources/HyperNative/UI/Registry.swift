@@ -13,6 +13,8 @@
     private(set) var components: [String: Component] = [:]
     private(set) var inputs: [String: @Sendable (Element) -> String] = ["search": { _ in "" }]
     private(set) var icons: [String: String] = coreIcons
+    /// From `HyperView`, so that whatever draws has it.
+    var theme = Theme()
 
     /// Starts with the core catalog. `catalog` names yours, such as `coffee/1`, so the
     /// server can tell which components this version of the app has.
@@ -61,6 +63,7 @@
     let screen: Screen
     let app: HyperApp
     let registry: Registry
+    var theme: Theme { registry.theme }
 
     public func string(_ name: String) -> String? { element[name] }
     public func int(_ name: String) -> Int? { element[name].flatMap { Int($0) } }

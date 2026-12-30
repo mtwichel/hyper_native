@@ -46,10 +46,49 @@ The first Android or Flutter build takes a few minutes.
 
 Read the `build-feature` skill first. Then replace the sample: `store.ts` for the data,
 `views.tsx` for the screens, `app.tsx` for the routes, and the tests with them. Remove what is
-left of the Items sample. Set the theme in each client.
+left of the Items sample. Set the [theme](#the-theme) in each client.
 
 Sample data lives in memory. Ask before you add a database, sign-in or hosting: the starter has
 none of them, and the server has no idea who is asking. For sign-in, use the `add-auth` skill.
+
+## The theme
+
+Each client has its own, in one place, for light and dark:
+
+| | Where |
+| --- | --- |
+| iOS | `theme:` of `HyperView`, in `ios/App/App.swift` |
+| Android | The `MaterialTheme` around `HyperView`, in `MainActivity.kt` |
+| Flutter | `theme` and `darkTheme` of `MaterialApp`, in `flutter/lib/main.dart` |
+| Web | `--hyper-…` variables, in `web/app.css` |
+
+```swift
+HyperView(
+  url: url, registry: .app,
+  theme: Theme(
+    accent: Color(light: .brown, dark: .orange), background: Color("Page"), row: Color("Row"),
+    success: .mint, titleFont: UIFont(name: "Georgia-Bold", size: 17)))
+```
+
+Leave out what should look as the system has it. Which value colors what:
+
+| | iOS | Android and Flutter | Web |
+| --- | --- | --- | --- |
+| Page | `background` | `surfaceContainerLow` | `--hyper-background` |
+| Row of a list | `row` | `surfaceContainerLowest`, in dark mode `surfaceContainerHigh` | `--hyper-surface` |
+| Accent | `accent` | `primary` | `--hyper-accent` |
+| `tone="secondary"` | `secondary` | `onSurfaceVariant` | `--hyper-muted` |
+| `tone="success"`, `warning` | `success`, `warning` | Fixed | `--hyper-success`, `--hyper-warning` |
+| `tone="danger"` | `danger` | `error` | `--hyper-danger` |
+| Titles of screens | `titleFont`, whose size is ignored | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font`, for all text |
+
+On Android and Flutter also set `onPrimary`, `primaryContainer`, `onSurface` and the other `surface…`
+colors, since bars, menus and inputs use them.
+
+On iOS an accent color in the asset catalog works without a theme. It needs the build setting
+`ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor`, which new apps have. Without that
+setting `Color.accentColor` is the system's blue. In your own components use `.tint`, which is the
+theme's accent: `Color.accentColor` never is.
 
 ## Add a client to an app that exists
 

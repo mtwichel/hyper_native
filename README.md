@@ -84,6 +84,18 @@ To add a package to a project you have, take the version from the latest
 | `plugin/` | The Claude Code plugin, with the templates for new apps. |
 | `examples/coffee/` | A coffee shop: one server, and an iOS, an Android, a Flutter and a web app that are each only a URL and four components. |
 
+## Looks
+
+Each client takes its colors and fonts from one place: a `Theme` in SwiftUI, a `MaterialTheme` in
+Compose and Flutter, and CSS variables on the web.
+
+```swift
+HyperView(url: url, registry: .app, theme: Theme(accent: .brown, background: Color(light: .white, dark: .black)))
+```
+
+[Which value colors what](plugin/skills/new-app/SKILL.md#the-theme), such as `surfaceContainerLow` for
+the page on Android.
+
 ## Opening at once, and offline
 
 Give a screen `cache` times in its `reply`, and the app keeps a copy on the device: the screen opens

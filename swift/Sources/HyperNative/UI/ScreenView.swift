@@ -5,10 +5,13 @@
     let screen: Screen
     var isPushed = false
     @Environment(HyperApp.self) private var app
+    @Environment(\.registry) private var registry
 
     var body: some View {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pageBackground(registry?.theme.background)
+        .titleFont(registry?.theme.titleFont)
         .safeAreaInset(edge: .top, spacing: 0) {
           if let date = screen.outdatedSince { OutdatedNotice(date: date) }
         }
