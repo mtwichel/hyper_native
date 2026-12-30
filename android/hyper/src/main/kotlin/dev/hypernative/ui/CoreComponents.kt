@@ -161,6 +161,7 @@ internal fun Registry.registerCore() {
     input("text-field") { TextFieldView(it) }
     input("text-area") { TextFieldView(it, isArea = true) }
     input("date-field") { DateFieldView(it) }
+    input("file-field") { FileFieldView(it) }
     input("toggle", default = { "false" }) { ToggleView(it) }
     input("picker", default = { picker -> picker.children.find { it.tag == "option" }?.get("value").orEmpty() }) { PickerView(it) }
     input("multi-picker") { MultiPickerView(it) }

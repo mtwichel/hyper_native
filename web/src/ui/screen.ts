@@ -150,6 +150,7 @@ export class ScreenView {
       dialog.remove();
     };
     const id = `h-question-${element.uid}`;
+    this.element.querySelector(":scope > .h-alert")?.remove();
     const { title, message, button } = element.question!;
     const about = message && `${id}-about`;
     const dialog = h("dialog", { class: "h-alert", role: "alertdialog", "aria-labelledby": id, "aria-describedby": about, oncancel: (event: Event) => {

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'element.dart';
+import 'files.dart';
 
 /// Where a screen's content came from.
 class ScreenOrigin {
@@ -45,11 +46,26 @@ class Screen extends ChangeNotifier {
   /// What the user entered, by the input's `uid`.
   Map<int, String> drafts = {};
 
+  /// The files the user chose, by the input's `uid`. Its draft is the file's name.
+  Map<int, PickedFile> files = {};
+
+  /// How much of them has been sent, from 0 to 1, by the input's `uid`.
+  final Map<int, double> progress = {};
+
   /// Input from before the app was restored, by field key, until the inputs arrive.
   Map<String, String> restoredInput = {};
 
   /// What the inputs held when the screen loaded, by field key.
   Map<String, String> loadedInput = {};
+
+  /// Inputs that the user has changed since the form was last saved, by field key.
+  Set<String> edited = {};
+
+  /// What a form held when it was last sent with success since the screen loaded, by field key.
+  Map<String, String> savedInput = {};
+
+  /// What to do once the user agrees to lose that, and the button that says so.
+  ({int uid, VoidCallback go})? leaving;
 
   /// Controls with a request running, by `uid`.
   final Set<int> busy = {};

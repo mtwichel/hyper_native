@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val MIME_TYPE = "application/vnd.hyper+xml"
+private const val FORM_TYPE = "application/x-www-form-urlencoded"
 
 /** Answers that mean the server can't do its work now. */
 private val OUTAGES = setOf(500, 502, 503, 504)
@@ -46,6 +47,7 @@ internal class HyperApp(
     private val cache: ScreenCache,
     /** How long to wait for the server before a copy is shown instead. */
     private val patience: Duration = 5.seconds,
+    private val uploader: Uploader = uploadFile,
     schemes: Set<String> = emptySet(),
     private val share: (String) -> Unit = {},
     /** False if the system has told the user already. */
@@ -292,13 +294,18 @@ internal class HyperApp(
             log("Not a link to this server: $text")
             return null
         }
-        link = Link(url)
-        return scope.launch {
-            // If there is nothing yet, it opens with the shell.
-            if (baseLayers.isEmpty() || link?.url != url) return@launch
+        // If there is nothing yet, it opens with the shell.
+        if (baseLayers.isEmpty()) {
+            link = Link(url)
+            return scope.launch { }
+        }
+        val place = placeOf(url)
+        val closing = if (place?.isRoot == true) place.layer.stack.flatMap { it.screens }.drop(1) else emptyList()
+        return askToLeave(closing) {
+            link = Link(url)
             follow(url)
             // Also if it was there already, since something may have happened to it.
-            if (link != null) visibleScreen?.let { load(it) }
+            if (link != null) visibleScreen?.isStale = true
         }
     }
 
@@ -313,24 +320,34 @@ internal class HyperApp(
 
     /** Shows the screen at an address: in the tab that starts there, or on top of the closest one. */
     private fun follow(url: URI) {
-        if (url.screen == home.screen) {
+        val place = placeOf(url)
+        if (place == null) {
             link = null
             return
         }
+        val layer = place.layer
+        if (place.tab != null) selectedTab = place.tab.id
+        if (place.isRoot) {
+            layer.path = emptyList()
+            layer.presented = null
+        } else if (layer.top.visibleScreen.url.screen != url.screen) {
+            layer.top.path += Screen(url).also { it.isLinked = true }
+        }
+    }
+
+    private class LinkPlace(val tab: AppTab?, val layer: Layer, val isRoot: Boolean)
+
+    /** Where a link opens, and whether that is the first screen there. Null for the app itself. */
+    private fun placeOf(url: URI): LinkPlace? {
+        if (url.screen == home.screen) return null
         fun closeness(tab: AppTab): Int {
             val folder = tab.url.rawPath.removeSuffix("/") + "/"
             return if (tab.url.screen == url.screen) Int.MAX_VALUE else if (url.rawPath.startsWith(folder)) folder.length else 0
         }
         var tab = tabs.find { it.id == selectedTab }
         for (each in tabs) if (closeness(each) > (tab?.let(::closeness) ?: 0)) tab = each
-        val layer = single ?: tab?.layer ?: return
-        if (tab != null) selectedTab = tab.id
-        if ((tab?.url ?: layer.root.url).screen == url.screen) {
-            layer.path = emptyList()
-            layer.presented = null
-        } else if (layer.top.visibleScreen.url.screen != url.screen) {
-            layer.top.path += Screen(url).also { it.isLinked = true }
-        }
+        val layer = single ?: tab?.layer ?: return null
+        return LinkPlace(tab, layer, (tab?.url ?: layer.root.url).screen == url.screen)
     }
 
     /** Moves a screen that was opened by its address to the tab that the server says it belongs to. */
@@ -374,6 +391,8 @@ internal class HyperApp(
         return withTimeoutOrNull(1.seconds) { asked.await() } ?: false
     }
 
+    private fun savesItself(input: Element) = (input.request?.first ?: "GET") != "GET" && input["include"] != "form"
+
     // Saving
 
     /** Where the user is and what they have entered, to pass to a new [HyperApp] later. */
@@ -392,8 +411,8 @@ internal class HyperApp(
     private fun unsent(screen: Screen): Map<String, String> {
         val content = screen.content ?: return screen.restoredInput
         return fields(content).filter { field ->
-            val isSent = (field.element.request ?: ("GET" to "")).first != "GET"
-            !isSent && field.element["kind"] != "password" && value(field.element, screen) != screen.loadedInput[field.key]
+            !savesItself(field.element) && field.element["kind"] != "password" && field.element.tag !in setOf("hidden", "file-field") &&
+                value(field.element, screen) != screen.loadedInput[field.key]
         }.associate { it.key to value(it.element, screen) }
     }
 
@@ -571,24 +590,29 @@ internal class HyperApp(
         val old = screen.content
         if (isLoad && screen.isLinked && old == null) move(screen, root["tab"])
         val drafts = mutableMapOf<Int, String>()
+        var files = emptyMap<String, PickedFile>()
         if (isLoad && old != null) {
             val byKey = fields(old).mapNotNull { field ->
                 // An input that saves itself has nothing to keep once the server has answered.
-                val isSaved = (field.element.request?.first ?: "GET") != "GET" && field.element.uid !in changes
+                val isSaved = savesItself(field.element) && field.element.uid !in changes
                 screen.drafts[field.element.uid]?.takeUnless { isSaved }?.let { field.key to it }
             }.toMap()
             for (field in fields(root)) byKey[field.key]?.let { drafts[field.element.uid] = it }
+            files = filesOn(screen).filterKeys { it in byKey }
         }
         if (old == null) {
             for (field in fields(root)) screen.restoredInput[field.key]?.let { drafts[field.element.uid] = it }
+            screen.edited = screen.restoredInput.keys
             screen.restoredInput = emptyMap()
         }
         // The new drafts go in first, so an input never shows its old value in between.
         screen.drafts += drafts
         screen.content = root
         screen.drafts.keys.retainAll(drafts.keys)
+        keepFiles(files, screen)
         screen.isUntouched = true
         screen.phase = Screen.Phase.Loaded
+        if (isLoad) screen.savedInput = emptyMap()
         if (isLoad) screen.loadedInput = fields(root).associate { it.key to initialValue(it.element) }
         arrived(screen, origin, start)
     }
@@ -620,21 +644,63 @@ internal class HyperApp(
     /** Stores what the user entered, and runs the input's control if it has one. */
     fun enter(value: String, element: Element, screen: Screen, delay: Duration = Duration.ZERO) {
         if (screen.drafts[element.uid] == value) return
+        keyOf(element, screen)?.let { screen.edited += it }
         screen.drafts[element.uid] = value
-        if (element.request == null || (element.trigger != null && element.trigger != Trigger.Change)) return
+        if (element.request != null && (element.trigger == null || element.trigger == Trigger.Change)) {
+            schedule(element, screen, delay)
+        }
+        formFor("", element, screen)?.let { if (it.request != null && it.trigger == Trigger.Change) schedule(it, screen, delay) }
+    }
+
+    /** Stores the file that the user chose, unless it is too large. Null takes it away again. */
+    fun pick(file: PickedFile?, element: Element, screen: Screen) {
+        val limit = element["max-size"]?.toLongOrNull()
+        if (file != null && limit != null && file.size > limit) {
+            screen.errorMessage = "That file is too large. Choose one of at most ${sizeText(limit)}."
+            return
+        }
+        // Another file can have the same name.
+        screen.drafts.remove(element.uid)
+        if (file == null) screen.files.remove(element.uid) else screen.files[element.uid] = file
+        enter(file?.name ?: initialValue(element), element, screen)
+    }
+
+    /** Runs an input's or a form's control after a change, unless another one follows within [delay]. */
+    private fun schedule(element: Element, screen: Screen, delay: Duration) {
+        val key = keyOf(element, screen)
         changes[element.uid]?.cancel()
         changes[element.uid] = scope.launch {
             delay(delay)
-            perform(element, screen, replacesEarlier = true)
+            val current = current(element, key, screen)
+            // The new one may have been changed too, and then has a job of its own.
+            if (current != null && (current.uid == element.uid || current.uid !in changes)) {
+                perform(current, screen, replacesEarlier = true)
+            }
             changes -= element.uid
         }
+    }
+
+    private fun keyOf(element: Element, screen: Screen): String? =
+        if (element.tag == "form") element.id ?: "form" else inputsOf(screen).find { it.element.uid == element.uid }?.key
+
+    /** What stands for an element now, if it sends a form that an answer has replaced meanwhile. */
+    private fun current(element: Element, key: String?, screen: Screen): Element? {
+        val isForm = element.tag == "form"
+        if (!isForm && element["include"] != "form") return element
+        val content = screen.content ?: return null
+        content.first { it.uid == element.uid }?.let { return it }
+        if (isForm) return content.first { it.tag == "form" && (it.id ?: "form") == key }
+        return inputsOf(screen).find { it.key == key }?.element
     }
 
     /** Stores a suggestion that the user chose. That is no reason to ask for more of them. */
     fun fillIn(value: String, element: Element, screen: Screen) {
         if (!element.fetchesSuggestions) return enter(value, element, screen)
         changes.remove(element.uid)?.cancel()
+        keyOf(element, screen)?.let { screen.edited += it }
         screen.drafts[element.uid] = value
+        val form = formFor("", element, screen)
+        if (form?.request != null && form.trigger == Trigger.Change) schedule(form, screen, Duration.ZERO)
     }
 
     fun appear(element: Element, screen: Screen) {
@@ -655,24 +721,57 @@ internal class HyperApp(
     }
 
     /** For native gestures: swiping back, or the back button. */
-    fun setPath(path: List<Screen>, layer: Layer): Job {
-        layer.path = path
-        return scope.launch { settle() }
-    }
+    fun setPath(path: List<Screen>, layer: Layer): Job = askToLeave(layer.path - path.toSet()) { layer.path = path }
 
     /** For native gestures: swiping a sheet down. */
-    fun dismiss(over: Layer): Job {
-        over.presented = null
-        return scope.launch { settle() }
+    fun dismiss(over: Layer): Job =
+        askToLeave(over.presented?.stack.orEmpty().flatMap { it.screens }) { over.presented = null }
+
+    // Unsaved changes
+
+    /** The question of a form with changes that would be lost with these screens. */
+    fun guardQuestion(closing: List<Screen>): String? = closing.asReversed().firstNotNullOfOrNull { screen ->
+        screen.content?.first { form ->
+            form.tag == "form" && !form["guard"].isNullOrEmpty() && fields(form).any {
+                it.key in screen.edited && !savesItself(it.element) &&
+                    value(it.element, screen) != (screen.savedInput[it.key] ?: screen.loadedInput[it.key] ?: initialValue(it.element))
+            }
+        }?.get("guard")
+    }
+
+    /** Closes screens for the user, who is asked first if that loses anything. */
+    private fun askToLeave(closing: List<Screen>, go: () -> Unit): Job {
+        val question = guardQuestion(closing)
+        val screen = visibleScreen
+        if (question == null || screen == null) {
+            go()
+            return scope.launch { settle() }
+        }
+        val button = element("button", mapOf("label" to "Discard", "role" to "destructive", "confirm" to question))
+        screen.leaving = button.uid to go
+        screen.confirming = button
+        return scope.launch { }
+    }
+
+    /** A form that was sent has nothing left to lose, except what the user changed since. */
+    private fun markSaved(form: Element, sent: Map<String, String>, screen: Screen) {
+        val saved = fields(form).filter { value(it.element, screen) == sent[it.key] }
+        screen.edited -= saved.map { it.key }.toSet()
+        screen.savedInput += saved.map { it.key to value(it.element, screen) }
     }
 
     // Running a control
 
     suspend fun perform(element: Element, screen: Screen, replacesEarlier: Boolean = false) {
+        screen.leaving?.takeIf { it.first == element.uid }?.let { (_, go) ->
+            screen.leaving = null
+            go()
+            return settle()
+        }
         element.close?.let {
-            close(it, screen)
-            settle()
-            return
+            // Someone who has just answered its own question is not asked another.
+            val closing = if (element.question == null) closedBy(it, screen) else emptyList()
+            return askToLeave(closing) { close(it, screen) }.join()
         }
         element.share?.let { return share(it) }
         element.copy?.let {
@@ -681,9 +780,17 @@ internal class HyperApp(
         }
         if (element.asksForPush) return askForPush(element, screen)
 
-        val control = when (val id = element["submit"]) {
-            null -> element
-            else -> formFor(id, element, screen) ?: return log("No form to submit: $id")
+        var control = element
+        // What has the values.
+        var source = element
+        val id = element["submit"]
+        if (id != null) {
+            source = formFor(id, element, screen) ?: return log("No form to submit: $id")
+            // Sending a form makes the request for its last change pointless.
+            changes.remove(source.uid)?.cancel()
+            if (element.request == null) control = source
+        } else if (element["include"] == "form") {
+            source = formFor("", element, screen) ?: element
         }
         val (method, address) = control.request ?: return
 
@@ -691,10 +798,14 @@ internal class HyperApp(
         if (control.open == OpenStyle.Browser) return leave(address, screen.url)
         var url = resolve(address, screen.url) ?: return log("Not on this server: $address")
 
-        val values = encodeForm(submitted(control, screen))
+        val values = encodeForm(submitted(source, screen))
         if (method == "GET" && values.isNotEmpty()) {
             url = URI(url.toString().substringBefore('#') + (if (url.rawQuery == null) "?" else "&") + values)
         }
+
+        // While a form is filled in, the names of its files are enough.
+        val withFiles = if (method == "GET" || (replacesEarlier && source.tag == "form")) emptyList()
+        else fields(source).map { it.element }.filter { it.tag == "file-field" }
 
         if (method == "GET" && (control.open != null || control["target"] == null)) {
             // A second tap while the first is still animating.
@@ -706,10 +817,29 @@ internal class HyperApp(
         if (!replacesEarlier && element.uid in screen.busy) return
         screen.busy += element.uid
         val start = changeCount
+        val sent = inputsOf(screen).associate { it.key to value(it.element, screen) }
         try {
-            val response = send(method, url, kind = "fragment", body = values.takeIf { method != "GET" })
+            fun report(fields: List<Part>, sent: Float) {
+                scope.launch { if (element.uid in screen.busy) fields.forEach { screen.progress[it.uid] = sent } }
+            }
+            val parts = if (withFiles.isEmpty()) emptyList() else parts(source, screen)
+            if (parts.any { it.upload != null }) {
+                upload(parts, screen) { part, sent -> report(listOf(part), sent) }
+                    ?.let { return apply(it, method, start, control, screen, sent = null) }
+                // Closed while the files were on their way.
+                if (layerOf(screen) == null) return
+            }
+            val body = when {
+                method == "GET" -> null
+                withFiles.isEmpty() -> RequestBody(FORM_TYPE, values)
+                withFiles.all { it["upload"] != null } -> RequestBody(FORM_TYPE, encodeForm(parts.map { it.name to it.text.orEmpty() }))
+                else -> multipart(parts) { sent -> report(parts.filter { it.text == null }, sent) }
+            }
+            val response = send(method, url, kind = "fragment", body)
             if (method != "GET" && response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
-            apply(response, method, start, control, screen)
+            if (response.status < 400) parts.forEach { it.file?.reference = null }
+            if (id != null && method != "GET" && response.status < 400) markSaved(source, sent, screen)
+            apply(response, method, start, control, screen, sent.takeIf { replacesEarlier })
             if (response.headers["hyper-ask"] == "push") {
                 visibleScreen?.let { askForPush(Element("button", emptyMap(), emptyList(), ""), it) }
             }
@@ -721,6 +851,7 @@ internal class HyperApp(
             if (control.trigger !is Trigger.Every && !control.fetchesSuggestions) screen.errorMessage = message
         } finally {
             screen.busy -= element.uid
+            withFiles.forEach { screen.progress.remove(it.uid) }
         }
     }
 
@@ -745,7 +876,7 @@ internal class HyperApp(
         screen.busy += element.uid
         val start = changeCount
         try {
-            register(mayAsk = true)?.let { apply(it, "POST", start, element, screen) }
+            register(mayAsk = true)?.let { apply(it, "POST", start, element, screen, sent = null) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -777,7 +908,7 @@ internal class HyperApp(
         var isDone = false
         try {
             val permission = "permission" to if (token == null) "denied" else "granted"
-            val body = encodeForm(listOfNotNull((token ?: old)?.let { "token" to it }, permission))
+            val body = RequestBody(FORM_TYPE, encodeForm(listOfNotNull((token ?: old)?.let { "token" to it }, permission)))
             val response = send("POST", url, kind = "fragment", body = body)
             isDone = response.status < 400
             if (isDone) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
@@ -788,14 +919,19 @@ internal class HyperApp(
         }
     }
 
-    private suspend fun apply(response: Response, method: String, sentAt: Int, control: Element, screen: Screen) {
+    /** [sent] is what the inputs held, if a change sent the request. */
+    private suspend fun apply(
+        response: Response, method: String, sentAt: Int, control: Element, screen: Screen, sent: Map<String, String>?,
+    ) {
         val succeeded = response.status < 400
         val updates = mutableListOf<Element>()
         val content = mutableListOf<Element>()
         var newScreen: Element? = null
         val message = Message.of(response.headers["nav-message"])
         var isNothing = false
+        val files = if (succeeded && sent == null) emptyMap() else filesOn(screen)
 
+        if (response.status == 413 && !response.isMarkup) throw TooLarge()
         if (response.body.isEmpty()) {
             if (!succeeded && !response.navigates) throw IOException("Status ${response.status}")
         } else {
@@ -817,6 +953,8 @@ internal class HyperApp(
                 else -> content += root
             }
         }
+
+        val typed = sent?.let { typedSince(it, screen) }
 
         // 1. The control's own target, then out-of-band updates.
         val style = SwapStyle.of(control["swap"]) ?: SwapStyle.Outer
@@ -843,7 +981,10 @@ internal class HyperApp(
             show(newScreen, destination, origin(response).copy(etag = null), start, isLoad = false)
         }
 
-        // 3. The message, and navigation: close, tab, open.
+        if (typed != null) keep(typed, screen)
+        keepFiles(files, screen)
+
+            // 3. The message, and navigation: close, tab, open.
         say(message)
         CloseScope.of(response.headers["nav-close"])?.let { close(it, screen) }
         response.headers["nav-tab"]?.let { tab -> if (tabs.any { it.id == tab }) selectedTab = tab }
@@ -912,7 +1053,7 @@ internal class HyperApp(
             val response = send("GET", url, kind = "fragment")
             if (response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
             // A GET only because the way back is one. It changes things like a form.
-            apply(response, "POST", start, element("sign-in", emptyMap()), from)
+            apply(response, "POST", start, element("sign-in", emptyMap()), from, sent = null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -953,6 +1094,19 @@ internal class HyperApp(
             OpenStyle.Browser -> return null
         }
         return destination
+    }
+
+    /** The screens that [close] would close. */
+    private fun closedBy(scope: CloseScope, from: Screen): List<Screen> {
+        val layer = layerOf(from) ?: return emptyList()
+        val all = layer.stack.flatMap { it.screens }
+        val index = layer.path.indexOf(from)
+        return when {
+            scope == CloseScope.Root -> generateSequence(layer) { it.parent }.last().stack.flatMap { it.screens }.drop(1)
+            scope == CloseScope.Screen && index >= 0 -> all.drop(index + 1)
+            layer.parent != null -> all
+            else -> emptyList()
+        }
     }
 
     private fun close(scope: CloseScope, from: Screen) {
@@ -1006,6 +1160,80 @@ internal class HyperApp(
         }
     }
 
+    private fun inputsOf(screen: Screen) = screen.content?.let { fields(it) }.orEmpty()
+
+    /** Input that an answer must not replace. [uids] are the inputs from before the answer. */
+    private class Typed(val uids: Set<Int>, val values: Map<String, Value>) {
+        class Value(val value: String, val isNewer: Boolean)
+    }
+
+    /** What is newer than the request, and passwords, which no answer repeats. */
+    private fun typedSince(sent: Map<String, String>, screen: Screen): Typed {
+        val inputs = inputsOf(screen)
+        val values = inputs.associate { it.key to Typed.Value(value(it.element, screen), value(it.element, screen) != sent[it.key]) }
+        val kept = inputs.filter { it.element["kind"] == "password" || values.getValue(it.key).isNewer }.map { it.key }
+        return Typed(inputs.mapTo(mutableSetOf()) { it.element.uid }, values.filterKeys { it in kept })
+    }
+
+    private fun keep(typed: Typed, screen: Screen) {
+        for ((element, key) in inputsOf(screen).map { it.element to it.key }) {
+            val old = typed.values[key] ?: continue
+            if (element.uid in typed.uids || element.tag == "hidden") continue
+            if (old.isNewer || element["value"] == null) screen.drafts[element.uid] = old.value
+        }
+    }
+
+    private fun filesOn(screen: Screen): Map<String, PickedFile> = if (screen.files.isEmpty()) emptyMap() else
+        inputsOf(screen).mapNotNull { field -> screen.files[field.element.uid]?.let { field.key to it } }.toMap()
+
+    /** No answer brings a file back, so it stays chosen when markup replaces its input. */
+    private fun keepFiles(files: Map<String, PickedFile>, screen: Screen) {
+        if (files.isEmpty() && screen.files.isEmpty()) return
+        val kept = inputsOf(screen).filter { it.element.tag == "file-field" }
+            .mapNotNull { field -> (screen.files[field.element.uid] ?: files[field.key])?.let { field.element.uid to it } }.toMap()
+        screen.files.keys.retainAll(kept.keys)
+        screen.files += kept
+        screen.drafts += kept.mapValues { it.value.name }
+    }
+
+    private fun parts(source: Element, screen: Screen): List<Part> = fields(source).flatMap { field ->
+        val (element, name) = field.element to field.name
+        val uid = element.uid
+        if (element.tag == "file-field") listOfNotNull(screen.files[uid]).map { Part(name, null, it, element["upload"], uid) }
+        else element.valuesOf(value(element, screen)).map { Part(name, it, null, null, uid) }
+    }
+
+    /**
+     * Sends files to where the server wants them, and puts what it calls them in their place.
+     * Returns the server's answer if that is something else, such as an error in the form.
+     */
+    private suspend fun upload(parts: List<Part>, screen: Screen, onProgress: (Part, Float) -> Unit): Response? {
+        for (part in parts) {
+            val file = part.file ?: continue
+            val address = part.upload ?: continue
+            if (file.reference == null) {
+                val url = resolve(address, screen.url) ?: throw UploadException(IOException("Not on this server: $address"))
+                val about = encodeForm(listOf("name" to file.name, "type" to file.type, "size" to "${file.size}"))
+                val response = send("POST", url, kind = "upload", RequestBody(FORM_TYPE, about))
+                if (response.body.isEmpty()) throw UploadException(IOException("Status ${response.status}"))
+                val root = document(response)
+                if (root.tag != "upload") return response
+                val upload = parseUpload(root, response.url, file.type)
+                val status = try {
+                    uploader.send(upload, file) { onProgress(part, it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw UploadException(e)
+                }
+                if (status !in 200..299) throw UploadException(IOException("Status $status"))
+                file.reference = upload.reference
+            }
+            part.text = file.reference
+        }
+        return null
+    }
+
     private fun submitted(control: Element, screen: Screen): List<Pair<String, String>> =
         fields(if (control.tag == "form") control else control.with(children = emptyList()))
             .flatMap { field -> field.element.valuesOf(value(field.element, screen)).map { field.name to it } }
@@ -1037,7 +1265,7 @@ internal class HyperApp(
         it.scheme == home.scheme && it.host == home.host && it.port == home.port
     }
 
-    private suspend fun send(method: String, url: URI, kind: String, body: String? = null, etag: String? = null): Response {
+    private suspend fun send(method: String, url: URI, kind: String, body: RequestBody? = null, etag: String? = null): Response {
         val headers = buildMap {
             put("Accept", MIME_TYPE)
             put("Hyper-Request", kind)
@@ -1046,13 +1274,13 @@ internal class HyperApp(
             putAll(device().headers("android", canPush = push != null))
             pushToken?.takeIf { method != "GET" && it.all { char -> char in '!'..'~' } }?.let { put("Hyper-Push-Token", it) }
             if (etag != null) put("If-None-Match", etag)
-            if (body != null) put("Content-Type", "application/x-www-form-urlencoded")
+            if (body != null) put("Content-Type", body.type)
         }
         suspend fun send(token: String?): Response {
             sentToken = token != null
             val all = if (token == null) headers else headers + ("Authorization" to "Bearer $token")
             return try {
-                transport.send(Request(method, url, all, body))
+                transport.send(Request(method, url, all, body?.text, body?.bytes, body?.onProgress))
             } catch (e: RedirectException) {
                 throw e
             } catch (e: IOException) {
@@ -1088,13 +1316,17 @@ internal class HyperApp(
 
     /** Markup is used whatever its status. Other bodies, such as a proxy's error page, are not. */
     private fun document(response: Response): Element {
-        if (response.headers["content-type"]?.substringBefore(';')?.trim() != MIME_TYPE) {
+        if (!response.isMarkup) {
             val error = IOException("Status ${response.status}, without markup")
             // A page that isn't from this server, such as a hotel's sign-in page.
             throw if (response.status < 400) Outage(error) else error
         }
         return Element.parse(response.body)
     }
+
+    private val Response.isMarkup get() = headers["content-type"]?.substringBefore(';')?.trim() == MIME_TYPE
+
+    private class TooLarge : Exception()
 
     /** The server can't be reached, or can't do its work now. */
     private class Outage(override val cause: Exception? = null) : Exception(cause)
@@ -1105,6 +1337,8 @@ internal class HyperApp(
             error is ProtocolException && isDebug -> error.message.orEmpty()
             error is Outage && error.cause is IOException ->
                 "Can't reach the server. Check your connection and try again."
+            error is UploadException -> "The file could not be uploaded. Please try again."
+            error is TooLarge -> "That is too large to send."
             else -> "Something went wrong. Please try again."
         }
     }

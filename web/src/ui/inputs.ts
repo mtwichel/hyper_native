@@ -1,6 +1,7 @@
 import { dateField } from "./date-field.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { multiPicker } from "./multi-picker.ts";
+import { fileField } from "./file-field.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 import { suggestionList } from "./suggestions.ts";
 import { focusFirst, setHints } from "./text-hints.ts";
@@ -179,9 +180,11 @@ const search: Component = (node) => {
 export function registerInputs(registry: Registry) {
   registry
     .input("search", search)
+    .input("hidden", () => h("span"))
     .input("text-field", textInput(false))
     .input("text-area", textInput(true))
     .input("date-field", dateField)
+    .input("file-field", fileField)
     .input("toggle", toggle, () => "false")
     .input("picker", picker, (picker) => picker.children.find((child) => child.tag === "option")?.get("value") ?? "")
     .input("multi-picker", multiPicker)

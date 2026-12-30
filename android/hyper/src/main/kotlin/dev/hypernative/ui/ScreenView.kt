@@ -1,6 +1,7 @@
 package dev.hypernative.ui
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +87,11 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         placed("primary", "confirm").forEach { ToolbarButton(it, screen) }
         val secondary = placed("secondary")
         if (secondary.isNotEmpty()) OverflowMenu("More", session.registry.icons.getValue("more"), secondary, screen)
+    }
+
+    // Before the native gesture, which would move the screen away first.
+    BackHandler(enabled = screen in layer.path && app.guardQuestion(listOf(screen)) != null) {
+        app.setPath(layer.path.takeWhile { it !== screen }, layer)
     }
 
     val snackbar = remember { SnackbarHostState() }

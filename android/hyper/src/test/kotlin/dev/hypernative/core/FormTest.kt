@@ -1,0 +1,209 @@
+package dev.hypernative.core
+
+import java.net.URI
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** The same rules as forms.test.ts, FormTests.swift and forms_test.dart. */
+class FormTest {
+    private val server = FakeServer()
+    private lateinit var app: HyperApp
+
+    /** An app with one screen. */
+    private fun test(screen: String, shell: String = "<app href=\"/form\"/>", block: suspend CoroutineScope.() -> Unit) = runBlocking {
+        server.on("GET /", shell)
+        server.on("GET /form", screen)
+        app = HyperApp(
+            home = URI("http://shop.test/"), transport = server,
+            inputs = mapOf("text-field" to { "" }, "toggle" to { "false" }, "hidden" to { "" }),
+            catalogs = listOf("core/1"), scope = this, cache = ScreenCache(MemoryStorage()),
+        )
+        app.start()
+        block()
+    }
+
+    private val visible get() = app.visibleScreen!!
+    private fun find(id: String) = visible.content!!.first { it.id == id }!!
+    private fun named(name: String) = visible.content!!.first { it["name"] == name }!!
+    private suspend fun tap(id: String) = app.tap(find(id), visible).join()
+
+    @Test fun aHiddenValueIsSentAndAnUpdateCanChangeIt() = test(
+        """<screen><form post="/save"><list><hidden id="version" name="version" value="7"/><text-field name="name"/></list>
+        <button id="save" submit=""/></form></screen>""",
+    ) {
+        server.on("POST /save", "<update target=\"#version\" value=\"8\"/>")
+        tap("save")
+        tap("save")
+        assertEquals(listOf("POST /save version=7&name=", "POST /save version=8&name="), server.requests.drop(2))
+        assertFalse("version" in app.save()!!)
+    }
+
+    @Test fun anInputCanSendItsWholeForm() = test(
+        """<screen><form post="/save"><hidden name="id" value="7"/><text-field name="start" get="/times" include="form" target="#end"/>
+        <text-field name="title"/></form><text id="end"/></screen>""",
+    ) {
+        server.on("GET /times?id=7&start=9&title=Tea", "<text id=\"end\">10</text>")
+        app.enter("Tea", named("title"), visible)
+        app.enter("9", named("start"), visible)
+        delay(30)
+        assertEquals("GET /times?id=7&start=9&title=Tea", server.requests.last())
+        assertEquals("10", find("end").text)
+    }
+
+    @Test fun aFormAsksWhenAnInputChangesOnceTheTypingPauses() = test(
+        """<screen><form post="/price" trigger="change" target="#price"><text-field name="a"/><text-field name="b"/></form><text id="price"/></screen>""",
+    ) {
+        server.on("POST /price", "<text id=\"price\">3</text>")
+        app.enter("1", named("a"), visible, 20.milliseconds)
+        app.enter("2", named("b"), visible, 20.milliseconds)
+        delay(60)
+        assertEquals(listOf("POST /price a=1&b=2"), server.requests.drop(2))
+        assertEquals("3", find("price").text)
+    }
+
+    @Test fun anAnswerKeepsWhatWasTypedWhileItWasOnItsWay() = test(
+        """<screen><form id="f"><text-field name="a" post="/calc" include="form" target="#f"/><text-field name="b"/>
+        <text-field name="p" kind="password"/></form></screen>""",
+    ) {
+        server.on(
+            "POST /calc",
+            """<form id="f"><text-field name="a" value="10"/><text-field name="b" value="old"/><text-field name="p" kind="password"/></form>""",
+        )
+        server.during["POST /calc"] = { app.enter("new", named("b"), visible) }
+        app.enter("secret", named("p"), visible)
+        app.enter("1", named("a"), visible)
+        delay(30)
+        assertEquals(listOf("10", "new", "secret"), listOf("a", "b", "p").map { app.value(named(it), visible) })
+    }
+
+    @Test fun aChangeIsSentEvenIfAnAnswerReplacedItsFormMeanwhile() = test(
+        """<screen><form post="/price" trigger="change" target="this"><text-field name="a"/><text-field name="b"/></form></screen>""",
+    ) {
+        server.on(
+            "POST /price",
+            """<form post="/price" trigger="change" target="this"><text-field name="a" value="1"/><text-field name="b"/></form>""",
+        )
+        server.during["POST /price"] = { app.enter("2", named("b"), visible, 20.milliseconds) }
+        app.enter("1", named("a"), visible)
+        delay(80)
+        assertEquals("POST /price a=1&b=2", server.requests.last())
+        assertEquals(4, server.requests.size)
+    }
+
+    @Test fun aSubmitButtonCanHaveItsOwnAddress() = test(
+        """<screen><form id="order" post="/price" trigger="change" target="#price"><text-field name="a"/></form>
+        <text id="price"/><button id="buy" submit="order" post="/orders" target="this"/></screen>""",
+    ) {
+        server.on("POST /orders", "<text id=\"buy\">Thanks</text>")
+        app.enter("1", named("a"), visible, 20.milliseconds)
+        tap("buy")
+        delay(50)
+        assertEquals(listOf("POST /orders a=1"), server.requests.drop(2))
+        assertEquals("Thanks", find("buy").text)
+    }
+
+    // Unsaved changes
+
+    /** A sheet with a guarded form, over the first screen. */
+    private fun testGuarded(block: suspend CoroutineScope.() -> Unit) = test("""<screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>""") {
+        server.on("GET /edit", """<screen title="Edit"><button id="cancel" close="sheet"/><button id="more" get="/more"/>
+        <form id="f" post="/save" guard="Discard changes?"><hidden name="v" value="1"/><text-field name="a" value="x"/></form>
+        <button id="save" submit="f"/></screen>""")
+        server.on("GET /more", "<screen title=\"More\"/>")
+        tap("edit")
+        block()
+    }
+    private val question get() = visible.confirming?.get("confirm")
+    private suspend fun closeSheet() = app.dismiss(over = app.single!!).join()
+    private suspend fun agree() = app.confirm(visible.confirming!!, visible).join()
+
+    @Test fun aFormWithChangesAsksBeforeItIsClosed() = testGuarded {
+        app.enter("y", named("a"), visible)
+        tap("cancel")
+        assertEquals("Discard changes?", question)
+        assertEquals("Edit", visible.title)
+        visible.confirming = null
+        // Also from a screen on top of it.
+        tap("more")
+        closeSheet()
+        assertEquals("Discard changes?", question)
+        agree()
+        assertEquals("Home", visible.title)
+    }
+
+    @Test fun goingBackInAStackAsksToo() = testGuarded {
+        server.on("GET /more", """<screen title="More"><form guard="Sure?"><text-field name="b"/></form></screen>""")
+        tap("more")
+        app.enter("y", named("b"), visible)
+        app.setPath(emptyList(), app.single!!.presented!!).join()
+        assertEquals("Sure?", question)
+        agree()
+        assertEquals("Edit", visible.title)
+    }
+
+    @Test fun aLinkAsksIfItClosesAFormAndNotIfItOpensOnTop() = testGuarded {
+        app.enter("y", named("a"), visible)
+        app.openLink("/more")!!.join()
+        assertEquals("More" to null, visible.title to question)
+        val before = server.requests.size
+        app.openLink("/form")!!.join()
+        assertEquals("More" to "Discard changes?", visible.title to question)
+        assertEquals(before, server.requests.size)
+        agree()
+        assertEquals("Home", visible.title)
+        assertEquals(listOf("GET /form"), server.requests.drop(before))
+    }
+
+    @Test fun anotherTabAndWhatTheServerOpensLoseNothingAndAskNothing() = test("""<screen title="Form"><form guard="Sure?"><text-field name="a"/></form></screen>""", """<app><tab id="form" href="/form"/><tab id="more" href="/more"/></app>""") {
+        server.on("GET /more", "<screen title=\"More\"/>")
+        app.enter("y", named("a"), visible)
+        app.select("more").join()
+        assertEquals("More" to null, visible.title to question)
+        app.select("form").join()
+        assertEquals("y", app.value(named("a"), visible))
+        server.on("POST /go", "", status = 204, headers = mapOf("nav-open" to "sheet /more"))
+        app.perform(Element.parse("<button post=\"/go\"/>".toByteArray()), visible)
+        assertEquals("More" to null, visible.title to question)
+    }
+
+    @Test fun nothingIsAskedIfNothingWasChangedOrWithoutAGuard() = testGuarded {
+        app.enter("y", named("a"), visible)
+        app.enter("x", named("a"), visible)
+        closeSheet()
+        assertEquals("Home", visible.title)
+        server.on("GET /edit", """<screen title="Edit"><form><text-field name="a"/></form></screen>""")
+        tap("edit")
+        app.enter("y", named("a"), visible)
+        closeSheet()
+        assertEquals("Home", visible.title)
+    }
+
+    @Test fun theServerClosesAGuardedFormWithoutAQuestion() = testGuarded {
+        server.on("POST /save", "", status = 204, headers = mapOf("nav-close" to "sheet"))
+        app.enter("y", named("a"), visible)
+        tap("save")
+        assertEquals("Home", visible.title)
+        assertNull(question)
+    }
+
+    @Test fun changesStayUnsavedAfterAnErrorAndNotAfterASuccess() = testGuarded {
+        server.on("POST /save", """<screen title="Edit"><form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="y" error="No"/></form>
+        <button id="save" submit="f"/></screen>""", status = 422)
+        app.enter("y", named("a"), visible)
+        tap("save")
+        assertEquals("No", named("a")["error"])
+        closeSheet()
+        assertEquals("Discard changes?", question)
+        visible.confirming = null
+        server.on("POST /save", "", status = 204)
+        tap("save")
+        closeSheet()
+        assertEquals("Home", visible.title)
+    }
+}

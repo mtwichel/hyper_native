@@ -84,6 +84,8 @@ class View {
   private actions?: { bar: HTMLElement; children: Children };
   private wasBusy = false;
   private oldValue?: string;
+  private oldFile?: File;
+  private oldProgress?: number;
   private triggered?: number;
   private timer?: ReturnType<typeof setTimeout>;
   private observer?: IntersectionObserver;
@@ -106,7 +108,8 @@ class View {
   }
 
   set(element: HyperElement) {
-    const isSame = element === this.element && this.node.isBusy === this.wasBusy && this.value === this.oldValue;
+    const isSame = element === this.element && this.node.isBusy === this.wasBusy && this.value === this.oldValue
+      && this.node.file === this.oldFile && this.node.progress === this.oldProgress;
     if (isSame) {
       this.children.refresh();
       this.actions?.children.refresh();
@@ -149,6 +152,8 @@ class View {
   private remember() {
     this.wasBusy = this.node.isBusy;
     this.oldValue = this.value;
+    this.oldFile = this.node.file;
+    this.oldProgress = this.node.progress;
   }
 
   // Drawing

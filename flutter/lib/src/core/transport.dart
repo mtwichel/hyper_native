@@ -1,14 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import 'cookie_jar.dart';
+import 'uploads.dart';
 
 class Request {
-  Request(this.method, this.url, this.headers, this.body);
+  Request(this.method, this.url, this.headers, this.body, {this.bytes, this.onProgress});
   final String method;
   final Uri url;
   final Map<String, String> headers;
   final String? body;
+
+  /// The body, if it has files.
+  final List<int>? bytes;
+
+  /// Gets how much of [bytes] has been sent, from 0 to 1. In a browser, that can't be known.
+  final void Function(double sent)? onProgress;
+
+  Request copyWith({Uri? url, Map<String, String>? headers}) =>
+      Request(method, url ?? this.url, headers ?? this.headers, body, bytes: bytes, onProgress: onProgress);
 }
 
 /// [headers] has lowercase names. [url] is the last one, after any redirects.
@@ -63,14 +75,14 @@ class HttpTransport implements Transport {
     if (kIsWeb) {
       // With this header, a browser leaves its own cache out of it.
       final headers = {'If-None-Match': '""', ...request.headers};
-      return (await _sendOnce(Request(request.method, request.url, headers, request.body))).$1;
+      return (await _sendOnce(request.copyWith(headers: headers))).$1;
     }
     var next = request;
     // Redirects are followed here, since each step may set cookies and must stay on this server.
     for (var i = 0; i < _maxRedirects; i++) {
       final cookie = await _cookies.header(next.url);
       final (response, setCookies) = await _sendOnce(
-        Request(next.method, next.url, {...next.headers, 'Cookie': ?cookie}, next.body),
+        next.copyWith(headers: {...next.headers, 'Cookie': ?cookie}),
       );
       await _cookies.store(setCookies, next.url);
       final status = response.status;
@@ -84,19 +96,14 @@ class HttpTransport implements Transport {
       final becomesGet = status == 303 || (status < 303 && next.method == 'POST');
       next = becomesGet
           ? Request('GET', url, {...next.headers}..remove('Content-Type'), null)
-          : Request(next.method, url, next.headers, next.body);
+          : next.copyWith(url: url);
     }
     throw RedirectException('Too many redirects');
   }
 
   Future<(Response, List<String>)> _sendOnce(Request request) async {
-    final outgoing = http.Request(request.method, request.url)
-      ..followRedirects = kIsWeb
-      ..headers.addAll(request.headers);
-    // As bytes, since a string body would add a charset to the content type.
-    if (request.body case final body?) outgoing.bodyBytes = body.codeUnits;
     try {
-      final response = await _client.send(outgoing).timeout(const Duration(seconds: 20));
+      final response = await (request.bytes == null ? _sendText(request) : _sendFiles(request, request.bytes!));
       final url = response is http.BaseResponseWithUrl
           ? (response as http.BaseResponseWithUrl).url
           : request.url;
@@ -106,6 +113,23 @@ class HttpTransport implements Transport {
     } on Exception catch (error) {
       throw UnreachableException(error);
     }
+  }
+
+  Future<http.StreamedResponse> _sendText(Request request) {
+    final outgoing = http.Request(request.method, request.url)
+      ..followRedirects = kIsWeb
+      ..headers.addAll(request.headers);
+    // As bytes, since a string body would add a charset to the content type.
+    if (request.body case final body?) outgoing.bodyBytes = body.codeUnits;
+    return _client.send(outgoing).timeout(const Duration(seconds: 20));
+  }
+
+  Future<http.StreamedResponse> _sendFiles(Request request, List<int> bytes) {
+    final outgoing = http.StreamedRequest(request.method, request.url)
+      ..followRedirects = kIsWeb
+      ..headers.addAll(request.headers);
+    // A browser takes all of it at once.
+    return sendBytes(_client, outgoing, bytes, kIsWeb ? null : request.onProgress);
   }
 }
 

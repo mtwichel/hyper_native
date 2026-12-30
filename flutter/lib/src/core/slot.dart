@@ -1,7 +1,7 @@
 import 'element.dart';
 
 /// Tags that are part of their parent rather than something to draw.
-const parts = {'fallback', 'option', 'swipe-actions', 'toolbar', 'search'};
+const parts = {'fallback', 'option', 'swipe-actions', 'toolbar', 'search', 'hidden'};
 
 /// What to draw, in order, with a key that keeps each one's state across swaps. A slot gives way to
 /// what is in it, without changing the keys of what comes after.

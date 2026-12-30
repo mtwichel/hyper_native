@@ -5,7 +5,9 @@ import { deviceHeaders } from "./device.ts";
 import { Schemes } from "./links.ts";
 import { parseMessage, type Message } from "./message.ts";
 import { fetchesSuggestions, valuesOf } from "./options.ts";
+import { sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
+import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
 import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
@@ -37,6 +39,8 @@ export interface AppOptions {
   version?: string;
   build?: string;
   token?: BearerToken;
+  /** Sends files to a storage service. */
+  uploader?: Uploader;
   push?: PushToken;
   isDebug?: boolean;
   /** What may be opened outside the app, besides `http` and `https`. */
@@ -51,6 +55,14 @@ export interface AppOptions {
   signIn?: (url?: URL) => Promise<SignInResult>;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
+}
+
+/** A value of a form, or a file until it has been uploaded to the address in `upload`. */
+interface Part {
+  name: string;
+  value: string | File;
+  upload?: string;
+  uid: number;
 }
 
 interface Field {
@@ -76,6 +88,8 @@ export class HyperApp {
   private options: AppOptions;
   private schemes: Schemes;
   private saved?: string;
+  /** What the server calls the files that were uploaded, until their form is saved. */
+  private references = new WeakMap<File, string>();
   private signingIn?: SignIn;
   /** An address to open, until the server has answered it with something else than a way to sign in. */
   private link?: { url: URL; isRefused: boolean };
@@ -208,15 +222,11 @@ export class HyperApp {
 
   /** Shows the screen at an address: in the tab that starts there, or on top of the closest one. */
   private follow(link: URL) {
-    if (isSame(link, this.options.home)) return (this.link = undefined);
-    const closeness = ({ url }: AppTab) =>
-      isSame(url, link) ? Infinity : link.pathname.startsWith(url.pathname.replace(/\/?$/, "/")) ? url.pathname.length : 0;
-    const selected = this.tabs.find((tab) => tab.id === this.selectedTab);
-    const tab = this.tabs.reduce((best, tab) => (best && closeness(best) >= closeness(tab) ? best : tab), selected);
-    const layer = this.single ?? tab?.layer;
-    if (!layer) return;
+    const place = this.placeOf(link);
+    if (!place) return (this.link = undefined);
+    const { tab, layer, isRoot } = place;
     if (tab) this.selectedTab = tab.id;
-    if (isSame(tab?.url ?? layer.root.url, link)) {
+    if (isRoot) {
       layer.path = [];
       layer.presented = undefined;
     } else if (!isSame(layer.top.visibleScreen.url, link)) {
@@ -224,6 +234,17 @@ export class HyperApp {
       screen.isLinked = true;
       layer.top.path = [...layer.top.path, screen];
     }
+  }
+
+  /** Where a link opens, and whether that is the first screen there. Undefined for the app itself. */
+  private placeOf(link: URL) {
+    if (isSame(link, this.options.home)) return;
+    const closeness = ({ url }: AppTab) =>
+      isSame(url, link) ? Infinity : link.pathname.startsWith(url.pathname.replace(/\/?$/, "/")) ? url.pathname.length : 0;
+    const selected = this.tabs.find((tab) => tab.id === this.selectedTab);
+    const tab = this.tabs.reduce((best, tab) => (best && closeness(best) >= closeness(tab) ? best : tab), selected);
+    const layer = this.single ?? tab?.layer;
+    return layer && { tab, layer, isRoot: isSame(tab?.url ?? layer.root.url, link) };
   }
 
   /** Opens a link from outside the app. False if it leads to another server. */
@@ -234,12 +255,19 @@ export class HyperApp {
       return false;
     }
     url.hash = "";
-    this.link = { url, isRefused: false };
     // If there is nothing yet, it opens with the shell.
-    if (!this.baseLayers.length) return true;
-    this.navigate(() => this.follow(url));
-    // Also if it was there already, since something may have happened to it.
-    if (this.link && this.visibleScreen) await this.load(this.visibleScreen);
+    if (!this.baseLayers.length) {
+      this.link = { url, isRefused: false };
+      return true;
+    }
+    const place = this.placeOf(url);
+    const closing = place?.isRoot ? place.layer.stack.flatMap((layer) => layer.screens).slice(1) : [];
+    await this.askToLeave(closing, () => {
+      this.link = { url, isRefused: false };
+      this.navigate(() => this.follow(url));
+      // Also if it was there already, since something may have happened to it.
+      if (this.link && this.visibleScreen) this.visibleScreen.isStale = true;
+    });
     return true;
   }
 
@@ -329,9 +357,11 @@ export class HyperApp {
   /** `start` is the `changeCount` when the request was sent. `isLoad` keeps what the user has typed. */
   private display(root: HyperElement, screen: Screen, response: Response, start: number, isLoad: boolean) {
     const typed = new Map<string, string>();
+    const files = this.filesOn(screen);
     if (!screen.content) {
       for (const [key, value] of Object.entries(screen.restoredInput)) typed.set(key, value);
       screen.restoredInput = {};
+      screen.edited = new Set(typed.keys());
     } else if (isLoad) {
       for (const { element, key } of this.fields(screen.content)) {
         const draft = screen.drafts.get(element.uid);
@@ -339,13 +369,14 @@ export class HyperApp {
       }
     }
     screen.drafts = new Map();
-    if (isLoad) screen.loadedInput = {};
+    if (isLoad) [screen.loadedInput, screen.savedInput] = [{}, {}];
     for (const { element, key } of this.fields(root)) {
       const draft = typed.get(key);
       if (draft !== undefined) screen.drafts.set(element.uid, draft);
       if (isLoad) screen.loadedInput[key] = this.initialValue(element);
     }
     screen.content = root;
+    this.keepFiles(new Map([...files].filter(([key]) => typed.has(key))), screen);
     screen.groups = quotedList(response.headers.get("cache-groups"));
     screen.isStale = this.expiry > start || [...screen.groups].some((group) => (this.changedGroups.get(group) ?? 0) > start);
     screen.loadedAt = new Date();
@@ -356,7 +387,11 @@ export class HyperApp {
 
   /** An input that saves itself has nothing to keep once the server has answered. */
   private isSaved(input: HyperElement) {
-    return (input.request?.method ?? "GET") !== "GET" && !this.delays.has(input.uid) && !this.changes.has(input.uid);
+    return this.savesItself(input) && !this.delays.has(input.uid) && !this.changes.has(input.uid);
+  }
+
+  private savesItself(input: HyperElement) {
+    return (input.request?.method ?? "GET") !== "GET" && input.get("include") !== "form";
   }
 
   // Saving
@@ -385,7 +420,8 @@ export class HyperApp {
     if (!screen.content) return screen.restoredInput;
     const input: Record<string, string> = {};
     for (const { element, key } of this.fields(screen.content)) {
-      if ((element.request?.method ?? "GET") !== "GET" || element.get("kind") === "password") continue;
+      if (this.savesItself(element) || element.get("kind") === "password") continue;
+      if (element.tag === "hidden" || element.tag === "file-field") continue;
       const value = this.value(element, screen);
       if (value !== screen.loadedInput[key]) input[key] = value;
     }
@@ -449,6 +485,13 @@ export class HyperApp {
     return this.done.has(key);
   }
 
+  /** The screens that `go` would close. */
+  closedAt({ tab, layers }: Place) {
+    const base = this.tabs.find(({ id }) => id === tab)?.layer ?? this.single;
+    const stay = new Set(layers.flatMap(({ screens }) => screens.map(({ key }) => key)));
+    return base ? base.stack.flatMap((layer) => layer.screens).filter((screen) => screen !== base.root && !stay.has(screen.key)) : [];
+  }
+
   /** Returns to a place. False if the shell it was in has gone. */
   go(place: Place): boolean {
     const base = this.single && !place.tab ? this.single : this.tabs.find((tab) => tab.id === place.tab)?.layer;
@@ -505,15 +548,65 @@ export class HyperApp {
   /** Stores what the user entered, and runs the input's control if it has one, after `delay` ms. */
   enter(value: string, element: HyperElement, screen: Screen, delay = 0) {
     if (screen.drafts.get(element.uid) === value) return;
+    const key = this.keyOf(element, screen);
+    if (key !== undefined) screen.edited.add(key);
     screen.drafts.set(element.uid, value);
     this.changed();
     const { trigger } = element;
-    if (!element.request || (trigger !== undefined && trigger !== "change")) return;
+    if (element.request && (trigger === undefined || trigger === "change")) this.schedule(element, screen, delay);
+    const form = this.formFor("", element, screen);
+    if (form?.request && form.trigger === "change") this.schedule(form, screen, delay);
+  }
+
+  /** Stores the file that the user chose, unless it is too large. Undefined takes it away again. */
+  pick(file: File | undefined, element: HyperElement, screen: Screen) {
+    const limit = Number(element.get("max-size") || Infinity);
+    if (file && file.size > limit) {
+      screen.errorMessage = `That file is too large. Choose one of at most ${sizeText(limit)}.`;
+      return this.changed();
+    }
+    // Another file can have the same name.
+    screen.drafts.delete(element.uid);
+    screen.files.delete(element.uid);
+    if (file) screen.files.set(element.uid, file);
+    this.enter(file?.name ?? this.initialValue(element), element, screen);
+  }
+
+  /** Runs an input's or a form's control after a change, unless another one follows within `delay` ms. */
+  private schedule(element: HyperElement, screen: Screen, delay: number) {
+    const key = this.keyOf(element, screen);
     clearTimeout(this.delays.get(element.uid));
     this.delays.set(element.uid, setTimeout(() => {
       this.delays.delete(element.uid);
-      void this.perform(element, screen, true);
+      const current = this.current(element, key, screen);
+      // The new one may have been changed too, and then has a delay of its own.
+      if (current && !this.delays.has(current.uid)) void this.perform(current, screen, true);
     }, delay));
+  }
+
+  private keyOf(element: HyperElement, screen: Screen) {
+    if (element.tag === "form") return element.id ?? "form";
+    return screen.content && this.fields(screen.content).find((field) => field.element.uid === element.uid)?.key;
+  }
+
+  /** What stands for an element now, if it sends a form that an answer has replaced meanwhile. */
+  private current(element: HyperElement, key: string | undefined, screen: Screen) {
+    const isForm = element.tag === "form";
+    if (!isForm && element.get("include") !== "form") return element;
+    const same = screen.content?.first(({ uid }) => uid === element.uid);
+    if (same || !screen.content) return same;
+    if (isForm) return screen.content.first((each) => each.tag === "form" && (each.id ?? "form") === key);
+    return this.fields(screen.content).find((field) => field.key === key)?.element;
+  }
+
+  /** Sending a form makes the request for its last change pointless. */
+  private forgetChange(form: HyperElement, screen: Screen) {
+    clearTimeout(this.delays.get(form.uid));
+    this.delays.delete(form.uid);
+    const change = this.changes.get(form.uid);
+    if (change === undefined) return;
+    this.changes.set(form.uid, change + 1);
+    screen.busy.delete(form.uid);
   }
 
   /** Stores a suggestion that the user chose. That is no reason to ask for more of them. */
@@ -521,8 +614,12 @@ export class HyperApp {
     if (!fetchesSuggestions(element)) return this.enter(value, element, screen);
     clearTimeout(this.delays.get(element.uid));
     this.delays.delete(element.uid);
+    const key = this.keyOf(element, screen);
+    if (key !== undefined) screen.edited.add(key);
     screen.drafts.set(element.uid, value);
     this.changed();
+    const form = this.formFor("", element, screen);
+    if (form?.request && form.trigger === "change") this.schedule(form, screen, 0);
   }
 
   async appear(element: HyperElement, screen: Screen) {
@@ -544,33 +641,87 @@ export class HyperApp {
   }
 
   setPath(path: readonly Screen[], layer: Layer) {
-    this.navigate(() => (layer.path = path));
-    return this.settle();
+    return this.askToLeave(layer.path.filter((screen) => !path.includes(screen)), () => this.navigate(() => (layer.path = path)));
   }
 
   /** Closes the sheet over a layer. */
   dismiss(over: Layer) {
-    this.navigate(() => (over.presented = undefined));
-    return this.settle();
+    const closing = over.presented?.stack.flatMap((layer) => layer.screens) ?? [];
+    return this.askToLeave(closing, () => this.navigate(() => (over.presented = undefined)));
+  }
+
+  // Unsaved changes
+
+  /** The question of a form with changes that would be lost with these screens. */
+  guard(closing: readonly Screen[]): string | undefined {
+    for (const screen of closing.toReversed()) {
+      const form = screen.content?.first((each) =>
+        each.tag === "form" && !!each.get("guard") && this.fields(each).some(({ element, key }) =>
+          screen.edited.has(key) && !this.savesItself(element)
+          && this.value(element, screen) !== (screen.savedInput[key] ?? screen.loadedInput[key] ?? this.initialValue(element))));
+      if (form) return form.get("guard");
+    }
+  }
+
+  /** Whether leaving the page would lose something. */
+  get isGuarded() {
+    return this.guard(this.liveScreens) !== undefined;
+  }
+
+  /** Closes screens for the user, who is asked first if that loses anything. */
+  askToLeave(closing: readonly Screen[], go: () => void): Promise<void> {
+    const question = this.guard(closing);
+    const screen = this.visibleScreen;
+    if (question === undefined || !screen) {
+      go();
+      return this.settle();
+    }
+    const button = HyperElement.parse('<button label="Discard" role="destructive"/>');
+    screen.leaving = { uid: button.uid, go };
+    screen.confirming = button.with({ attributes: { ...button.attributes, confirm: question } });
+    this.changed();
+    return Promise.resolve();
+  }
+
+  /** A form that was sent has nothing left to lose, except what the user changed since. */
+  private markSaved(form: HyperElement, sent: Map<string, string>, screen: Screen) {
+    for (const { element, key } of this.fields(form)) {
+      const value = this.value(element, screen);
+      if (value !== sent.get(key)) continue;
+      screen.edited.delete(key);
+      screen.savedInput[key] = value;
+    }
   }
 
   // Running a control
 
   async perform(element: HyperElement, screen: Screen, replacesEarlier = false): Promise<void> {
-    if (element.close) {
-      this.close(element.close, screen);
+    if (element.uid === screen.leaving?.uid) {
+      const { go } = screen.leaving;
+      screen.leaving = undefined;
+      go();
       return this.settle();
+    }
+    if (element.close) {
+      const scope = element.close;
+      // Someone who has just answered its own question is not asked another.
+      const closing = !element.question ? this.closedBy(scope, screen) : [];
+      return this.askToLeave(closing, () => this.close(scope, screen));
     }
     if (element.isHandedOver) return this.handOver(element.get("share"), element.get("copy") ?? "");
     if (element.asksForPush) return this.askForPush(element, screen);
 
     let control = element;
+    /** What has the values. */
+    let source = element;
     const id = element.get("submit");
     if (id !== undefined) {
       const form = this.formFor(id, element, screen);
       if (!form) return this.log(`No form to submit: ${id}`);
-      control = form;
-    }
+      this.forgetChange(form, screen);
+      source = form;
+      if (!element.request) control = form;
+    } else if (element.get("include") === "form") source = this.formFor("", element, screen) ?? element;
     if (!control.request) return;
     const { method, address } = control.request;
 
@@ -579,7 +730,10 @@ export class HyperApp {
     const url = this.resolve(address, screen.url);
     if (!url) return this.log(`Not on this server: ${address}`);
 
-    const values = this.submitted(control, screen).toString();
+    const values = this.submitted(source, screen).toString();
+    // While a form is filled in, the names of its files are enough.
+    const withFiles = method !== "GET" && !(replacesEarlier && source.tag === "form")
+      ? this.fields(source).filter(({ element }) => element.tag === "file-field") : [];
     if (method === "GET" && values) {
       url.hash = "";
       url.search += (url.search ? "&" : "?") + values;
@@ -599,10 +753,29 @@ export class HyperApp {
     screen.busy.add(element.uid);
     this.changed();
     const start = this.changeCount;
+    const sent = this.entered(screen);
     try {
-      const response = await this.send(method, url, "fragment", method === "GET" ? undefined : values);
+      const parts = withFiles.length ? this.parts(source, screen) : [];
+      const files = parts.flatMap(({ value }) => (typeof value === "string" ? [] : [value]));
+      if (parts.some(({ upload }) => upload)) {
+        const answer = await this.upload(parts, screen);
+        if (answer) {
+          if (isLatest()) await this.apply(answer, method, start, control, screen);
+          return;
+        }
+        // Closed or changed while the files were on their way.
+        if (!isLatest() || !this.layerOf(screen)) return;
+      }
+      const isMultipart = withFiles.some(({ element }) => !element.get("upload"));
+      const body = method === "GET" ? undefined : isMultipart ? multipart(parts) : withFiles.length ? encoded(parts) : values;
+      const response = await this.send(method, url, "fragment", body, (sent) => {
+        for (const { value, uid } of parts) if (typeof value !== "string") screen.progress.set(uid, sent);
+        this.changed();
+      });
+      if (response.status < 400) for (const file of files) this.references.delete(file);
+      if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
       if (!isLatest()) return;
-      await this.apply(response, method, start, control, screen);
+      await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
       if (response.headers.get("hyper-ask") === "push" && this.visibleScreen) {
         await this.askForPush(HyperElement.parse("<button/>"), this.visibleScreen);
       }
@@ -615,6 +788,7 @@ export class HyperApp {
         this.changes.delete(element.uid);
         screen.busy.delete(element.uid);
       }
+      for (const { element } of withFiles) screen.progress.delete(element.uid);
       this.changed();
     }
   }
@@ -666,14 +840,19 @@ export class HyperApp {
     }
   }
 
-  private async apply(response: Response, method: string, sentAt: number, control: HyperElement, screen: Screen) {
+  /** `sent` is what the inputs held, if a change sent the request. */
+  private async apply(
+    response: Response, method: string, sentAt: number, control: HyperElement, screen: Screen, sent?: Map<string, string>,
+  ) {
     const succeeded = response.status < 400;
     const updates: HyperElement[] = [];
     const content: HyperElement[] = [];
     let newScreen: HyperElement | undefined;
     const message = parseMessage(response.headers.get("nav-message"));
     let isNothing = false;
+    const files = succeeded && !sent ? new Map<string, File>() : this.filesOn(screen);
 
+    if (response.status === 413 && !isMarkup(response)) throw new TooLargeError("Status 413");
     if (response.body) {
       const root = this.document(response);
       if (root.tag === "app") {
@@ -687,6 +866,8 @@ export class HyperApp {
       else flatten([root], updates, content);
       isNothing = root.tag === "response" && !root.children.length;
     } else if (!succeeded && !navigates(response)) throw new Error(`Status ${response.status}`);
+
+    const typed = sent && this.typedSince(sent, screen);
 
     // 1. The control's own target, then out-of-band updates.
     const style = parseSwap(control.get("swap")) ?? "outer";
@@ -714,6 +895,9 @@ export class HyperApp {
       const destination = (control.open && this.make(control.open, screen, response.url)) ?? screen;
       this.display(newScreen, destination, response, start, false);
     }
+
+    if (typed) this.keep(typed, screen);
+    this.keepFiles(files, screen);
 
     // 3. The message, and navigation: close, tab, open.
     this.say(message);
@@ -823,6 +1007,19 @@ export class HyperApp {
     return destination;
   }
 
+  /** The screens that `close` would close. */
+  private closedBy(scope: CloseScope, from: Screen): Screen[] {
+    const layer = this.layerOf(from);
+    if (!layer) return [];
+    const all = (layers: Layer[]) => layers.flatMap((each) => each.screens);
+    if (scope === "root") return all(this.baseLayers.find((base) => base.stack.includes(layer))!.stack).slice(1);
+    const index = layer.path.indexOf(from);
+    const linked = layer.path.findIndex((screen) => screen.isLinked);
+    const first = scope === "screen" ? index : !layer.parent && linked <= index ? linked : -1;
+    if (first >= 0) return [...layer.path.slice(first), ...all(layer.stack.slice(1))];
+    return layer.parent ? all(layer.stack) : [];
+  }
+
   private close(scope: CloseScope, from: Screen, isDone = false) {
     const layer = this.layerOf(from);
     if (!layer) return;
@@ -867,6 +1064,94 @@ export class HyperApp {
     ];
   }
 
+  private entered(screen: Screen) {
+    return new Map((screen.content ? this.fields(screen.content) : []).map(({ element, key }) => [key, this.value(element, screen)]));
+  }
+
+  /** Input that an answer must not replace: what is newer than the request, and passwords, which no answer repeats. */
+  private typedSince(sent: Map<string, string>, screen: Screen) {
+    const inputs = screen.content ? this.fields(screen.content) : [];
+    const uids = new Set(inputs.map(({ element }) => element.uid));
+    const values = new Map<string, { value: string; isNewer: boolean }>();
+    for (const { element, key } of inputs) {
+      const value = this.value(element, screen);
+      const isNewer = value !== sent.get(key);
+      if (isNewer || element.get("kind") === "password") values.set(key, { value, isNewer });
+    }
+    return { uids, values };
+  }
+
+  private keep({ uids, values }: ReturnType<HyperApp["typedSince"]>, screen: Screen) {
+    for (const { element, key } of screen.content ? this.fields(screen.content) : []) {
+      const typed = values.get(key);
+      if (!typed || uids.has(element.uid) || element.tag === "hidden") continue;
+      if (typed.isNewer || element.get("value") === undefined) screen.drafts.set(element.uid, typed.value);
+    }
+  }
+
+  private filesOn(screen: Screen) {
+    const fields = screen.content && screen.files.size ? this.fields(screen.content) : [];
+    return new Map(fields.flatMap(({ element, key }) => {
+      const file = screen.files.get(element.uid);
+      return file ? [[key, file] as const] : [];
+    }));
+  }
+
+  /** No answer brings a file back, so it stays chosen when markup replaces its input. */
+  private keepFiles(files: Map<string, File>, screen: Screen) {
+    const old = screen.files;
+    screen.files = new Map();
+    for (const { element, key } of screen.content && (old.size || files.size) ? this.fields(screen.content) : []) {
+      const file = old.get(element.uid) ?? files.get(key);
+      if (!file || element.tag !== "file-field") continue;
+      screen.files.set(element.uid, file);
+      screen.drafts.set(element.uid, file.name);
+    }
+  }
+
+  private parts(control: HyperElement, screen: Screen): Part[] {
+    return this.fields(control).flatMap(({ element, name }): Part[] => {
+      const { uid } = element;
+      if (element.tag !== "file-field") return valuesOf(element, this.value(element, screen)).map((value) => ({ name, value, uid }));
+      const file = screen.files.get(uid);
+      return file ? [{ name, value: file, upload: element.get("upload"), uid }] : [];
+    });
+  }
+
+  /**
+   * Sends files to where the server wants them, and puts what it calls them in their place.
+   * Returns the server's answer if that is something else, such as an error in the form.
+   */
+  private async upload(parts: Part[], screen: Screen): Promise<Response | undefined> {
+    for (const part of parts) {
+      const { value: file, upload: address, uid } = part;
+      if (typeof file === "string" || !address) continue;
+      let reference = this.references.get(file);
+      if (reference === undefined) {
+        const url = this.resolve(address, screen.url);
+        if (!url) throw new UploadError(`Not on this server: ${address}`);
+        const about = new URLSearchParams({ name: file.name, type: typeOf(file), size: String(file.size) });
+        const response = await this.send("POST", url, "upload", about.toString());
+        if (!response.body) throw new UploadError(`Status ${response.status}`);
+        const root = this.document(response);
+        if (root.tag !== "upload") return response;
+        const { reference: name, ...target } = parseUpload(root, response.url, file);
+        const status = await (this.options.uploader ?? uploadFile)({
+          ...target, file,
+          onProgress: (sent) => {
+            screen.progress.set(uid, sent);
+            this.changed();
+          },
+        }).catch((cause: unknown) => {
+          throw new UploadError("Not uploaded", { cause });
+        });
+        if (status < 200 || status > 299) throw new UploadError(`Status ${status}`);
+        this.references.set(file, (reference = name));
+      }
+      part.value = reference;
+    }
+  }
+
   private submitted(control: HyperElement, screen: Screen) {
     const fields = this.fields(control.tag === "form" ? control : control.with({ children: [] }));
     return new URLSearchParams(fields.flatMap(({ element, name }) => valuesOf(element, this.value(element, screen)).map((value) => [name, value])));
@@ -904,10 +1189,11 @@ export class HyperApp {
     return url?.origin === this.options.home.origin ? url : undefined;
   }
 
-  private async send(method: string, url: URL, kind: string, body?: string): Promise<Response> {
+  private async send(method: string, url: URL, kind: string, body?: string | FormData, onProgress?: (sent: number) => void): Promise<Response> {
     const { transport, catalogs } = this.options;
     const send = (token?: string | null) => transport({
       method, url, body,
+      ...(typeof body === "object" ? { onProgress } : {}),
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         Accept: mimeType,
@@ -916,7 +1202,8 @@ export class HyperApp {
         "Hyper-Catalogs": catalogs.join(", "),
         ...deviceHeaders(this.options),
         ...(method !== "GET" && this.pushToken && /^[!-~]+$/.test(this.pushToken) ? { "Hyper-Push-Token": this.pushToken } : {}),
-        ...(body === undefined ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),
+        // The browser says itself where the parts of a multipart body begin.
+        ...(typeof body !== "string" ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),
       },
     });
     let token: string | null | undefined;
@@ -946,8 +1233,9 @@ export class HyperApp {
   }
 
   /** Markup is used whatever its status. Other bodies, such as a proxy's error page, are not. */
-  private document({ status, headers, body }: Response) {
-    if (headers.get("content-type")?.split(";")[0].trim() === mimeType) return HyperElement.parse(body);
+  private document(response: Response) {
+    const { status, body } = response;
+    if (isMarkup(response)) return HyperElement.parse(body);
     // A page that isn't from this server, such as a hotel's sign-in page.
     throw new (status < 400 ? OutageError : Error)(`Status ${status}, without markup`);
   }
@@ -956,10 +1244,23 @@ export class HyperApp {
     this.log(error);
     if (error instanceof ProtocolError && this.options.isDebug) return error.message;
     if (error instanceof UnreachableError) return "Can't reach the server. Check your connection and try again.";
+    if (error instanceof UploadError) return "The file could not be uploaded. Please try again.";
+    if (error instanceof TooLargeError) return "That is too large to send.";
     return "Something went wrong. Please try again.";
   }
 }
 
+const encoded = (parts: Part[]) => new URLSearchParams(parts.map(({ name, value }) => [name, String(value)])).toString();
+
+function multipart(parts: Part[]) {
+  const data = new FormData();
+  for (const { name, value } of parts) data.append(name, value);
+  return data;
+}
+
+const isMarkup = ({ headers }: Response) => headers.get("content-type")?.split(";")[0].trim() === mimeType;
+
+class TooLargeError extends Error {}
 /** The server was reached, but can't do its work now. */
 class OutageError extends Error {}
 const isOutage = (error: unknown) => error instanceof OutageError || error instanceof UnreachableError;

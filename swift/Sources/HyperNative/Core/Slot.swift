@@ -1,6 +1,6 @@
 extension Element {
   /// Tags that are part of their parent rather than something to draw.
-  var isPart: Bool { ["fallback", "option", "swipe-actions", "toolbar", "search"].contains(tag) }
+  var isPart: Bool { ["fallback", "option", "swipe-actions", "toolbar", "search", "hidden"].contains(tag) }
 
   /// A section with nothing to show takes no space.
   var isEmptySection: Bool {

@@ -5,6 +5,7 @@ import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
 import 'date_field.dart';
+import 'file_field.dart';
 import 'element_view.dart';
 import 'empty_view.dart';
 import 'image_view.dart';
@@ -156,6 +157,7 @@ void registerCore(Registry registry) {
     ..input('text-field', (context, node) => TextFieldView(node))
     ..input('text-area', (context, node) => TextFieldView(node, isArea: true))
     ..input('date-field', (context, node) => DateFieldView(node))
+    ..input('file-field', (context, node) => FileFieldView(node))
     ..input('toggle', initial: (_) => 'false', (context, node) => ToggleView(node))
     ..input(
       'picker',

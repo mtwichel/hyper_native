@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'control.dart';
 import 'device.dart';
 import 'element.dart';
+import 'files.dart';
 import 'links.dart';
 import 'message.dart';
 import 'navigation.dart';
@@ -14,6 +15,7 @@ import 'screen_cache.dart';
 import 'sign_in.dart';
 import 'swap.dart';
 import 'transport.dart';
+import 'uploads.dart';
 
 const _mimeType = 'application/vnd.hyper+xml';
 
@@ -51,9 +53,16 @@ class HyperApp extends ChangeNotifier {
     this.push,
     required this._cache,
     this.patience = const Duration(seconds: 5),
+    this.uploader = uploadFile,
     this._device = _noDevice,
   }) : _catalogs = catalogs.join(', '),
        _schemes = Schemes(schemes);
+
+  /// Sends files to a storage service.
+  final Uploader uploader;
+
+  /// What the server calls the files that were uploaded, until their form is saved.
+  final _references = Expando<String>();
 
   final Uri home;
   final Transport transport;
@@ -359,12 +368,21 @@ class HyperApp extends ChangeNotifier {
       _log('Not a link to this server: $text');
       return false;
     }
-    _link = (url: url, isRefused: false);
     // If there is nothing yet, it opens with the shell.
-    if (_baseLayers.isEmpty) return true;
-    _navigate(() => _follow(url));
-    // Also if it was there already, since something may have happened to it.
-    if ((_link, visibleScreen) case (_?, final screen?)) await load(screen);
+    if (_baseLayers.isEmpty) {
+      _link = (url: url, isRefused: false);
+      return true;
+    }
+    final closing = switch (_placeOf(url)) {
+      (:final layer, isRoot: true, tab: _) => _screensIn(layer).sublist(1),
+      _ => const <Screen>[],
+    };
+    await _askToLeave(closing, () {
+      _link = (url: url, isRefused: false);
+      _navigate(() => _follow(url));
+      // Also if it was there already, since something may have happened to it.
+      if (_link != null) visibleScreen?.isStale = true;
+    });
     return true;
   }
 
@@ -377,10 +395,25 @@ class HyperApp extends ChangeNotifier {
 
   /// Shows the screen at an address: in the tab that starts there, or on top of the closest one.
   void _follow(Uri url) {
-    if (url.screen == home.screen) {
+    final place = _placeOf(url);
+    if (place == null) {
       _link = null;
       return;
     }
+    final (:tab, :layer, :isRoot) = place;
+    if (tab != null) selectedTab = tab.id;
+    if (isRoot) {
+      layer
+        ..path = const []
+        ..presented = null;
+    } else if (layer.top.visibleScreen.url.screen != url.screen) {
+      layer.top.path = [...layer.top.path, Screen(url)..isLinked = true];
+    }
+  }
+
+  /// Where a link opens, and whether that is the first screen there. Null for the app itself.
+  ({AppTab? tab, Layer layer, bool isRoot})? _placeOf(Uri url) {
+    if (url.screen == home.screen) return null;
     int closeness(AppTab tab) {
       if (tab.url.screen == url.screen) return 1 << 30;
       final folder = tab.url.path.endsWith('/') ? tab.url.path : '${tab.url.path}/';
@@ -392,15 +425,8 @@ class HyperApp extends ChangeNotifier {
       if (closeness(each) > (tab == null ? 0 : closeness(tab))) tab = each;
     }
     final layer = single ?? tab?.layer;
-    if (layer == null) return;
-    if (tab != null) selectedTab = tab.id;
-    if ((tab?.url ?? layer.root.url).screen == url.screen) {
-      layer
-        ..path = const []
-        ..presented = null;
-    } else if (layer.top.visibleScreen.url.screen != url.screen) {
-      layer.top.path = [...layer.top.path, Screen(url)..isLinked = true];
-    }
+    if (layer == null) return null;
+    return (tab: tab, layer: layer, isRoot: (tab?.url ?? layer.root.url).screen == url.screen);
   }
 
   /// Moves a screen that was opened by its address to the tab that the server says it belongs to.
@@ -618,6 +644,7 @@ class HyperApp extends ChangeNotifier {
     if (old == null) {
       byKey = screen.restoredInput;
       screen.restoredInput = {};
+      screen.edited = byKey.keys.toSet();
     } else {
       byKey = {
         if (isLoad)
@@ -625,11 +652,14 @@ class HyperApp extends ChangeNotifier {
             if (!_isSaved(field.element)) field.key: ?screen.drafts[field.element.uid],
       };
     }
+    final files = _filesOn(screen)..removeWhere((key, _) => !byKey.containsKey(key));
     screen.update(() {
       screen.drafts = {for (final field in _fields(root)) field.element.uid: ?byKey[field.key]};
       screen.content = root;
+      _keepFiles(files, screen);
       screen.isUntouched = true;
       if (isLoad) {
+        screen.savedInput = {};
         screen.loadedInput = {for (final field in _fields(root)) field.key: _initialValue(field.element)};
       }
       screen.phase = Phase.loaded;
@@ -644,9 +674,11 @@ class HyperApp extends ChangeNotifier {
 
   /// An input that saves itself has nothing to keep once the server has answered.
   bool _isSaved(Element input) =>
-      (input.request?.$1 ?? 'GET') != 'GET' &&
+      _savesItself(input) &&
       !_delays.containsKey(input.uid) &&
       !_changes.containsKey(input.uid);
+
+  bool _savesItself(Element input) => (input.request?.$1 ?? 'GET') != 'GET' && input['include'] != 'form';
 
   // Saving
 
@@ -688,7 +720,9 @@ class HyperApp extends ChangeNotifier {
     if (content == null) return screen.restoredInput;
     return {
       for (final field in _fields(content))
-        if ((field.element.request?.$1 ?? 'GET') == 'GET' && field.element['kind'] != 'password')
+        if (!_savesItself(field.element) &&
+            field.element['kind'] != 'password' &&
+            !const {'hidden', 'file-field'}.contains(field.element.tag))
           if (value(field.element, screen) case final value when value != screen.loadedInput[field.key])
             field.key: value,
     };
@@ -742,21 +776,72 @@ class HyperApp extends ChangeNotifier {
   /// Stores what the user entered, and runs the input's control if it has one.
   void enter(String value, Element element, Screen screen, {Duration delay = Duration.zero}) {
     if (screen.drafts[element.uid] == value) return;
+    if (_keyOf(element, screen) case final key?) screen.edited.add(key);
     screen.update(() => screen.drafts[element.uid] = value);
     final trigger = element.trigger;
-    if (element.request == null || (trigger != null && trigger is! ChangeTrigger)) return;
+    if (element.request != null && (trigger == null || trigger is ChangeTrigger)) _schedule(element, screen, delay);
+    final form = _formFor('', element, screen);
+    if (form?.request != null && form?.trigger is ChangeTrigger) _schedule(form!, screen, delay);
+  }
+
+  /// Stores the file that the user chose, unless it is too large. Null takes it away again.
+  void pick(PickedFile? file, Element element, Screen screen) {
+    final limit = int.tryParse(element['max-size'] ?? '');
+    if (file != null && limit != null && file.size > limit) {
+      final message = 'That file is too large. Choose one of at most ${sizeText(limit)}.';
+      return screen.update(() => screen.errorMessage = message);
+    }
+    // Another file can have the same name.
+    screen.drafts.remove(element.uid);
+    screen.files.remove(element.uid);
+    if (file != null) screen.files[element.uid] = file;
+    enter(file?.name ?? _initialValue(element), element, screen);
+  }
+
+  /// Runs an input's or a form's control after a change, unless another one follows within [delay].
+  void _schedule(Element element, Screen screen, Duration delay) {
+    final key = _keyOf(element, screen);
     _delays.remove(element.uid)?.cancel();
     _delays[element.uid] = Timer(delay, () {
       _delays.remove(element.uid);
-      unawaited(perform(element, screen, replacesEarlier: true));
+      final current = _current(element, key, screen);
+      // The new one may have been changed too, and then has a timer of its own.
+      if (current == null || _delays.containsKey(current.uid)) return;
+      unawaited(perform(current, screen, replacesEarlier: true));
     });
+  }
+
+  String? _keyOf(Element element, Screen screen) => element.tag == 'form'
+      ? element.id ?? 'form'
+      : _inputsOf(screen).where((field) => field.element.uid == element.uid).firstOrNull?.key;
+
+  /// What stands for an element now, if it sends a form that an answer has replaced meanwhile.
+  Element? _current(Element element, String? key, Screen screen) {
+    final isForm = element.tag == 'form';
+    if (!isForm && element['include'] != 'form') return element;
+    final same = screen.content?.first((each) => each.uid == element.uid);
+    if (same != null) return same;
+    if (isForm) return screen.content?.first((each) => each.tag == 'form' && (each.id ?? 'form') == key);
+    return _inputsOf(screen).where((field) => field.key == key).firstOrNull?.element;
+  }
+
+  /// Sending a form makes the request for its last change pointless.
+  void _forgetChange(Element form, Screen screen) {
+    _delays.remove(form.uid)?.cancel();
+    final change = _changes[form.uid];
+    if (change == null) return;
+    _changes[form.uid] = change + 1;
+    screen.update(() => screen.busy.remove(form.uid));
   }
 
   /// Stores a suggestion that the user chose. That is no reason to ask for more of them.
   void fillIn(String value, Element element, Screen screen) {
     if (!element.fetchesSuggestions) return enter(value, element, screen);
     _delays.remove(element.uid)?.cancel();
+    if (_keyOf(element, screen) case final key?) screen.edited.add(key);
     screen.update(() => screen.drafts[element.uid] = value);
+    final form = _formFor('', element, screen);
+    if (form?.request != null && form!.trigger is ChangeTrigger) _schedule(form, screen, Duration.zero);
   }
 
   Future<void> appear(Element element, Screen screen) async {
@@ -777,15 +862,61 @@ class HyperApp extends ChangeNotifier {
   }
 
   /// For native gestures: swiping back, or the back button.
-  Future<void> setPath(List<Screen> path, Layer layer) {
-    _navigate(() => layer.path = path);
-    return _settle();
-  }
+  Future<void> setPath(List<Screen> path, Layer layer) => _askToLeave([
+    for (final screen in layer.path)
+      if (!path.contains(screen)) screen,
+  ], () => _navigate(() => layer.path = path));
 
   /// For native gestures: swiping a sheet down.
-  Future<void> dismiss({required Layer over}) {
-    _navigate(() => over.presented = null);
-    return _settle();
+  Future<void> dismiss({required Layer over}) =>
+      _askToLeave(_screensIn(over.presented), () => _navigate(() => over.presented = null));
+
+  // Unsaved changes
+
+  static List<Screen> _screensIn(Layer? layer) => [for (final each in layer?.stack ?? const <Layer>[]) ...each.screens];
+
+  /// Whether closing a sheet that the user sees would lose anything.
+  bool isGuarded(Layer layer) =>
+      identical(layer.parent?.presented, layer) && guardQuestion(_screensIn(layer)) != null;
+
+  /// The question of a form with changes that would be lost with these screens.
+  String? guardQuestion(List<Screen> closing) {
+    for (final screen in closing.reversed) {
+      bool isChanged(({Element element, String name, String key}) field) =>
+          screen.edited.contains(field.key) &&
+          !_savesItself(field.element) &&
+          value(field.element, screen) != (screen.savedInput[field.key] ?? screen.loadedInput[field.key] ?? _initialValue(field.element));
+      final form = screen.content?.first(
+        (each) => each.tag == 'form' && (each['guard'] ?? '').isNotEmpty && _fields(each).any(isChanged),
+      );
+      if (form != null) return form['guard'];
+    }
+    return null;
+  }
+
+  /// Closes screens for the user, who is asked first if that loses anything.
+  Future<void> _askToLeave(List<Screen> closing, VoidCallback go) async {
+    final question = guardQuestion(closing);
+    final screen = visibleScreen;
+    if (question == null || screen == null) {
+      go();
+      return _settle();
+    }
+    final button = Element.parse(
+      utf8.encode('<button/>'),
+    ).copyWith(attributes: {'label': 'Discard', 'role': 'destructive', 'confirm': question});
+    screen.leaving = (uid: button.uid, go: go);
+    screen.update(() => screen.confirming = button);
+  }
+
+  /// A form that was sent has nothing left to lose, except what the user changed since.
+  void _markSaved(Element form, Map<String, String> sent, Screen screen) {
+    for (final (:element, name: _, :key) in _fields(form)) {
+      final value = this.value(element, screen);
+      if (value != sent[key]) continue;
+      screen.edited.remove(key);
+      screen.savedInput[key] = value;
+    }
   }
 
   /// Whether the back button does something other than leave the app.
@@ -807,9 +938,15 @@ class HyperApp extends ChangeNotifier {
   // Running a control
 
   Future<void> perform(Element element, Screen screen, {bool replacesEarlier = false}) async {
-    if (element.close case final scope?) {
-      _close(scope, screen);
+    if (screen.leaving case final leaving? when leaving.uid == element.uid) {
+      screen.leaving = null;
+      leaving.go();
       return _settle();
+    }
+    if (element.close case final scope?) {
+      // Someone who has just answered its own question is not asked another.
+      final closing = element.question == null ? _closedBy(scope, screen) : const <Screen>[];
+      return _askToLeave(closing, () => _close(scope, screen));
     }
     if (element.share ?? element.copy case final text?) {
       return _handOver(text, isShared: element.share != null);
@@ -817,10 +954,16 @@ class HyperApp extends ChangeNotifier {
     if (element.asksForPush) return _askForPush(element, screen);
 
     var control = element;
+    // What has the values.
+    var source = element;
     if (element['submit'] case final id?) {
       final form = _formFor(id, element, screen);
       if (form == null) return _log('No form to submit: $id');
-      control = form;
+      _forgetChange(form, screen);
+      source = form;
+      if (element.request == null) control = form;
+    } else if (element['include'] == 'form') {
+      source = _formFor('', element, screen) ?? element;
     }
     final request = control.request;
     if (request == null) return;
@@ -831,10 +974,18 @@ class HyperApp extends ChangeNotifier {
     var url = _resolve(address, screen.url);
     if (url == null) return _log('Not on this server: $address');
 
-    final values = encodeForm(_submitted(control, screen));
+    final values = encodeForm(_submitted(source, screen));
     if (method == 'GET' && values.isNotEmpty) {
       url = Uri.parse('${url.removeFragment()}${url.hasQuery ? '&' : '?'}$values');
     }
+
+    // While a form is filled in, the names of its files are enough.
+    final withFiles = method == 'GET' || (replacesEarlier && source.tag == 'form')
+        ? const <Element>[]
+        : [
+            for (final field in _fields(source))
+              if (field.element.tag == 'file-field') field.element,
+          ];
 
     if (method == 'GET' && (control.open != null || control['target'] == null)) {
       // A second tap while the first is still animating.
@@ -847,13 +998,47 @@ class HyperApp extends ChangeNotifier {
     final change = _changes[element.uid] = (_changes[element.uid] ?? 0) + 1;
     screen.update(() => screen.busy.add(element.uid));
     final start = _changeCount;
+    final sent = {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)};
     try {
-      final response = await _send(method, url, kind: 'fragment', body: method == 'GET' ? null : values);
+      bool isLatest() => change == _changes[element.uid];
+      void report(Iterable<Part> parts, double sent) {
+        if (!isLatest()) return;
+        screen.update(() {
+          for (final part in parts) {
+            screen.progress[part.uid] = sent;
+          }
+        });
+      }
+
+      final parts = withFiles.isEmpty ? const <Part>[] : _parts(source, screen);
+      if (parts.any((part) => part.upload != null)) {
+        final answer = await _upload(parts, screen, (part, sent) => report([part], sent));
+        if (answer != null) {
+          if (isLatest()) await _apply(answer, method, start, control, screen, null);
+          return;
+        }
+        // Closed or changed while the files were on their way.
+        if (!isLatest() || _layerOf(screen) == null) return;
+      }
+      final body = method == 'GET'
+          ? null
+          : withFiles.isEmpty
+          ? RequestBody.form(values)
+          : withFiles.every((field) => field['upload'] != null)
+          ? RequestBody.form(encodeForm([for (final part in parts) (part.name, part.text ?? '')]))
+          : await RequestBody.multipart(parts, (sent) => report(parts.where((part) => part.text == null), sent));
+      final response = await _send(method, url, kind: 'fragment', body: body);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
       }
+      if (response.status < 400) {
+        for (final Part(:file) in parts) {
+          if (file != null) _references[file] = null;
+        }
+      }
+      if (element['submit'] != null && method != 'GET' && response.status < 400) _markSaved(source, sent, screen);
       if (change != _changes[element.uid]) return;
-      await _apply(response, method, start, control, screen);
+      await _apply(response, method, start, control, screen, replacesEarlier ? sent : null);
       if ((response.headers['hyper-ask'], visibleScreen) case ('push', final screen?)) {
         await _askForPush(Element.parse(utf8.encode('<button/>')), screen);
       }
@@ -867,7 +1052,12 @@ class HyperApp extends ChangeNotifier {
     } finally {
       if (change == _changes[element.uid]) {
         _changes.remove(element.uid);
-        screen.update(() => screen.busy.remove(element.uid));
+        screen.update(() {
+          screen.busy.remove(element.uid);
+          for (final field in withFiles) {
+            screen.progress.remove(field.uid);
+          }
+        });
       }
     }
   }
@@ -886,7 +1076,7 @@ class HyperApp extends ChangeNotifier {
     final start = _changeCount;
     try {
       final response = await _register(mayAsk: true);
-      if (response != null) await _apply(response, 'POST', start, element, screen);
+      if (response != null) await _apply(response, 'POST', start, element, screen, null);
     } on Exception catch (error) {
       final message = _describe(error);
       screen.update(() => screen.errorMessage = message);
@@ -916,10 +1106,10 @@ class HyperApp extends ChangeNotifier {
     var isDone = false;
     try {
       final known = token ?? old;
-      final body = encodeForm([
+      final body = RequestBody.form(encodeForm([
         if (known != null) ('token', known),
         ('permission', token == null ? 'denied' : 'granted'),
-      ]);
+      ]));
       final response = await _send('POST', url, kind: 'fragment', body: body);
       isDone = response.status < 400;
       if (isDone) _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
@@ -930,14 +1120,24 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
-  Future<void> _apply(Response response, String method, int sentAt, Element control, Screen screen) async {
+  /// [sent] is what the inputs held, if a change sent the request.
+  Future<void> _apply(
+    Response response,
+    String method,
+    int sentAt,
+    Element control,
+    Screen screen,
+    Map<String, String>? sent,
+  ) async {
     final succeeded = response.status < 400;
     final updates = <Element>[];
     final content = <Element>[];
     Element? newScreen;
     final message = Message.parse(response.headers['nav-message']);
     var isNothing = false;
+    final files = succeeded && sent == null ? <String, PickedFile>{} : _filesOn(screen);
 
+    if (response.status == 413 && !_isMarkup(response)) throw _TooLarge();
     if (response.body.isEmpty) {
       if (!succeeded && !response.navigates) throw _HttpException('Status ${response.status}');
     } else {
@@ -960,6 +1160,8 @@ class HyperApp extends ChangeNotifier {
           content.add(root);
       }
     }
+
+    final typed = sent == null ? null : _typedSince(sent, screen);
 
     // 1. The control's own target, then out-of-band updates.
     final style = SwapStyle.values.asNameMap()[control['swap']] ?? SwapStyle.outer;
@@ -998,6 +1200,9 @@ class HyperApp extends ChangeNotifier {
       final origin = ScreenOrigin(groups: response.quotedList('cache-groups'), madeAt: _cache.now());
       _display(newScreen, destination ?? screen, origin, start, isLoad: false);
     }
+
+    if (typed != null) _keep(typed, screen);
+    screen.update(() => _keepFiles(files, screen));
 
     // 3. The message, and navigation: close, tab, open.
     _say(message);
@@ -1080,7 +1285,7 @@ class HyperApp extends ChangeNotifier {
       final response = await _send('GET', url, kind: 'fragment');
       if (response.status < 400) _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
       // A GET only because the way back is one. It changes things like a form.
-      await _apply(response, 'POST', start, Element.parse(utf8.encode('<sign-in/>')), from);
+      await _apply(response, 'POST', start, Element.parse(utf8.encode('<sign-in/>')), from, null);
     } on Exception catch (error) {
       // Nobody waits for the answer to that.
       if (result is SignInCancelled) return;
@@ -1130,6 +1335,18 @@ class HyperApp extends ChangeNotifier {
         return null;
     }
     return destination;
+  }
+
+  /// The screens that [_close] would close.
+  List<Screen> _closedBy(CloseScope scope, Screen from) {
+    final layer = _layerOf(from);
+    if (layer == null) return const [];
+    if (scope == CloseScope.root) {
+      return _screensIn(_baseLayers.firstWhere((base) => base.stack.contains(layer))).sublist(1);
+    }
+    final index = layer.path.indexOf(from);
+    if (scope == CloseScope.screen && index >= 0) return _screensIn(layer).sublist(index + 1);
+    return layer.parent == null ? const [] : _screensIn(layer);
   }
 
   void _close(CloseScope scope, Screen from) {
@@ -1183,6 +1400,85 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
+  Iterable<({Element element, String name, String key})> _inputsOf(Screen screen) =>
+      screen.content == null ? const [] : _fields(screen.content!);
+
+  /// Input that an answer must not replace: what is newer than the request, and passwords, which
+  /// no answer repeats.
+  _Typed _typedSince(Map<String, String> sent, Screen screen) {
+    final uids = <int>{};
+    final values = <String, ({String value, bool isNewer})>{};
+    for (final (:element, name: _, :key) in _inputsOf(screen)) {
+      uids.add(element.uid);
+      final value = this.value(element, screen);
+      final isNewer = value != sent[key];
+      if (isNewer || element['kind'] == 'password') values[key] = (value: value, isNewer: isNewer);
+    }
+    return (uids: uids, values: values);
+  }
+
+  void _keep(_Typed typed, Screen screen) => screen.update(() {
+    for (final (:element, name: _, :key) in _inputsOf(screen)) {
+      final old = typed.values[key];
+      if (old == null || typed.uids.contains(element.uid) || element.tag == 'hidden') continue;
+      if (old.isNewer || element['value'] == null) screen.drafts[element.uid] = old.value;
+    }
+  });
+
+  Map<String, PickedFile> _filesOn(Screen screen) => {
+    if (screen.files.isNotEmpty)
+      for (final field in _inputsOf(screen)) field.key: ?screen.files[field.element.uid],
+  };
+
+  /// No answer brings a file back, so it stays chosen when markup replaces its input.
+  void _keepFiles(Map<String, PickedFile> files, Screen screen) {
+    final old = screen.files;
+    if (files.isEmpty && old.isEmpty) return;
+    screen.files = {
+      for (final (:element, name: _, :key) in _inputsOf(screen))
+        if (element.tag == 'file-field') element.uid: ?old[element.uid] ?? files[key],
+    };
+    screen.files.forEach((uid, file) => screen.drafts[uid] = file.name);
+  }
+
+  List<Part> _parts(Element source, Screen screen) => [
+    for (final (:element, :name, key: _) in _fields(source))
+      if (element.tag != 'file-field')
+        for (final value in element.valuesOf(value(element, screen))) Part(name, element.uid, text: value)
+      else if (screen.files[element.uid] case final file?)
+        Part(name, element.uid, file: file, upload: element['upload']),
+  ];
+
+  /// Sends files to where the server wants them, and puts what it calls them in their place.
+  /// Returns the server's answer if that is something else, such as an error in the form.
+  Future<Response?> _upload(List<Part> parts, Screen screen, void Function(Part, double) onProgress) async {
+    for (final part in parts) {
+      final Part(:file, upload: address) = part;
+      if (file == null || address == null) continue;
+      var reference = _references[file];
+      if (reference == null) {
+        final url = _resolve(address, screen.url);
+        if (url == null) throw UploadException('Not on this server: $address');
+        final about = encodeForm([('name', file.name), ('type', file.type), ('size', '${file.size}')]);
+        final response = await _send('POST', url, kind: 'upload', body: RequestBody.form(about));
+        if (response.body.isEmpty) throw UploadException('Status ${response.status}');
+        final root = _document(response);
+        if (root.tag != 'upload') return response;
+        final upload = parseUpload(root, response.url, file.type);
+        final int status;
+        try {
+          status = await uploader(upload, file, (sent) => onProgress(part, sent));
+        } on Exception catch (error) {
+          throw UploadException(error);
+        }
+        if (status < 200 || status > 299) throw UploadException('Status $status');
+        reference = _references[file] = upload.reference;
+      }
+      part.text = reference;
+    }
+    return null;
+  }
+
   List<(String, String)> _submitted(Element control, Screen screen) => [
     for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
       for (final value in field.element.valuesOf(value(field.element, screen))) (field.name, value),
@@ -1221,7 +1517,7 @@ class HyperApp extends ChangeNotifier {
     return isHere ? url : null;
   }
 
-  Future<Response> _send(String method, Uri url, {required String kind, String? body, String? etag}) async {
+  Future<Response> _send(String method, Uri url, {required String kind, RequestBody? body, String? etag}) async {
     Future<Response> send(String? token) async {
       _sentToken = token != null;
       final request = Request(method, url, {
@@ -1234,8 +1530,8 @@ class HyperApp extends ChangeNotifier {
         if (_pushToken case final token? when method != 'GET' && RegExp(r'^[!-~]+$').hasMatch(token))
           'Hyper-Push-Token': token,
         'If-None-Match': ?etag,
-        if (body != null) 'Content-Type': 'application/x-www-form-urlencoded',
-      }, body);
+        'Content-Type': ?body?.type,
+      }, body?.text, bytes: body?.bytes, onProgress: body?.onProgress);
       try {
         return await transport.send(request);
       } on UnreachableException catch (error) {
@@ -1272,8 +1568,11 @@ class HyperApp extends ChangeNotifier {
   }
 
   /// Markup is used whatever its status. Other bodies, such as a proxy's error page, are not.
+  static bool _isMarkup(Response response) =>
+      response.headers['content-type']?.split(';').first.trim() == _mimeType;
+
   Element _document(Response response) {
-    if (response.headers['content-type']?.split(';').first.trim() != _mimeType) {
+    if (!_isMarkup(response)) {
       final error = _HttpException('Status ${response.status}, without markup');
       // A page that isn't from this server, such as a hotel's sign-in page.
       throw response.status < 400 ? _Outage(error) : error;
@@ -1286,10 +1585,14 @@ class HyperApp extends ChangeNotifier {
     _log('$error');
     if (error is ProtocolException && kDebugMode) return error.message;
     if (error is UnreachableException) return "Can't reach the server. Check your connection and try again.";
+    if (error is UploadException) return 'The file could not be uploaded. Please try again.';
+    if (error is _TooLarge) return 'That is too large to send.';
     return 'Something went wrong. Please try again.';
   }
 }
 
+/// Input to keep, and the inputs from before an answer.
+typedef _Typed = ({Set<int> uids, Map<String, ({String value, bool isNewer})> values});
 extension on Uri {
   /// What tells two screens on the same server apart.
   String get screen => '${path.isEmpty ? '/' : path}${hasQuery ? '?$query' : ''}';
@@ -1320,3 +1623,5 @@ Map<String, String> _strings(Object? json) => {
     for (final MapEntry(:key, :value) in json.entries)
       if (value is String) key: value,
 };
+
+class _TooLarge implements Exception {}

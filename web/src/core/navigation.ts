@@ -18,10 +18,20 @@ export class Screen {
   outdatedSince?: Date;
   /** What the user entered, by the input's `uid`. */
   drafts = new Map<number, string>();
+  /** The files the user chose, by the input's `uid`. Its draft is the file's name. */
+  files = new Map<number, File>();
+  /** How much of them has been sent, from 0 to 1, by the input's `uid`. */
+  readonly progress = new Map<number, number>();
   /** Input from before the app was restored, by field key, until the inputs arrive. */
   restoredInput: Record<string, string> = {};
   /** What the inputs held when the screen loaded, by field key. */
   loadedInput: Record<string, string> = {};
+  /** Inputs that the user has changed since the form was last saved, by field key. */
+  edited = new Set<string>();
+  /** What a form held when it was last sent with success since the screen loaded, by field key. */
+  savedInput: Record<string, string> = {};
+  /** What to do once the user agrees to lose that, and the button that says so. */
+  leaving?: { uid: number; go: () => void };
   /** Controls with a request running, by `uid`. */
   readonly busy = new Set<number>();
   /** Elements whose `appear` has already fired, by `uid`. */

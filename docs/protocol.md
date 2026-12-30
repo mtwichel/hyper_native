@@ -129,6 +129,7 @@ debug build.
 | `confirm` | Ask this question first, in a native dialog. See below. |
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
+| `include` | `form`: send every value of the [form](#forms) around this element. |
 | `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
 | `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
 
@@ -218,7 +219,7 @@ does nothing on such a control, so put what matters on the screen too.
 | `trigger` | Fires |
 | --- | --- |
 | `tap` | The default for most components. |
-| `change` | When an input's value changes. The default for inputs and `<search>`. |
+| `change` | When an input's value changes. The default for inputs and `<search>`. On a form, when any of its inputs changes. |
 | `appear` | When the element first scrolls into view. Lazy loading, infinite scroll. |
 | `every 5s` | Repeatedly, while its screen is the visible one. |
 
@@ -279,8 +280,103 @@ inside it, URL-encoded. `<button submit="customise"/>` submits a form from anywh
 screen, which is what a toolbar's Save button needs. `submit` with no value submits the
 form around it.
 
+`<hidden name="version" value="7"/>` is sent with the form too, but takes no space. An `<update>` can change its
+value. Hidden is not secret: users can read it, and change it before it is sent. Check it like anything
+else they send.
+
 An input with its own request, such as a toggle that saves at once, sends just its own name
 and value.
+
+**A submit button** has `submit`, `confirm`, `loading-title`, and what makes up its look. The form says where to
+send and where the answer goes. A button with its own `get`, `post`, `put`, `patch` or `delete` takes only the
+values from the form: then its own `open`, `target` and `swap` count, and none of the form's. That is for
+a form with two buttons. `trigger`, `close` and `include` do nothing on a submit button.
+
+### Files
+
+```xml
+<form post="/receipts">
+  <file-field name="photo" label="Receipt" accept="image/*,application/pdf" max-size="5000000"/>
+</form>
+```
+
+A `<file-field>` opens the device's own picker, for the photo library or for files. `accept` lists types and
+endings, as in HTML, and `max-size` is in bytes. The client refuses a larger file at once, with a message. `value` is only
+text to show before the user chooses, such as the name of the file that the server has.
+
+A form with one is sent as `multipart/form-data`, whether a file was chosen or not. A field without a file is left
+out. The file itself goes only with a request that submits the form or saves that one input. The requests
+in the next section, and any `get`, have just its name. While it is sent, the input shows how far it is.
+
+The file stays chosen when an answer with an error, or a refresh, replaces the input. It is never
+kept with unsent input after the app closes, so the user has to choose it again. If the whole request is too large for the server, the status is 413, and
+the client has a message for one without markup.
+
+### Files that go to a storage service
+
+A large file need not pass through the server. `upload` says where to ask for a better place:
+
+```xml
+<file-field name="photo" label="Photo" upload="/uploads"/>
+```
+
+1. When the form is submitted, the client sends `POST /uploads` with the file's `name`, `type` and `size`, and
+   `Hyper-Request: upload`. This is a request like any other, with the user's cookies and token.
+2. The server answers with an address for that one file, such as a signed URL, and what it will call the file:
+
+   ```xml
+   <upload url="https://storage.example/photos/8f2?signature=..." ref="photos/8f2">
+     <header name="Content-Type" value="image/jpeg"/>
+   </upload>
+   ```
+
+3. The client sends the bytes there with `PUT` and those headers. **It never sends that service a cookie or
+   a token**, nor any other header of the app's own requests. It leaves out a `Cookie` or `Authorization` header even if the
+   answer lists one. Without a `Content-Type`, it sends the file's own. It follows no redirect, and any status but 2xx is a
+   failure. The address must be `https`, unless the app itself is not.
+4. The form is sent as usual, URL-encoded, with `photo=photos/8f2`. If another field has a file without `upload`,
+   it is multipart. If the user closed the screen meanwhile, nothing more is sent.
+
+If the upload fails, the client says so and the form stays filled in. A second try sends only the files that
+have not arrived. Any other markup in step 2, such as a 422 with the form, is used as if the form itself had been answered.
+
+The server learns that an upload happened only from the form. It must check that the `ref` is one it gave to this
+user, and look at the file itself: its size and type are only what the client said. Delete those that no form
+came for. In a browser, the service must allow the page's origin (CORS), the `PUT` and the headers.
+
+### Forms that answer while they are filled in
+
+An end time may follow from the start, or a price from the size. There are two ways to ask the server:
+
+```xml
+<form post="/bookings">
+  <picker name="start" get="/bookings/times" include="form" target="#end">...</picker>
+  <picker id="end" name="end">...</picker>
+</form>
+
+<form id="order" post="/orders/price" trigger="change" target="#price">...</form>
+<button label="Order" submit="order" post="/orders"/>
+```
+
+With `include="form"`, an input's own request has every value of the form. It then counts as asking, not as
+saving. With `trigger="change"` on the form, a change of any input sends the form's request, after a short
+pause while the user is typing. Submitting the form cancels a request that is still waiting or running.
+
+The answer to such a request may replace inputs. The server's values count, except in an input that the user changed
+after the request was sent, and in a password field without a `value`. Those keep what the user typed.
+
+### Unsaved changes
+
+`<form guard="Discard changes?">` asks that before the user loses what they entered. It covers every way that
+the user can close its screen: swiping a sheet away, going back, a control with `close`, and a link from outside the app that closes it. Another tab closes nothing, so it does not ask. On the web that includes
+the browser's back button, and leaving or reloading the page, where the browser asks in its own words. A control with
+a `confirm` of its own asks only that.
+
+Nothing is asked if every input is as the screen was loaded, or as the form was last sent
+with success (a status under 400). A `Nav-Close` or any other change by the server never asks. Without
+`guard`, a form is closed at once.
+
+### When markup replaces an input
 
 When markup is swapped in, the server's `value` replaces the draft. A background refresh
 keeps drafts, so nobody loses typing because another screen changed something. The exception is
@@ -462,7 +558,7 @@ sees them.
   server no longer lists is dropped.
 - Input goes back to the field with the same form id and `name`.
 - A `kind="password"` field is never saved, and neither is an input that sends itself with
-  anything but `get`, since the server already has it.
+  anything but `get`, since the server already has it. A `<hidden>` value always comes from the server.
 - Closing the app on purpose, by swiping it away, clears what was saved.
 - A saved URL may lead to something that has gone. Answer with a `<screen>` that says so.
 
@@ -712,7 +808,7 @@ registered for it. The `core` catalog has these.
 - **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
 - **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
-- **Input**: `form` `text-field` `text-area` `date-field` `toggle` `picker` `multi-picker` `stepper`
+- **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
 
 A `column` aligns what is in it, and also the lines of each `text` in it, to its `align`: `leading`
 (the default), `center` or `trailing`. The nearest `column`, `section`, `card` or `banner` counts, and all but the first are always leading.
@@ -813,7 +909,7 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | Header | Example |
 | --- | --- |
 | `Accept` | `application/vnd.hyper+xml` |
-| `Hyper-Request` | `app`, `screen` or `fragment` |
+| `Hyper-Request` | `app`, `screen`, `fragment` or `upload` |
 | `Hyper-Platform` | `ios`, `android` or `web`: the system, whichever client runs on it |
 | `Hyper-Client` | `ios; version="2.1.0"; build="45"; push`: the system again, the app's own version, and whether it can have notifications |
 | `Hyper-Time-Zone` | `Europe/Paris` |
@@ -893,7 +989,8 @@ A token only says where to send. Never take it as proof of who someone is. An ap
 ## Security
 
 - Requests go only to the app's own origin. Any other URL opens only with
-  `open="browser"`, and only with a scheme that [the app allows](#leaving-the-app). Images may come from anywhere.
+  `open="browser"`, and only with a scheme that [the app allows](#leaving-the-app). Images may come from
+  anywhere, and files may go where an `<upload>` says.
 - Any app or page can make a link, so a link from outside opens only if its scheme, host and port are the
   server's own, and it has no user name in it. What it opens is a `get`, which must never change anything.
 - Cookies are kept in the app's private storage, not in the system's keychain. A token is never
@@ -932,5 +1029,5 @@ can see the picture until then, so keep it out of logs, and answer with `Cache-C
 - Every action costs a round trip.
 - After reopening, lists start at their top. Only the Compose client also tries to keep the
   scroll position.
-- Not designed yet: animation hints, updates that the server sends to an open screen, uploads
+- Not designed yet: animation hints, updates that the server sends to an open screen
   and changes made offline.

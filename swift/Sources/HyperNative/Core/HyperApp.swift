@@ -66,16 +66,22 @@ public final class HyperApp {
   @ObservationIgnored private let log = Logger(subsystem: "HyperNative", category: "protocol")
 
   /// `inputs` maps each input's tag to the value it has when the server gave none.
+  let uploader: Uploader
+  /// What the server calls the files that were uploaded, until their form is saved.
+  @ObservationIgnored var references: [URL: String] = [:]
+
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
     catalogs: [String], device: @escaping @MainActor () -> Device = { Device() },
     token: BearerToken? = nil, push: PushToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
-    schemes: Set<String> = [], openExternally: @escaping @MainActor (URL) async -> Bool,
+    uploader: @escaping Uploader = uploadFile, schemes: Set<String> = [],
+    openExternally: @escaping @MainActor (URL) async -> Bool,
     share: @escaping @MainActor (String) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
     signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed }
   ) {
     self.cache = cache
     self.patience = patience
+    self.uploader = uploader
     self.token = token
     self.push = push
     self.device = device
@@ -274,12 +280,19 @@ public final class HyperApp {
       log.error("Not a link to this server: \(text, privacy: .public)")
       return false
     }
-    link = (url, false)
     // If there is nothing yet, it opens with the shell.
-    if baseLayers.isEmpty { return true }
-    follow(url)
-    // Also if it was there already, since something may have happened to it.
-    if link != nil, let screen = visibleScreen { await load(screen) }
+    if baseLayers.isEmpty {
+      link = (url, false)
+      return true
+    }
+    let place = place(of: url)
+    let closing = place?.isRoot == true ? place?.layer.stack.flatMap(\.screens).dropFirst() ?? [] : []
+    await askToLeave(Array(closing)) {
+      self.link = (url, false)
+      self.follow(url)
+      // Also if it was there already, since something may have happened to it.
+      if self.link != nil { self.visibleScreen?.isStale = true }
+    }.value
     return true
   }
 
@@ -298,20 +311,12 @@ public final class HyperApp {
 
   /// Shows the screen at an address: in the tab that starts there, or on top of the closest one.
   private func follow(_ url: URL) {
-    if url.hasSameScreen(as: home) {
+    guard let (tab, layer, isRoot) = place(of: url) else {
       link = nil
       return
     }
-    func closeness(_ tab: AppTab) -> Int {
-      if tab.url.hasSameScreen(as: url) { return .max }
-      let folder = tab.url.path().hasSuffix("/") ? tab.url.path() : tab.url.path() + "/"
-      return url.path().hasPrefix(folder) ? folder.count : 0
-    }
-    var tab = tabs.first { $0.id == selectedTab }
-    for each in tabs where closeness(each) > tab.map(closeness) ?? 0 { tab = each }
-    guard let layer = single ?? tab?.layer else { return }
     if let tab { selectedTab = tab.id }
-    if (tab?.url ?? layer.root.url).hasSameScreen(as: url) {
+    if isRoot {
       layer.path = []
       layer.presented = nil
     } else if !layer.top.visibleScreen.url.hasSameScreen(as: url) {
@@ -319,6 +324,20 @@ public final class HyperApp {
       screen.isLinked = true
       layer.top.path.append(screen)
     }
+  }
+
+  /// Where a link opens, and whether that is the first screen there. Nil for the app itself.
+  private func place(of url: URL) -> (tab: AppTab?, layer: Layer, isRoot: Bool)? {
+    if url.hasSameScreen(as: home) { return nil }
+    func closeness(_ tab: AppTab) -> Int {
+      if tab.url.hasSameScreen(as: url) { return .max }
+      let folder = tab.url.path().hasSuffix("/") ? tab.url.path() : tab.url.path() + "/"
+      return url.path().hasPrefix(folder) ? folder.count : 0
+    }
+    var tab = tabs.first { $0.id == selectedTab }
+    for each in tabs where closeness(each) > tab.map(closeness) ?? 0 { tab = each }
+    guard let layer = single ?? tab?.layer else { return nil }
+    return (tab, layer, (tab?.url ?? layer.root.url).hasSameScreen(as: url))
   }
 
   /// Moves a screen that was opened by its address to the tab that the server says it belongs to.
@@ -380,6 +399,10 @@ public final class HyperApp {
     return error is Outage
   }
 
+  private func savesItself(_ input: Element) -> Bool {
+    (input.request?.method ?? "GET") != "GET" && input["include"] != "form"
+  }
+
   // MARK: Saving
 
   private func readSaved() -> SavedApp? { saved.flatMap { try? JSONDecoder().decode(SavedApp.self, from: $0) } }
@@ -399,9 +422,9 @@ public final class HyperApp {
     guard let content = screen.content else { return screen.restoredInput }
     var input: [String: String] = [:]
     for (element, _, key) in fields(in: content) {
-      let isSent = element.request.map { $0.0 != "GET" } ?? false
+      let isSent = savesItself(element)
       let value = value(of: element, on: screen)
-      if !isSent, element["kind"] != "password", value != screen.loadedInput[key] { input[key] = value }
+      if !isSent, element["kind"] != "password", !["hidden", "file-field"].contains(element.tag), value != screen.loadedInput[key] { input[key] = value }
     }
     return input
   }
@@ -582,24 +605,29 @@ public final class HyperApp {
   ) {
     if isLoad, screen.isLinked, screen.content == nil, let tab = root["tab"] { move(screen, to: tab) }
     var drafts: [Int: String] = [:]
+    var files: [String: PickedFile] = [:]
     if isLoad, let old = screen.content {
       let typed = fields(in: old).compactMap { field -> (String, String)? in
         // An input that saves itself has nothing to keep once the server has answered.
-        let isSaved = (field.element.request?.method ?? "GET") != "GET" && changes[field.element.uid] == nil
+        let isSaved = savesItself(field.element) && changes[field.element.uid] == nil
         return isSaved ? nil : screen.drafts[field.element.uid].map { (field.key, $0) }
       }
       let byKey = Dictionary(typed, uniquingKeysWith: { first, _ in first })
       for field in fields(in: root) { drafts[field.element.uid] = byKey[field.key] }
+      files = self.files(on: screen).filter { byKey[$0.key] != nil }
     }
     if screen.content == nil {
       for field in fields(in: root) { drafts[field.element.uid] = screen.restoredInput[field.key] }
+      screen.edited = Set(screen.restoredInput.keys)
       screen.restoredInput = [:]
     }
     screen.drafts = drafts
     screen.content = root
+    keep(files, on: screen)
     screen.isUntouched = true
     screen.phase = .loaded
     if isLoad {
+      screen.savedInput = [:]
       screen.loadedInput = Dictionary(
         fields(in: root).map { ($0.key, initialValue(of: $0.element)) }, uniquingKeysWith: { _, last in last })
     }
@@ -620,22 +648,55 @@ public final class HyperApp {
   /// Stores what the user entered, and runs the input's control if it has one.
   func enter(_ value: String, into element: Element, on screen: Screen, delay: Duration = .zero) {
     guard screen.drafts[element.uid] != value else { return }
+    if let key = key(of: element, on: screen) { screen.edited.insert(key) }
     screen.drafts[element.uid] = value
-    guard element.request != nil, element.trigger == nil || element.trigger == .change else { return }
+    if element.request != nil, element.trigger == nil || element.trigger == .change {
+      schedule(element, on: screen, delay: delay)
+    }
+    if let form = form("", around: element, in: screen), form.request != nil, form.trigger == .change {
+      schedule(form, on: screen, delay: delay)
+    }
+  }
+
+  /// Runs an input's or a form's control after a change, unless another one follows within `delay`.
+  private func schedule(_ element: Element, on screen: Screen, delay: Duration) {
+    let key = key(of: element, on: screen)
     changes[element.uid]?.cancel()
     changes[element.uid] = Task {
       try? await Task.sleep(for: delay)
       guard !Task.isCancelled else { return }
-      await perform(element, on: screen, replacesEarlier: true)
+      // The new one may have been changed too, and then has a task of its own.
+      if let current = current(element, key: key, on: screen), current.uid == element.uid || changes[current.uid] == nil {
+        await perform(current, on: screen, replacesEarlier: true)
+      }
       if !Task.isCancelled { changes[element.uid] = nil }
     }
+  }
+
+  private func key(of element: Element, on screen: Screen) -> String? {
+    if element.tag == "form" { return element.id ?? "form" }
+    return screen.content.flatMap { fields(in: $0).first { $0.element.uid == element.uid }?.key }
+  }
+
+  /// What stands for an element now, if it sends a form that an answer has replaced meanwhile.
+  private func current(_ element: Element, key: String?, on screen: Screen) -> Element? {
+    let isForm = element.tag == "form"
+    guard isForm || element["include"] == "form" else { return element }
+    guard let content = screen.content else { return nil }
+    if let same = content.first(where: { $0.uid == element.uid }) { return same }
+    if isForm { return content.first { $0.tag == "form" && ($0.id ?? "form") == key } }
+    return fields(in: content).first { $0.key == key }?.element
   }
 
   /// Stores a suggestion that the user chose. That is no reason to ask for more of them.
   func fillIn(_ value: String, into element: Element, on screen: Screen) {
     guard element.fetchesSuggestions else { return enter(value, into: element, on: screen) }
     changes.removeValue(forKey: element.uid)?.cancel()
+    if let key = key(of: element, on: screen) { screen.edited.insert(key) }
     screen.drafts[element.uid] = value
+    if let form = form("", around: element, in: screen), form.request != nil, form.trigger == .change {
+      schedule(form, on: screen, delay: .zero)
+    }
   }
 
   func appear(_ element: Element, on screen: Screen) async {
@@ -660,24 +721,76 @@ public final class HyperApp {
   /// For native gestures: swiping back, or tapping the back button.
   @discardableResult
   func setPath(_ path: [Screen], of layer: Layer) -> Task<Void, Never> {
-    layer.path = path
-    return Task { await settle() }
+    let closing = layer.path.filter { !path.contains($0) }
+    if guardQuestion(closing: closing) != nil { layer.refusals += 1 }
+    return askToLeave(closing) { layer.path = path }
+  }
+
+  /// Goes back from a screen on top of a stack.
+  func pop(_ screen: Screen) {
+    guard let layer = layer(of: screen), let index = layer.path.firstIndex(of: screen) else { return }
+    setPath(Array(layer.path[..<index]), of: layer)
   }
 
   /// For native gestures: swiping a sheet down.
   @discardableResult
   func dismiss(over layer: Layer) -> Task<Void, Never> {
-    layer.presented = nil
+    askToLeave(layer.presented?.stack.flatMap(\.screens) ?? []) { layer.presented = nil }
+  }
+
+  // MARK: Unsaved changes
+
+  /// The question of a form with changes that would be lost with these screens.
+  func guardQuestion(closing screens: [Screen]) -> String? {
+    for screen in screens.reversed() {
+      let form = screen.content?.first { each in
+        each.tag == "form" && each["guard"]?.isEmpty == false && fields(in: each).contains { element, _, key in
+          screen.edited.contains(key) && !savesItself(element)
+            && value(of: element, on: screen) != screen.savedInput[key] ?? screen.loadedInput[key] ?? initialValue(of: element)
+        }
+      }
+      if let form { return form["guard"] }
+    }
+    return nil
+  }
+
+  /// Closes screens for the user, who is asked first if that loses anything.
+  @discardableResult
+  private func askToLeave(_ closing: [Screen], go: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+    if let question = guardQuestion(closing: closing), let screen = visibleScreen,
+      var button = try? Element.parse(Data("<button label=\"Discard\" role=\"destructive\"/>".utf8))
+    {
+      button.attributes["confirm"] = question
+      screen.leaving = (button.uid, go)
+      screen.confirming = button
+      return Task {}
+    }
+    go()
     return Task { await settle() }
+  }
+
+  /// A form that was sent has nothing left to lose, except what the user changed since.
+  private func markSaved(_ form: Element, sent: [String: String], on screen: Screen) {
+    for (element, _, key) in fields(in: form) {
+      let value = value(of: element, on: screen)
+      guard value == sent[key] else { continue }
+      screen.edited.remove(key)
+      screen.savedInput[key] = value
+    }
   }
 
   // MARK: Running a control
 
   func perform(_ element: Element, on screen: Screen, replacesEarlier: Bool = false) async {
+    if let leaving = screen.leaving, leaving.uid == element.uid {
+      screen.leaving = nil
+      leaving.go()
+      return await settle()
+    }
     if let scope = element.close {
-      close(scope, from: screen)
-      await settle()
-      return
+      // Someone who has just answered its own question is not asked another.
+      let closing = element.question == nil ? closed(by: scope, from: screen) : []
+      return await askToLeave(closing) { self.close(scope, from: screen) }.value
     }
     if let text = element.share { return share(text) }
     if let text = element.copy {
@@ -687,12 +800,19 @@ public final class HyperApp {
     if element.asksForPush { return await askForPush(from: element, on: screen) }
 
     var control = element
+    /// What has the values.
+    var source = element
     if let id = element["submit"] {
       guard let form = form(id, around: element, in: screen) else {
         log.error("No form to submit: \(id, privacy: .public)")
         return
       }
-      control = form
+      // Sending a form makes the request for its last change pointless.
+      changes.removeValue(forKey: form.uid)?.cancel()
+      source = form
+      if element.request == nil { control = form }
+    } else if element["include"] == "form" {
+      source = form("", around: element, in: screen) ?? element
     }
     guard let (method, address) = control.request else { return }
 
@@ -705,11 +825,11 @@ public final class HyperApp {
       return
     }
 
-    let values = submitted(by: control, on: screen)
-    var body: String?
-    if method != "GET" {
-      body = FormEncoding.encode(values)
-    } else if !values.isEmpty {
+    let values = submitted(by: source, on: screen)
+    // While a form is filled in, the names of its files are enough.
+    let withFiles = method == "GET" || (replacesEarlier && source.tag == "form")
+      ? [] : fields(in: source).map(\.element).filter { $0.tag == "file-field" }
+    if method == "GET", !values.isEmpty {
       url = url.adding(query: FormEncoding.encode(values))
     }
 
@@ -722,15 +842,43 @@ public final class HyperApp {
 
     if !replacesEarlier, screen.busy.contains(element.uid) { return }
     screen.busy.insert(element.uid)
-    defer { screen.busy.remove(element.uid) }
+    defer {
+      screen.busy.remove(element.uid)
+      for field in withFiles { screen.progress[field.uid] = nil }
+    }
     let start = changeCount
+    let sent = entered(on: screen)
     do {
+      var body = method == "GET" ? nil : RequestBody.form(values)
+      var files: [PickedFile] = []
+      if !withFiles.isEmpty {
+        var parts = parts(of: source, on: screen)
+        files = parts.compactMap(\.file)
+        if parts.contains(where: { $0.upload != nil }) {
+          if let (data, response) = try await upload(&parts, for: element, on: screen) {
+            try Task.checkCancellation()
+            return try await apply(data, response, method: method, sentAt: start, from: control, on: screen, sent: nil)
+          }
+          try Task.checkCancellation()
+          // Closed while the files were on their way.
+          if layer(of: screen) == nil { return }
+        }
+        if withFiles.allSatisfy({ $0["upload"] != nil }) {
+          body = .form(parts.map { ($0.name, $0.text ?? "") })
+        } else {
+          body = try await .multipart(parts)
+          body?.onProgress = reporter(parts.filter { $0.text == nil }.map(\.uid), for: element, on: screen)
+        }
+      }
       let (data, response) = try await send(method, url, kind: "fragment", body: body)
       if method != "GET", response.statusCode < 400 {
         cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url)
       }
+      if response.statusCode < 400 { for file in files { references[file.url] = nil } }
+      if element["submit"] != nil, method != "GET", response.statusCode < 400 { markSaved(source, sent: sent, on: screen) }
       try Task.checkCancellation()
-      try await apply(data, response, method: method, sentAt: start, from: control, on: screen)
+      try await apply(
+        data, response, method: method, sentAt: start, from: control, on: screen, sent: replacesEarlier ? sent : nil)
       if response.value(forHTTPHeaderField: "Hyper-Ask") == "push", let screen = visibleScreen {
         await askForPush(from: try Element.parse(Data("<button/>".utf8)), on: screen)
       }
@@ -760,7 +908,7 @@ public final class HyperApp {
     let start = changeCount
     do {
       guard let (data, response) = try await register(mayAsk: true) else { return }
-      try await apply(data, response, method: "POST", sentAt: start, from: element, on: screen)
+      try await apply(data, response, method: "POST", sentAt: start, from: element, on: screen, sent: nil)
     } catch is CancellationError {
     } catch {
       screen.errorMessage = describe(error)
@@ -787,23 +935,26 @@ public final class HyperApp {
     // If not, it is sent again next time.
     defer { if !isDone, shell == shellVersion, url == pushURL { pushToken = old } }
     let known = (token ?? old).map { [(name: "token", value: $0)] } ?? []
-    let body = FormEncoding.encode(known + [(name: "permission", value: token == nil ? "denied" : "granted")])
+    let body = RequestBody.form(known + [(name: "permission", value: token == nil ? "denied" : "granted")])
     let (data, response) = try await send("POST", url, kind: "fragment", body: body)
     isDone = response.statusCode < 400
     if isDone { cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url) }
     return (data, response)
   }
 
+  /// `sent` is what the inputs held, if a change sent the request.
   private func apply(
     _ data: Data, _ response: HTTPURLResponse, method: String, sentAt start: Int, from control: Element,
-    on screen: Screen
+    on screen: Screen, sent: [String: String]?
   ) async throws {
     var updates: [Element] = []
     var content: [Element] = []
     var newScreen: Element?
     let message = Message(header: response.value(forHTTPHeaderField: "Nav-Message"))
     var isNothing = false
+    let files = response.statusCode < 400 && sent == nil ? [:] : files(on: screen)
 
+    if response.statusCode == 413, !response.isMarkup { throw TooLarge() }
     if data.isEmpty {
       guard response.statusCode < 400 || response.navigates else { throw URLError(.badServerResponse) }
     } else {
@@ -823,6 +974,8 @@ public final class HyperApp {
       default: content = [root]
       }
     }
+
+    let typed = sent.map { self.typed(since: $0, on: screen) }
 
     // 1. The control's own target, then out-of-band updates.
     let style = control["swap"].flatMap(SwapStyle.init) ?? .outer
@@ -857,6 +1010,9 @@ public final class HyperApp {
         show(newScreen, on: screen, from: Screen.Origin(groups: response.quotedList("Cache-Groups"), madeAt: cache.now()), asOf: start, isLoad: false)
       }
     }
+
+    if let typed { keep(typed, on: screen) }
+    keep(files, on: screen)
 
     // 3. The message, and navigation: close, tab, open.
     say(message)
@@ -934,7 +1090,7 @@ public final class HyperApp {
       let (data, response) = try await send("GET", url, kind: "fragment")
       if response.statusCode < 400 { cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url) }
       // A GET only because the way back is one. It changes things like a form.
-      try await apply(data, response, method: "POST", sentAt: start, from: Element(tag: "sign-in", attributes: [:], children: [], text: "", uid: 0), on: screen)
+      try await apply(data, response, method: "POST", sentAt: start, from: Element(tag: "sign-in", attributes: [:], children: [], text: "", uid: 0), on: screen, sent: nil)
     } catch {
       // Nobody waits for the answer to that.
       if case .cancelled = result { return }
@@ -979,6 +1135,18 @@ public final class HyperApp {
     return destination
   }
 
+  /// The screens that `close` would close.
+  private func closed(by scope: CloseScope, from screen: Screen) -> [Screen] {
+    guard let layer = layer(of: screen) else { return [] }
+    if scope == .root {
+      let base = baseLayers.first { $0.stack.contains { $0 === layer } }
+      return Array((base?.stack ?? []).flatMap(\.screens).dropFirst())
+    }
+    let all = layer.stack.flatMap(\.screens)
+    if scope == .screen, let index = layer.path.firstIndex(of: screen) { return Array(all[(index + 1)...]) }
+    return layer.parent == nil ? [] : all
+  }
+
   private func close(_ scope: CloseScope, from screen: Screen) {
     guard let layer = layer(of: screen) else { return }
     switch scope {
@@ -1013,12 +1181,12 @@ public final class HyperApp {
     screen.drafts[element.uid] ?? initialValue(of: element)
   }
 
-  private func initialValue(of element: Element) -> String {
+  func initialValue(of element: Element) -> String {
     element["value"] ?? inputs[element.tag]?(element) ?? ""
   }
 
   /// Every input, with a key that is the same after the server sends the form again.
-  private func fields(in root: Element, form: String = "") -> [(element: Element, name: String, key: String)] {
+  func fields(in root: Element, form: String = "") -> [(element: Element, name: String, key: String)] {
     var found: [(element: Element, name: String, key: String)] = []
     if inputs[root.tag] != nil, let name = root["name"] {
       found.append((root, name, "\(form)/\(name)"))
@@ -1030,6 +1198,37 @@ public final class HyperApp {
       found += fields(in: child, form: form)
     }
     return found
+  }
+
+  private func entered(on screen: Screen) -> [String: String] {
+    let inputs = screen.content.map { fields(in: $0) } ?? []
+    return Dictionary(inputs.map { ($0.key, value(of: $0.element, on: screen)) }, uniquingKeysWith: { _, last in last })
+  }
+
+  /// Input that an answer must not replace.
+  private struct Typed {
+    /// The inputs from before the answer.
+    var uids: Set<Int> = []
+    var values: [String: (value: String, isNewer: Bool)] = [:]
+  }
+
+  /// What is newer than the request, and passwords, which no answer repeats.
+  private func typed(since sent: [String: String], on screen: Screen) -> Typed {
+    var typed = Typed()
+    for (element, _, key) in screen.content.map({ fields(in: $0) }) ?? [] {
+      typed.uids.insert(element.uid)
+      let value = value(of: element, on: screen)
+      let isNewer = value != sent[key]
+      if isNewer || element["kind"] == "password" { typed.values[key] = (value, isNewer) }
+    }
+    return typed
+  }
+
+  private func keep(_ typed: Typed, on screen: Screen) {
+    for (element, _, key) in screen.content.map({ fields(in: $0) }) ?? [] {
+      guard let (value, isNewer) = typed.values[key], !typed.uids.contains(element.uid), element.tag != "hidden" else { continue }
+      if isNewer || element["value"] == nil { screen.drafts[element.uid] = value }
+    }
   }
 
   private func submitted(by control: Element, on screen: Screen) -> [(name: String, value: String)] {
@@ -1056,15 +1255,15 @@ public final class HyperApp {
   // MARK: Requests
 
   /// Nil for anything outside the app's own origin.
-  private func resolve(_ address: String, from base: URL) -> URL? {
+  func resolve(_ address: String, from base: URL) -> URL? {
     guard let url = URL(string: address, relativeTo: base)?.absoluteURL,
       url.scheme == home.scheme, url.host() == home.host(), url.port == home.port
     else { return nil }
     return url
   }
 
-  private func send(
-    _ method: String, _ url: URL, kind: String, body: String? = nil, etag: String? = nil
+  func send(
+    _ method: String, _ url: URL, kind: String, body: RequestBody? = nil, etag: String? = nil
   ) async throws -> (Data, HTTPURLResponse) {
     var request = URLRequest(url: url)
     request.httpMethod = method
@@ -1074,8 +1273,8 @@ public final class HyperApp {
     request.setValue(catalogs, forHTTPHeaderField: "Hyper-Catalogs")
     for (name, value) in device().headers(platform: "ios", canPush: push != nil) { request.setValue(value, forHTTPHeaderField: name) }
     if let body {
-      request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-      request.httpBody = Data(body.utf8)
+      request.setValue(body.type, forHTTPHeaderField: "Content-Type")
+      request.httpBody = body.data
     }
     if method != "GET", let pushToken, pushToken.allSatisfy({ $0 > " " && $0 < "\u{7F}" && $0.isASCII }) {
       request.setValue(pushToken, forHTTPHeaderField: "Hyper-Push-Token")
@@ -1091,11 +1290,11 @@ public final class HyperApp {
     if token == nil, cache.hasToken { cache.clear() }
     sentToken = token != nil
     request.setValue(token.map { "Bearer \($0)" }, forHTTPHeaderField: "Authorization")
-    var (data, response) = try await transport.send(request)
+    var (data, response) = try await transport.send(request, onProgress: body?.onProgress)
     if response.statusCode == 401, let new = await newToken(), new != token {
       sentToken = true
       request.setValue("Bearer \(new)", forHTTPHeaderField: "Authorization")
-      (data, response) = try await transport.send(request)
+      (data, response) = try await transport.send(request, onProgress: body?.onProgress)
     }
     // A redirect may have led away from the app's own server.
     if let final = response.url, resolve(final.absoluteString, from: home) == nil {
@@ -1115,8 +1314,8 @@ public final class HyperApp {
   }
 
   /// Markup is used whatever its status. Other bodies, such as a proxy's error page, are not.
-  private func document(_ data: Data, _ response: HTTPURLResponse) throws -> Element {
-    guard response.mimeType == "application/vnd.hyper+xml" else {
+  func document(_ data: Data, _ response: HTTPURLResponse) throws -> Element {
+    guard response.isMarkup else {
       // A page that isn't from this server, such as a hotel's sign-in page.
       if response.statusCode < 400 { throw Outage() }
       throw URLError(.badServerResponse)
@@ -1126,6 +1325,8 @@ public final class HyperApp {
 
   private func describe(_ error: any Error) -> String {
     if let cause = (error as? Outage)?.cause { return describe(cause) }
+    if error is UploadError { return "The file could not be uploaded. Please try again." }
+    if error is TooLarge { return "That is too large to send." }
     if let error = error as? Element.ParseError {
       log.error("\(error.message, privacy: .public)")
       #if DEBUG
@@ -1149,6 +1350,10 @@ extension Element {
     copy.children = []
     return copy
   }
+}
+
+extension HTTPURLResponse {
+  fileprivate var isMarkup: Bool { mimeType == "application/vnd.hyper+xml" }
 }
 
 extension URL {

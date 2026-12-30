@@ -3,6 +3,16 @@ import Foundation
 /// How requests reach the server. Tests replace it.
 public protocol Transport: Sendable {
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+  /// The same, and tells how much of the body has been sent, from 0 to 1. Nil when there are no files.
+  func send(_ request: URLRequest, onProgress: (@Sendable (Double) -> Void)?) async throws -> (Data, HTTPURLResponse)
+}
+
+extension Transport {
+  public func send(
+    _ request: URLRequest, onProgress: (@Sendable (Double) -> Void)?
+  ) async throws -> (Data, HTTPURLResponse) {
+    try await send(request)
+  }
 }
 
 /// Sends real requests, and keeps cookies in a `CookieJar`.
@@ -22,9 +32,15 @@ public struct HTTPTransport: Transport {
   }
 
   public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    try await send(request, onProgress: nil)
+  }
+
+  public func send(
+    _ request: URLRequest, onProgress: (@Sendable (Double) -> Void)?
+  ) async throws -> (Data, HTTPURLResponse) {
     var first = request
     first.setValue(request.url.flatMap(cookies.header), forHTTPHeaderField: "Cookie")
-    let (data, response) = try await session.data(for: first, delegate: Redirects(request, cookies))
+    let (data, response) = try await session.data(for: first, delegate: Redirects(request, cookies, onProgress))
     guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     cookies.store(response)
     // One that was refused.
@@ -38,11 +54,20 @@ private final class Redirects: NSObject, URLSessionTaskDelegate {
   private let origin: URL?
   private let authorization: String?
   private let cookies: CookieJar
+  private let onProgress: (@Sendable (Double) -> Void)?
 
-  init(_ request: URLRequest, _ cookies: CookieJar) {
+  init(_ request: URLRequest, _ cookies: CookieJar, _ onProgress: (@Sendable (Double) -> Void)?) {
     self.cookies = cookies
+    self.onProgress = onProgress
     origin = request.url
     authorization = request.value(forHTTPHeaderField: "Authorization")
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+    totalBytesExpectedToSend total: Int64
+  ) {
+    if total > 0 { onProgress?(Double(totalBytesSent) / Double(total)) }
   }
 
   func urlSession(

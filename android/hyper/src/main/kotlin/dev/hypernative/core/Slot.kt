@@ -1,7 +1,7 @@
 package dev.hypernative.core
 
 /** Tags that are part of their parent rather than something to draw. */
-internal val parts = setOf("fallback", "option", "swipe-actions", "toolbar", "search")
+internal val parts = setOf("fallback", "option", "swipe-actions", "toolbar", "search", "hidden")
 
 /**
  * What to draw, in order, with a key that keeps each one's identity across swaps. A slot gives way to

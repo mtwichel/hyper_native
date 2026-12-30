@@ -18,7 +18,16 @@
         .modifier(MessageOverlay(screen: screen))
         .navigationTitle(screen.title)
         .navigationBarTitleDisplayMode(titleDisplay)
-        .toolbar { toolbar }
+        // The native one, and the swipe, would go back without asking.
+        .navigationBarBackButtonHidden(asksToGoBack)
+        .toolbar {
+          if asksToGoBack {
+            ToolbarItem(placement: .topBarLeading) {
+              Button("Back", systemImage: "chevron.backward") { app.pop(screen) }
+            }
+          }
+          toolbar
+        }
         // The two would overlap, so bottom actions take the tab bar's place, as in Mail.
         .toolbarVisibility(items("bottom").isEmpty ? .automatic : .hidden, for: .tabBar)
         .modifier(Search(element: child("search"), screen: screen))
@@ -36,6 +45,8 @@
           Button("OK") {}
         }
     }
+
+    private var asksToGoBack: Bool { isPushed && app.guardQuestion(closing: [screen]) != nil }
 
     @ViewBuilder private var content: some View {
       if let content = screen.content {
