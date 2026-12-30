@@ -123,6 +123,8 @@ export namespace JSX {
     "swipe-actions": { edge?: "leading" | "trailing"; children?: Child };
 
     form: Control;
+    /** Sent with its form, and not shown. Users can still read and change it. */
+    hidden: { id?: string; name: string; value: string | number };
     "text-field": Field & { value?: string; placeholder?: string; kind?: "text" | "email" | "number" | "password" };
     toggle: Field & { value?: boolean };
     picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };

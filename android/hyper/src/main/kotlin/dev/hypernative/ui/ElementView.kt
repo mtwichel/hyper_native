@@ -21,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
 /** Tags that are part of their parent rather than something to draw. */
-private val parts = setOf("fallback", "option", "swipe-actions", "toolbar", "search")
+private val parts = setOf("fallback", "option", "swipe-actions", "toolbar", "search", "hidden")
 
 /** Ids keep a composable's identity, and so its state and animations, across swaps. */
 internal fun List<Element>.keyed(): List<Pair<String, Element>> {

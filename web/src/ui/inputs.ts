@@ -153,6 +153,7 @@ const search: Component = (node) => {
 export function registerInputs(registry: Registry) {
   registry
     .input("search", search)
+    .input("hidden", () => h("span"))
     .input("text-field", textField)
     .input("toggle", toggle, () => "false")
     .input("picker", picker, (picker) => picker.children.find((child) => child.tag === "option")?.get("value") ?? "")

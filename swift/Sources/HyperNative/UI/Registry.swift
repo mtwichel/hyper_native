@@ -11,7 +11,7 @@
 
     private(set) var catalogs: [String] = ["core/1"]
     private(set) var components: [String: Component] = [:]
-    private(set) var inputs: [String: @Sendable (Element) -> String] = ["search": { _ in "" }]
+    private(set) var inputs: [String: @Sendable (Element) -> String] = ["search": { _ in "" }, "hidden": { _ in "" }]
     private(set) var icons: [String: String] = coreIcons
 
     /// Starts with the core catalog. `catalog` names yours, such as `coffee/1`, so the

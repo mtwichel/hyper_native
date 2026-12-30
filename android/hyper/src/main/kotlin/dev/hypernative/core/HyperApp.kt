@@ -270,7 +270,7 @@ internal class HyperApp(
         val content = screen.content ?: return screen.restoredInput
         return fields(content).filter { field ->
             val isSent = (field.element.request ?: ("GET" to "")).first != "GET"
-            !isSent && field.element["kind"] != "password" && value(field.element, screen) != screen.loadedInput[field.key]
+            !isSent && field.element["kind"] != "password" && field.element.tag != "hidden" && value(field.element, screen) != screen.loadedInput[field.key]
         }.associate { it.key to value(it.element, screen) }
     }
 

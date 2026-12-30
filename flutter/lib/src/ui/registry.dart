@@ -18,7 +18,7 @@ class Registry {
 
   final List<String> catalogs;
   final Map<String, ({bool handlesTaps, ComponentBuilder build})> _components = {};
-  final Map<String, String Function(Element)> inputs = {'search': (_) => ''};
+  final Map<String, String Function(Element)> inputs = {'search': (_) => '', 'hidden': (_) => ''};
   final Map<String, IconData> _icons = {
     'add': Icons.add,
     'back': Icons.arrow_back,

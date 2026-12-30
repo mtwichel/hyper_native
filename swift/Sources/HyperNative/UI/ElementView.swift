@@ -13,7 +13,7 @@
 
   extension [Element] {
     /// Tags that are part of their parent rather than something to draw.
-    private static let parts: Set = ["fallback", "option", "swipe-actions", "toolbar", "search"]
+    private static let parts: Set = ["fallback", "option", "swipe-actions", "toolbar", "search", "hidden"]
 
     var keyed: [(key: String, element: Element)] {
       var seen: Set<String> = []

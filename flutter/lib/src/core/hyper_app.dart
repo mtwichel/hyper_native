@@ -519,7 +519,9 @@ class HyperApp extends ChangeNotifier {
     if (content == null) return screen.restoredInput;
     return {
       for (final field in _fields(content))
-        if ((field.element.request?.$1 ?? 'GET') == 'GET' && field.element['kind'] != 'password')
+        if ((field.element.request?.$1 ?? 'GET') == 'GET' &&
+            field.element['kind'] != 'password' &&
+            field.element.tag != 'hidden')
           if (value(field.element, screen) case final value when value != screen.loadedInput[field.key])
             field.key: value,
     };

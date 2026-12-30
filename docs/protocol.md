@@ -134,6 +134,10 @@ inside it, URL-encoded. `<button submit="customise"/>` submits a form from anywh
 screen, which is what a toolbar's Save button needs. `submit` with no value submits the
 form around it.
 
+`<hidden name="version" value="7"/>` is sent with the form too, but takes no space. An `<update>` can change its
+value. Hidden is not secret: users can read it, and change it before it is sent. Check it like anything
+else they send.
+
 An input with its own request, such as a toggle that saves at once, sends just its own name
 and value.
 
@@ -203,7 +207,7 @@ sees them.
   server no longer lists is dropped.
 - Input goes back to the field with the same form id and `name`.
 - A `kind="password"` field is never saved, and neither is an input that sends itself with
-  anything but `get`, since the server already has it.
+  anything but `get`, since the server already has it. A `<hidden>` value always comes from the server.
 - Closing the app on purpose, by swiping it away, clears what was saved.
 - A saved URL may lead to something that has gone. Answer with a `<screen>` that says so.
 
@@ -435,7 +439,7 @@ registered for it. The `core` catalog has these.
 - **Layout**: `column` `row` `list` `section` `spacer` `divider`
 - **Content**: `text` `icon` `image` `item` `badge` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
-- **Input**: `form` `text-field` `toggle` `picker` `stepper`
+- **Input**: `form` `hidden` `text-field` `toggle` `picker` `stepper`
 
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen

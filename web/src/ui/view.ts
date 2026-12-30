@@ -4,7 +4,7 @@ import { h, setAttribute } from "./dom.ts";
 import { Node, type Component, type Context, type Drawn } from "./registry.ts";
 
 /** Tags that are part of their parent rather than something to draw. */
-const parts = new Set(["fallback", "option", "swipe-actions", "toolbar", "search"]);
+const parts = new Set(["fallback", "option", "swipe-actions", "toolbar", "search", "hidden"]);
 
 interface FillOptions {
   areRows?: boolean;

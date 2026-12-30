@@ -272,7 +272,7 @@ public final class HyperApp {
     for (element, _, key) in fields(in: content) {
       let isSent = element.request.map { $0.0 != "GET" } ?? false
       let value = value(of: element, on: screen)
-      if !isSent, element["kind"] != "password", value != screen.loadedInput[key] { input[key] = value }
+      if !isSent, element["kind"] != "password", element.tag != "hidden", value != screen.loadedInput[key] { input[key] = value }
     }
     return input
   }

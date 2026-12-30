@@ -300,7 +300,7 @@ export class HyperApp {
     if (!screen.content) return screen.restoredInput;
     const input: Record<string, string> = {};
     for (const { element, key } of this.fields(screen.content)) {
-      if ((element.request?.method ?? "GET") !== "GET" || element.get("kind") === "password") continue;
+      if ((element.request?.method ?? "GET") !== "GET" || element.get("kind") === "password" || element.tag === "hidden") continue;
       const value = this.value(element, screen);
       if (value !== screen.loadedInput[key]) input[key] = value;
     }

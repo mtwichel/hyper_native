@@ -9,7 +9,7 @@ import '../core/navigation.dart';
 import 'registry.dart';
 
 /// Tags that are part of their parent rather than something to draw.
-const _parts = {'fallback', 'option', 'swipe-actions', 'toolbar', 'search'};
+const _parts = {'fallback', 'option', 'swipe-actions', 'toolbar', 'search', 'hidden'};
 
 /// Ids keep a widget's state, and so its animations, across swaps.
 List<(String, Element)> keyed(List<Element> elements) {

@@ -58,6 +58,7 @@ itself when it changes.
 | Tag | Attributes |
 | --- | --- |
 | `form` * | Holds inputs, usually in a `list` |
+| `hidden` | `id`, `name`, `value`. Sent with its form, and takes no space. Users can read and change it, so check it on the server. |
 | `text-field` * | `placeholder`, `kind` (`text`, `email`, `number`, `password`) |
 | `toggle` * | |
 | `picker` * | `style` (`menu`, `segmented`, `inline`). Holds `option`s with a `value` and `label`. |
