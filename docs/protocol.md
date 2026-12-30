@@ -452,6 +452,22 @@ registered for it. The `core` catalog has these.
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `text-field` `toggle` `picker` `stepper`
 
+An `item` draws its `title`, `subtitle`, `detail` and `icon`, and what is in its two slots: `<leading>`, in
+front, and `<trailing>`, at the end. Any element can be in them, also a registered one, and
+[a control there](#controls-inside-controls) gets its own taps.
+
+```xml
+<item title="Zoe" subtitle="Wants to follow you" get="/people/zoe">
+  <leading><image src="/zoe.jpg"/></leading>
+  <trailing><button label="Accept" post="/requests/zoe"/></trailing>
+</item>
+```
+
+A slot takes only the room it needs. An `image` in one is 40 wide, and the label of a `toggle`, `picker` or
+`stepper` is only read aloud, since the row says what it is for. Titles line up with those of rows with an
+`icon` as long as `<leading>` is no wider than one. Other children of an `item` are ignored, with a warning
+in the log of a debug build. A client from before the slots ignores these too.
+
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web
 client, which has them at the end of the row when there is a mouse. In the other two, a full swipe runs the first one for that edge, and the rest are only in the screen
 reader's menu. If an action

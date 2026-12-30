@@ -10,14 +10,14 @@ import 'nested.dart';
 import 'registry.dart';
 
 /// Tags that are part of their parent rather than something to draw.
-const _parts = {'fallback', 'option', 'swipe-actions', 'toolbar', 'search'};
+const parts = {'fallback', 'option', 'swipe-actions', 'toolbar', 'search'};
 
 /// Ids keep a widget's state, and so its animations, across swaps.
 List<(String, Element)> keyed(List<Element> elements) {
   final seen = <String>{};
   return [
     for (final (index, element) in elements.indexed)
-      if (!_parts.contains(element.tag))
+      if (!parts.contains(element.tag))
         if (element.id case final id? when seen.add(id))
           ('#$id', element)
         else

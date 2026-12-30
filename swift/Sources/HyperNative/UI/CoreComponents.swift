@@ -6,7 +6,7 @@
       // Layout
       component("column") { node in
         VStack(alignment: node.horizontalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
-          .frame(maxWidth: .infinity, alignment: Alignment(horizontal: node.horizontalAlignment, vertical: .center))
+          .modifier(FullWidth(alignment: node.horizontalAlignment))
           .padding(node.double("padding") ?? 0)
       }
       component("row") { node in
@@ -155,6 +155,15 @@
     }
   }
 
+  private struct FullWidth: ViewModifier {
+    let alignment: HorizontalAlignment
+    @Environment(\.isCompact) private var isCompact
+
+    func body(content: Content) -> some View {
+      content.frame(maxWidth: isCompact ? nil : .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+    }
+  }
+
   // Sections and rows are given to List directly, which cannot see through type-erased views.
   private struct ListView: View {
     let node: Node
@@ -210,8 +219,25 @@
       return element.request?.method == "GET" && element["target"] == nil
     }
 
+    private func edge(_ tag: String) -> [Element] {
+      node.element.children.filter { $0.tag == tag }.flatMap(\.children)
+    }
+
     var body: some View {
-      HStack(spacing: 12) {
+      let _ = node.element.warnAboutIgnoredChildren()
+      if node.holdsControl {
+        // With something to do, the whole row is a button of this name already.
+        row(isTextHidden: node.element.isTappable).accessibilityElement(children: .contain)
+      } else {
+        row(isTextHidden: false).accessibilityElement(children: .combine)
+      }
+    }
+
+    private func row(isTextHidden: Bool) -> some View {
+      let leading = edge("leading")
+      let trailing = edge("trailing")
+      return HStack(spacing: 12) {
+        if !leading.isEmpty { ItemEdge(elements: leading, node: node).frame(minWidth: 24) }
         if let symbol = node.symbol("icon") {
           Image(systemName: symbol)
             .foregroundStyle(Color.accentColor)
@@ -224,10 +250,15 @@
             Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
           }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityHidden(isTextHidden)
+        // Not under text in the leading slot.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         Spacer(minLength: 8)
         if let detail = node.string("detail") {
-          Text(detail).foregroundStyle(.secondary).monospacedDigit()
+          Text(detail).foregroundStyle(.secondary).monospacedDigit().accessibilityHidden(isTextHidden)
         }
+        if !trailing.isEmpty { ItemEdge(elements: trailing, node: node) }
         if node.isBusy {
           ProgressView()
         } else if opensScreen {
@@ -237,7 +268,6 @@
             .accessibilityHidden(true)
         }
       }
-      .accessibilityElement(children: .combine)
     }
   }
 
@@ -246,6 +276,7 @@
     @Environment(\.isInToolbar) private var isInToolbar
     @Environment(\.isInSwipe) private var isInSwipe
     @Environment(\.isWholeRow) private var isWholeRow
+    @Environment(\.isCompact) private var isCompact
 
     private var isDestructive: Bool { node.string("role") == "destructive" }
 
@@ -263,7 +294,7 @@
     @ViewBuilder private var styled: some View {
       let button = button(role: isDestructive ? .destructive : nil)
       switch node.string("style") {
-      case "primary" where isInToolbar:
+      case "primary" where isInToolbar || isCompact:
         button.buttonStyle(.borderedProminent)
       case "primary":
         button.buttonStyle(.borderedProminent).controlSize(.large)
@@ -281,7 +312,7 @@
         if let symbol = node.symbol("icon") {
           Label(label, systemImage: symbol).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
             .contentShape(.rect)
-        } else if node.string("style") == "primary", !isInToolbar {
+        } else if node.string("style") == "primary", !isInToolbar, !isCompact {
           Text(label).frame(maxWidth: .infinity)
         } else {
           Text(label).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading).contentShape(.rect)

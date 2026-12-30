@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'element_view.dart';
+import 'item.dart';
 import 'registry.dart';
 
 extension ButtonState on Node {
@@ -107,7 +108,7 @@ class ButtonView extends StatelessWidget {
       'primary' => FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: isCompact(context) ? null : const Size.fromHeight(48),
           backgroundColor: node.isDestructive ? scheme.error : null,
           foregroundColor: node.isDestructive ? scheme.onError : null,
         ),

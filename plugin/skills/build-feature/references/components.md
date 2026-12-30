@@ -33,7 +33,8 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`), `weight` (`regular`, `semibold`, `bold`), `tone` |
 | `icon` * | `name`, `size` (`small`, `medium`, `large`), `tone` |
 | `image` * | `src`, `label` (read aloud), `ratio` (width divided by height) |
-| `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`. **Draws only these**: other children are ignored, except `swipe-actions`. For more, register the whole row as a component. |
+| `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`. Other children are ignored, except `leading`, `trailing` and `swipe-actions`. For more, register the whole row as a component. |
+| `leading`, `trailing` | In an `item`: any elements in front of it, or at its end, such as an avatar, a `badge` or a `button` with its own request |
 | `badge` * | Text inside, `tone` |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
 | `empty` * | `title`, `message`, `icon` |

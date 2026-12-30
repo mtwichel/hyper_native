@@ -24,8 +24,8 @@ interactive on the device such as a map or a slider, or an animation between sta
 - An **input** also has a `name`, and its value goes with the form it is in. Use one only for
   what the user fills in and then sends. If the server owns the value, as with a tick in a
   checklist, use a component with `put` and `delete` and `target="this"`.
-- `item` ignores other children, so a list row with something extra is one component: the whole
-  row, not only the ring or chart in it.
+- An `item` takes any component in its `<leading>` or `<trailing>`, such as a ring or an avatar. A row with
+  another layout is one component: the whole row, not only the chart in it.
 
 ## 2. Server types
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import 'buttons.dart';
 import 'element_view.dart';
 import 'inputs.dart';
+import 'item.dart';
 import 'list_view.dart';
 import 'registry.dart';
 
@@ -16,7 +17,7 @@ void registerCore(Registry registry) {
       (context, node) => Padding(
         padding: EdgeInsets.all(node.number('padding') ?? 0),
         child: SizedBox(
-          width: double.infinity,
+          width: isCompact(context) ? null : double.infinity,
           child: Column(
             spacing: node.number('spacing') ?? 8,
             crossAxisAlignment: switch (node.string('align')) {
@@ -77,7 +78,7 @@ void registerCore(Registry registry) {
       ),
     )
     ..component('image', (context, node) => _RemoteImage(node))
-    ..component('item', (context, node) => _Item(node))
+    ..component('item', (context, node) => ItemComponent(node))
     ..component('badge', (context, node) {
       final color = _tone(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;
       return DecoratedBox(
@@ -165,48 +166,6 @@ class _Text extends StatelessWidget {
             'bold' => FontWeight.bold,
             _ => null,
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _Item extends StatelessWidget {
-  const _Item(this.node);
-  final Node node;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
-    final muted = textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant);
-    return MergeSemantics(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: rowPadding,
-          child: Row(
-            spacing: 16,
-            children: [
-              if (node.icon('icon') case final icon?) Icon(icon, color: colorScheme.primary),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(node.string('title') ?? '', style: textTheme.bodyLarge),
-                    if (node.string('subtitle') case final subtitle?) Text(subtitle, style: muted),
-                  ],
-                ),
-              ),
-              if (node.isBusy)
-                const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                )
-              else if (node.string('detail') case final detail?)
-                Text(detail, style: textTheme.bodyLarge?.copyWith(color: colorScheme.onSurfaceVariant)),
-            ],
-          ),
         ),
       ),
     );

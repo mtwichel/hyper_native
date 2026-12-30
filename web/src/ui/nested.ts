@@ -12,8 +12,11 @@ export function holdsControl(element: HyperElement, registry: Registry): boolean
 }
 
 /** What a screen reader calls a control that lies behind what it shows. */
-export const nameOf = (element: HyperElement, shown: Element) =>
-  element.get("title") ?? element.get("label") ?? (textOf(shown) || undefined);
+export function nameOf(element: HyperElement, shown: Element) {
+  const title = element.get("title") ?? element.get("label");
+  if (title === undefined) return textOf(shown) || undefined;
+  return [title, element.get("subtitle"), element.get("detail")].filter(Boolean).join(", ");
+}
 
 /** All text but that of the controls inside. */
 function textOf(element: Element): string {

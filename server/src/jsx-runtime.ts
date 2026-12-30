@@ -105,6 +105,9 @@ export namespace JSX {
     icon: Control & { name: string; size?: "small" | "medium" | "large"; tone?: Tone };
     image: Control & { src: string; label?: string; ratio?: number };
     item: Control & { title: string; subtitle?: string; detail?: string; icon?: string };
+    /** What an `item` has in front, and at its end. */
+    leading: { id?: string; children?: Child };
+    trailing: { id?: string; children?: Child };
     badge: Control & { tone?: Tone };
     progress: Control & { value?: number };
     empty: Control & { title: string; message?: string; icon?: string };

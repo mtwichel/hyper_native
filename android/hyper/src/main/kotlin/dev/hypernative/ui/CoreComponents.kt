@@ -51,7 +51,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import dev.hypernative.core.isTappable
 import kotlin.time.Duration.Companion.milliseconds
 
 private val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -60,7 +59,7 @@ internal fun Registry.registerCore() {
     // Layout
     component("column") { node ->
         Column(
-            Modifier.fillMaxWidth().padding((node.float("padding") ?: 0f).dp),
+            (if (LocalIsCompact.current) Modifier else Modifier.fillMaxWidth()).padding((node.float("padding") ?: 0f).dp),
             verticalArrangement = Arrangement.spacedBy((node.float("spacing") ?: 8f).dp),
             horizontalAlignment = when (node.string("align")) {
                 "center" -> Alignment.CenterHorizontally
@@ -173,34 +172,6 @@ private fun TextView(node: Node) {
 }
 
 @Composable
-private fun ItemView(node: Node) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).then(rowPadding)
-            // One that can be tapped is read as a whole already.
-            .then(if (node.element.isTappable) Modifier else Modifier.semantics(mergeDescendants = true) {}),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        node.icon("icon")?.let {
-            Icon(it, contentDescription = null, tint = scheme.primary)
-            Spacer(Modifier.width(16.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(node.string("title").orEmpty(), style = MaterialTheme.typography.bodyLarge)
-            node.string("subtitle")?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.width(16.dp))
-        if (node.isBusy) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        } else {
-            node.string("detail")?.let { Text(it, color = scheme.onSurfaceVariant) }
-        }
-    }
-}
-
-@Composable
 private fun EmptyView(node: Node) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
@@ -245,7 +216,8 @@ private fun TextFieldView(node: Node) {
     OutlinedTextField(
         value = node.value,
         onValueChange = { node.enter(it, delay = 300.milliseconds) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth()
+            .then(if (LocalIsCompact.current) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 12.dp)),
         label = (node.string("label") ?: node.string("placeholder"))?.let { { Text(it) } },
         placeholder = node.string("placeholder")?.takeIf { node.string("label") != null }?.let { { Text(it) } },
         isError = error != null,
@@ -265,6 +237,7 @@ private fun TextFieldView(node: Node) {
 
 @Composable
 private fun ToggleView(node: Node) {
+    if (LocalIsCompact.current) return CompactToggle(node)
     val isOn = node.value == "true"
     Row(
         Modifier.fillMaxWidth()
@@ -304,6 +277,7 @@ private fun PickerView(node: Node) {
             }
         }
         else -> {
+            if (LocalIsCompact.current) return CompactPicker(node, options)
             var isOpen by remember { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { isOpen = true }
@@ -331,11 +305,12 @@ private fun PickerView(node: Node) {
 private fun StepperView(node: Node) {
     val value = node.value.toIntOrNull() ?: 0
     val label = node.string("label").orEmpty()
+    val isCompact = LocalIsCompact.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
+        if (isCompact) Modifier else Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        if (!isCompact) Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         FilledTonalIconButton(
             onClick = { node.value = (value - 1).toString() }, enabled = value > (node.int("min") ?: 0),
             modifier = Modifier.semantics { contentDescription = "Decrease $label" },

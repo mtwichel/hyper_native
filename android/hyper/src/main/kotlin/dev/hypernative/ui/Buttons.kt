@@ -91,7 +91,7 @@ internal fun ButtonView(node: Node) {
     }
     when (node.string("style")) {
         "primary" -> Button(
-            onClick = node::perform, Modifier.fillMaxWidth(), isEnabled,
+            onClick = node::perform, if (LocalIsCompact.current) Modifier else Modifier.fillMaxWidth(), isEnabled,
             colors = if (isDestructive) ButtonDefaults.buttonColors(scheme.error, scheme.onError) else ButtonDefaults.buttonColors(),
         ) { label() }
         "secondary" -> FilledTonalButton(onClick = node::perform, enabled = isEnabled) { label() }

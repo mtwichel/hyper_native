@@ -1,6 +1,7 @@
 import type { HyperElement } from "../core/element.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { registerInputs } from "./inputs.ts";
+import { item } from "./item.ts";
 import { menuButton } from "./menu.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 
@@ -113,13 +114,6 @@ const image: Component = (node) => {
 };
 
 const spinner = () => h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });
-
-const item: Component = (node) => h("div", { class: "h-item h-pad" },
-  node.icon("icon"),
-  h("div", { class: "h-item-text" },
-    h("div", {}, node.string("title") ?? ""),
-    node.string("subtitle") && h("div", { class: "h-muted" }, node.string("subtitle"))),
-  node.isBusy ? spinner() : node.string("detail") && h("div", { class: "h-detail" }, node.string("detail")));
 
 const progress: Component = (node) => {
   const value = node.number("value");

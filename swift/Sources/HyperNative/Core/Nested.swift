@@ -19,6 +19,13 @@ extension Element {
     return ([text] + inside.map { $0.spokenName(handlesTaps) }).filter { !$0.isEmpty }.joined(separator: ", ")
   }
 
+  /// An `item` draws no children but these.
+  @MainActor func warnAboutIgnoredChildren() {
+    for child in children where !child.isPart && !["leading", "trailing"].contains(child.tag) {
+      warn("<item> ignores <\(child.tag)>. Put it in <leading> or <trailing>, or register the whole row as a component.")
+    }
+  }
+
   /// Tags that are part of their parent rather than something to draw.
   var isPart: Bool { ["fallback", "option", "swipe-actions", "toolbar", "search"].contains(tag) }
 }

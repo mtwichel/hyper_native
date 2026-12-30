@@ -198,6 +198,17 @@
   .h-item-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .h-item-text .h-muted { font-size: 14px; }
   .h-detail { text-align: end; }
+  .h-edge { display: flex; align-items: center; justify-content: center; gap: 8px; flex: none; max-width: 50%; }
+  .h-leading { min-width: 24px; }
+  /* A button makes the row no higher. */
+  .h-edge .h-button { margin-block: -4px; }
+  .h-edge .h-primary { min-height: 40px; padding-inline: 16px; }
+  .h-edge > .h-image { width: 40px; }
+  .h-edge > .h-progress { width: 80px; }
+  .h-edge .h-field { width: auto; max-width: 160px; padding: 0; }
+  .h-edge .h-select { max-width: none; }
+  /* The row says what these are for. Screen readers still read them. */
+  .h-edge .h-setting > .h-grow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .h-badge {
     width: fit-content; padding: 2px 9px; border-radius: 99px; font-size: 13px; font-weight: 500;
     background: color-mix(in srgb, currentColor 14%, transparent);
