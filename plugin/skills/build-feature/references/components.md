@@ -21,7 +21,8 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | Tag | Attributes |
 | --- | --- |
 | `column` * | `spacing`, `align` (`leading`, `center`, `trailing`; also for the lines of `text` in it), `padding` |
-| `row` * | `spacing`, `align` (`top`, `center`, `bottom`). Not for a `text-field`, which takes the full width. |
+| `row` * | `spacing`, `align` (`top`, `center`, `bottom`), `wrap` (goes on below when it is full; a `spacer` then does nothing). Not for a `text-field`, which takes the full width. |
+| `card` * | `spacing`, `padding` (16 by default). Holds anything. As wide as it can be, so put it in a `column` with `padding`. |
 | `list` * | Each child is a row, or a `section` |
 | `section` * | `header`, `footer` |
 | `spacer`, `divider` | |
@@ -38,6 +39,8 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `avatar-stack` * | Holds `avatar`s. `max` (5 by default; the rest become "+3"), `size` for all of them |
 | `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`. **Draws only these**: other children are ignored, except `swipe-actions`. For more, register the whole row as a component. |
 | `badge` * | Text inside, `tone` |
+| `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
+| `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
 | `empty` * | `title`, `message`, `icon` |
 

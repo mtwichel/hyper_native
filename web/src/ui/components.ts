@@ -1,5 +1,6 @@
 import type { HyperElement } from "../core/element.ts";
 import { avatar, avatarStack } from "./avatar.ts";
+import { banner, card, chip, toneClass } from "./card.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
@@ -7,10 +8,6 @@ import { menuButton } from "./menu.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 
 const sides: Record<string, string> = { top: "start", leading: "start", center: "center", bottom: "end", trailing: "end" };
-const toneClass = (node: Node) => {
-  const tone = node.string("tone");
-  return tone && /^(accent|secondary|success|warning|danger)$/.test(tone) ? ` h-tone-${tone}` : "";
-};
 const oneOf = (value: string | undefined, values: string[], fallback: string) => (values.includes(value ?? "") ? value! : fallback);
 
 /** A box around other elements. It stays when they change. */
@@ -25,10 +22,12 @@ const container = (tag: "div" | "form", className: string, style?: (node: Node, 
 };
 
 const stack = (className: string, align: string) =>
-  container("div", className, (node, { style }) => {
+  container("div", className, (node, element) => {
+    const { style } = element;
     style.gap = `${node.number("spacing") ?? 8}px`;
     style.alignItems = sides[node.string("align") ?? ""] ?? align;
     style.padding = `${node.number("padding") ?? 0}px`;
+    if (className === "h-line") element.classList.toggle("h-wrap", node.boolean("wrap"));
     // For lines of text. Only a column has a say in those.
     if (className === "h-column") style.setProperty("--h-align", style.alignItems);
   });
@@ -161,6 +160,7 @@ export function registerCore(registry: Registry) {
     .component("row", stack("h-line", "center"))
     .component("list", list)
     .component("section", section)
+    .component("card", card)
     .component("spacer", () => h("div", { class: "h-spacer" }))
     .component("divider", () => h("hr", { class: "h-divider" }))
     // Content
@@ -174,6 +174,8 @@ export function registerCore(registry: Registry) {
     .component("avatar-stack", avatarStack)
     .component("item", item)
     .component("badge", (node) => h("span", { class: `h-badge${toneClass(node)}` }, node.text))
+    .component("chip", chip)
+    .component("banner", banner)
     .component("progress", progress)
     .component("empty", empty)
     // Actions

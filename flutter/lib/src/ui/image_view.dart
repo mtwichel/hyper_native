@@ -57,7 +57,9 @@ class ImageView extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _Zoom(child: Image.network('$url', fit: BoxFit.contain, semanticLabel: label ?? 'Image')),
+          _Zoom(
+            child: Image.network('$url', fit: BoxFit.contain, semanticLabel: label ?? 'Image'),
+          ),
           SafeArea(
             child: Align(
               alignment: AlignmentDirectional.topEnd,
@@ -106,9 +108,8 @@ class RemoteImage extends StatelessWidget {
           fit: fit,
           semanticLabel: label,
           excludeFromSemantics: label == null,
-          frameBuilder: (context, child, frame, _) => frame == null
-              ? placeholder(context, hasFailed: false)
-              : picture?.call(context, child) ?? child,
+          frameBuilder: (context, child, frame, _) =>
+              frame == null ? placeholder(context, hasFailed: false) : picture?.call(context, child) ?? child,
           errorBuilder: (context, _, _) => placeholder(context, hasFailed: true),
         );
 }
@@ -165,6 +166,11 @@ class _ZoomState extends State<_Zoom> {
   Widget build(BuildContext context) => GestureDetector(
     onDoubleTapDown: (details) => _tapped = details.localPosition,
     onDoubleTap: _toggle,
-    child: InteractiveViewer(transformationController: _transform, minScale: 1, maxScale: 5, child: widget.child),
+    child: InteractiveViewer(
+      transformationController: _transform,
+      minScale: 1,
+      maxScale: 5,
+      child: widget.child,
+    ),
   );
 }

@@ -52,9 +52,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** The side that lines of a `text` align to, which is that of the column around it. */
-private val LocalTextAlign = compositionLocalOf { TextAlign.Start }
+internal val LocalTextAlign = compositionLocalOf { TextAlign.Start }
 
-private val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+internal val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
 
 internal fun Registry.registerCore() {
     // Layout
@@ -77,6 +77,7 @@ internal fun Registry.registerCore() {
         }
     }
     component("row") { node ->
+        if (node.bool("wrap")) return@component WrappingRow(node)
         Row(
             // A list gives its rows no padding, and what is inside one gives itself none.
             if (node.isRow) rowPadding else Modifier,
@@ -104,6 +105,7 @@ internal fun Registry.registerCore() {
             node.string("footer")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
+    component("card") { CardView(it) }
     component("spacer") { Spacer(Modifier.size(8.dp)) }
     component("divider") { HorizontalDivider() }
 
@@ -131,6 +133,8 @@ internal fun Registry.registerCore() {
             color = color, style = MaterialTheme.typography.labelMedium,
         )
     }
+    component("chip", handlesTaps = true) { ChipView(it) }
+    component("banner") { BannerView(it) }
     component("progress") { node ->
         val value = node.float("value")
         if (value == null) CircularProgressIndicator() else LinearProgressIndicator({ value.coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
@@ -155,7 +159,7 @@ internal fun Registry.registerCore() {
 }
 
 @Composable
-private fun Node.tone(): Color? = when (string("tone")) {
+internal fun Node.tone(): Color? = when (string("tone")) {
     "accent" -> MaterialTheme.colorScheme.primary
     "secondary" -> MaterialTheme.colorScheme.onSurfaceVariant
     "success" -> Color(0xFF2E7D32)

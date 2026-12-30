@@ -132,7 +132,8 @@ export namespace JSX {
     fallback: { children?: Child };
 
     column: Control & { spacing?: number; align?: "leading" | "center" | "trailing"; padding?: number };
-    row: Control & { spacing?: number; align?: "top" | "center" | "bottom" };
+    row: Control & { spacing?: number; align?: "top" | "center" | "bottom"; wrap?: boolean };
+    card: Control & { spacing?: number; padding?: number };
     list: Control;
     section: Control & { header?: string; footer?: string };
     spacer: {};
@@ -160,6 +161,8 @@ export namespace JSX {
     "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     item: Control & { title: string; subtitle?: string; detail?: string; icon?: string };
     badge: Control & { tone?: Tone };
+    chip: Control & { icon?: string; tone?: Tone };
+    banner: Control & { tone?: Tone; title?: string; message?: string; icon?: string };
     progress: Control & { value?: number };
     empty: Control & { title: string; message?: string; icon?: string };
 

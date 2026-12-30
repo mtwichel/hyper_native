@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'avatar_view.dart';
 import 'buttons.dart';
+import 'card_view.dart';
 import 'element_view.dart';
 import 'image_view.dart';
 import 'inline_text.dart';
@@ -47,24 +48,26 @@ void registerCore(Registry registry) {
       'row',
       (context, node) => _padRow(
         context,
-        Row(
-          spacing: node.number('spacing') ?? 8,
-          crossAxisAlignment: switch (node.string('align')) {
-            'top' => CrossAxisAlignment.start,
-            'bottom' => CrossAxisAlignment.end,
-            _ => CrossAxisAlignment.center,
-          },
-          children: [
-            for (final (key, child) in keyed(node.element.children))
-              if (child.tag == 'spacer')
-                const Spacer()
-              else
-                Flexible(
-                  key: ValueKey(key),
-                  child: RowScope(isRow: false, child: ElementView(child, node.screen)),
-                ),
-          ],
-        ),
+        node.boolean('wrap')
+            ? WrappingRow(node)
+            : Row(
+                spacing: node.number('spacing') ?? 8,
+                crossAxisAlignment: switch (node.string('align')) {
+                  'top' => CrossAxisAlignment.start,
+                  'bottom' => CrossAxisAlignment.end,
+                  _ => CrossAxisAlignment.center,
+                },
+                children: [
+                  for (final (key, child) in keyed(node.element.children))
+                    if (child.tag == 'spacer')
+                      const Spacer()
+                    else
+                      Flexible(
+                        key: ValueKey(key),
+                        child: RowScope(isRow: false, child: ElementView(child, node.screen)),
+                      ),
+                ],
+              ),
       ),
     )
     ..component('list', (context, node) => ListComponent(node))
@@ -80,6 +83,7 @@ void registerCore(Registry registry) {
         ],
       );
     })
+    ..component('card', (context, node) => CardView(node))
     ..component('spacer', (context, node) => const SizedBox.square(dimension: 8))
     ..component('divider', (context, node) => const Divider(height: 1))
     // Content
@@ -93,7 +97,7 @@ void registerCore(Registry registry) {
           'large' => 56,
           _ => 24,
         },
-        color: _tone(context, node) ?? Theme.of(context).colorScheme.onSurface,
+        color: toneOf(context, node) ?? Theme.of(context).colorScheme.onSurface,
       ),
     )
     ..component('image', (context, node) => ImageView(node))
@@ -101,7 +105,7 @@ void registerCore(Registry registry) {
     ..component('avatar-stack', (context, node) => AvatarStackView(node))
     ..component('item', (context, node) => _Item(node))
     ..component('badge', (context, node) {
-      final color = _tone(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;
+      final color = toneOf(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;
       return DecoratedBox(
         decoration: ShapeDecoration(color: color.withValues(alpha: 0.15), shape: const StadiumBorder()),
         child: Padding(
@@ -110,6 +114,8 @@ void registerCore(Registry registry) {
         ),
       );
     })
+    ..component('chip', handlesTaps: true, (context, node) => ChipView(node))
+    ..component('banner', (context, node) => BannerView(node))
     ..component('progress', (context, node) {
       final value = node.number('value');
       return value == null
@@ -152,7 +158,8 @@ void registerCore(Registry registry) {
 Widget _padRow(BuildContext context, Widget child) =>
     Padding(padding: RowScope.isRow(context) ? rowPadding : EdgeInsets.zero, child: child);
 
-Color? _tone(BuildContext context, Node node) {
+/// The color of an element's `tone`.
+Color? toneOf(BuildContext context, Node node) {
   final ThemeData(:colorScheme, :brightness) = Theme.of(context);
   final isDark = brightness == Brightness.dark;
   return switch (node.string('tone')) {
@@ -186,7 +193,7 @@ class _Text extends StatelessWidget {
         node,
         align: TextAlignScope.of(context),
         style: style?.copyWith(
-          color: _tone(context, node) ?? colorScheme.onSurface,
+          color: toneOf(context, node) ?? colorScheme.onSurface,
           fontWeight: switch (node.string('weight')) {
             'semibold' => FontWeight.w600,
             'bold' => FontWeight.bold,

@@ -432,13 +432,13 @@ In a browser, neither the web client nor the Flutter one keeps copies. Both alwa
 Built-in components and registered ones are the same thing: a tag, and a native view
 registered for it. The `core` catalog has these.
 
-- **Layout**: `column` `row` `list` `section` `spacer` `divider`
-- **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `progress` `empty`
+- **Layout**: `column` `row` `card` `list` `section` `spacer` `divider`
+- **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `text-field` `toggle` `picker` `stepper`
 
 A `column` aligns what is in it, and also the lines of each `text` in it, to its `align`: `leading`
-(the default), `center` or `trailing`. The nearest `column` or `section` counts, and a `section` is always leading.
+(the default), `center` or `trailing`. The nearest `column`, `section`, `card` or `banner` counts, and all but the first are always leading.
 
 A `text` can have `b`, `i` and `link` in it, also inside each other. A `link` is a control like any other, except
 that only a tap triggers it. Space is dropped at both ends of the `text`, and kept between its parts. Any other tag in
@@ -468,6 +468,19 @@ stack and not on an avatar inside.
   <avatar name="Ada Lovelace" src="/people/1.jpg"/>
   <avatar name="Alan Turing"/>
 </avatar-stack>
+```
+
+A `row` with `wrap="true"` goes on below when it is full. A `spacer` in it does nothing.
+
+A `card` puts what is in it on a surface of its own. A `banner` is a notice with a `tone`, `title`, `message` and
+`icon`, and a `button` inside is its action. A `chip` is a small label with text inside, and an `icon` and a `tone` if it needs
+them. Each can be a control, and then all of it reacts to a tap.
+
+```xml
+<banner tone="warning" icon="info" title="Your card has expired" message="Add a new one to keep your trips.">
+  <button label="Add a card" get="/cards/new" open="sheet"/>
+</banner>
+<row wrap="true"><chip icon="check" tone="success">Paid</chip><chip get="/trips?with=ada">Ada</chip></row>
 ```
 
 `swipe-actions` can hold several buttons. The SwiftUI client shows them all, and so does the web

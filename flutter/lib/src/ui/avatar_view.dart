@@ -88,7 +88,9 @@ class _Avatar extends StatelessWidget {
           url,
           placeholder: (context, {required hasFailed}) => _Circle(
             size,
-            child: letters.isEmpty ? Icon(Icons.person, size: size * 0.6, color: color) : _Letters(letters, size),
+            child: letters.isEmpty
+                ? Icon(Icons.person, size: size * 0.6, color: color)
+                : _Letters(letters, size),
           ),
         ),
       ),

@@ -28,7 +28,9 @@ class _Row extends _Line {
 /// In either mode, a row is lighter than what is behind it.
 Color rowColor(BuildContext context) {
   final ThemeData(:colorScheme, :brightness) = Theme.of(context);
-  return brightness == Brightness.dark ? colorScheme.surfaceContainerHigh : colorScheme.surfaceContainerLowest;
+  return brightness == Brightness.dark
+      ? colorScheme.surfaceContainerHigh
+      : colorScheme.surfaceContainerLowest;
 }
 
 /// Sections as rounded groups with a small gap between rows.

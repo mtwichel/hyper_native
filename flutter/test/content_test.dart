@@ -33,13 +33,10 @@ void main() {
         <column><text>c</text></column><column align="trailing"><text>d</text></column>
         <section><text>e</text></section></column>''');
     TextAlign? align(String text) => tester.widget<Text>(find.text(text)).textAlign;
-    expect([for (final text in 'abcde'.split('')) align(text)], [
-      TextAlign.center,
-      TextAlign.center,
-      TextAlign.start,
-      TextAlign.end,
-      TextAlign.start,
-    ]);
+    expect(
+      [for (final text in 'abcde'.split('')) align(text)],
+      [TextAlign.center, TextAlign.center, TextAlign.start, TextAlign.end, TextAlign.start],
+    );
   });
 
   const sentence = '''<text>
@@ -52,8 +49,14 @@ void main() {
     server.on('GET /terms', '<screen title="Conditions"/>');
     await show(tester, sentence);
     final text = tester.widget<RichText>(find.textContaining('By  continuing', findRichText: true));
-    expect(text.text.toPlainText(), matches(RegExp(r'^By  continuing you really do accept the Terms\s+or not <b>\.$')));
-    expect(find.semantics.byPredicate((node) => node.label == 'not' && node.flagsCollection.isLink), findsOne);
+    expect(
+      text.text.toPlainText(),
+      matches(RegExp(r'^By  continuing you really do accept the Terms\s+or not <b>\.$')),
+    );
+    expect(
+      find.semantics.byPredicate((node) => node.label == 'not' && node.flagsCollection.isLink),
+      findsOne,
+    );
     await tester.tapOnText(find.textRange.ofSubstring('Ter'));
     await tester.pumpAndSettle();
     expect(find.text('Conditions'), findsOneWidget);
@@ -149,16 +152,52 @@ void main() {
   });
 
   testWidgets('a stack of avatars shows how many more, and is read once', (tester) async {
-    const stack = '<row><avatar-stack max="2"><avatar name="Ada B"/><avatar name="Cy"/><avatar name="Di"/></avatar-stack></row>';
+    const stack =
+        '<row><avatar-stack max="2"><avatar name="Ada B"/><avatar name="Cy"/><avatar name="Di"/></avatar-stack></row>';
     for (final direction in TextDirection.values) {
       await show(tester, stack, direction: direction);
       expect(find.bySemanticsLabel('Ada B, Cy, Di'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('Ada')), findsOneWidget);
-      final [first, second, more] = [for (final text in ['AB', 'C', '+1']) tester.getCenter(find.text(text)).dx];
+      final [first, second, more] = [
+        for (final text in ['AB', 'C', '+1']) tester.getCenter(find.text(text)).dx,
+      ];
       final step = moreOrLessEquals(direction == TextDirection.ltr ? 34 : -34, epsilon: 1);
       expect([second - first, more - second], [step, step]);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('cards, banners and chips, which can be controls', (tester) async {
+    server.on('POST /fix', '<update target="#b" title="Fixed"/>');
+    server.on('POST /chip', '', status: 204);
+    server.on('GET /x', '<screen title="Next"/>');
+    await show(tester, """
+      <banner id="b" tone="danger" icon="info" title="Broken" message="Sorry"><button label="Fix" post="/fix"/></banner>
+      <row wrap="true"><chip tone="success" icon="check">Paid</chip><spacer/><chip post="/chip">Tap</chip></row>
+      <card get="/x"><text>In a card</text><button label="Inner" post="/chip"/></card>""");
+    await tester.tap(find.text('Fix'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fixed'), findsOneWidget);
+    await tester.tap(find.text('Paid'));
+    await tester.tap(find.text('Tap'));
+    await tester.pumpAndSettle();
+    expect(server.requests.last, 'POST /chip');
+    await tester.tap(find.text('In a card'));
+    await tester.pumpAndSettle();
+    expect(find.text('Next'), findsOneWidget);
+  });
+
+  testWidgets('a row wraps, also with large text and from right to left', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final chips = [for (var i = 0; i < 12; i++) '<chip>Label $i</chip>'].join();
+    await show(tester, '<card><row wrap="true">$chips</row></card>', direction: TextDirection.rtl);
+    final [first, second, last] = [
+      for (final i in [0, 1, 11]) tester.getCenter(find.text('Label $i')),
+    ];
+    expect(second.dx, lessThan(first.dx));
+    expect(second.dy, first.dy);
+    expect(last.dy, greaterThan(first.dy));
   });
 }
 

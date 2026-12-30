@@ -136,7 +136,7 @@
   }
 
   /* Lists */
-  .h-list, .h-section { --h-align: start; }
+  .h-list, .h-section, .h-card, .h-banner { --h-align: start; }
   .h-list { display: flex; flex-direction: column; gap: 20px; padding: 4px 16px 0; }
   .h-screen:not(.h-large) .h-search-bar[hidden] ~ .h-body > :is(.h-list, .h-form) { padding-top: 14px; }
   .h-form > .h-list { padding-top: 0; }
@@ -168,6 +168,13 @@
   .h-column > .h-progress, .h-column > .h-image, .h-column > .h-divider, .h-column > .h-line { align-self: stretch; }
   .h-line { display: flex; }
   .h-line > * { min-width: 0; }
+  .h-line.h-wrap { flex-wrap: wrap; }
+  .h-line.h-wrap > .h-spacer { display: none; }
+  .h-card { width: 100%; align-items: start; border-radius: var(--hyper-radius); background: var(--hyper-surface); }
+  :is(.h-column, .h-line) > .h-tap:has(> :is(.h-card, .h-banner)) { width: 100%; }
+  .h-tap:has(> .h-card) { border-radius: var(--hyper-radius); }
+  @media (hover: hover) { .h-tap:hover > .h-card { background: color-mix(in srgb, var(--hyper-text) 4%, var(--hyper-surface)); } }
+  .h-tap:active > .h-card { background: color-mix(in srgb, var(--hyper-text) 8%, var(--hyper-surface)); }
   .h-spacer { flex: 1; min-width: 8px; min-height: 8px; }
   .h-divider { width: 100%; height: 1px; margin: 0; border: 0; background: var(--hyper-line); }
 
@@ -227,6 +234,20 @@
     width: fit-content; padding: 2px 9px; border-radius: 99px; font-size: 13px; font-weight: 500;
     background: color-mix(in srgb, currentColor 14%, transparent);
   }
+  .h-chip {
+    display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 32px; padding: 4px 12px; border-radius: 16px; font-size: 14px; font-weight: 500;
+    overflow-wrap: anywhere; background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .h-chip .h-icon { width: 18px; height: 18px; }
+  .h-tap:has(> .h-chip) { width: fit-content; border-radius: 16px; }
+  .h-app .h-tap:has(> .h-chip):focus-visible { outline-offset: 1px; border-radius: 16px; }
+  .h-tap[aria-busy] > .h-chip { opacity: .5; }
+  .h-banner { display: flex; gap: 10px; width: 100%; padding: 14px; border-radius: 12px; background: color-mix(in srgb, currentColor 14%, transparent); }
+  .h-banner:not([class*="h-tone-"]) .h-banner-icon { color: var(--hyper-muted); }
+  /* The words keep the usual color, since a tone is hard to read on itself. */
+  .h-banner-text { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--hyper-text); }
+  .h-app .h-banner-title { font-weight: 600; }
+  .h-banner-text > .h-line { gap: 8px; margin-top: 10px; }
   .h-progress { width: 100%; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--hyper-accent) 18%, transparent); }
   .h-progress-value { height: 100%; border-radius: inherit; background: var(--hyper-accent); }
   .h-spinner { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--hyper-line); border-top-color: var(--hyper-accent); animation: h-spin .8s linear infinite; }

@@ -11,7 +11,11 @@
           .padding(node.double("padding") ?? 0)
       }
       component("row") { node in
-        HStack(alignment: node.verticalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
+        if node.bool("wrap") {
+          WrappingRow(node: node)
+        } else {
+          HStack(alignment: node.verticalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
+        }
       }
       component("list") { ListView(node: $0) }
       component("section") { node in
@@ -22,6 +26,7 @@
         }
         .environment(\.textAlignment, .leading)
       }
+      component("card") { CardView(node: $0) }
       component("spacer") { _ in Spacer() }
       component("divider") { _ in Divider() }
 
@@ -45,6 +50,8 @@
           .background((node.tone ?? node.theme.secondary ?? .secondary).opacity(0.15), in: .capsule)
           .foregroundStyle(node.tone ?? node.theme.secondary ?? .secondary)
       }
+      component("chip") { ChipView(node: $0) }
+      component("banner") { BannerView(node: $0) }
       component("progress") { node in
         if let value = node.double("value") { ProgressView(value: min(max(value, 0), 1)) } else { ProgressView() }
       }
@@ -117,7 +124,7 @@
       }
     }
 
-    fileprivate var tone: Color? { theme.tone(string("tone")) }
+    var tone: Color? { theme.tone(string("tone")) }
 
     fileprivate var font: Font {
       switch string("style") {
@@ -204,7 +211,7 @@
     @Entry var isRow = false
     @Entry fileprivate var isInSwipe = false
     /// The side that lines of a `text` align to, which is that of the column around it.
-    @Entry fileprivate var textAlignment = TextAlignment.leading
+    @Entry var textAlignment = TextAlignment.leading
     /// Whether a button is a list row by itself, which then reacts wherever it is tapped.
     @Entry fileprivate var isWholeRow = false
   }

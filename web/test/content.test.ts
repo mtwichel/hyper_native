@@ -122,3 +122,21 @@ test("a stack of avatars shows how many more, and is read once", async () => {
   assert.equal(stack.getAttribute("aria-label"), "Ada B, Cy, Di, Ed");
   assert.equal(host.querySelectorAll("[aria-label*=Ada]").length, 1);
 });
+
+test("cards, banners, chips and rows that wrap", async () => {
+  server.on("GET /x", '<screen title="X"/>').on("POST /fix", '<update target="#b" title="Fixed" tone="success" icon=""/>');
+  await show(`<card get="/x" padding="4"><text>In a card</text></card>
+    <banner id="b" tone="danger" icon="info" title="Broken" message="Sorry"><button label="Fix" post="/fix"/></banner>
+    <row wrap="true"><chip tone="success" icon="check">Paid</chip><spacer/><chip post="/fix">Tap</chip><chip tone="x&quot;y">Odd</chip></row>`);
+  assert.equal(find(".h-card").style.padding, "4px");
+  assert.equal((find(".h-card").parentElement as HTMLAnchorElement).href, "http://shop.test/x");
+  assert.ok(find(".h-chip").closest(".h-wrap"));
+  assert.deepEqual(all(".h-chip").map((chip) => chip.className), ["h-chip h-tone-success", "h-chip", "h-chip"]);
+  assert.equal(all(".h-chip")[1].parentElement!.getAttribute("role"), "button");
+  const banner = find(".h-banner");
+  assert.match(banner.textContent!, /Broken.*Sorry.*Fix/);
+  await click(banner.querySelector("button")!);
+  assert.equal(banner.className, "h-banner h-tone-success");
+  assert.match(banner.textContent!, /Fixed/);
+  assert.equal(banner.querySelector(".h-icon"), null);
+});
