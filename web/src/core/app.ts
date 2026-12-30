@@ -185,6 +185,23 @@ export class HyperApp {
     }
   }
 
+  /** Opens a link from outside the app. False if it leads to another server. */
+  async openLink(address: string): Promise<boolean> {
+    const url = this.resolve(address, this.options.home);
+    if (!url || url.username || url.password) {
+      this.log(`Not a link to this server: ${address}`);
+      return false;
+    }
+    url.hash = "";
+    this.link = { url, isRefused: false };
+    // If there is nothing yet, it opens with the shell.
+    if (!this.baseLayers.length) return true;
+    this.navigate(() => this.follow(url));
+    // Also if it was there already, since something may have happened to it.
+    if (this.link && this.visibleScreen) await this.load(this.visibleScreen);
+    return true;
+  }
+
   /** Moves a screen that was opened by its address to the tab that the server says it belongs to. */
   private move(screen: Screen, id: string | undefined) {
     const tab = this.tabs.find((tab) => tab.id === id);

@@ -37,6 +37,8 @@ public final class HyperApp {
   @ObservationIgnored private var isReplaced = false
   @ObservationIgnored private let openExternally: @MainActor (URL) -> Void
   @ObservationIgnored private var saved: Data?
+  /// An address to open, until the server has answered it with something else than a way to sign in.
+  @ObservationIgnored private var link: (url: URL, isRefused: Bool)?
   @ObservationIgnored private var changes: [Int: Task<Void, Never>] = [:]
   /// How many changes the server has reported, and the latest one of each cache group.
   @ObservationIgnored private var changeCount = 0
@@ -79,6 +81,7 @@ public final class HyperApp {
   /// Pass what `save` returned before the system ended the app, to return to the same place.
   func start(restoring data: Data? = nil) async {
     if let data { saved = data }
+    if link == nil, let url = readSaved()?.link.flatMap(address) { link = (url, false) }
     shellError = nil
     await cache.open(for: reader)
     let found = await copy("app", home)
@@ -134,8 +137,8 @@ public final class HyperApp {
         if isCopy { return await update(shell: root, from: base) }
       }
       // With an error, it is not the app that was saved, but a way to sign in.
-      let restored = response.statusCode >= 400 ? nil : saved.flatMap { try? JSONDecoder().decode(SavedApp.self, from: $0) }
-      build(shell: root, from: base, restoring: restored)
+      let restored = response.statusCode >= 400 ? nil : readSaved()
+      build(shell: root, from: base, isSignedOut: response.statusCode >= 400, restoring: restored)
       await settle()
     } catch {
       guard isCopy || baseLayers.isEmpty else { return }
@@ -154,9 +157,7 @@ public final class HyperApp {
   /// False if the copy can't be read.
   private func showShell(from found: (copy: Copy, data: Data)) -> Bool {
     guard let root = try? Element.parse(found.data), root.tag == "app" else { return false }
-    build(
-      shell: root, from: found.copy.url,
-      restoring: saved.flatMap { try? JSONDecoder().decode(SavedApp.self, from: $0) })
+    build(shell: root, from: found.copy.url, restoring: readSaved())
     copiedShell = shellVersion
     return true
   }
@@ -164,13 +165,13 @@ public final class HyperApp {
   private func replace(shell: Element, response: HTTPURLResponse) async {
     // Someone else may be signed in now.
     cache.clear()
-    build(shell: shell, from: response.url ?? home)
+    build(shell: shell, from: response.url ?? home, isSignedOut: response.statusCode >= 400)
     isReplaced = true
     defer { isReplaced = false }
     await settle()
   }
 
-  private func build(shell: Element, from base: URL, restoring old: SavedApp? = nil) {
+  private func build(shell: Element, from base: URL, isSignedOut: Bool = false, restoring old: SavedApp? = nil) {
     saved = nil
     shellVersion += 1
     func layer(_ url: URL, tab: String?, title: String? = nil) -> Layer {
@@ -184,6 +185,12 @@ public final class HyperApp {
       AppTab(id: id, url: url, element: element, layer: layer(url, tab: id, title: element["title"]))
     }
     selectedTab = (tabs.first { $0.id == old?.tab } ?? tabs.first)?.id ?? ""
+    if let link {
+      // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
+      if !isSignedOut || !link.isRefused { follow(link.url) }
+    } else if old == nil, let start = shell["start"].flatMap({ resolve($0, from: base) }) {
+      follow(start)
+    }
   }
 
   private func tabs(in shell: Element, from base: URL) -> [(String, Element, URL)] {
@@ -212,6 +219,73 @@ public final class HyperApp {
       if !tabs.contains(where: { $0.id == selectedTab }) { selectedTab = tabs.first?.id ?? "" }
     }
     await settle()
+  }
+
+  // MARK: Links
+
+  /// Opens a link from outside the app. False if it leads to another server.
+  @discardableResult
+  func open(link text: String) async -> Bool {
+    guard let url = address(text) else {
+      log.error("Not a link to this server: \(text, privacy: .public)")
+      return false
+    }
+    link = (url, false)
+    // If there is nothing yet, it opens with the shell.
+    if baseLayers.isEmpty { return true }
+    follow(url)
+    // Also if it was there already, since something may have happened to it.
+    if link != nil, let screen = visibleScreen { await load(screen) }
+    return true
+  }
+
+  /// An address on this server, written as the app's own are. Nil for any other, however much it looks like one.
+  private func address(_ text: String) -> URL? { URL(string: text, relativeTo: home).flatMap { address($0.absoluteURL) } }
+
+  private func address(_ url: URL) -> URL? {
+    guard url.hasSameOrigin(as: home), url.user() == nil, url.password() == nil,
+      var parts = URLComponents(url: home, resolvingAgainstBaseURL: true)
+    else { return nil }
+    parts.percentEncodedPath = url.path().isEmpty ? "/" : url.path()
+    parts.percentEncodedQuery = url.query()
+    parts.fragment = nil
+    return parts.url
+  }
+
+  /// Shows the screen at an address: in the tab that starts there, or on top of the closest one.
+  private func follow(_ url: URL) {
+    if url.hasSameScreen(as: home) {
+      link = nil
+      return
+    }
+    func closeness(_ tab: AppTab) -> Int {
+      if tab.url.hasSameScreen(as: url) { return .max }
+      let folder = tab.url.path().hasSuffix("/") ? tab.url.path() : tab.url.path() + "/"
+      return url.path().hasPrefix(folder) ? folder.count : 0
+    }
+    var tab = tabs.first { $0.id == selectedTab }
+    for each in tabs where closeness(each) > tab.map(closeness) ?? 0 { tab = each }
+    guard let layer = single ?? tab?.layer else { return }
+    if let tab { selectedTab = tab.id }
+    if (tab?.url ?? layer.root.url).hasSameScreen(as: url) {
+      layer.path = []
+      layer.presented = nil
+    } else if !layer.top.visibleScreen.url.hasSameScreen(as: url) {
+      let screen = Screen(url: url)
+      screen.isLinked = true
+      layer.top.path.append(screen)
+    }
+  }
+
+  /// Moves a screen that was opened by its address to the tab that the server says it belongs to.
+  private func move(_ screen: Screen, to id: String) {
+    guard let tab = tabs.first(where: { $0.id == id }), let layer = layer(of: screen), layer.path.contains(screen),
+      !tab.layer.stack.contains(where: { $0 === layer })
+    else { return }
+    let isVisible = screen === visibleScreen
+    layer.path.removeAll { $0 === screen }
+    tab.layer.top.path.append(screen)
+    if isVisible { selectedTab = id }
   }
 
   // MARK: Copies
@@ -264,6 +338,8 @@ public final class HyperApp {
 
   // MARK: Saving
 
+  private func readSaved() -> SavedApp? { saved.flatMap { try? JSONDecoder().decode(SavedApp.self, from: $0) } }
+
   /// Where the user is and what they have entered, to pass to `start` later.
   func save() -> Data? {
     // Not restored yet, such as when the server could not be reached.
@@ -271,7 +347,7 @@ public final class HyperApp {
     let layers =
       single.map { [SavedApp.Layer($0, tab: nil, input: unsent)] }
       ?? tabs.map { SavedApp.Layer($0.layer, tab: $0.id, input: unsent) }
-    return try? JSONEncoder().encode(SavedApp(tab: selectedTab, layers: layers))
+    return try? JSONEncoder().encode(SavedApp(tab: selectedTab, layers: layers, link: link?.url))
   }
 
   /// Input the server does not have. Passwords are never saved.
@@ -301,6 +377,7 @@ public final class HyperApp {
     guard let url = resolve(old.url.absoluteString, from: home) else { return nil }
     let screen = Screen(url: url, loadingTitle: old.title)
     screen.restoredInput = old.input
+    screen.isLinked = old.isLinked ?? false
     return screen
   }
 
@@ -330,6 +407,7 @@ public final class HyperApp {
     let load = screen.latestLoad
     var start = changeCount
     if screen.content == nil { screen.phase = .loading }
+    let isLink = link?.url.hasSameScreen(as: screen.url) == true
 
     // A copy is only for a screen with nothing to show. For others, its ETag may save a download.
     let found = await copy("screen", screen.url)
@@ -337,6 +415,7 @@ public final class HyperApp {
     if screen.content == nil, let found, let use = found.copy.use(at: cache.now()), use != .onError,
       show(found, on: screen), use == .fresh
     {
+      if isLink { link = nil }
       return await finish(screen)
     }
     let cover = Task {
@@ -350,6 +429,7 @@ public final class HyperApp {
       let since = cache.clock
       let (data, response) = try await send("GET", screen.url, kind: "screen", etag: found?.copy.etag)
       guard load == screen.latestLoad else { return }
+      if isLink, response.statusCode != 401, !Self.outages.contains(response.statusCode) { link = nil }
       if response.statusCode == 304, let found {
         let copy = cache.confirm(found.copy, response, since: since)
         let origin = Screen.Origin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag)
@@ -368,7 +448,9 @@ public final class HyperApp {
         throw Outage()
       }
       let root = try document(data, response)
-      if root.tag == "app", !isReplaced {
+      let isRefused = isLink && root.tag == "app" && response.statusCode == 401
+      if isRefused { link = (screen.url, true) }
+      if root.tag == "app", isRefused || !isReplaced {
         // An older screen may still be loading when the user has already signed in again.
         if layer(of: screen) != nil { await replace(shell: root, response: response) }
         return
@@ -452,6 +534,7 @@ public final class HyperApp {
   private func show(
     _ root: Element, on screen: Screen, from origin: Screen.Origin, asOf start: Int, isLoad: Bool
   ) {
+    if isLoad, screen.isLinked, screen.content == nil, let tab = root["tab"] { move(screen, to: tab) }
     var drafts: [Int: String] = [:]
     if isLoad, let old = screen.content {
       let typed = fields(in: old).compactMap { field -> (String, String)? in
@@ -733,7 +816,14 @@ public final class HyperApp {
         layer.parent?.presented = nil
       }
     case .sheet:
-      layer.parent?.presented = nil
+      if let parent = layer.parent {
+        parent.presented = nil
+      } else if let index = layer.path.firstIndex(of: screen),
+        let linked = layer.path[...index].firstIndex(where: \.isLinked)
+      {
+        // The address of a sheet opens as a screen, and has to close as one.
+        layer.path.removeSubrange(linked...)
+      }
     case .root:
       var base = layer
       while let parent = base.parent { base = parent }
@@ -885,6 +975,12 @@ extension Element {
 }
 
 extension URL {
+  /// For two addresses on the same server.
+  fileprivate func hasSameScreen(as other: URL) -> Bool {
+    func path(_ url: URL) -> String { url.path().isEmpty ? "/" : url.path() }
+    return path(self) == path(other) && query() == other.query()
+  }
+
   fileprivate func adding(query: String) -> URL {
     guard var parts = URLComponents(url: self, resolvingAgainstBaseURL: true) else { return self }
     parts.percentEncodedQuery = [parts.percentEncodedQuery, query].compactMap { $0 }.joined(separator: "&")

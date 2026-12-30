@@ -5,11 +5,14 @@ import SwiftUI
 struct CoffeeApp: App {
   /// The SERVER_URL build setting, which run.sh can change.
   private let server = Bundle.main.object(forInfoDictionaryKey: "ServerURL") as! String
+  private let hyper = HyperController()
 
   var body: some Scene {
     WindowGroup {
-      HyperView(url: URL(string: server)!, registry: .coffee)
+      HyperView(url: URL(string: server)!, registry: .coffee, controller: hyper)
         .tint(.brown)
+        // Links to the server, once it vouches for the app: see docs/links.md.
+        .onOpenURL { hyper.open($0) }
     }
   }
 }

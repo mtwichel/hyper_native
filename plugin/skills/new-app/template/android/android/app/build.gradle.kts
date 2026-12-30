@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -15,6 +17,9 @@ android {
         // run.sh can change it.
         val server = providers.gradleProperty("server").getOrElse("http://localhost:__PORT__/")
         buildConfigField("String", "SERVER", "\"$server\"")
+        // For links to the server, in the manifest.
+        val link = URI(server)
+        manifestPlaceholders += mapOf("linkScheme" to link.scheme, "linkHost" to link.host)
     }
     buildFeatures { buildConfig = true }
 }

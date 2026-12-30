@@ -6,7 +6,12 @@ import 'components.dart';
 /// run.sh can change it.
 const _server = String.fromEnvironment('SERVER', defaultValue: 'http://localhost:4100/');
 
-void main() => runApp(const CoffeeApp());
+final _hyper = HyperController();
+
+void main() {
+  _hyper.listenForLinks();
+  runApp(const CoffeeApp());
+}
 
 class CoffeeApp extends StatelessWidget {
   const CoffeeApp({super.key});
@@ -17,7 +22,7 @@ class CoffeeApp extends StatelessWidget {
     restorationScopeId: 'app',
     theme: _theme(Brightness.light),
     darkTheme: _theme(Brightness.dark),
-    home: HyperView(url: Uri.parse(_server), registry: _coffee),
+    home: HyperView(url: Uri.parse(_server), registry: _coffee, controller: _hyper),
   );
 
   static ThemeData _theme(Brightness brightness) => ThemeData(

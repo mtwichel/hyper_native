@@ -216,15 +216,19 @@ the last one in the chain. After anything but a `get`, use 303, which always bec
 
 ### Opening an address
 
-Every screen has a URL, so an address can open one directly.
+Every screen has a URL, so an address can open one directly: in a browser, from a link to the server's domain that iOS or
+Android gives to the installed app, or from a notification. [Links](https://github.com/mtwichel/hyper_native/blob/main/docs/links.md) says how to set that up.
 
 - The address of a tab selects that tab. Any other screen is pushed in the tab whose `href` is the closest one
   above it, or else in the tab that is showing, which is the first one when the app has just opened.
 - The screen can name another tab: `<screen title="Receipt" tab="orders">`. That moves it there when it arrives.
   It counts only for a screen that was opened by its address, and not for one that the user got to by themselves.
+- In an app that is already running it goes on top of what the tab shows, a sheet included, so nothing is lost. A
+  screen that is already on top is fetched again instead.
+- The address of a sheet opens as an ordinary screen, and `close="sheet"` then closes that screen.
 - **The server decides who may see it.** An answer other than a 401 is shown, also to someone who is signed out,
   so a public address such as `/sign-up` just works. After a 401 with an `<app>`, the address waits, and opens once an
-  `<app>` arrives without an error, which is what signing in answers.
+  `<app>` arrives without an error, which is what signing in answers. It also waits if the app is ended meanwhile.
 - An address that has been shown is done. After signing in at `/sign-in` or `/sign-up`, the user therefore gets the first tab, or the
   `start` of the new `<app>`.
 
@@ -235,7 +239,6 @@ The web client follows the same rules, and adds what people expect of a web page
 **Every screen has its own address**, the same one that its markup has. A server that has a web client
 answers a request that accepts `text/html` with the page, whatever the address, and the page then asks for
 the `<app>` and the screen. Both answers need `Vary: Accept`. The rest is as for [any address](#opening-an-address).
-The address of a sheet opens as an ordinary screen, and `close="sheet"` then closes that screen.
 
 **Anything that opens a screen is a link**, so it can be opened in a new tab or copied. This is one more
 reason why a `get` must never change anything.
@@ -534,6 +537,8 @@ anything else it asks for. Give this shell no `cache`, so that the updated app s
 
 - Requests go only to the app's own origin. Any other URL opens only with
   `open="browser"`. Images may come from anywhere.
+- Any app or page can make a link, so a link from outside opens only if its scheme, host and port are the
+  server's own, and it has no user name in it. What it opens is a `get`, which must never change anything.
 - Cookies are kept in the app's private storage, not in the system's keychain. A token is never
   stored: the app's function gives it for each request.
 - Images are loaded apart from all this. Don't count on them carrying a cookie or token: give a private
@@ -548,5 +553,5 @@ anything else it asks for. Give this shell no `cache`, so that the updated app s
 - Every action costs a round trip.
 - After reopening, lists start at their top. Only the Compose client also tries to keep the
   scroll position.
-- Not designed yet: deep links from outside the app, except on the web, animation hints, server push, uploads
+- Not designed yet: animation hints, server push, uploads
   and changes made offline.

@@ -10,6 +10,7 @@ import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/screen_cache.dart';
 import '../core/transport.dart';
+import 'hyper_controller.dart';
 import 'registry.dart';
 import 'screen_view.dart';
 
@@ -18,13 +19,23 @@ import 'screen_view.dart';
 /// Use it as the `home` of a `MaterialApp`, and give that a `restorationScopeId` so that the
 /// user returns to the same place after the system ends the app.
 class HyperView extends StatefulWidget {
-  const HyperView({super.key, required this.url, required this.registry, this.token, this.transport});
+  const HyperView({
+    super.key,
+    required this.url,
+    required this.registry,
+    this.token,
+    this.controller,
+    this.transport,
+  });
 
   final Uri url;
   final Registry registry;
 
   /// For signing in with a library such as Firebase or Supabase. Cookies need nothing.
   final BearerToken? token;
+
+  /// Opens links from outside the app.
+  final HyperController? controller;
   final Transport? transport;
 
   @override
@@ -65,7 +76,9 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
     registerForRestoration(_saved, 'app');
-    if (initialRestore) unawaited(_start(_saved.value));
+    if (!initialRestore) return;
+    widget.controller?.attach(_app, isRestored: _saved.value != null);
+    unawaited(_start(_saved.value));
   }
 
   Future<void> _start(String? saved) async {
@@ -89,7 +102,16 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   }
 
   @override
+  void didUpdateWidget(HyperView old) {
+    super.didUpdateWidget(old);
+    if (old.controller == widget.controller) return;
+    old.controller?.detach(_app);
+    widget.controller?.attach(_app, isRestored: false);
+  }
+
+  @override
   void dispose() {
+    widget.controller?.detach(_app);
     _lifecycle.dispose();
     _saved.dispose();
     _app.dispose();

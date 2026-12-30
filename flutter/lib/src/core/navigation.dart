@@ -58,6 +58,9 @@ class Screen extends ChangeNotifier {
   final Set<int> appeared = {};
   int latestLoad = 0;
 
+  /// Whether it was opened by its address, and so may stand in for a sheet.
+  bool isLinked = false;
+
   /// A control waiting for the user to answer its `confirm` question.
   Element? confirming;
   String? errorMessage;

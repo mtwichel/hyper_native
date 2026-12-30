@@ -74,6 +74,9 @@ class HyperApp extends ChangeNotifier {
   String selectedTab = '';
 
   String? _saved;
+
+  /// An address to open, until the server has answered it with something else than a way to sign in.
+  ({Uri url, bool isRefused})? _link;
   final Map<int, Timer> _delays = {};
   final Map<int, int> _changes = {};
   bool _isDisposed = false;
@@ -118,6 +121,11 @@ class HyperApp extends ChangeNotifier {
   /// Pass what [save] returned before the system ended the app, to return to the same place.
   Future<void> start({String? restoring}) async {
     _saved = restoring ?? _saved;
+    if (_link == null) {
+      if (_readSaved()?['link'] case final String link) {
+        if (_address(link) case final url?) _link = (url: url, isRefused: false);
+      }
+    }
     _navigate(() => shellError = null);
     await _cache.open(_reader);
     final found = await _copy('app', home);
@@ -165,7 +173,8 @@ class HyperApp extends ChangeNotifier {
         if (isCopy()) return await _update(root, response.url);
       }
       // With an error, it is not the app that was saved, but a way to sign in.
-      _build(root, response.url, restoring: response.status < 400 ? _readSaved() : null);
+      final isSignedOut = response.status >= 400;
+      _build(root, response.url, restoring: isSignedOut ? null : _readSaved(), isSignedOut: isSignedOut);
       await _settle();
     } on Exception catch (error) {
       if (!isCopy() && _baseLayers.isNotEmpty) return;
@@ -211,7 +220,7 @@ class HyperApp extends ChangeNotifier {
   Future<void> _replace(Element shell, Response response) async {
     // Someone else may be signed in now.
     _cache.clear();
-    _build(shell, response.url);
+    _build(shell, response.url, isSignedOut: response.status >= 400);
     _isReplaced = true;
     try {
       await _settle();
@@ -220,7 +229,7 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
-  void _build(Element shell, Uri base, {_Json? restoring}) {
+  void _build(Element shell, Uri base, {_Json? restoring, bool isSignedOut = false}) {
     _saved = null;
     _shellVersion++;
     Layer layer(Uri url, {String? tab, String? title}) {
@@ -240,6 +249,12 @@ class HyperApp extends ChangeNotifier {
       final ids = [for (final tab in tabs) tab.id];
       final old = restoring?['tab'];
       selectedTab = ids.contains(old) ? '$old' : ids.firstOrNull ?? '';
+      if (_link case (:final url, :final isRefused)) {
+        // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
+        if (!isSignedOut || !isRefused) _follow(url);
+      } else if (restoring == null) {
+        if (_resolve(shell['start'], base) case final start?) _follow(start);
+      }
     });
   }
 
@@ -274,6 +289,76 @@ class HyperApp extends ChangeNotifier {
       });
     }
     await _settle();
+  }
+
+  // Links
+
+  /// Opens a link from outside the app. False if it leads to another server.
+  Future<bool> openLink(String text) async {
+    final url = _address(text);
+    if (url == null) {
+      _log('Not a link to this server: $text');
+      return false;
+    }
+    _link = (url: url, isRefused: false);
+    // If there is nothing yet, it opens with the shell.
+    if (_baseLayers.isEmpty) return true;
+    _navigate(() => _follow(url));
+    // Also if it was there already, since something may have happened to it.
+    if ((_link, visibleScreen) case (_?, final screen?)) await load(screen);
+    return true;
+  }
+
+  /// An address on this server, written as the app's own are. Null for any other, however much it looks like one.
+  Uri? _address(String text) {
+    final url = _absolute(text, home);
+    final isHere = url != null && url.hasSameOrigin(home) && !url.authority.contains('@');
+    return isHere ? Uri.parse('${home.origin}${url.screen}') : null;
+  }
+
+  /// Shows the screen at an address: in the tab that starts there, or on top of the closest one.
+  void _follow(Uri url) {
+    if (url.screen == home.screen) {
+      _link = null;
+      return;
+    }
+    int closeness(AppTab tab) {
+      if (tab.url.screen == url.screen) return 1 << 30;
+      final folder = tab.url.path.endsWith('/') ? tab.url.path : '${tab.url.path}/';
+      return url.path.startsWith(folder) ? folder.length : 0;
+    }
+
+    var tab = tabs.where((tab) => tab.id == selectedTab).firstOrNull;
+    for (final each in tabs) {
+      if (closeness(each) > (tab == null ? 0 : closeness(tab))) tab = each;
+    }
+    final layer = single ?? tab?.layer;
+    if (layer == null) return;
+    if (tab != null) selectedTab = tab.id;
+    if ((tab?.url ?? layer.root.url).screen == url.screen) {
+      layer
+        ..path = const []
+        ..presented = null;
+    } else if (layer.top.visibleScreen.url.screen != url.screen) {
+      layer.top.path = [...layer.top.path, Screen(url)..isLinked = true];
+    }
+  }
+
+  /// Moves a screen that was opened by its address to the tab that the server says it belongs to.
+  void _move(Screen screen, String? id) {
+    final tab = tabs.where((tab) => tab.id == id).firstOrNull;
+    final layer = _layerOf(screen);
+    if (tab == null || layer == null) return;
+    if (!layer.path.contains(screen) || tab.layer.stack.contains(layer)) return;
+    final isVisible = identical(screen, visibleScreen);
+    _navigate(() {
+      layer.path = [
+        for (final each in layer.path)
+          if (each != screen) each,
+      ];
+      tab.layer.top.path = [...tab.layer.top.path, screen];
+      if (isVisible) selectedTab = tab.id;
+    });
   }
 
   // Copies
@@ -339,13 +424,17 @@ class HyperApp extends ChangeNotifier {
   Future<void> load(Screen screen) async {
     final load = ++screen.latestLoad;
     if (screen.content == null) screen.update(() => screen.phase = Phase.loading);
+    final isLink = _link?.url.screen == screen.url.screen;
 
     // A copy is only for a screen with nothing to show. For others, its ETag may save a download.
     final found = await _copy('screen', screen.url);
     if (load != screen.latestLoad) return;
     final use = found?.copy.use(_cache.now());
     if (found != null && screen.content == null && (use == Use.fresh || use == Use.whileRevalidating)) {
-      if (_displayCopy(found, screen) && use == Use.fresh) return _finish(screen);
+      if (_displayCopy(found, screen) && use == Use.fresh) {
+        if (isLink) _link = null;
+        return _finish(screen);
+      }
     }
     final cover = _afterPatience(found, () {
       if (load == screen.latestLoad && screen.content == null) _displayOutdated(found, screen);
@@ -355,6 +444,7 @@ class HyperApp extends ChangeNotifier {
     try {
       final response = await _send('GET', screen.url, kind: 'screen', etag: found?.copy.etag);
       if (load != screen.latestLoad) return;
+      if (isLink && response.status != 401 && !_outages.contains(response.status)) _link = null;
       if (response.status == 304 && found != null) {
         final copy = _cache.confirm(found.copy, response, since: since);
         final origin = ScreenOrigin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag);
@@ -372,7 +462,9 @@ class HyperApp extends ChangeNotifier {
         throw _Outage();
       }
       final root = _document(response);
-      if (root.tag == 'app' && !_isReplaced) {
+      final isRefused = isLink && root.tag == 'app' && response.status == 401;
+      if (isRefused) _link = (url: screen.url, isRefused: true);
+      if (root.tag == 'app' && (isRefused || !_isReplaced)) {
         // An older screen may still be loading when the user has already signed in again.
         if (_layerOf(screen) != null) await _replace(root, response);
         return;
@@ -460,6 +552,7 @@ class HyperApp extends ChangeNotifier {
   /// [isLoad] keeps what the user has typed.
   void _display(Element root, Screen screen, ScreenOrigin origin, int start, {required bool isLoad}) {
     final old = screen.content;
+    if (isLoad && screen.isLinked && old == null) _move(screen, root['tab']);
     final Map<String, String> byKey;
     if (old == null) {
       byKey = screen.restoredInput;
@@ -506,12 +599,18 @@ class HyperApp extends ChangeNotifier {
       'cover': layer.style == LayerStyle.cover,
       'screens': [
         for (final screen in layer.screens)
-          {'url': '${screen.url}', 'title': screen.title, 'input': _unsent(screen)},
+          {
+            'url': '${screen.url}',
+            'title': screen.title,
+            'input': _unsent(screen),
+            'linked': screen.isLinked,
+          },
       ],
       if (layer.presented case final presented?) 'presented': saved(presented, null),
     };
     return jsonEncode({
       'tab': selectedTab,
+      'link': ?_link?.url.toString(),
       'layers': [
         if (single case final layer?)
           saved(layer, null)
@@ -562,7 +661,9 @@ class HyperApp extends ChangeNotifier {
   Screen? _restoreScreen(_Json old) {
     final url = _resolve('${old['url']}', home);
     if (url == null) return null;
-    return Screen(url, loadingTitle: '${old['title'] ?? ''}')..restoredInput = _strings(old['input']);
+    return Screen(url, loadingTitle: '${old['title'] ?? ''}')
+      ..restoredInput = _strings(old['input'])
+      ..isLinked = old['linked'] == true;
   }
 
   // What the user does
@@ -841,7 +942,13 @@ class HyperApp extends ChangeNotifier {
             layer.presented = null;
           }
         case CloseScope.sheet:
-          layer.parent?.presented = null;
+          final linked = layer.path.indexWhere((screen) => screen.isLinked);
+          if (layer.parent case final parent?) {
+            parent.presented = null;
+          } else if (linked >= 0 && linked <= layer.path.indexOf(from)) {
+            // The address of a sheet opens as a screen, and has to close as one.
+            layer.path = layer.path.sublist(0, linked);
+          }
         case CloseScope.root:
           var base = layer;
           while (base.parent != null) {
@@ -975,6 +1082,11 @@ class HyperApp extends ChangeNotifier {
     if (error is UnreachableException) return "Can't reach the server. Check your connection and try again.";
     return 'Something went wrong. Please try again.';
   }
+}
+
+extension on Uri {
+  /// What tells two screens on the same server apart.
+  String get screen => '${path.isEmpty ? '/' : path}${hasQuery ? '?$query' : ''}';
 }
 
 /// The server can't be reached, or can't do its work now.

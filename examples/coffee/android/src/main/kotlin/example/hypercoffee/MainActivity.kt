@@ -1,5 +1,6 @@
 package example.hypercoffee
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,19 +10,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import dev.hypernative.ui.HyperController
 import dev.hypernative.ui.HyperView
 import dev.hypernative.ui.Registry
 import dev.hypernative.ui.pathIcon
 
 class MainActivity : ComponentActivity() {
+    private val hyper = HyperController()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Someone who returns to where they were has seen it already.
+        if (savedInstanceState == null) hyper.open(intent)
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) dark else light) {
-                HyperView(BuildConfig.SERVER, coffee)
+                HyperView(BuildConfig.SERVER, coffee, controller = hyper)
             }
         }
+    }
+
+    /** A link or notification, while the app runs. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        hyper.open(intent)
     }
 }
 

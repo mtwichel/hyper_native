@@ -1,6 +1,7 @@
 import { HyperApp, type BearerToken } from "../core/app.ts";
 import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
+import type { HyperController } from "./controller.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { BrowserHistory } from "./history.ts";
 import { avoidKeyboard } from "./keyboard.ts";
@@ -16,6 +17,8 @@ export interface MountOptions {
   build?: string;
   /** For signing in with a library such as Firebase or Supabase. Cookies need nothing. */
   token?: BearerToken;
+  /** For opening links from the page around the app. */
+  controller?: HyperController;
   /** Replaces `fetch`. */
   transport?: Transport;
   /** Whether to show unknown components and protocol errors. By default, only on localhost. */
@@ -79,9 +82,11 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const link = new URL(location.href);
   link.hash = "";
   void app.start(isReturning ? { restoring: load() } : { link });
+  options.controller?.attach(app);
 
   return () => {
     isStopped = true;
+    options.controller?.attach(undefined);
     document.removeEventListener("visibilitychange", onVisibility);
     removeEventListener("pagehide", save);
     browser.stop();

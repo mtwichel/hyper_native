@@ -42,6 +42,8 @@ public final class Screen: Identifiable, Hashable {
   /// Elements whose `appear` has already fired, by `uid`.
   @ObservationIgnored var appeared: Set<Int> = []
   @ObservationIgnored var latestLoad = 0
+  /// Whether it was opened by its address, and so may stand in for a sheet.
+  @ObservationIgnored var isLinked = false
 
   /// A control waiting for the user to answer its `confirm` question.
   var confirming: Element?

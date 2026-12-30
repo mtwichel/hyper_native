@@ -8,6 +8,7 @@
   /// A whole app, driven by the server at a URL.
   public struct HyperView: View {
     private let registry: Registry
+    private let controller: HyperController?
     @State private var app: HyperApp
     /// Outlives the process, so the user returns to the same place after iOS ends the app.
     @SceneStorage private var saved: Data?
@@ -15,10 +16,13 @@
     @State private var leftAt: ContinuousClock.Instant?
 
     /// `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
+    /// `controller` opens links from outside the app.
     public init(
-      url: URL, registry: Registry, token: BearerToken? = nil, transport: any Transport = HTTPTransport()
+      url: URL, registry: Registry, token: BearerToken? = nil, controller: HyperController? = nil,
+      transport: any Transport = HTTPTransport()
     ) {
       self.registry = registry
+      self.controller = controller
       _saved = SceneStorage("HyperNative \(url.absoluteString)")
       _app = State(
         initialValue: HyperApp(
@@ -40,10 +44,12 @@
       }
       .environment(app)
       .environment(\.registry, registry)
+      .onAppear { controller?.attach(app) }
       .task { if app.tabs.isEmpty, app.single == nil { await app.start(restoring: saved) } }
       .onChange(of: phase) {
         if phase != .active { saved = app.save() }
         if phase == .background { leftAt = .now }
+        if phase == .active { controller?.attach(app) }
         if phase == .active, let leftAt {
           self.leftAt = nil
           Task { await app.comeBack(after: .now - leftAt) }

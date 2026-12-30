@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -129,6 +130,8 @@ private class HyperViewModel(
  * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true
  * after a 401: then get a new one, even if the old one looks valid. Runs on the main thread.
  *
+ * [controller] opens links from outside the app.
+ *
  * Cookies need nothing. The default [transport] keeps them in `CookieJar.shared`.
  */
 @Composable
@@ -137,6 +140,7 @@ fun HyperView(
     registry: Registry,
     token: (suspend (isRejected: Boolean) -> String?)? = null,
     transport: Transport? = null,
+    controller: HyperController? = null,
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -160,6 +164,10 @@ fun HyperView(
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }
 
     val app = model.session.app
+    DisposableEffect(controller, app) {
+        controller?.attach(app)
+        onDispose { controller?.detach(app) }
+    }
     CompositionLocalProvider(LocalSession provides model.session) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
             val single = app.single

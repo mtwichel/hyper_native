@@ -6,5 +6,6 @@ export 'src/core/element.dart' show Element;
 export 'src/core/hyper_app.dart' show BearerToken;
 export 'src/core/transport.dart'
     show HttpTransport, RedirectException, Request, Response, Transport, UnreachableException;
+export 'src/ui/hyper_controller.dart' show HyperController;
 export 'src/ui/hyper_view.dart' show HyperView;
 export 'src/ui/registry.dart' show Node, Registry;
