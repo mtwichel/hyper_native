@@ -12,7 +12,8 @@
       component("row") { node in
         HStack(alignment: node.verticalAlignment, spacing: node.double("spacing") ?? 8) { node.children }
       }
-      component("list") { ListView(node: $0) }
+      // Those in a place where they can scroll are drawn by the screen.
+      component("list") { MisplacedList(node: $0) }
       component("section") { node in
         VStack(alignment: .leading, spacing: 8) {
           if let header = node.string("header") { Text(header).font(.headline) }
@@ -157,52 +158,11 @@
     }
   }
 
-  // Sections and rows are given to List directly, which cannot see through type-erased views.
-  private struct ListView: View {
-    let node: Node
-
-    var body: some View {
-      List {
-        ForEach(node.element.children.keyed, id: \.key) { child in
-          if child.element.isEmptySection {
-          } else if child.element.tag == "section" {
-            Section {
-              ForEach(child.element.children.keyed, id: \.key) { row($0.element) }
-            } header: {
-              if let header = child.element["header"] { Text(header) }
-            } footer: {
-              if let footer = child.element["footer"] { Text(footer) }
-            }
-          } else {
-            row(child.element)
-          }
-        }
-      }
-      .listStyle(.insetGrouped)
-      .refreshable { await Task { await node.app.load(node.screen) }.value }
-    }
-
-    private func row(_ element: Element) -> some View {
-      ElementView(element: element, screen: node.screen)
-        .environment(\.isRow, true)
-        .environment(\.isWholeRow, element.tag == "button")
-        .listRowBackground(node.theme.row)
-        .swipeActions(edge: .trailing) { actions(element, trailing: true) }
-        .swipeActions(edge: .leading) { actions(element, trailing: false) }
-    }
-
-    private func actions(_ element: Element, trailing: Bool) -> some View {
-      let groups = element.children.filter { $0.tag == "swipe-actions" && ($0["edge"] != "leading") == trailing }
-      return Elements(elements: groups.flatMap(\.children), screen: node.screen)
-        .environment(\.isInSwipe, true)
-    }
-  }
-
   extension EnvironmentValues {
     @Entry var isRow = false
-    @Entry fileprivate var isInSwipe = false
+    @Entry var isInSwipe = false
     /// Whether a button is a list row by itself, which then reacts wherever it is tapped.
-    @Entry fileprivate var isWholeRow = false
+    @Entry var isWholeRow = false
   }
 
   private struct ItemView: View {

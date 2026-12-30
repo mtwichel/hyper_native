@@ -22,7 +22,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | --- | --- |
 | `column` * | `spacing`, `align` (`leading`, `center`, `trailing`), `padding` |
 | `row` * | `spacing`, `align` (`top`, `center`, `bottom`). Not for a `text-field`, which takes the full width. |
-| `list` * | Each child is a row, or a `section` |
+| `list` * | Each child is a row, or a `section`. Put it directly in the `screen`, or in a `form` or `slot` there, not in a `column`. What is before and after it scrolls along, such as a header, and needs no padding. |
 | `section` * | `header`, `footer` |
 | `slot` | `id`. Draws only what is in it, so nothing while empty. Fill and empty it with `swap="inner"`, since the default swap replaces the slot itself. |
 | `spacer`, `divider` | |

@@ -4,7 +4,9 @@ import { h, setAttribute, setText } from "./dom.ts";
 import { menuButton } from "./menu.ts";
 import { Node, type Context } from "./registry.ts";
 import { drawn } from "./slot.ts";
+import { hasMisplacedList, misplacedList } from "./list-place.ts";
 import { Children } from "./view.ts";
+import { warn } from "./warning.ts";
 
 /** One screen: its bar, its content, and what lies over them. */
 export class ScreenView {
@@ -65,6 +67,7 @@ export class ScreenView {
     const search = content?.children.find((child) => child.tag === "search");
     this.secondary = placed("secondary");
 
+    if (hasMisplacedList(content?.children ?? [])) warn(this.context, misplacedList);
     this.children.pass(() => {
       this.children.fill(this.leading, leading, { prefix: "leading/" });
       this.children.fill(this.actions, placed("primary", "confirm"), { prefix: "actions/" });

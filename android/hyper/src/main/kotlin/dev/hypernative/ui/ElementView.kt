@@ -48,7 +48,7 @@ internal fun ElementView(element: Element, screen: Screen) {
 }
 
 @Composable
-private fun Triggers(element: Element, screen: Screen) {
+internal fun Triggers(element: Element, screen: Screen) {
     val app = LocalSession.current.app
     when (val trigger = element.trigger) {
         Trigger.Appear -> LaunchedEffect(element.uid) { app.appear(element, screen) }

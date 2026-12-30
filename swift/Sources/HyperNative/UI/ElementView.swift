@@ -62,7 +62,7 @@
     }
   }
 
-  private struct Triggers: ViewModifier {
+  struct Triggers: ViewModifier {
     let element: Element
     let screen: Screen
     @Environment(HyperApp.self) private var app

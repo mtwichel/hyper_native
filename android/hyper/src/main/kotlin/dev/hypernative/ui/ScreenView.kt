@@ -51,6 +51,7 @@ import dev.hypernative.core.Element
 import dev.hypernative.core.Layer
 import dev.hypernative.core.Screen
 import dev.hypernative.core.drawn
+import dev.hypernative.core.holdsList
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -175,17 +176,22 @@ private fun OutdatedNotice(since: Long) {
 
 @Composable
 private fun ScreenBody(content: Element, screen: Screen, bottomSpace: Dp) {
-    val body = content.children.filter { it.tag != "toolbar" && it.tag != "search" }
-    // Lists scroll by themselves, and an empty state is centered.
+    val body = content.children
+    val drawn = body.drawn()
+    // An empty state is centered.
     fun fills(element: Element): Boolean =
-        element.tag == "list" || element.tag == "empty" || (element.tag in setOf("form", "slot") && element.children.any(::fills))
+        element.tag == "empty" || (element.tag in setOf("form", "slot") && element.children.any(::fills))
 
     CompositionLocalProvider(LocalBottomSpace provides bottomSpace) {
-        if (body.any(::fills)) {
+        if (body.any { it.holdsList }) {
+            ListView(body, screen)
+        } else if (drawn.size == 1 && fills(drawn[0])) {
             Box(Modifier.fillMaxSize()) { Elements(body, screen) }
         } else {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomSpace),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomSpace)
+                    // As beside a list, which an empty state often stands in for.
+                    .padding(horizontal = if (drawn.any(::fills)) 16.dp else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) { Elements(body, screen) }
         }

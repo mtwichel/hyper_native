@@ -36,13 +36,18 @@
 
     @ViewBuilder private var content: some View {
       if let content = screen.content {
-        let body = content.children.filter { !["toolbar", "search"].contains($0.tag) }
-        if body.contains(where: \.fillsScreen) {
+        let body = content.children
+        let drawn = body.drawn
+        if body.contains(where: \.holdsList) {
+          ListView(elements: body, screen: screen)
+        } else if drawn.count == 1, drawn[0].fillsScreen {
           Elements(elements: body, screen: screen)
         } else {
           ScrollView {
             VStack(alignment: .leading, spacing: 12) { Elements(elements: body, screen: screen) }
               .frame(maxWidth: .infinity, alignment: .leading)
+              // As beside a list, which an empty state often stands in for.
+              .scenePadding(drawn.contains(where: \.fillsScreen) ? .horizontal : [])
           }
           .refreshable { await reload() }
         }
@@ -156,9 +161,9 @@
   }
 
   extension Element {
-    /// Lists scroll by themselves, and an empty state is centered.
+    /// An empty state is centered.
     fileprivate var fillsScreen: Bool {
-      tag == "list" || tag == "empty" || (["form", "slot"].contains(tag) && children.contains(where: \.fillsScreen))
+      tag == "empty" || (["form", "slot"].contains(tag) && children.contains(where: \.fillsScreen))
     }
   }
 #endif

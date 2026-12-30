@@ -2,6 +2,7 @@ package dev.hypernative.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.luminance
@@ -33,9 +35,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
+import dev.hypernative.core.ListPart
+import dev.hypernative.core.MISPLACED_LIST
+import dev.hypernative.core.Screen
 import dev.hypernative.core.drawn
-import dev.hypernative.core.isEmptySection
-import dev.hypernative.core.keyed
+import dev.hypernative.core.listParts
+import dev.hypernative.core.takenApart
 import kotlinx.coroutines.launch
 
 /** Room at the end of a screen, so that a floating button never covers the last row. */
@@ -47,18 +52,23 @@ internal val LocalIsRow = compositionLocalOf { false }
 private sealed interface Line {
     val key: String
 
+    class Content(override val key: String, val element: Element, val followsRows: Boolean) : Line
     class Label(override val key: String, val text: String, val isHeader: Boolean) : Line
     class Row(override val key: String, val element: Element, val isFirst: Boolean, val isLast: Boolean) : Line
 }
 
-/** Sections as rounded groups with a small gap between rows, as in Android's Settings. */
+/**
+ * A screen with a list: its rows, and what is before and after them. Sections are rounded groups with
+ * a small gap between rows, as in Android's Settings.
+ */
 @Composable
-internal fun ListView(node: Node) {
-    val lines = lines(node.element)
+internal fun ListView(elements: List<Element>, screen: Screen) {
+    for (element in takenApart(elements)) key(element.uid) { Triggers(element, screen) }
+    val lines = lines(elements)
     val state = rememberLazyListState()
     // Compose keeps the first visible row in place when rows arrive above it. At the very top
     // that would hide them, such as when a search is cleared.
-    remember(node.element) { Changed() }.let { change ->
+    remember(elements) { Changed() }.let { change ->
         SideEffect {
             if (!change.isHandled && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) {
                 state.requestScrollToItem(0)
@@ -73,64 +83,67 @@ internal fun ListView(node: Node) {
     ) {
         for (line in lines) {
             item(key = line.key, contentType = line::class) {
-                Box(Modifier.animateItem()) {
-                    when (line) {
-                        is Line.Label -> Text(
-                            line.text,
-                            Modifier.padding(start = 12.dp, end = 12.dp, top = if (line.isHeader) 16.dp else 8.dp, bottom = 8.dp),
-                            style = if (line.isHeader) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
-                            color = if (line.isHeader) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        is Line.Row -> Row(line, node)
-                    }
-                }
+                Box(Modifier.animateItem()) { LineView(line, screen) }
             }
         }
     }
 }
 
+/** A list where it can't scroll, such as in a column. */
+@Composable
+internal fun MisplacedList(node: Node) {
+    node.session.warn(MISPLACED_LIST)
+    Column { for (line in lines(listOf(node.element))) key(line.key) { LineView(line, node.screen) } }
+}
+
 private class Changed(var isHandled: Boolean = false)
 
-private fun lines(list: Element): List<Line> = buildList {
-    fun rows(prefix: String, elements: List<Pair<String, Element>>) = elements.forEachIndexed { index, (key, element) ->
-        add(Line.Row(prefix + key, element, isFirst = index == 0, isLast = index == elements.lastIndex))
-    }
-    // Rows outside a section form groups of their own.
-    var loose = mutableListOf<Pair<String, Element>>()
-    fun flush() {
-        rows("", loose)
-        loose = mutableListOf()
-    }
-    var sections = 0
-    for ((key, element) in list.children.keyed()) {
-        if (element.isEmptySection) continue
-        if (element.tag != "section") {
-            loose += key to element
-            continue
+private fun lines(elements: List<Element>): List<Line> = buildList {
+    for (part in listParts(elements)) {
+        val followsRows = isNotEmpty() && last() !is Line.Content
+        when (part) {
+            is ListPart.Content -> add(Line.Content(part.key, part.element, followsRows))
+            is ListPart.Group -> {
+                val header = part.section?.get("header")
+                // Without a header, an empty one keeps the groups apart.
+                if (header != null || followsRows) {
+                    add(Line.Label("${part.key}/header", header.orEmpty(), isHeader = header != null))
+                }
+                part.rows.forEachIndexed { index, (key, element) ->
+                    add(Line.Row(key, element, isFirst = index == 0, isLast = index == part.rows.lastIndex))
+                }
+                part.section?.get("footer")?.let { add(Line.Label("${part.key}/footer", it, isHeader = false)) }
+            }
         }
-        flush()
-        val header = element["header"]
-        // Without a header, an empty one keeps the groups apart.
-        if (header != null || sections > 0) add(Line.Label("$key/header", header.orEmpty(), isHeader = header != null))
-        rows("$key/", element.children.keyed())
-        element["footer"]?.let { add(Line.Label("$key/footer", it, isHeader = false)) }
-        sections++
     }
-    flush()
 }
 
 @Composable
-private fun Row(line: Line.Row, node: Node) {
+private fun LineView(line: Line, screen: Screen) = when (line) {
+    is Line.Content -> Box(Modifier.fillMaxWidth().padding(top = if (line.followsRows) 12.dp else 0.dp, bottom = 12.dp)) {
+        CompositionLocalProvider(LocalIsRow provides false) { ElementView(line.element, screen) }
+    }
+    is Line.Label -> Text(
+        line.text,
+        Modifier.padding(start = 12.dp, end = 12.dp, top = if (line.isHeader) 16.dp else 8.dp, bottom = 8.dp),
+        style = if (line.isHeader) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+        color = if (line.isHeader) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    is Line.Row -> Row(line, screen)
+}
+
+@Composable
+private fun Row(line: Line.Row, screen: Screen) {
     fun corner(isOuter: Boolean) = if (isOuter) 20.dp else 4.dp
     val shape = RoundedCornerShape(
         topStart = corner(line.isFirst), topEnd = corner(line.isFirst),
         bottomStart = corner(line.isLast), bottomEnd = corner(line.isLast),
     )
     Box(Modifier.padding(bottom = if (line.isLast) 0.dp else 2.dp)) {
-        Swipeable(line.element, node, shape) {
+        Swipeable(line.element, screen, shape) {
             Surface(Modifier.fillMaxWidth(), shape, rowColor()) {
                 Box(Modifier.heightIn(min = 56.dp), contentAlignment = Alignment.CenterStart) {
-                    CompositionLocalProvider(LocalIsRow provides true) { ElementView(line.element, node.screen) }
+                    CompositionLocalProvider(LocalIsRow provides true) { ElementView(line.element, screen) }
                 }
             }
         }
@@ -142,11 +155,12 @@ private fun Row(line: Line.Row, node: Node) {
  * its first action, and TalkBack offers them all.
  */
 @Composable
-private fun Swipeable(row: Element, list: Node, shape: Shape, content: @Composable () -> Unit) {
+private fun Swipeable(row: Element, screen: Screen, shape: Shape, content: @Composable () -> Unit) {
     val groups = row.children.filter { it.tag == "swipe-actions" }
     if (groups.isEmpty()) return content()
+    val session = LocalSession.current
     fun actions(isLeading: Boolean) = groups.filter { (it["edge"] == "leading") == isLeading }
-        .flatMap { it.children.drawn() }.map { Node(it, list.screen, list.session) }
+        .flatMap { it.children.drawn() }.map { Node(it, screen, session) }
 
     val start = actions(isLeading = true)
     val end = actions(isLeading = false)

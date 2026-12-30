@@ -14,9 +14,8 @@ List<Widget> buildElements(List<Element> elements, Screen screen) => [
   for (final (key, element) in keyed(elements)) ElementView(element, screen, key: ValueKey(key)),
 ];
 
-/// Lists scroll by themselves, and an empty state is centered, so both take the room there is.
+/// An empty state is centered, so it takes the room there is.
 bool fillsScreen(Element element) =>
-    element.tag == 'list' ||
     element.tag == 'empty' ||
     ((element.tag == 'form' || element.tag == 'slot') && element.children.any(fillsScreen));
 
@@ -32,7 +31,8 @@ class RowScope extends InheritedWidget {
   bool updateShouldNotify(RowScope old) => _isRow != old._isRow;
 }
 
-/// A column in which lists and empty states take the room that is left.
+/// A column in which an empty state takes the room that is left. The rest has the margins that it has
+/// beside a list, which an empty state often stands in for.
 class FillingColumn extends StatelessWidget {
   const FillingColumn(this.elements, this.screen, {super.key});
   final List<Element> elements;
@@ -46,7 +46,11 @@ class FillingColumn extends StatelessWidget {
         if (fillsScreen(element))
           Expanded(key: ValueKey(key), child: ElementView(element, screen))
         else
-          ElementView(element, screen, key: ValueKey(key)),
+          Padding(
+            key: ValueKey(key),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: ElementView(element, screen),
+          ),
     ],
   );
 }
@@ -68,10 +72,7 @@ class ElementView extends StatelessWidget {
       child = TapArea(onTap: node.isBusy ? null : node.perform, child: child);
     }
     if (element.isTappable || component.handlesTaps) child = OwnTaps(child: child);
-    return switch (element.trigger) {
-      AppearTrigger() || EveryTrigger() => _Triggers(element, screen, child: child),
-      _ => child,
-    };
+    return withTriggers(element, screen, child);
   }
 
   Widget _unknown(BuildContext context) {
@@ -89,6 +90,11 @@ class ElementView extends StatelessWidget {
     );
   }
 }
+
+Widget withTriggers(Element element, Screen screen, Widget child) => switch (element.trigger) {
+  AppearTrigger() || EveryTrigger() => _Triggers(element, screen, child: child),
+  _ => child,
+};
 
 class _Triggers extends StatefulWidget {
   const _Triggers(this.element, this.screen, {required this.child});

@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/element.dart';
+import '../core/list_part.dart';
 import '../core/navigation.dart';
 import '../core/slot.dart';
 import 'buttons.dart';
 import 'element_view.dart';
+import 'list_view.dart';
 import 'registry.dart';
 
 class ScreenView extends StatefulWidget {
@@ -232,6 +234,9 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottom = hasFloatingButton ? 88.0 : 16.0;
+    if (content.children.any(holdsList)) {
+      return BottomSpace(bottom, child: ScreenList(content.children, screen));
+    }
     if (content.children.any(fillsScreen)) {
       return BottomSpace(bottom, child: FillingColumn(content.children, screen));
     }

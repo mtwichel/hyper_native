@@ -139,6 +139,11 @@
   .h-list { display: flex; flex-direction: column; gap: 20px; padding: 4px 16px 0; }
   .h-screen:not(.h-large) .h-search-bar[hidden] ~ .h-body > :is(.h-list, .h-form) { padding-top: 14px; }
   .h-form > .h-list { padding-top: 0; }
+  /* What is beside a list, or an empty state in its place, lines up with the rows. */
+  :is(.h-body, .h-body > .h-form):has(> :is(.h-list, .h-empty), > .h-form > :is(.h-list, .h-empty))
+    > :not(.h-list, .h-empty, :has(> .h-list, > .h-empty)) { margin-inline: 16px; }
+  :is(.h-body, .h-body > .h-form):has(> :is(.h-list, .h-empty), > .h-form > :is(.h-list, .h-empty))
+    > :is(.h-image, .h-divider, .h-progress, .h-field) { width: auto; }
   .h-app .h-group-header { padding: 0 14px 8px; font-size: 14px; font-weight: 600; color: var(--hyper-muted); }
   .h-app .h-group-footer { padding: 8px 14px 0; font-size: 13px; color: var(--hyper-muted); }
   .h-rows { list-style: none; border-radius: var(--hyper-radius); overflow: hidden; background: var(--hyper-surface); }

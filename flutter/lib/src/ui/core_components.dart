@@ -55,7 +55,8 @@ void registerCore(Registry registry) {
         ),
       ),
     )
-    ..component('list', (context, node) => ListComponent(node))
+    // Those in a place where they can scroll are drawn by the screen.
+    ..component('list', (context, node) => MisplacedList(node))
     ..component('section', (context, node) {
       final text = Theme.of(context).textTheme;
       return Column(

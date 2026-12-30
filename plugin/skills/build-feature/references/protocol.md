@@ -72,15 +72,46 @@ Because a placement is only a purpose, each platform draws it its own way:
 | --- | --- | --- | --- |
 | `cancel` | A text button | An X, unless the button has its own icon | A text button |
 | `secondary` | A "more" menu | An overflow menu | A "more" menu |
-| `bottom` | A bottom toolbar, which hides the tab bar | One `style="primary"` button floats. Anything else gets a bottom bar. | A bottom bar |
+| `bottom` | A bottom toolbar | One `style="primary"` button floats. Anything else gets a bottom bar. | A bottom bar |
 
 The Flutter client looks like the Android column on both systems, except that `cancel` is a
 text button on iOS.
+
+`bottom` differs the most:
+
+- **iOS** draws buttons of their own size in the middle of the toolbar, also with `style="primary"`, which only
+  fills them with color. The toolbar takes the place of the tab bar for as long as the screen shows.
+- **Android** and **Flutter** draw one lone `style="primary"` button as a floating one in the corner. Otherwise there
+  is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tab
+  bar stays below it.
+- **The web** has a bar as wide as the screen, in which a `style="primary"` button takes all the room that is
+  left. The tabs stay too.
+
+For one wide button on every platform, put it in the content instead.
 
 Don't put a `<menu>` in `secondary`, since that is already a menu.
 
 A screen may have any number of toolbars, and ids work inside them, so a fragment can
 replace one toolbar button.
+
+#### A list, and what is around it
+
+A `<list>` scrolls with its screen. What is before and after it in the `<screen>`, such as the header of a profile,
+is part of the same scrolling. It is not drawn as rows, and has the same margins as the list, so it needs none
+of its own. The same margins hold beside an `<empty>`, which often takes a list's place.
+
+```xml
+<screen title="Zoe">
+  <column align="center"><text style="title">Zoe</text><text>12 trips</text></column>
+  <list id="trips">...</list>
+  <text style="caption">Since 2024</text>
+</screen>
+```
+
+The list must be a child of the `<screen>`, or of a `<form>` or `<slot>` that is one itself. There may be several.
+The native clients then draw only the rows in view, however many there are. Anywhere else, such as in a
+`<column>`, they draw every row at once and without swipe actions on iOS, and all clients warn in the log of a
+debug build.
 
 ## Controls
 
