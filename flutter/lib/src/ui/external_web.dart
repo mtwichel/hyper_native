@@ -11,12 +11,24 @@ extension type _Window(JSObject _) implements JSObject {
   external set opener(JSAny? page);
   external _Location get location;
   external _Document get document;
+  external _Navigator get navigator;
   external void addEventListener(String type, JSFunction listener, bool isEarly);
   external void removeEventListener(String type, JSFunction listener, bool isEarly);
 }
 
 extension type _Location(JSObject _) implements JSObject {
   external set href(String url);
+}
+
+extension type _Navigator(JSObject _) implements JSObject {
+  @JS('share')
+  external JSAny? get sharing;
+  external JSPromise<JSAny?> share(_Shared shared);
+}
+
+extension type _Shared._(JSObject _) implements JSObject {
+  external factory _Shared.text({String text});
+  external factory _Shared.url({String url});
 }
 
 extension type _Document(JSObject _) implements JSObject {
@@ -52,4 +64,18 @@ Future<Message?> openOutside(Uri url) async {
   }
   if (hasLeft || _window.document.hidden) return null;
   return Message('If nothing opened, no app on this device can open this.');
+}
+
+/// Opens the system's share sheet. False if this browser has none, or refuses it.
+Future<bool> shareOutside(String text) async {
+  final navigator = _window.navigator;
+  if (navigator.sharing == null) return false;
+  final isUrl = RegExp(r'^https?://\S+$').hasMatch(text);
+  try {
+    await navigator.share(isUrl ? _Shared.url(url: text) : _Shared.text(text: text)).toDart;
+    return true;
+  } on Object catch (error) {
+    // The user changed their mind.
+    return '$error'.contains('AbortError');
+  }
 }

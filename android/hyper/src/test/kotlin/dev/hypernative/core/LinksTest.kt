@@ -96,4 +96,35 @@ class LinksTest {
             assertEquals("Home", app.visibleScreen?.title)
         }
     }
+
+    @Test fun sharingAndCopyingNeedNoRequest() = runBlocking {
+        server.on("GET /", "<app href=\"/home\"/>")
+        server.on(
+            "GET /home",
+            "<screen><menu><button id=\"share\" share=\"https://a.test/7\"/></menu><item id=\"copy\" copy=\"K7&#10;é\"/></screen>",
+        )
+        val shared = mutableListOf<String>()
+        val copied = mutableListOf<String>()
+        var tells = false
+        val app = HyperApp(
+            home = URI("http://shop.test/"), transport = server, inputs = emptyMap(), catalogs = emptyList(), scope = this,
+            cache = ScreenCache(MemoryStorage()), share = { shared += it },
+            copy = {
+                copied += it
+                tells
+            },
+        )
+        app.start()
+        for (id in listOf("share", "copy")) assertTrue(app.visibleScreen!!.content!!.first { it.id == id }!!.isTappable)
+        app.tap("share")
+        assertEquals(listOf("https://a.test/7"), shared)
+        // Android says so itself.
+        app.tap("copy")
+        assertNull(app.message)
+        tells = true
+        app.tap("copy")
+        assertEquals(listOf("K7\né", "K7\né"), copied)
+        assertEquals("Copied", app.message?.text)
+        assertEquals(listOf("GET /", "GET /home"), server.requests)
+    }
 }

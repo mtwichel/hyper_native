@@ -29,6 +29,10 @@ export interface AppOptions {
   schemes?: readonly string[];
   /** Returns what to tell the user if it didn't work. */
   openExternally?: (url: URL) => Promise<Message | undefined> | void;
+  /** False if there is no share sheet here. */
+  share?: (text: string) => Promise<boolean>;
+  /** False if it didn't work. */
+  copy?: (text: string) => Promise<boolean>;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -479,6 +483,7 @@ export class HyperApp {
       this.close(element.close, screen);
       return this.settle();
     }
+    if (element.isHandedOver) return this.handOver(element.get("share"), element.get("copy") ?? "");
 
     let control = element;
     const id = element.get("submit");
@@ -605,6 +610,12 @@ export class HyperApp {
   /** Undefined for anything that may not be opened outside the app. */
   external(address: string, base: URL) {
     return this.schemes.resolve(address, base);
+  }
+
+  private async handOver(share: string | undefined, copy: string) {
+    if (share !== undefined && (await this.options.share?.(share))) return;
+    const isCopied = await this.options.copy?.(share ?? copy);
+    this.say({ text: isCopied ? "Copied" : "Couldn't copy this." });
   }
 
   private async leave(address: string, base: URL) {

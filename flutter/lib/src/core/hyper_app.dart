@@ -34,6 +34,8 @@ class HyperApp extends ChangeNotifier {
     required List<String> catalogs,
     this.platform = 'android',
     this.openExternally,
+    this.share,
+    this.copy,
     Set<String> schemes = const {},
     this.token,
     required this._cache,
@@ -50,6 +52,12 @@ class HyperApp extends ChangeNotifier {
 
   /// Returns what to tell the user if it didn't work.
   final Future<Message?> Function(Uri)? openExternally;
+
+  /// False if there is no share sheet here.
+  final Future<bool> Function(String text)? share;
+
+  /// False if it didn't work.
+  final Future<bool> Function(String text)? copy;
   final Schemes _schemes;
   final BearerToken? token;
   final String _catalogs;
@@ -652,6 +660,9 @@ class HyperApp extends ChangeNotifier {
       _close(scope, screen);
       return _settle();
     }
+    if (element.share ?? element.copy case final text?) {
+      return _handOver(text, isShared: element.share != null);
+    }
 
     var control = element;
     if (element['submit'] case final id?) {
@@ -812,6 +823,12 @@ class HyperApp extends ChangeNotifier {
   }
 
   // Navigation
+
+  Future<void> _handOver(String text, {required bool isShared}) async {
+    if (isShared && (await share?.call(text) ?? false)) return;
+    final isCopied = await copy?.call(text) ?? false;
+    _say(Message(isCopied ? 'Copied' : "Couldn't copy this."));
+  }
 
   Future<void> _leave(String address, Uri base) async {
     final url = _schemes.resolve(address, base);

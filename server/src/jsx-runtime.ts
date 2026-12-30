@@ -65,6 +65,10 @@ export interface Control {
   "confirm-label"?: string;
   "loading-title"?: string;
   close?: "screen" | "sheet" | "root";
+  /** Text, or an absolute address, for the system's share sheet. Needs no request. */
+  share?: string;
+  /** Text for the clipboard. Needs no request. */
+  copy?: string;
   children?: Child;
 }
 

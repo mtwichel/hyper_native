@@ -96,4 +96,25 @@ struct LinksTests {
       #expect(app.visibleScreen?.title == "Home")
     }
   }
+
+  @Test func sharingAndCopyingNeedNoRequest() async {
+    server.on("GET /", "<app href=\"/home\"/>")
+    server.on(
+      "GET /home",
+      "<screen><menu><button id=\"share\" share=\"https://a.test/7\"/></menu><item id=\"copy\" copy=\"K7&#10;é\"/></screen>")
+    var (shared, copied): ([String], [String]) = ([], [])
+    let app = HyperApp(
+      home: URL(string: "http://shop.test/")!, transport: server, inputs: [:], catalogs: [],
+      cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in true },
+      share: { shared.append($0) }, copy: { copied.append($0) })
+    await app.start()
+    for id in ["share", "copy"] { #expect(app.visibleScreen!.content!.first { $0.id == id }!.isTappable) }
+    await tap("share", app)
+    #expect(shared == ["https://a.test/7"])
+    #expect(app.message == nil)
+    await tap("copy", app)
+    #expect(copied == ["K7\né"])
+    #expect(app.message?.text == "Copied")
+    #expect(server.requests == ["GET /", "GET /home"])
+  }
 }

@@ -46,6 +46,9 @@ internal class HyperApp(
     /** How long to wait for the server before a copy is shown instead. */
     private val patience: Duration = 5.seconds,
     schemes: Set<String> = emptySet(),
+    private val share: (String) -> Unit = {},
+    /** False if the system has told the user already. */
+    private val copy: (String) -> Boolean = { true },
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -547,6 +550,11 @@ internal class HyperApp(
         element.close?.let {
             close(it, screen)
             settle()
+            return
+        }
+        element.share?.let { return share(it) }
+        element.copy?.let {
+            if (copy(it)) say(Message("Copied"))
             return
         }
 

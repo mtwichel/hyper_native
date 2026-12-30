@@ -7,6 +7,7 @@ import { BrowserHistory } from "./history.ts";
 import { avoidKeyboard } from "./keyboard.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
+import { copy, share } from "./share.ts";
 import { Toast } from "./toast.ts";
 
 export interface MountOptions {
@@ -35,7 +36,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   let isScheduled = false;
   const app = new HyperApp({
     home, transport, token, isDebug, inputs: registry.inputs, catalogs: registry.catalogs,
-    schemes: options.schemes, openExternally,
+    schemes: options.schemes, openExternally, share, copy,
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
       if (isScheduled) return;

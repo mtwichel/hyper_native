@@ -51,7 +51,19 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
     schemes: widget.schemes,
     openExternally: openOutside,
+    share: shareOutside,
+    copy: _copy,
   );
+
+  static Future<bool> _copy(String text) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   final _saved = RestorableStringN(null);
   late final AppLifecycleListener _lifecycle;
   DateTime? _leftAt;

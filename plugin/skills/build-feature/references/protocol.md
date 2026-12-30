@@ -94,6 +94,7 @@ replace one toolbar button.
 | `confirm` | Ask this question first, in a native dialog. See below. |
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
+| `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -134,6 +135,20 @@ reach for more than the app was built for:
 A scheme that isn't listed does nothing, and a debug build logs it. `javascript`, `data`, `vbscript`, `blob` and
 `file` can't be listed, however they are spelled. If no app can open the address, the user is told. A
 page in a browser can't know that, so there the message says "If nothing opened, …" when the user has not left it.
+
+### Sharing and copying
+
+```xml
+<button label="Invite a friend" share="https://example.com/join/K7"/>
+<item title="Code" detail="K7" copy="K7"/>
+```
+
+Both work on anything that can be tapped, menu entries too, and `confirm` still asks first. If `share` is one whole
+`http` or `https` address, it is shared as a link. It is given to other apps as it is, so an address has to be
+absolute. Where a browser can't share, the text is copied instead.
+
+After copying, the user briefly sees "Copied". On Android 13 and later the system shows that itself. An old client
+does nothing on such a control, so put what matters on the screen too.
 
 ### Triggers
 

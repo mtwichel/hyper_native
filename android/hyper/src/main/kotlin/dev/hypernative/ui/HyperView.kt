@@ -88,9 +88,11 @@ private class HyperViewModel(
     isDebug: Boolean,
     cache: ScreenCache,
     schemes: Set<String>,
+    copy: (String) -> Boolean,
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Boolean = { false }
+    var share: (String) -> Unit = {}
     private var leftAt: Long? = null
 
     val session = Session(
@@ -98,7 +100,7 @@ private class HyperViewModel(
             home = URI(url), transport = transport, inputs = registry.inputs, catalogs = registry.catalogs,
             scope = viewModelScope, isDebug = isDebug, log = { Log.w("HyperNative", it) },
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
-            token = token, cache = cache, schemes = schemes,
+            token = token, cache = cache, schemes = schemes, share = { share(it) }, copy = copy,
         ),
         registry,
         isDebug,
@@ -146,7 +148,7 @@ fun HyperView(
     val model = viewModel(key = url) {
         val sender = transport ?: HttpTransport(CookieJar.shared(context.applicationContext))
         val cache = ScreenCache.shared(context.applicationContext, url)
-        HyperViewModel(url, registry, sender, token, isDebug, cache, schemes, createSavedStateHandle())
+        HyperViewModel(url, registry, sender, token, isDebug, cache, schemes, copier(context.applicationContext), createSavedStateHandle())
     }
     // The newest one, since the first may hold on to an activity that has gone.
     model.session.app.token = token
@@ -161,6 +163,7 @@ fun HyperView(
             false
         }
     }
+    model.share = { shareText(context, it) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }

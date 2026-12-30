@@ -13,3 +13,16 @@ Future<Message?> openOutside(Uri url) async {
   }
   return isOpen ? null : Message('No app on this device can open this.');
 }
+
+/// Opens the system's share sheet. False if there is none.
+Future<bool> shareOutside(String text) async {
+  try {
+    // Flutter's own, which its text fields use. SystemChannels.platform wouldn't say that it is missing.
+    await const MethodChannel('flutter/platform', JSONMethodCodec()).invokeMethod<void>('Share.invoke', text);
+    return true;
+  } on MissingPluginException {
+    return false;
+  } on PlatformException {
+    return false;
+  }
+}

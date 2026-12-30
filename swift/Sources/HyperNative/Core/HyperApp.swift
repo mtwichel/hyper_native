@@ -39,6 +39,8 @@ public final class HyperApp {
   @ObservationIgnored private let schemes: Schemes
   /// False if nothing could open it.
   @ObservationIgnored private let openExternally: @MainActor (URL) async -> Bool
+  @ObservationIgnored private let share: @MainActor (String) -> Void
+  @ObservationIgnored private let copy: @MainActor (String) -> Void
   @ObservationIgnored private var saved: Data?
   @ObservationIgnored private var changes: [Int: Task<Void, Never>] = [:]
   /// How many changes the server has reported, and the latest one of each cache group.
@@ -52,7 +54,8 @@ public final class HyperApp {
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
     catalogs: [String], token: BearerToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
-    schemes: Set<String> = [], openExternally: @escaping @MainActor (URL) async -> Bool
+    schemes: Set<String> = [], openExternally: @escaping @MainActor (URL) async -> Bool,
+    share: @escaping @MainActor (String) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in }
   ) {
     self.cache = cache
     self.patience = patience
@@ -63,6 +66,8 @@ public final class HyperApp {
     self.catalogs = catalogs.joined(separator: ", ")
     self.schemes = Schemes(schemes)
     self.openExternally = openExternally
+    self.share = share
+    self.copy = copy
   }
 
   // MARK: What is live
@@ -547,6 +552,11 @@ public final class HyperApp {
       close(scope, from: screen)
       await settle()
       return
+    }
+    if let text = element.share { return share(text) }
+    if let text = element.copy {
+      copy(text)
+      return say(Message("Copied"))
     }
 
     var control = element

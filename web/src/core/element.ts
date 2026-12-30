@@ -69,6 +69,10 @@ export class HyperElement {
   get close() {
     return oneOf(closeScopes, this.attributes.close);
   }
+  /** Whether it gives text to the system, with no request. */
+  get isHandedOver() {
+    return this.attributes.share !== undefined || this.attributes.copy !== undefined;
+  }
   /** How often, in milliseconds, for `every 5s`. */
   get trigger(): "tap" | "change" | "appear" | number | undefined {
     const text = this.attributes.trigger;
@@ -80,7 +84,7 @@ export class HyperElement {
   get isTappable() {
     const { trigger } = this;
     if ((trigger !== undefined && trigger !== "tap") || this.tag === "form") return false;
-    return this.request !== undefined || this.close !== undefined || this.attributes.submit !== undefined;
+    return this.request !== undefined || this.close !== undefined || this.isHandedOver || this.attributes.submit !== undefined;
   }
 
   /** What to ask before this control runs. */
