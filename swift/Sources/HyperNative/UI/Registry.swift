@@ -46,14 +46,6 @@
     public mutating func icon(_ name: String, systemName: String) {
       icons[name] = systemName
     }
-
-    private static let coreIcons = [
-      "add": "plus", "back": "chevron.backward", "bag": "bag", "card": "creditcard", "check": "checkmark",
-      "close": "xmark", "edit": "pencil", "filter": "line.3.horizontal.decrease", "heart": "heart",
-      "heart-filled": "heart.fill", "home": "house", "info": "info.circle", "more": "ellipsis",
-      "person": "person", "question": "questionmark.circle", "receipt": "receipt",
-      "search": "magnifyingglass", "settings": "gearshape", "share": "square.and.arrow.up", "trash": "trash",
-    ]
   }
 
   /// What a component gets: its element, and the one thing it can do.

@@ -25,7 +25,7 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
     internal val catalogs = listOfNotNull("core/1", catalog)
     internal val components = mutableMapOf<String, Component>()
     internal val inputs = mutableMapOf<String, (Element) -> String>("search" to { "" }, "hidden" to { "" })
-    internal val icons = coreIcons.toMutableMap()
+    internal val icons = IconSet()
 
     init {
         registerCore()

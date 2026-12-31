@@ -90,8 +90,13 @@ out other fields.
 
 ## Icons
 
-`add`, `back`, `bag`, `card`, `check`, `close`, `edit`, `filter`, `heart`, `heart-filled`, `home`,
-`info`, `more`, `person`, `question`, `receipt`, `search`, `settings`, `share`, `trash`.
+- Media: `play`, `pause`, `stop`, `next`, `previous`, `volume`, `mute`, `microphone`, `headphones`, `music`, `video`, `camera`, `photo`
+- Time: `clock`, `calendar`, `alarm`, `timer`, `history`
+- Places: `home`, `pin`, `map`, `directions`, `globe`, `car`, `bus`, `train`, `plane`, `building`, `store`, `restaurant`, `bed`
+- People: `person`, `people`, `person-add`, `phone`, `mail`, `message`, `share`, `thumbs-up`, `thumbs-down`
+- Status: `check`, `check-circle`, `info`, `question`, `warning`, `error`, `lock`, `unlock`, `bell`, `flag`, `eye`, `eye-off`, `heart`, `heart-filled`, `star`, `star-filled`, `bookmark`, `bookmark-filled`, `trophy`, `bolt`, `flame`, `sun`, `moon`
+- Commerce: `bag`, `cart`, `card`, `wallet`, `receipt`, `ticket`, `gift`, `tag`, `percent`, `truck`, `box`, `qr-code`
+- Actions: `add`, `remove`, `edit`, `trash`, `close`, `back`, `forward`, `more`, `search`, `filter`, `sort`, `list`, `settings`, `refresh`, `download`, `upload`, `link`, `copy`, `document`, `folder`
 
 Any other name shows a question mark until every client registers it, which needs a new build: see
 the `add-component` skill.
