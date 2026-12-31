@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/options.dart';
+import '../core/phone.dart';
 import 'core_components.dart';
 import 'input_error.dart';
 import 'item.dart';
@@ -22,7 +23,11 @@ class TextFieldView extends StatefulWidget {
 }
 
 class _TextFieldViewState extends State<TextFieldView> {
-  late final _controller = TextEditingController(text: widget.node.value);
+  late final _controller = TextEditingController(text: _shown);
+
+  bool get _isPhone => !widget.isArea && widget.node.element.isPhone;
+  String? get _country => widget.node.string('country');
+  String get _shown => _isPhone ? shownPhone(widget.node.value, _country) : widget.node.value;
 
   /// Whether the user is typing, rather than done with it.
   bool _isSuggesting = false;
@@ -31,7 +36,8 @@ class _TextFieldViewState extends State<TextFieldView> {
   void didUpdateWidget(TextFieldView old) {
     super.didUpdateWidget(old);
     // The server may have sent another value.
-    if (_controller.text != widget.node.value) _controller.text = widget.node.value;
+    final value = _isPhone ? sentPhone(_controller.text, _country) : _controller.text;
+    if (value != widget.node.value) _controller.text = _shown;
   }
 
   @override
@@ -56,7 +62,7 @@ class _TextFieldViewState extends State<TextFieldView> {
         controller: _controller,
         onChanged: (text) {
           setState(() => _isSuggesting = true);
-          node.enter(text, delay: Node.typingDelay);
+          node.enter(_isPhone ? sentPhone(text, _country) : text, delay: Node.typingDelay);
         },
         minLines: minLines,
         maxLines: isArea ? max(minLines, node.integer('max-lines') ?? 8) : 1,

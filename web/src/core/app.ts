@@ -5,6 +5,7 @@ import { deviceHeaders } from "./device.ts";
 import { Schemes } from "./links.ts";
 import { parseMessage, type Message } from "./message.ts";
 import { controlOf, fetchesSuggestions, sentBy, type Option } from "./options.ts";
+import { normalized } from "./phone.ts";
 import { canShrink, sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
@@ -1174,10 +1175,10 @@ export class HyperApp {
 
   /** What an input shows: the user's draft, or else the server's value. */
   value(element: HyperElement, screen: Screen) {
-    return screen.drafts.get(element.uid) ?? this.initialValue(element);
+    return normalized(element, screen.drafts.get(element.uid) ?? this.initialValue(element));
   }
   private initialValue(element: HyperElement) {
-    return element.get("value") ?? this.options.inputs.get(element.tag)?.(element) ?? "";
+    return normalized(element, element.get("value") ?? this.options.inputs.get(element.tag)?.(element) ?? "");
   }
 
   private fields(root: HyperElement, form = ""): Field[] {

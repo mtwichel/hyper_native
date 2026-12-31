@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '../core/phone.dart';
 import 'registry.dart';
 
 /// The keyboard that suits what a text field is for, and what the system can fill in.
@@ -11,13 +12,14 @@ class TextHints {
   String? get kind => isArea ? null : _node.string('kind');
 
   /// Not a name or address of some kind, which would be spoiled by corrections.
-  bool get _isProse => !const {'email', 'number', 'password', 'code', 'url', 'username'}.contains(kind);
+  bool get _isProse => !const {'email', 'number', 'password', 'code', 'url', 'username', 'phone'}.contains(kind);
 
   TextInputType get keyboard => switch (kind) {
     'email' => TextInputType.emailAddress,
     'number' => const TextInputType.numberWithOptions(decimal: true),
     'code' => TextInputType.number,
     'url' => TextInputType.url,
+    'phone' => TextInputType.phone,
     _ => isArea ? TextInputType.multiline : TextInputType.text,
   };
 
@@ -26,6 +28,7 @@ class TextHints {
     'code' => const [AutofillHints.oneTimeCode],
     'url' => const [AutofillHints.url],
     'username' => const [AutofillHints.username],
+    'phone' => const [AutofillHints.telephoneNumber],
     _ => null,
   };
 
@@ -40,7 +43,18 @@ class TextHints {
   };
 
   List<TextInputFormatter> get formatters => [
-    if (_node.integer('max-length') case final limit?)
+    if (kind == 'phone')
+      TextInputFormatter.withFunction((old, value) {
+        if (value.isComposingRangeValid) return value;
+        final cursor = value.selection.isValid ? value.selection.start : value.text.length;
+        final isForward = value.text.length < old.text.length && cursor == old.selection.start;
+        final phone = formatPhone(value.text, cursor, _node.string('country'), skips: isForward);
+        return TextEditingValue(
+          text: phone.text,
+          selection: TextSelection.collapsed(offset: phone.cursor),
+        );
+      })
+    else if (_node.integer('max-length') case final limit?)
       TextInputFormatter.withFunction((old, value) {
         final text = limited(value.text, limit: limit, old: old.text);
         if (text == value.text) return value;

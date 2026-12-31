@@ -94,4 +94,12 @@ struct InputTests {
     app.enter("", into: try input(screen), on: screen)
     #expect(try await send(screen) == "POST /send")
   }
+
+  @Test func aPhoneNumberIsSentInOneForm() async throws {
+    let screen = try await open("<text-field name=\"p\" kind=\"phone\" country=\"GB\" value=\"020 7946 0958\"/>")
+    #expect(try await send(screen) == "POST /send p=%2B442079460958")
+    app.enter("+1 212 555 0123", into: try input(screen), on: screen)
+    #expect(app.value(of: try input(screen), on: screen) == "+12125550123")
+    #expect(try await send(screen) == "POST /send p=%2B12125550123")
+  }
 }

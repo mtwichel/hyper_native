@@ -1272,10 +1272,10 @@ internal class HyperApp(
 
     /** What an input shows: the user's draft, or else the server's value. */
     fun value(element: Element, screen: Screen): String =
-        screen.drafts[element.uid] ?: initialValue(element)
+        element.normalized(screen.drafts[element.uid] ?: initialValue(element))
 
     private fun initialValue(element: Element): String =
-        element["value"] ?: inputs[element.tag]?.invoke(element).orEmpty()
+        element.normalized(element["value"] ?: inputs[element.tag]?.invoke(element).orEmpty())
 
     /** [key] is the same after the server sends the form again. */
     private class Field(val element: Element, val name: String, val key: String)

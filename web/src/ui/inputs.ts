@@ -2,6 +2,7 @@ import { dateField } from "./date-field.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { multiPicker } from "./multi-picker.ts";
 import { fileField } from "./file-field.ts";
+import { formatPhone, sentPhone, shownPhone } from "../core/phone.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 import { suggestionList } from "./suggestions.ts";
 import { focusFirst, setHints } from "./text-hints.ts";
@@ -36,14 +37,28 @@ function grow(area: HTMLTextAreaElement) {
   if (area.scrollHeight) area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`;
 }
 
+/** Formats what is in the field, with the cursor at the same digit. */
+function formatTyped(input: HTMLInputElement, node: Node, change?: string) {
+  const { text, cursor } = formatPhone(
+    input.value, input.selectionStart ?? input.value.length, node.string("country"), change === "deleteContentForward");
+  if (input.value === text && input.selectionStart === cursor) return;
+  setValue(input, text);
+  input.setSelectionRange(cursor, cursor);
+}
+
 const textInput = (isArea: boolean): Component => (node) => {
+  const isPhone = () => !isArea && node.string("kind") === "phone";
   const input: HTMLInputElement | HTMLTextAreaElement = h(isArea ? "textarea" : "input", {
     class: `h-input${isArea ? " h-area" : ""}`,
-    oninput: () => {
+    oninput: (event: Event) => {
+      if (isPhone() && !(event as InputEvent).isComposing) formatTyped(input as HTMLInputElement, node, (event as InputEvent).inputType);
       suggestions?.open();
-      node.enter(input.value, typingDelay);
+      node.enter(isPhone() ? sentPhone(input.value, node.string("country")) : input.value, typingDelay);
       suggestions?.update();
       if (isArea) grow(input as HTMLTextAreaElement);
+    },
+    oncompositionend: () => {
+      if (isPhone()) formatTyped(input as HTMLInputElement, node);
     },
     onkeydown: (event: KeyboardEvent) => {
       if (suggestions?.handleKey(event) || isArea || event.key !== "Enter" || event.isComposing) return;
@@ -63,8 +78,12 @@ const textInput = (isArea: boolean): Component => (node) => {
     setAttribute(input, "aria-label", name === undefined ? placeholder : undefined);
     setText(label, name ?? "");
     label.hidden = !name;
+    // What was typed stays as it is while it means the same number.
+    if (isPhone()) {
+      const country = node.string("country");
+      if (sentPhone(input.value, country) !== node.value) setValue(input, shownPhone(node.value, country));
     // An area holds every line break as \n.
-    setValue(input, isArea ? node.value.replace(/\r\n?/g, "\n") : node.value);
+    } else setValue(input, isArea ? node.value.replace(/\r\n?/g, "\n") : node.value);
     if (isArea) {
       const least = Math.max(1, node.number("min-lines") ?? 3);
       setAttribute(input, "rows", least);

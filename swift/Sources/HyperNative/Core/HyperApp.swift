@@ -1291,11 +1291,11 @@ public final class HyperApp {
 
   /// What an input shows: the user's draft, or else the server's value.
   func value(of element: Element, on screen: Screen) -> String {
-    screen.drafts[element.uid] ?? initialValue(of: element)
+    element.normalized(screen.drafts[element.uid] ?? initialValue(of: element))
   }
 
   func initialValue(of element: Element) -> String {
-    element["value"] ?? inputs[element.tag]?(element) ?? ""
+    element.normalized(element["value"] ?? inputs[element.tag]?(element) ?? "")
   }
 
   /// Every input, with a key that is the same after the server sends the form again.

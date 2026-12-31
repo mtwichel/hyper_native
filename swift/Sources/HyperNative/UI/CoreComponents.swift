@@ -366,23 +366,16 @@
         if let label = node.string("label") {
           Text(label).textFont(.caption).foregroundStyle(.secondary)
         }
-        Group {
-          if isArea {
-            let least = max(1, node.int("min-lines") ?? 3)
-            // The Return key adds a line, since the axis is vertical.
-            TextField(node.string("placeholder") ?? "", text: text, axis: .vertical)
-              .lineLimit(least...max(least, node.int("max-lines") ?? 8))
-          } else if node.string("kind") == "password" {
-            SecureField(node.string("placeholder") ?? "", text: text)
-          } else {
-            TextField(node.string("placeholder") ?? "", text: text)
+        if !isArea, node.element.isPhone {
+          PhoneField(node: node) {
+            isSuggesting = true
+          } onEnd: {
+            // Unless the focus went to a suggestion.
+            Task { if focus == nil { isSuggesting = false } }
           }
+        } else {
+          field(text)
         }
-        #if os(macOS)
-          .modifier(FieldBorder(isArea: isArea))
-        #endif
-        .textHints(node, isArea: isArea, focus: $focus)
-        .accessibilityLabel(node.spokenLabel)
         if !suggestions.isEmpty {
           SuggestionList(suggestions: suggestions, focus: $focus) {
             isSuggesting = false
@@ -392,6 +385,26 @@
         ErrorText(node: node).accessibilityHidden(true)
       }
       .onChange(of: focus) { if focus == nil { isSuggesting = false } }
+    }
+
+    private func field(_ text: Binding<String>) -> some View {
+      Group {
+        if isArea {
+          let least = max(1, node.int("min-lines") ?? 3)
+          // The Return key adds a line, since the axis is vertical.
+          TextField(node.string("placeholder") ?? "", text: text, axis: .vertical)
+            .lineLimit(least...max(least, node.int("max-lines") ?? 8))
+        } else if node.string("kind") == "password" {
+          SecureField(node.string("placeholder") ?? "", text: text)
+        } else {
+          TextField(node.string("placeholder") ?? "", text: text)
+        }
+      }
+      #if os(macOS)
+        .modifier(FieldBorder(isArea: isArea))
+      #endif
+      .textHints(node, isArea: isArea, focus: $focus)
+      .accessibilityLabel(node.spokenLabel)
     }
   }
 

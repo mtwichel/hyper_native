@@ -11,6 +11,7 @@ import 'links.dart';
 import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
+import 'phone.dart';
 import 'screen_cache.dart';
 import 'server_theme.dart';
 import 'shared.dart';
@@ -1533,9 +1534,11 @@ class HyperApp extends ChangeNotifier {
   // Forms
 
   /// What an input shows: the user's draft, or else the server's value.
-  String value(Element element, Screen screen) => screen.drafts[element.uid] ?? _initialValue(element);
+  String value(Element element, Screen screen) =>
+      element.normalized(screen.drafts[element.uid] ?? _initialValue(element));
 
-  String _initialValue(Element element) => element['value'] ?? inputs[element.tag]?.call(element) ?? '';
+  String _initialValue(Element element) =>
+      element.normalized(element['value'] ?? inputs[element.tag]?.call(element) ?? '');
 
   /// Every input, with a key that is the same after the server sends the form again.
   Iterable<({Element element, String name, String key})> _fields(Element root, [String form = '']) sync* {
