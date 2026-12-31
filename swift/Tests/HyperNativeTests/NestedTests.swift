@@ -20,6 +20,8 @@ struct NestedTests {
     ("<card><chip>A</chip><image src='/a'/></card>", false),
     ("<card><chip get='/a'>A</chip></card>", true),
     ("<card><image src='/a' zoom='true'/></card>", true),
+    ("<card><video src='/a'/></card>", true),
+    ("<card><video src='/a' controls='none'/></card>", false),
     ("<card><text>Read <b>the <link get='/a'>terms</link></b></text></card>", true),
   ])
   func findsControlsInside(_ xml: String, _ expected: Bool) throws {

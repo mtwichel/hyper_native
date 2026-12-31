@@ -42,6 +42,7 @@
           .accessibilityHidden(true)
       }
       component("image") { ImageView(node: $0) }
+      component("video") { VideoView(node: $0) }
       component("avatar") { AvatarView(node: $0) }
       component("avatar-stack") { AvatarStackView(node: $0) }
       component("item") { ItemView(node: $0) }

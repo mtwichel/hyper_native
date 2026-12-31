@@ -20,6 +20,7 @@ internal fun Element.isControl(handlesTaps: Boolean): Boolean = when (tag) {
     // It handles them only if it has something to do.
     "chip" -> isTappable
     "image" -> isTappable || handlesTaps || this["zoom"] == "true"
+    "video" -> isTappable || handlesTaps || this["controls"] != "none"
     else -> isTappable || handlesTaps
 }
 

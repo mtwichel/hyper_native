@@ -77,12 +77,14 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
         if (isStopped) return;
         colors.update(app.theme);
         view.update();
+        for (const watch of watchers) watch();
         browser.sync();
       });
     },
   });
   let isStopped = false;
-  const view = new AppView(host, { app, registry, isDebug });
+  const watchers = new Set<() => void>();
+  const view = new AppView(host, { app, registry, isDebug, watchers });
   const isReturning = BrowserHistory.isReturning;
   const save = () => {
     const saved = app.save();

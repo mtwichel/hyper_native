@@ -10,6 +10,7 @@ bool isControl(Element element, {required bool handlesTaps}) => switch (element.
   // It handles them only if it has something to do.
   'chip' => element.isTappable,
   'image' => element.isTappable || handlesTaps || element['zoom'] == 'true',
+  'video' => element.isTappable || handlesTaps || element['controls'] != 'none',
   _ => element.isTappable || handlesTaps,
 };
 

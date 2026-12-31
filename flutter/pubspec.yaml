@@ -18,12 +18,15 @@ dependencies:
   path_provider: ^2.1.5
   shared_preferences: ^2.5.0
   url_launcher: ^6.3.3
+  video_player: ^2.14.0
   xml: ^7.0.1
 
 dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
+  # To stand in for the player.
+  video_player_platform_interface: ^6.0.0
 
 # Only to open the system's browser for signing in.
 flutter:

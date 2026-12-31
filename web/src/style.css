@@ -155,7 +155,7 @@
   :is(.h-body, .h-body > .h-form):has(> :is(.h-list, .h-empty), > .h-form > :is(.h-list, .h-empty))
     > :not(.h-list, .h-empty, :has(> .h-list, > .h-empty)) { margin-inline: 16px; }
   :is(.h-body, .h-body > .h-form):has(> :is(.h-list, .h-empty), > .h-form > :is(.h-list, .h-empty))
-    > :is(.h-image, .h-divider, .h-progress, .h-field) { width: auto; }
+    > :is(.h-image, .h-video, .h-divider, .h-progress, .h-field) { width: auto; }
   .h-app .h-group-header { padding: 0 14px 8px; font-size: 14px; font-weight: 600; color: var(--hyper-muted); }
   .h-app .h-group-footer { padding: 8px 14px 0; font-size: 13px; color: var(--hyper-muted); }
   .h-rows { list-style: none; border-radius: var(--hyper-radius); overflow: hidden; background: var(--hyper-surface); }
@@ -186,7 +186,7 @@
 
   /* Layout */
   .h-column { display: flex; flex-direction: column; gap: 8px; }
-  .h-column > .h-progress, .h-column > .h-image, .h-column > .h-divider, .h-column > .h-line { align-self: stretch; }
+  .h-column > .h-progress, .h-column > .h-image, .h-column > .h-video, .h-column > .h-divider, .h-column > .h-line { align-self: stretch; }
   .h-column > :is(.h-item, .h-column), .h-column > :is(.h-tap, .h-split):has(> :is(.h-item, .h-column)) { align-self: stretch; }
   .h-line { display: flex; }
   .h-line > * { min-width: 0; }
@@ -240,6 +240,15 @@
   .h-image:not(.h-failed) > .h-icon { display: none; }
   .h-image-open { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: zoom-in; }
   .h-app .h-image-open:focus-visible { outline-offset: -3px; }
+  .h-video { position: relative; width: 100%; overflow: hidden; background: color-mix(in srgb, var(--hyper-text) 8%, transparent); }
+  .h-video video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  /* Not a plain color, which Safari would give to its own bar while the video lies under that. */
+  .h-video.h-loaded { background: linear-gradient(#000, #000); }
+  .h-video.h-filled video { object-fit: cover; }
+  .h-video.h-rounded { border-radius: var(--hyper-radius); }
+  .h-video > .h-icon { position: absolute; inset: 0; margin: auto; color: var(--hyper-muted); }
+  .h-video:not(.h-failed) > .h-icon { display: none; }
+  .h-video.h-failed video { visibility: hidden; }
   .h-app dialog.h-zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; touch-action: none; }
   .h-zoom img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; }
   .h-zoom-close { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); background: var(--hyper-surface) !important; }

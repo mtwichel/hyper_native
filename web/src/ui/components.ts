@@ -8,6 +8,7 @@ import { item } from "./item.ts";
 import { menuButton } from "./menu.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 import { drawn, keyed, type Keyed } from "./slot.ts";
+import { video } from "./video.ts";
 
 const sides: Record<string, string> = { top: "start", leading: "start", center: "center", bottom: "end", trailing: "end" };
 const oneOf = (value: string | undefined, values: string[], fallback: string) => (values.includes(value ?? "") ? value! : fallback);
@@ -188,6 +189,7 @@ export function registerCore(registry: Registry) {
       return h("span", { class: `h-icon-${size}${toneClass(node)}` }, node.icon("name"));
     })
     .component("image", image)
+    .component("video", video)
     .component("avatar", avatar)
     .component("avatar-stack", avatarStack)
     .component("item", item)

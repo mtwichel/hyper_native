@@ -16,6 +16,7 @@ import 'list_view.dart';
 import 'multi_picker.dart';
 import 'registry.dart';
 import 'server_colors.dart';
+import 'video_view.dart';
 
 const rowPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 10);
 
@@ -113,6 +114,7 @@ void registerCore(Registry registry) {
       ),
     )
     ..component('image', (context, node) => ImageView(node))
+    ..component('video', (context, node) => VideoView(node))
     ..component('avatar', (context, node) => AvatarView(node))
     ..component('avatar-stack', (context, node) => AvatarStackView(node))
     ..component('item', (context, node) => ItemComponent(node))
