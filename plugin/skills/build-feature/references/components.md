@@ -5,6 +5,8 @@ name or value. A false or undefined attribute is not sent. Every tag marked * ca
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
 `confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `include`.
 
+`ask` is `push`, or `location` or `precise-location` to send where the user is along with the request.
+
 `trigger` is `tap`, `change`, `appear`, `every 5s` or `after 20s`, which runs once, that long after the element arrived.
 
 `open="browser"` takes `http`, `https`, and the schemes that every client lists in `schemes`, such as `mailto`,

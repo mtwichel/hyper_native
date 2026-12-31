@@ -8,6 +8,7 @@ import 'device.dart';
 import 'element.dart';
 import 'files.dart';
 import 'links.dart';
+import 'location.dart';
 import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
@@ -52,6 +53,7 @@ class HyperApp extends ChangeNotifier {
     this.copy,
     this.signIn,
     this.signal,
+    this.locate,
     Set<String> schemes = const {},
     this.token,
     this.push,
@@ -94,6 +96,9 @@ class HyperApp extends ChangeNotifier {
 
   /// Lets the user feel or hear something.
   final void Function(Signal signal)? signal;
+
+  /// Finds out where the user is.
+  final Future<Location> Function({required bool isPrecise})? locate;
   SignIn? _signingIn;
   final Schemes _schemes;
   final BearerToken? token;
@@ -1143,7 +1148,14 @@ class HyperApp extends ChangeNotifier {
       url = Uri.parse('${url.removeFragment()}${url.hasQuery ? '&' : '?'}$values');
     }
 
-    if (method == 'GET' && (control.open != null || (control['target'] == null && control.tag != 'option'))) {
+    final opensScreen =
+        method == 'GET' && (control.open != null || (control['target'] == null && control.tag != 'option'));
+    if (element.asksForLocation && (opensScreen || !element.isRunByHand)) {
+      return _log(
+        'Only a control that the user runs, and that opens no screen with its request, can ask for the location.',
+      );
+    }
+    if (opensScreen) {
       // A second tap while the first is still animating.
       if (!identical(screen, visibleScreen)) return;
       return _open(url, control.open ?? OpenStyle.push, screen, title: element['loading-title']);
@@ -1166,6 +1178,14 @@ class HyperApp extends ChangeNotifier {
         });
       }
 
+      final headers = <String, String>{};
+      if (element.asksForLocation) {
+        final isPrecise = element.asksForPreciseLocation;
+        final location = await locate?.call(isPrecise: isPrecise) ?? const NoLocation.unavailable();
+        headers['Hyper-Location'] = location.header(isPrecise: isPrecise);
+        // Closed while the system was asking.
+        if (!isLatest() || _layerOf(screen) == null) return;
+      }
       final parts = withFiles.isEmpty ? const <Part>[] : _parts(source, screen);
       if (parts.any((part) => part.upload != null)) {
         final answer = await _upload(parts, screen, (part, sent) => report([part], sent));
@@ -1186,7 +1206,7 @@ class HyperApp extends ChangeNotifier {
               parts,
               (sent) => report(parts.where((part) => part.text == null), sent),
             );
-      final response = await _send(method, url, kind: 'fragment', body: body);
+      final response = await _send(method, url, kind: 'fragment', body: body, headers: headers);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
       }
@@ -1710,6 +1730,7 @@ class HyperApp extends ChangeNotifier {
     required String kind,
     RequestBody? body,
     String? etag,
+    Map<String, String> headers = const {},
   }) async {
     Future<Response> send(String? token) async {
       _sentToken = token != null;
@@ -1725,6 +1746,7 @@ class HyperApp extends ChangeNotifier {
           ..._device().headers(platform, canPush: push != null),
           if (_pushToken case final token? when method != 'GET' && RegExp(r'^[!-~]+$').hasMatch(token))
             'Hyper-Push-Token': token,
+          ...headers,
           'If-None-Match': ?etag,
           'Content-Type': ?body?.type,
         },

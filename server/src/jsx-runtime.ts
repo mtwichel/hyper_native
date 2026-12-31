@@ -120,8 +120,12 @@ export interface Control {
   "share-subject"?: string;
   /** Text for the clipboard. Needs no request. */
   copy?: string;
-  /** Asks for permission to show notifications, with no request of its own. See `push` on `<app>`. */
-  ask?: "push";
+  /**
+   * `push` asks for permission to show notifications, with no request of its own. See `push` on `<app>`. `location` sends
+   * where the user is along with the control's request, to about a kilometer, and `precise-location` as exactly as
+   * the device can. The route has it as `location`. Not for a `get` that opens a screen.
+   */
+  ask?: "push" | "location" | "precise-location";
   children?: Child;
 }
 

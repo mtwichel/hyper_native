@@ -186,6 +186,14 @@ iOS or Android app, follow [this guide](https://github.com/mtwichel/hyper_native
 `device.canPush`. When someone signs out, forget `device.pushToken`. The apps need a push library: follow
 [this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/push.md).
 
+## Where the user is
+
+`<button label="Shops near me" get="/shops/near" ask="location" target="#shops" />` asks the user, and gives the route
+`location`: `{ permission: "granted", latitude, longitude, accuracy }`, or a `permission` of `denied` or `unavailable`, and undefined from an older
+app. Answer those with another way, such as a field for the city. It is about a kilometer exact. Use `precise-location` only if that isn't enough. Never put
+it in an address, a redirect or a log, and not with a `get` that opens a screen. The apps need
+[settings for it](https://github.com/mtwichel/hyper_native/blob/main/docs/location.md).
+
 ## When something breaks
 
 `onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is

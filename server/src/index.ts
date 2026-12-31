@@ -3,12 +3,14 @@ import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Serv
 import { parseCookies, serializeCookie, type Cookie } from "./cookies.ts";
 import { parseDevice, type Device } from "./device.ts";
 import { Markup } from "./jsx-runtime.ts";
+import { parseLocation, type SentLocation } from "./location.ts";
 import { messageHeader, type Message } from "./message.ts";
 import { isMultipart, readForm, type UploadedFile } from "./multipart.ts";
 
 export type { UploadedFile } from "./multipart.ts";
 export type { Cookie } from "./cookies.ts";
 export { parseDevice, type Device } from "./device.ts";
+export type { SentLocation } from "./location.ts";
 export { Markup, type Child, type Control } from "./jsx-runtime.ts";
 export type { Message } from "./message.ts";
 export { returnTo } from "./return-to.ts";
@@ -35,6 +37,8 @@ export interface Request<User = undefined> extends Credentials {
   form: URLSearchParams;
   /** What the user chose in each `file-field`. One without a file is not there. */
   files: UploadedFile[];
+  /** Where the user is, or why not, if the control had `ask="location"`. Never put it in an address or a log. */
+  location?: SentLocation;
 }
 
 /**
@@ -227,6 +231,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
     const { pathname: path, searchParams: query } = url;
     const request: Request<User | undefined> = {
       ...credentials, user: undefined, method, path, params: {}, query, ...sentForm,
+      location: parseLocation(headers),
     };
     let result: Reply;
     let xml: string | undefined;

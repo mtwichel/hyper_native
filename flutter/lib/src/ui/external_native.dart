@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/files.dart';
+import '../core/location.dart';
 import '../core/message.dart';
 import '../core/shared.dart';
 
@@ -76,4 +77,25 @@ Future<void> playSound(String asset) async {
   } on PlatformException catch (error) {
     debugPrint('HyperNative: $error');
   }
+}
+
+/// Asks the system where the user is, which asks the user whether it may.
+Future<Location> locateUser({required bool isPrecise}) async {
+  try {
+    final answer = await _system.invokeMethod<Object>('locate', {'isPrecise': isPrecise});
+    if (answer case {
+      'latitude': final double latitude,
+      'longitude': final double longitude,
+      'accuracy': final double accuracy,
+    }) {
+      return GrantedLocation(latitude, longitude, accuracy);
+    }
+    if (answer == 'denied') return const NoLocation.denied();
+  } on MissingPluginException {
+    // Such as on a desktop.
+  } on PlatformException catch (error) {
+    // It says what the app's settings lack.
+    debugPrint('HyperNative: ${error.message}');
+  }
+  return const NoLocation.unavailable();
 }

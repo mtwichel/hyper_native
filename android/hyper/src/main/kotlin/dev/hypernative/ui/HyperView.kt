@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -97,6 +99,7 @@ private class HyperViewModel(
     copy: (String) -> Boolean,
     device: () -> Device,
     private val sounds: Sounds,
+    val locator: Locator,
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Boolean = { false }
@@ -116,6 +119,7 @@ private class HyperViewModel(
                 signal.haptic?.let { vibrate(it) }
                 signal.sound?.let(sounds::play)
             },
+            locate = locator::locate,
         ),
         registry,
         isDebug,
@@ -178,7 +182,7 @@ fun HyperView(
         HyperViewModel(
             url, registry, sender, token, push, isDebug, cache, schemes, copier(context.applicationContext),
             Device.reader(context.applicationContext), Sounds(context.applicationContext, registry.sounds),
-            createSavedStateHandle(),
+            Locator(context.applicationContext), createSavedStateHandle(),
         )
     }
     // The newest one, since the first may hold on to an activity that has gone.
@@ -199,6 +203,8 @@ fun HyperView(
     model.openSignIn = { openSignIn(context, it) }
     val view = LocalView.current
     model.vibrate = { view.give(it) }
+    val permissions = rememberLauncherForActivityResult(RequestMultiplePermissions()) { model.locator.answered() }
+    model.locator.ask = { permissions.launch(it) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }

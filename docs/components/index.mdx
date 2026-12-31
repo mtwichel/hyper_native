@@ -50,7 +50,7 @@ Most tags can carry a control: something that happens on a tap, a change or a ti
 | `include` | With `form`, sends every value of the form around it. |
 | `share`, `share-url`, `share-subject`, `copy` | [Sharing and copying](../protocol.md#sharing-and-copying), without a request. |
 | `callback` | For `open="auth"`, [what to ask for when the user is back](../protocol.md#signing-in-on-a-page). |
-| `ask` | With `push`, asks for permission to [show notifications](../push.md). |
+| `ask` | With `push`, asks for permission to [show notifications](../push.md). With `location` or `precise-location`, sends [where the user is](../location.md) along with the request. |
 
 [The protocol](../protocol.md#controls) has the rules.
 

@@ -85,6 +85,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     shrink: shrinkImage,
     copy: _copy,
     signIn: _signIn.run,
+    locate: locateUser,
     signal: (signal) => unawaited(giveSignal(signal, widget.registry.sounds)),
   );
   late final SignInPage _signIn = SignInPage(scheme: widget.authScheme, save: () => _app.save());

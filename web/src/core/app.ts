@@ -3,6 +3,7 @@ import {
 } from "./element.ts";
 import { deviceHeaders } from "./device.ts";
 import { Schemes } from "./links.ts";
+import { isRunByHand, locationAsked, locationHeader, type Location } from "./location.ts";
 import { parseMessage, type Message } from "./message.ts";
 import { parseSignal, type Signal } from "./signal.ts";
 import { controlOf, fetchesSuggestions, sentBy, type Option } from "./options.ts";
@@ -64,6 +65,8 @@ export interface AppOptions {
   signIn?: (url?: URL) => Promise<SignInResult>;
   /** Lets the user feel or hear something. */
   signal?: (signal: Signal) => void;
+  /** Finds out where the user is. */
+  locate?: (isPrecise: boolean) => Promise<Location>;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -875,7 +878,12 @@ export class HyperApp {
       url.search += (url.search ? "&" : "?") + values;
     }
 
-    if (method === "GET" && (control.open || (control.get("target") === undefined && control.tag !== "option"))) {
+    const opensScreen = method === "GET" && (control.open || (control.get("target") === undefined && control.tag !== "option"));
+    const place = locationAsked(element);
+    if (place && (opensScreen || !isRunByHand(element))) {
+      return this.log("Only a control that the user runs, and that opens no screen with its request, can ask for the location.");
+    }
+    if (opensScreen) {
       // A second tap while the first is still animating.
       if (screen !== this.visibleScreen) return;
       return this.open(url, control.open ?? "push", screen, element.get("loading-title"));
@@ -891,6 +899,13 @@ export class HyperApp {
     const start = this.changeCount;
     const sent = this.entered(screen);
     try {
+      const headers: Record<string, string> = {};
+      if (place) {
+        const isPrecise = place === "precise";
+        headers["Hyper-Location"] = locationHeader((await this.options.locate?.(isPrecise)) ?? "unavailable", isPrecise);
+        // Closed while the browser was asking.
+        if (!isLatest() || !this.layerOf(screen)) return;
+      }
       const parts = withFiles.length ? this.parts(source, screen) : [];
       const files = parts.flatMap(({ value }) => (typeof value === "string" ? [] : [value]));
       if (parts.some(({ upload }) => upload)) {
@@ -907,7 +922,7 @@ export class HyperApp {
       const response = await this.send(method, url, "fragment", body, (sent) => {
         for (const { value, uid } of parts) if (typeof value !== "string") screen.progress.set(uid, sent);
         this.changed();
-      });
+      }, headers);
       if (response.status < 400) for (const file of files) this.references.delete(file);
       if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
       if (!isLatest()) return;
@@ -1347,7 +1362,10 @@ export class HyperApp {
     return url?.origin === this.options.home.origin ? url : undefined;
   }
 
-  private async send(method: string, url: URL, kind: string, body?: string | FormData, onProgress?: (sent: number) => void): Promise<Response> {
+  private async send(
+    method: string, url: URL, kind: string, body?: string | FormData, onProgress?: (sent: number) => void,
+    extra: Record<string, string> = {},
+  ): Promise<Response> {
     const { transport, catalogs } = this.options;
     const send = (token?: string | null) => transport({
       method, url, body,
@@ -1359,6 +1377,7 @@ export class HyperApp {
         "Hyper-Platform": "web",
         "Hyper-Catalogs": catalogs.join(", "),
         ...deviceHeaders(this.options),
+        ...extra,
         ...(method !== "GET" && this.pushToken && /^[!-~]+$/.test(this.pushToken) ? { "Hyper-Push-Token": this.pushToken } : {}),
         // The browser says itself where the parts of a multipart body begin.
         ...(typeof body !== "string" ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),

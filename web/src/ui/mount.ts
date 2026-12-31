@@ -7,6 +7,7 @@ import { avoidEdgesOnce } from "./edges.ts";
 import { openExternally } from "./external.ts";
 import { BrowserHistory } from "./history.ts";
 import { avoidKeyboard } from "./keyboard.ts";
+import { locate } from "./locate.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
 import { copy, share } from "./share.ts";
@@ -70,7 +71,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
     home, transport, token, push: options.push, themeStorage, isDebug, version: options.version, build: options.build,
     inputs: registry.inputs, catalogs: registry.catalogs, isKnown: (tag) => registry.lookUp(tag) !== undefined,
     schemes: options.schemes, openExternally, share, copy, shrink, signIn: (url) => redirect.run(url, save),
-    signal: (signal) => signals.give(signal),
+    signal: (signal) => signals.give(signal), locate,
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
       if (isScheduled) return;

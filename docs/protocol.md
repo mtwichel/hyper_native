@@ -1161,6 +1161,31 @@ the device's token, and that may ask the user only when the client says so. With
 A token only says where to send. Never take it as proof of who someone is. An app that can't have notifications has no
 `push` in `Hyper-Client`: don't show it the button.
 
+## Where the user is
+
+A control can send where the user is along with its request, such as for the shops nearby. A
+[guide](https://github.com/mtwichel/hyper_native/blob/main/docs/location.md) says what each app needs for it.
+
+```xml
+<button label="Shops near me" get="/shops/near" ask="location" target="#shops"/>
+```
+
+```
+Hyper-Location: granted; latitude=52.37; longitude=4.90; accuracy=812
+```
+
+- **Only when the user runs it.** The first time, the system then asks the user whether the app may know. A control that runs by itself, with
+  `appear`, `every`, `after` or as a `<countdown>`, does nothing with this `ask`, so nothing can ask when the app opens. `confirm` works too, to explain it first.
+- `ask="location"` is about right: the client rounds to two decimals, which is about a kilometer. That is enough for a city, the
+  weather or most shops. `ask="precise-location"` is as exact as the device and the user allow.
+- `latitude` and `longitude` are in degrees, and `accuracy` is how far from there the user may be, in meters.
+- `Hyper-Location: denied` says that the user refused, now or earlier, and `unavailable` that the device can't tell, that location is turned off, or
+  that the app was built without it. The request is sent all the same, so answer with another way, such as a field for the city.
+- **It is only for the app's own server.** It goes in a header, never in the address, and to no other server, not even with an `<upload>`.
+  No client logs or keeps it. So it can't go with a `get` that opens a screen, which has to have an address that works again: give the
+  `get` a `target`, or use a `post`. The TypeScript server gives it to the route as `location`, and logs only addresses.
+- A client from before this sends the request without the header, so `location` is undefined.
+
 ## Security
 
 - Requests go only to the app's own origin. Any other URL opens only with

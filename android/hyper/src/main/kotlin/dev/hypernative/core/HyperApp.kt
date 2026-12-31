@@ -61,6 +61,7 @@ internal class HyperApp(
     private val signIn: suspend (URI?) -> SignIn.Result = { SignIn.Result.Failed },
     private val device: () -> Device = { Device() },
     private val signal: (Signal) -> Unit = {},
+    private val locate: suspend (isPrecise: Boolean) -> Location = { Location.Unavailable },
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -955,7 +956,11 @@ internal class HyperApp(
             url = URI(url.toString().substringBefore('#') + (if (url.rawQuery == null) "?" else "&") + values)
         }
 
-        if (method == "GET" && (control.open != null || (control["target"] == null && control.tag != "option"))) {
+        val opensScreen = method == "GET" && (control.open != null || (control["target"] == null && control.tag != "option"))
+        if (element.asksForLocation && (opensScreen || !element.isRunByHand)) {
+            return log("Only a control that the user runs, and that opens no screen with its request, can ask for the location.")
+        }
+        if (opensScreen) {
             // A second tap while the first is still animating.
             if (screen !== visibleScreen) return
             open(url, control.open ?: OpenStyle.Push, screen, element["loading-title"])
@@ -967,6 +972,13 @@ internal class HyperApp(
         val start = changeCount
         val sent = inputsOf(screen).associate { it.key to value(it.element, screen) }
         try {
+            val headers = mutableMapOf<String, String>()
+            if (element.asksForLocation) {
+                val isPrecise = element.asksForPreciseLocation
+                headers["Hyper-Location"] = locate(isPrecise).header(isPrecise)
+                // Closed while the system was asking.
+                if (layerOf(screen) == null) return
+            }
             fun report(fields: List<Part>, sent: Float) {
                 scope.launch { if (element.uid in screen.busy) fields.forEach { screen.progress[it.uid] = sent } }
             }
@@ -983,7 +995,7 @@ internal class HyperApp(
                 withFiles.all { it.element["upload"] != null } -> RequestBody(FORM_TYPE, encodeForm(parts.map { it.name to it.text.orEmpty() }))
                 else -> multipart(parts) { sent -> report(parts.filter { it.text == null }, sent) }
             }
-            val response = send(method, url, kind = "fragment", body)
+            val response = send(method, url, kind = "fragment", body, extra = headers)
             if (method != "GET" && response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
             if (response.status < 400) parts.forEach { it.file?.reference = null }
             if (id != null && method != "GET" && response.status < 400) markSaved(source, sent, screen)
@@ -1423,7 +1435,10 @@ internal class HyperApp(
         it.scheme == home.scheme && it.host == home.host && it.port == home.port
     }
 
-    private suspend fun send(method: String, url: URI, kind: String, body: RequestBody? = null, etag: String? = null): Response {
+    private suspend fun send(
+        method: String, url: URI, kind: String, body: RequestBody? = null, etag: String? = null,
+        extra: Map<String, String> = emptyMap(),
+    ): Response {
         val headers = buildMap {
             put("Accept", MIME_TYPE)
             put("Hyper-Request", kind)
@@ -1431,6 +1446,7 @@ internal class HyperApp(
             put("Hyper-Catalogs", catalogs)
             putAll(device().headers("android", canPush = push != null))
             pushToken?.takeIf { method != "GET" && it.all { char -> char in '!'..'~' } }?.let { put("Hyper-Push-Token", it) }
+            putAll(extra)
             if (etag != null) put("If-None-Match", etag)
             if (body != null) put("Content-Type", body.type)
         }

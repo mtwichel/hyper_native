@@ -61,6 +61,7 @@ public final class HyperApp {
   @ObservationIgnored private let copy: @MainActor (String) -> Void
   @ObservationIgnored private let signIn: @MainActor (URL) async -> SignIn.Result
   @ObservationIgnored private let signal: @MainActor (Signal) -> Void
+  @ObservationIgnored private let locate: @MainActor (_ isPrecise: Bool) async -> Location
   @ObservationIgnored private var latestSignIn = 0
   @ObservationIgnored private var saved: Data?
   /// An address to open, until the server has answered it with something else than a way to sign in.
@@ -91,7 +92,8 @@ public final class HyperApp {
     openExternally: @escaping @MainActor (URL) async -> Bool,
     share: @escaping @MainActor (Shared) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
     signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed },
-    signal: @escaping @MainActor (Signal) -> Void = { _ in }
+    signal: @escaping @MainActor (Signal) -> Void = { _ in },
+    locate: @escaping @MainActor (_ isPrecise: Bool) async -> Location = { _ in .unavailable }
   ) {
     self.cache = cache
     self.patience = patience
@@ -109,6 +111,7 @@ public final class HyperApp {
     self.copy = copy
     self.signIn = signIn
     self.signal = signal
+    self.locate = locate
   }
 
   // MARK: What is live
@@ -964,7 +967,12 @@ public final class HyperApp {
       url = url.adding(query: FormEncoding.encode(values))
     }
 
-    if method == "GET", control.open != nil || (control["target"] == nil && control.tag != "option") {
+    let opensScreen = method == "GET" && (control.open != nil || (control["target"] == nil && control.tag != "option"))
+    if element.asksForLocation, opensScreen || !element.isRunByHand {
+      log.error("Only a control that the user runs, and that opens no screen with its request, can ask for the location.")
+      return
+    }
+    if opensScreen {
       // A second tap while the first is still animating.
       guard screen === visibleScreen else { return }
       await open(url, as: control.open ?? .push, from: screen, title: element["loading-title"])
@@ -980,6 +988,13 @@ public final class HyperApp {
     let start = changeCount
     let sent = entered(on: screen)
     do {
+      var headers: [String: String] = [:]
+      if element.asksForLocation {
+        let isPrecise = element.asksForPreciseLocation
+        headers["Hyper-Location"] = await locate(isPrecise).header(isPrecise: isPrecise)
+        // Closed while the system was asking.
+        if Task.isCancelled || layer(of: screen) == nil { return }
+      }
       var body = method == "GET" ? nil : RequestBody.form(values)
       var files: [PickedFile] = []
       if !withFiles.isEmpty {
@@ -1001,7 +1016,7 @@ public final class HyperApp {
           body?.onProgress = reporter(parts.filter { $0.text == nil }.map(\.uid), for: element, on: screen)
         }
       }
-      let (data, response) = try await send(method, url, kind: "fragment", body: body)
+      let (data, response) = try await send(method, url, kind: "fragment", body: body, headers: headers)
       if method != "GET", response.statusCode < 400 {
         cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url)
       }
@@ -1408,7 +1423,8 @@ public final class HyperApp {
   }
 
   func send(
-    _ method: String, _ url: URL, kind: String, body: RequestBody? = nil, etag: String? = nil
+    _ method: String, _ url: URL, kind: String, body: RequestBody? = nil, etag: String? = nil,
+    headers: [String: String] = [:]
   ) async throws -> (Data, HTTPURLResponse) {
     var request = URLRequest(url: url)
     request.httpMethod = method
@@ -1417,6 +1433,7 @@ public final class HyperApp {
     request.setValue(Device.platform, forHTTPHeaderField: "Hyper-Platform")
     request.setValue(catalogs, forHTTPHeaderField: "Hyper-Catalogs")
     for (name, value) in device().headers(platform: Device.platform, canPush: push != nil) { request.setValue(value, forHTTPHeaderField: name) }
+    for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
     if let body {
       request.setValue(body.type, forHTTPHeaderField: "Content-Type")
       request.httpBody = body.data
