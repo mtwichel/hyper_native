@@ -92,6 +92,16 @@
   .h-scroller { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 0 var(--h-right) 0 var(--h-left); }
   .h-scroller > * { flex-shrink: 0; width: 100%; max-width: var(--hyper-width); margin-inline: auto; }
   .h-scrolled .h-bar, .h-screen:not(.h-large) .h-bar { border-bottom: 1px solid var(--hyper-line); }
+  /* Its title still says where you are, for a screen reader. */
+  .h-no-bar .h-bar { position: absolute; clip-path: inset(50%); height: 0; min-height: 0; padding: 0; overflow: hidden; }
+  .h-no-bar .h-bar :is(.h-bar-start, .h-bar-end) { display: none; }
+  .h-no-bar:not(.h-under-bar) .h-scroller { padding-top: var(--h-top); }
+  /* A picture goes behind the bar, until it has scrolled away. */
+  .h-under-bar:not(.h-no-bar) .h-bar { position: absolute; z-index: 2; top: 0; left: 0; right: 0; background: var(--hyper-background); }
+  .h-under-bar:not(.h-scrolled) .h-bar { background: none; border-color: transparent; }
+  .h-under-bar:not(.h-scrolled) .h-title { opacity: 0; }
+  .h-under-bar:not(.h-scrolled) .h-bar .h-button { background: color-mix(in srgb, var(--hyper-background) 85%, transparent); border-radius: 22px; }
+  .h-under-bar .h-body > :first-child, .h-under-bar .h-body > .h-form:first-child > :first-child { margin-inline: 0 !important; margin-top: 0 !important; padding-top: 0 !important; }
   .h-search-bar { position: sticky; top: 0; z-index: 1; padding: 6px 16px 10px; background: var(--hyper-background); }
   .h-search { position: relative; }
   .h-search .h-icon { position: absolute; left: 12px; top: 10px; color: var(--hyper-muted); pointer-events: none; }

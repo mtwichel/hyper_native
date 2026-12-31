@@ -85,9 +85,12 @@ List<(String, List<_Line>)> _linesOf(List<Element> elements) {
 /// What a screen holds, all in one scroll view. Rows are built when they come into view, and what is
 /// beside them always is.
 class ScreenList extends StatelessWidget {
-  const ScreenList(this.elements, this.screen, {super.key});
+  const ScreenList(this.elements, this.screen, {super.key, this.reachesTop = false});
   final List<Element> elements;
   final Screen screen;
+
+  /// Whether the picture that it begins with goes to all the edges.
+  final bool reachesTop;
 
   @override
   Widget build(BuildContext context) {
@@ -110,12 +113,12 @@ class ScreenList extends StatelessWidget {
       slivers: [
         SliverPadding(
           key: const ValueKey('top'),
-          padding: EdgeInsets.only(top: hasRows && !plain ? 4 : 0),
+          padding: EdgeInsets.only(top: hasRows && !plain && !reachesTop ? 4 : 0),
         ),
         for (final (key, lines) in groups)
           SliverPadding(
             key: ValueKey(key),
-            padding: margins,
+            padding: reachesTop && key == groups.first.$1 ? EdgeInsets.zero : margins,
             sliver: switch (lines.first) {
               final _Content line => _content(line, bottom),
               _ => _rows(lines),

@@ -18,7 +18,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `theme` | Holds `color`s that replace the app's own. What is left out stays. See the protocol. |
 | `color` | `name` (`accent`, `background`, `row`, `secondary`, `success`, `warning`, `danger`), `value`, `dark`. Both are `#rrggbb`. |
 | `tab` | `id`, `title`, `icon`, `href`, `badge`. Use two to five. |
-| `screen` | `title`, `title-display` (`large`, `inline`), `tab` (the id of its tab, for when it is opened by its address) |
+| `screen` | `title`, `title-display` (`large`, `inline`), `bar` (`hidden`, or `overlay` on the picture the screen begins with), `tab` (the id of its tab, for when it is opened by its address) |
 | `toolbar` | Holds `button`s and `menu`s with a `placement` |
 | `search` * | `name`, `placeholder` |
 | `response`, `update`, `fallback` | See the protocol |

@@ -3,13 +3,20 @@ package dev.hypernative.ui
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,23 +38,34 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
 import dev.hypernative.core.Layer
 import dev.hypernative.core.Screen
-import dev.hypernative.core.question
 import dev.hypernative.core.drawn
+import dev.hypernative.core.hidesBar
+import dev.hypernative.core.question
+import dev.hypernative.core.reachesTop
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,29 +76,48 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
     val items = content?.children.orEmpty().filter { it.tag == "toolbar" }.flatMap { it.children }.drawn()
     fun placed(vararg placements: String) = items.filter { (it["placement"] ?: "primary") in placements }
 
-    val isLarge = content?.get("title-display") == "large"
+    val hidesBar = content?.hidesBar == true
+    val reachesTop = content?.reachesTop == true
+    // A large title would push a picture down.
+    val isLarge = content?.get("title-display") == "large" && !reachesTop
     val scrolling =
         if (isLarge) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
-    val colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+    val list = rememberLazyListState()
+    var barHeight by remember { mutableIntStateOf(0) }
+    val isOverPicture by remember(reachesTop) {
+        derivedStateOf {
+            val picture = list.layoutInfo.visibleItemsInfo.firstOrNull()
+            reachesTop && (picture == null || (picture.index == 0 && picture.offset + picture.size > barHeight))
+        }
+    }
+    val page = MaterialTheme.colorScheme.surfaceContainerLow
+    val colors = TopAppBarDefaults.topAppBarColors(containerColor = if (reachesTop && !isOverPicture) page else Color.Transparent)
     val insets = if (layer.style == Layer.Style.Sheet) WindowInsets(0) else TopAppBarDefaults.windowInsets
 
     val title: @Composable () -> Unit = {
         val custom = placed("title")
-        if (custom.isEmpty()) Text(screen.title) else Elements(custom, screen)
+        // The buttons can be read on a picture, but not the title.
+        if (!custom.isEmpty()) Elements(custom, screen) else if (!isOverPicture) Text(screen.title)
     }
     val navigation: @Composable () -> Unit = {
         val leading = placed("cancel", "leading")
         when {
-            leading.isNotEmpty() -> leading.forEach { ToolbarButton(it, screen, closes = it["placement"] == "cancel") }
-            screen in layer.path -> IconButton(onClick = { app.setPath(layer.path.takeWhile { it !== screen }, layer) }) {
-                Icon(session.registry.icons.getValue("back"), contentDescription = "Back")
+            leading.isNotEmpty() -> leading.forEach {
+                OnPicture(isOverPicture) { ToolbarButton(it, screen, closes = it["placement"] == "cancel") }
+            }
+            screen in layer.path -> OnPicture(isOverPicture) {
+                IconButton(onClick = { app.setPath(layer.path.takeWhile { it !== screen }, layer) }) {
+                    Icon(session.registry.icons.getValue("back"), contentDescription = "Back")
+                }
             }
         }
     }
     val actions: @Composable RowScope.() -> Unit = {
-        placed("primary", "confirm").forEach { ToolbarButton(it, screen) }
+        placed("primary", "confirm").forEach { OnPicture(isOverPicture) { ToolbarButton(it, screen) } }
         val secondary = placed("secondary")
-        if (secondary.isNotEmpty()) OverflowMenu("More", session.registry.icons.getValue("more"), secondary, screen)
+        if (secondary.isNotEmpty()) {
+            OnPicture(isOverPicture) { OverflowMenu("More", session.registry.icons.getValue("more"), secondary, screen) }
+        }
     }
 
     // Before the native gesture, which would move the screen away first.
@@ -88,6 +125,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         app.setPath(layer.path.takeWhile { it !== screen }, layer)
     }
 
+    val refreshing = rememberPullToRefreshState()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(screen.errorMessage) {
         screen.errorMessage?.let {
@@ -106,7 +144,14 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         // Opaque, since the back gesture shows two screens at once.
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         topBar = {
-            Column {
+            // Without a bar, only what passes under the status bar gets something behind it.
+            if (hidesBar && reachesTop) {
+                Spacer(
+                    Modifier.fillMaxWidth().windowInsetsTopHeight(insets).background(colors.containerColor)
+                        .onSizeChanged { barHeight = it.height },
+                )
+            }
+            if (!hidesBar) Column(Modifier.onSizeChanged { barHeight = it.height }) {
                 if (isLarge) {
                     LargeTopAppBar(title, Modifier, navigation, actions, windowInsets = insets, colors = colors, scrollBehavior = scrolling)
                 } else {
@@ -131,15 +176,24 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         },
         snackbarHost = { SnackbarHost(snackbar) { MessageView(it) } },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            screen.outdatedSince?.let { OutdatedNotice(it) }
+        val direction = LocalLayoutDirection.current
+        val top = if (reachesTop) padding.calculateTopPadding() else 0.dp
+        val inner = PaddingValues(
+            padding.calculateStartPadding(direction), padding.calculateTopPadding() - top,
+            padding.calculateEndPadding(direction), padding.calculateBottomPadding(),
+        )
+        Column(Modifier.fillMaxSize().padding(inner).imePadding()) {
+            screen.outdatedSince?.let { Box(Modifier.padding(top = top)) { OutdatedNotice(it) } }
             val phase = screen.phase
             when {
                 content != null -> PullToRefreshBox(
-                    isRefreshing = screen.isRefreshing, onRefresh = { app.refresh(screen) }, Modifier.fillMaxSize(),
+                    isRefreshing = screen.isRefreshing, onRefresh = { app.refresh(screen) }, Modifier.fillMaxSize(), refreshing,
+                    indicator = {
+                        Indicator(refreshing, screen.isRefreshing, Modifier.align(Alignment.TopCenter).padding(top = top))
+                    },
                 ) {
                     CompositionLocalProvider(LocalBottomSpace provides if (floating != null) 88.dp else 16.dp) {
-                        ListView(content.children, screen)
+                        ListView(content.children, screen, list, reachesTop)
                     }
                 }
                 phase is Screen.Phase.Failed -> LoadFailure(phase.message) { app.refresh(screen) }
@@ -163,6 +217,13 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             dismissButton = { TextButton(onClick = { screen.confirming = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** Gives a button something behind it while it is on a picture. */
+@Composable
+private fun OnPicture(isOver: Boolean, button: @Composable () -> Unit) {
+    val color = MaterialTheme.colorScheme.surface.copy(alpha = if (isOver) 0.85f else 0f)
+    Box(Modifier.background(color, CircleShape)) { button() }
 }
 
 /** Says that a screen is old, because the server can't be reached. */

@@ -63,6 +63,18 @@ class ListPartTest {
     }
 
     @Test
+    fun `a picture reaches the top only if the bar lets it`() {
+        fun reachesTop(bar: String, xml: String) = parse("<screen $bar>$xml</screen>").reachesTop
+        for (bar in listOf("bar='hidden'", "bar='overlay'")) {
+            assertTrue(reachesTop(bar, "<toolbar/><form><slot><image/></slot></form><list/>"))
+            assertFalse(reachesTop(bar, "<text/><image/>"))
+            assertFalse(reachesTop(bar, "<list><item/></list><image/>"))
+        }
+        assertFalse(reachesTop("", "<image/>"))
+        assertFalse(reachesTop("bar='overlay'", "<search/><image/>"))
+    }
+
+    @Test
     fun `a list in a column does not count`() {
         assertFalse(parse("<column><list/></column>").holdsList)
         assertTrue(parse("<slot><form><list/></form></slot>").holdsList)

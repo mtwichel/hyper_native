@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -67,9 +68,11 @@ private sealed interface Line {
  * What a screen holds: the rows of its lists, and what is before and after them. It is the same column for a
  * screen without a list, or a swap that adds the first one would draw the whole screen anew. Sections are
  * rounded groups with a small gap between rows, as in Android's Settings.
+ *
+ * If it [reachesTop], the picture that it begins with goes to all the edges.
  */
 @Composable
-internal fun ListView(elements: List<Element>, screen: Screen) {
+internal fun ListView(elements: List<Element>, screen: Screen, state: LazyListState = rememberLazyListState(), reachesTop: Boolean = false) {
     val polling = polling(listParts(elements))
     for (element in takenApart(elements) + polling) key(element.uid) { Triggers(element, screen) }
     val lines = lines(elements)
@@ -78,7 +81,6 @@ internal fun ListView(elements: List<Element>, screen: Screen) {
     val isPlain = isPlain(elements)
     // An empty state that is alone is centered.
     val fills = hasEmpty && lines.size == 1
-    val state = rememberLazyListState()
     // Compose keeps the first visible row in place when rows arrive above it. At the very top
     // that would hide them, such as when a search is cleared.
     remember(elements) { Changed() }.let { change ->
@@ -96,12 +98,16 @@ internal fun ListView(elements: List<Element>, screen: Screen) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state,
-            contentPadding = PaddingValues(start = margin, end = margin, top = if (hasRows && !isPlain) 4.dp else 0.dp, bottom = bottom),
+            contentPadding = PaddingValues(top = if (hasRows && !isPlain && !reachesTop) 4.dp else 0.dp, bottom = bottom),
         ) {
             for (line in lines) {
                 item(key = line.key, contentType = line::class) {
                     if (line is Line.Content) StaysAlive()
-                    Box((if (hasRows) Modifier.animateItem() else Modifier).then(if (fills) Modifier.fillParentMaxHeight() else Modifier)) {
+                    val side = if (reachesTop && line === lines.first()) 0.dp else margin
+                    Box(
+                        (if (hasRows) Modifier.animateItem() else Modifier).padding(horizontal = side)
+                            .then(if (fills) Modifier.fillParentMaxHeight() else Modifier),
+                    ) {
                         LineView(line, screen)
                     }
                 }

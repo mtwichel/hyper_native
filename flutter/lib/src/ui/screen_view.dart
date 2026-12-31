@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/element.dart';
 import '../core/hyper_app.dart';
+import '../core/list_part.dart';
 import '../core/message.dart';
 import '../core/navigation.dart';
 import '../core/slot.dart';
@@ -12,6 +13,7 @@ import 'element_view.dart';
 import 'message_view.dart';
 import 'list_view.dart';
 import 'registry.dart';
+import 'screen_bar.dart';
 
 class ScreenView extends StatefulWidget {
   const ScreenView(this.screen, this.layer, {super.key});
@@ -27,6 +29,7 @@ class _ScreenViewState extends State<ScreenView> {
   Screen get _screen => widget.screen;
   HyperApp? _app;
   Message? _shown;
+  bool _isOverPicture = true;
 
   @override
   void initState() {
@@ -124,8 +127,11 @@ class _ScreenViewState extends State<ScreenView> {
     ];
     Node node(Element element) => Node(element, _screen, scope);
 
+    final hasPicture = reachesTop(content);
+    final isOver = hasPicture && _isOverPicture;
     final custom = placed({'title'});
-    final title = custom.isEmpty ? Text(_screen.title) : ElementView(custom.first, _screen);
+    // The buttons can be read on a picture, but not the title.
+    final title = custom.isEmpty ? Text(isOver ? '' : _screen.title) : ElementView(custom.first, _screen);
 
     final leading = placed({'cancel', 'leading'});
     final isApple = Theme.of(context).platform == TargetPlatform.iOS;
@@ -166,7 +172,8 @@ class _ScreenViewState extends State<ScreenView> {
     final loaded = switch (_screen) {
       Screen(content: final content?) => RefreshIndicator.adaptive(
         onRefresh: () => scope.app.load(_screen),
-        child: _Body(content, _screen, hasFloatingButton: floating != null),
+        edgeOffset: hasPicture ? MediaQuery.paddingOf(context).top : 0,
+        child: _Body(content, _screen, hasFloatingButton: floating != null, reachesTop: hasPicture),
       ),
       Screen(phase: Phase.failed, :final failure) => LoadFailure(
         failure ?? '',
@@ -177,26 +184,37 @@ class _ScreenViewState extends State<ScreenView> {
       _ => const Loading(),
     };
     // Always a column, so that the notice comes and goes without starting the content anew.
-    final body = Column(
+    final column = Column(
       children: [
-        if (_screen.outdatedSince case final since?) _OutdatedNotice(since),
+        if (_screen.outdatedSince case final since?)
+          SafeArea(top: hasPicture, bottom: false, left: false, right: false, child: _OutdatedNotice(since)),
         Expanded(key: const ValueKey('content'), child: loaded),
       ],
     );
     final background = Theme.of(context).colorScheme.surfaceContainerLow;
-    final isLarge = content?['title-display'] == 'large';
+    // A large title would push a picture down.
+    final isLarge = content?['title-display'] == 'large' && !hasPicture && !hidesBar(content);
+    final body = PictureEdge(
+      ratio: hasPicture ? _pictureRatio(content!) : null,
+      isOver: _isOverPicture,
+      hasBar: !hidesBar(content),
+      onChanged: (isOver) => setState(() => _isOverPicture = isOver),
+      child: column,
+    );
 
     return Scaffold(
       backgroundColor: background,
-      appBar: isLarge
+      extendBodyBehindAppBar: hasPicture,
+      appBar: isLarge || hidesBar(content)
           ? null
           : AppBar(
               automaticallyImplyLeading: false,
-              backgroundColor: background,
-              leading: navigation,
+              backgroundColor: isOver ? Colors.transparent : background,
+              systemOverlayStyle: hasPicture ? overlayStyle(context) : null,
+              leading: navigation == null ? null : OnPicture(isOver: isOver, child: navigation),
               leadingWidth: leadingWidth,
               title: title,
-              actions: actions,
+              actions: [for (final action in actions) OnPicture(isOver: isOver, child: action)],
               actionsPadding: const EdgeInsets.only(right: 4),
               centerTitle: isApple,
               bottom: searchBar,
@@ -235,6 +253,12 @@ class _ScreenViewState extends State<ScreenView> {
   }
 }
 
+double _pictureRatio(Element content) {
+  final image = (listParts(content.children).first as ContentPart).element;
+  final ratio = image['shape'] == 'circle' ? null : double.tryParse(image['ratio'] ?? '');
+  return ratio != null && ratio > 0 ? ratio : 1;
+}
+
 /// Says that a screen is old, because the server can't be reached.
 class _OutdatedNotice extends StatelessWidget {
   const _OutdatedNotice(this.since);
@@ -262,14 +286,17 @@ class _OutdatedNotice extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body(this.content, this.screen, {required this.hasFloatingButton});
+  const _Body(this.content, this.screen, {required this.hasFloatingButton, required this.reachesTop});
   final Element content;
   final Screen screen;
   final bool hasFloatingButton;
+  final bool reachesTop;
 
   @override
-  Widget build(BuildContext context) =>
-      BottomSpace(hasFloatingButton ? 88 : 16, child: ScreenList(content.children, screen));
+  Widget build(BuildContext context) => BottomSpace(
+    hasFloatingButton ? 88 : 16,
+    child: ScreenList(content.children, screen, reachesTop: reachesTop),
+  );
 }
 
 /// Room at the end of a list, so that a floating button never covers the last row.

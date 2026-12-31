@@ -56,6 +56,17 @@ struct ListPartTests {
     #expect(try !isPlain("<text/>"))
   }
 
+  @Test func aPictureReachesTheTopOnlyIfTheBarLetsIt() throws {
+    func reachesTop(_ bar: String, _ xml: String) throws -> Bool { try parse("<screen \(bar)>\(xml)</screen>").reachesTop }
+    for bar in ["bar='hidden'", "bar='overlay'"] {
+      #expect(try reachesTop(bar, "<toolbar/><form><slot><image/></slot></form><list/>"))
+      #expect(try !reachesTop(bar, "<text/><image/>"))
+      #expect(try !reachesTop(bar, "<list><item/></list><image/>"))
+    }
+    #expect(try !reachesTop("", "<image/>"))
+    #expect(try !reachesTop("bar='overlay'", "<search/><image/>"))
+  }
+
   @Test func aListInAColumnDoesNotCount() throws {
     #expect(try !parse("<column><list/></column>").holdsList)
     #expect(try parse("<slot><form><list/></form></slot>").holdsList)

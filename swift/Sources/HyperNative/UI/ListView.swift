@@ -5,12 +5,21 @@
   /// screen without a list, or a swap that adds the first one would draw the whole screen anew. Sections and
   /// rows are given to List directly, which cannot see through type-erased views.
   struct ListView: View {
-    let elements: [Element]
+    /// The `<screen>`.
+    let content: Element
     let screen: Screen
     @Environment(HyperApp.self) private var app
     @Environment(\.registry) private var registry
-    /// How high the list is.
-    @State private var room: CGFloat = 0
+    /// How large the list is, without what is behind the bars.
+    @State private var room = CGSize.zero
+    /// How high the bar is, with what is above it.
+    @State private var barHeight: CGFloat = 0
+    @State private var pictureHeight: CGFloat = 0
+    @State private var isOverPicture = true
+    /// What a list leaves on each side of a row.
+    @State private var margin: CGFloat = 0
+
+    private var elements: [Element] { content.children }
 
     var body: some View {
       let parts = elements.listParts
@@ -19,13 +28,14 @@
       let fills = hasEmpty && parts.count == 1
       // Without a list, there are margins only beside an empty state, as it often stands in for one.
       let isPlain = elements.isPlain
+      let reachesTop = content.reachesTop
       let hasMargins = hasRows ? !isPlain : hasEmpty && !fills
       let polling = parts.polling
       List {
         ForEach(parts, id: \.key) { part in
           switch part.kind {
           case .content:
-            content(part, fills: fills, hasMargins: hasMargins)
+            content(part, fills: fills, hasMargins: hasMargins, isPicture: reachesTop && part.key == parts.first?.key)
           case .rows(let header, let footer):
             group(part, header: header, footer: footer) {
               #if os(iOS)
@@ -48,7 +58,7 @@
         .listStyle(.inset)
       #endif
       .contentMargins(.horizontal, hasMargins ? nil : 0, for: .scrollContent)
-      .contentMargins(.top, hasRows && !isPlain ? nil : 0, for: .scrollContent)
+      .contentMargins(.top, hasRows && !isPlain && !reachesTop ? nil : 0, for: .scrollContent)
       #if os(iOS)
         // Rows have their own least height.
         .environment(\.defaultMinListRowHeight, 0)
@@ -59,7 +69,14 @@
         .scrollContentBackground(hasRows && registry?.theme.background == nil ? .automatic : .hidden)
       #endif
       .environment(\.polledByScreen, Set(polling.map(\.uid)))
-      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+      #if os(iOS)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { isOverPicture = pictureHeight == 0 || $1 < pictureHeight - barHeight }
+        .ignoresSafeArea(.container, edges: reachesTop ? .top : [])
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
+        .modifier(TopEdge(isOver: reachesTop && isOverPicture, isClear: !content.hidesBar || !reachesTop))
+        .modifier(BarOverPicture(title: overlayTitle, isOver: isOverPicture, isActive: reachesTop && !content.hidesBar))
+      #endif
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
       // SwiftUI cancels a refresh when its view changes, which the refresh itself causes.
       .refreshable { await Task { await app.load(screen) }.value }
       .background {
@@ -69,13 +86,21 @@
       }
     }
 
-    private func content(_ part: ListPart, fills: Bool, hasMargins: Bool) -> some View {
+    #if os(iOS)
+      /// Nil if the server has a title of its own.
+      private var overlayTitle: String? {
+        let items = content.children.filter { $0.tag == "toolbar" }.flatMap(\.children).drawn
+        return items.contains { $0["placement"] == "title" } ? nil : screen.title
+      }
+    #endif
+
+    private func content(_ part: ListPart, fills: Bool, hasMargins: Bool, isPicture: Bool) -> some View {
       let row = ForEach(part.elements, id: \.key) { part in
         // In a stack a divider lies flat.
         VStack(spacing: 0) { ElementView(element: part.element, screen: screen) }
           .bodyFont(.body)
           .ownHeight()
-          .frame(maxWidth: .infinity, minHeight: fills ? room : nil, alignment: fills ? .center : .leading)
+          .frame(maxWidth: .infinity, minHeight: fills ? room.height : nil, alignment: fills ? .center : .leading)
       }
       #if os(macOS)
         // Its sections are too far apart.
@@ -89,6 +114,12 @@
         return Section {
           sectionEdge
           row
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if isPicture { pictureHeight = $0 } }
+            // Out of the margins that the list gives it.
+            .padding(.horizontal, isPicture ? -margin : 0)
+            .background { if isPicture { Unclipped() } }
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if isPicture { margin = max(0, (room.width - $0) / 2) } }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)

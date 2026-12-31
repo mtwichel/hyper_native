@@ -299,3 +299,17 @@ test("the room for the camera is left only once", async () => {
   setWidth(924);
   assert.ok(!isClear());
 });
+
+test("a screen can hide its bar, or lay it on a picture", async () => {
+  page("/latte", '<screen title="Latte" bar="overlay"><image src="/a.jpg"/><text>Milk</text></screen>');
+  page("/milk", '<screen title="Milk" bar="hidden"><text>Oat</text></screen>');
+  await open("/latte");
+  const screen = () => all(".h-screen").at(-1)!;
+  assert.ok(screen().classList.contains("h-under-bar"));
+  assert.ok(!screen().classList.contains("h-no-bar"));
+  stop();
+  await open("/milk");
+  assert.ok(screen().classList.contains("h-no-bar"));
+  assert.ok(!screen().classList.contains("h-under-bar"));
+  assert.equal(title(), "Milk");
+});

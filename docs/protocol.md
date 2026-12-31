@@ -153,6 +153,30 @@ Don't put a `<menu>` in `secondary`, since that is already a menu.
 A screen may have any number of toolbars, and ids work inside them, so a fragment can
 replace one toolbar button.
 
+#### A screen without its bar, or with a picture behind it
+
+```xml
+<screen title="Lisbon" bar="overlay">
+  <image src="/lisbon.jpg" ratio="1.33" label="Lisbon"/>
+  <text>Six days in May</text>
+</screen>
+```
+
+- `bar="hidden"` draws no bar. The `title` still names the screen, but the toolbar, except its `bottom`, and a
+  `<search>` don't show. Going back is the system's: the swipe from the edge on iOS, the back button or gesture on
+  Android, the browser's own on the web. Put a button with `close="screen"` in the content too, for whoever can't
+  swipe.
+- `bar="overlay"` puts the bar on the `<image>` that the screen begins with. Its buttons have something behind them, so
+  they can be read on any picture. The title and the background of the bar come once the picture has scrolled away. A
+  screen that begins with anything else, or has a `<search>`, keeps a normal bar.
+
+With both, an `<image>` that is the first thing in the content goes up to the top of the display and out to its sides.
+Nothing else does: it stays below the bar, or else the status bar. `title-display="large"` does nothing above such a picture.
+
+In a sheet, the picture goes up to the top of the sheet. A sheet without a bar has no Close button, but can still
+be swiped down, or closed with Escape on the web. A `cover` can't be swiped, so it needs a button of its own. On a Mac,
+the bar is part of the window, so both draw the screen as without `bar`. So does a client from before this.
+
 #### A list, and what is around it
 
 A `<list>` scrolls with its screen. What is before and after it in the `<screen>`, such as the header of a profile,

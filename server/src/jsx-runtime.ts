@@ -188,7 +188,14 @@ export namespace JSX {
     color: { name: ThemeColor; value: `#${string}`; dark?: `#${string}` };
     tab: { id: string; title: string; icon: string; href: string; badge?: string | number };
     /** `tab` is the id of the tab that the screen belongs to, when it is opened by its address. */
-    screen: { title?: string; "title-display"?: "large" | "inline"; tab?: string; children?: Child };
+    screen: {
+      title?: string;
+      "title-display"?: "large" | "inline";
+      /** `overlay` lies on the picture that the screen begins with. */
+      bar?: "hidden" | "overlay";
+      tab?: string;
+      children?: Child;
+    };
     toolbar: { id?: string; children?: Child };
     search: Control & { name: string; placeholder?: string };
     response: { children?: Child };

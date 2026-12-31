@@ -19,6 +19,7 @@
         .navigationTitle(screen.title)
         #if os(iOS)
           .navigationBarTitleDisplayMode(titleDisplay)
+          .modifier(ScreenBar(screen: screen, isPushed: isPushed))
         #endif
         // The native one, and the swipe, would go back without asking.
         .navigationBarBackButtonHidden(asksToGoBack)
@@ -59,7 +60,7 @@
 
     @ViewBuilder private var content: some View {
       if let content = screen.content {
-        ListView(elements: content.children, screen: screen)
+        ListView(content: content, screen: screen)
       } else if case .failed(let message) = screen.phase {
         LoadFailure(message: message) { await app.load(screen) }
       } else {
@@ -69,8 +70,10 @@
 
   #if os(iOS)
     private var titleDisplay: NavigationBarItem.TitleDisplayMode {
+      // A large title would push a picture down.
+      if screen.content?.reachesTop == true { return .inline }
       // Most pushed screens turn out to be inline, so guess that until one arrives.
-      switch screen.content == nil && isPushed ? "inline" : screen.content?["title-display"] {
+      return switch screen.content == nil && isPushed ? "inline" : screen.content?["title-display"] {
       case "large": .large
       case "inline": .inline
       default: .automatic

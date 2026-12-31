@@ -4,7 +4,7 @@ import { h, setAttribute, setText } from "./dom.ts";
 import { menuButton } from "./menu.ts";
 import { Node, type Context } from "./registry.ts";
 import { drawn } from "./slot.ts";
-import { hasMisplacedList, isPlain, misplacedList } from "./list-place.ts";
+import { hasMisplacedList, isPlain, misplacedList, reachesTop } from "./list-place.ts";
 import { Children } from "./view.ts";
 import { warn } from "./warning.ts";
 
@@ -16,6 +16,8 @@ export class ScreenView {
   private largeTitle = h("div", { class: "h-large-title", "aria-hidden": "true" });
   private leading = h("div", { class: "h-bar-items" });
   private actions = h("div", { class: "h-bar-items" });
+  private bar: HTMLElement;
+  private reachesTop = false;
   private back: HTMLElement;
   private more: HTMLElement;
   private search = h("div", { class: "h-search-bar" });
@@ -44,18 +46,21 @@ export class ScreenView {
       menuButton("More", registry.iconNamed("more")!, () => this.secondary.map((element) => new Node(element, screen, context))));
     this.scroller = h("div", { class: "h-scroller", onscroll: () => this.onScroll() },
       this.largeTitle, this.search, this.notice, this.body, this.status);
-    this.element = h("section", { class: "h-screen" },
-      h("header", { class: "h-bar" },
-        h("div", { class: "h-bar-start" }, this.back, this.leading),
-        this.title, this.customTitle,
-        h("div", { class: "h-bar-end" }, this.actions, this.more)),
+    this.bar = h("header", { class: "h-bar" },
+      h("div", { class: "h-bar-start" }, this.back, this.leading),
+      this.title, this.customTitle,
+      h("div", { class: "h-bar-end" }, this.actions, this.more));
+    this.element = h("section", { class: "h-screen" }, this.bar,
       this.scroller, this.bottom);
     this.update();
   }
 
-  /** The large title gives way to the one in the bar. */
+  /** The large title gives way to the one in the bar, and so does a picture behind it. */
   private onScroll() {
-    this.element.classList.toggle("h-scrolled", this.scroller.scrollTop > 36);
+    const isPast = this.reachesTop
+      ? this.body.querySelector(".h-image")!.getBoundingClientRect().bottom <= this.bar.getBoundingClientRect().bottom
+      : this.scroller.scrollTop > 36;
+    this.element.classList.toggle("h-scrolled", isPast);
   }
 
   update() {
@@ -78,6 +83,9 @@ export class ScreenView {
     });
 
     this.body.classList.toggle("h-plain-lists", isPlain(content?.children ?? []));
+    this.reachesTop = reachesTop(content);
+    this.element.classList.toggle("h-under-bar", this.reachesTop);
+    this.element.classList.toggle("h-no-bar", content?.get("bar") === "hidden");
     this.back.hidden = leading.length > 0 || !(layer.path.includes(screen) || layer.parent);
     this.more.hidden = this.secondary.length === 0;
     this.search.hidden = !search;
@@ -85,12 +93,13 @@ export class ScreenView {
     this.body.hidden = !content;
     this.customTitle.hidden = title.length === 0;
     this.title.classList.toggle("h-hidden", title.length > 0);
-    const isLarge = content?.get("title-display") === "large" && title.length === 0;
+    const isLarge = content?.get("title-display") === "large" && title.length === 0 && !this.reachesTop;
     this.element.classList.toggle("h-large", isLarge);
     this.largeTitle.hidden = !isLarge;
     setText(this.title, screen.title);
     setText(this.largeTitle, screen.title);
     setAttribute(this.element, "aria-label", screen.title || undefined);
+    this.onScroll();
     this.updateNotice();
     this.updateStatus();
     this.ask();

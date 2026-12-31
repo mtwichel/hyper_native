@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -50,11 +51,13 @@ class ContainerTest {
             }
         }
         compose.setContent { MaterialTheme { HyperView("http://${System.nanoTime()}.test/", registry, transport = server) } }
+        compose.waitUntil(10_000) { compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }
 
-    private fun tap(label: String) {
+    private fun tap(label: String, shows: String) {
         compose.onNodeWithText(label).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(shows).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }
 
@@ -73,11 +76,11 @@ class ContainerTest {
         show("<player name='a'/><form>$buttons<text id='quiz'>Ready</text><player name='b'/></form>$filler")
         scroll(80f)
         val before = top("Question")
-        tap("Question")
+        tap("Question", shows = "Answer")
         compose.onNodeWithText("Answer").assertIsDisplayed()
         assertEquals(listOf("a", "b"), started)
         assertTrue("${top("Question")} $before", (top("Question") - before).value in -5f..5f)
-        tap("Explanation")
+        tap("Explanation", shows = "Because")
         compose.onNodeWithText("Because").assertIsDisplayed()
         assertEquals(listOf("a", "b"), started)
         assertTrue("${top("Question")} $before", (top("Question") - before).value in -5f..5f)
@@ -108,7 +111,7 @@ class ContainerTest {
         val height = compose.onRoot().getUnclippedBoundsInRoot().bottom
         // Below the bar.
         assertTrue("$middle of $height", middle > height * 0.45f && middle < height * 0.6f)
-        tap("Question")
+        tap("Question", shows = "Answer")
         compose.onNodeWithText("Answer").assertIsDisplayed()
     }
 }

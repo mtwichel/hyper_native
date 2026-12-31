@@ -32,6 +32,21 @@ bool isPlain(List<Element> elements) {
   return lists.isNotEmpty && lists.every((list) => list['style'] == 'plain');
 }
 
+/// A screen without its bar, where a pushed one has nothing to go back with but the system.
+bool hidesBar(Element? content) => content?['bar'] == 'hidden';
+
+/// Whether what a screen begins with is a picture that goes up to the top of the display. A search has its
+/// place in the bar, which then stays as it is.
+bool reachesTop(Element? content) {
+  if (content == null) return false;
+  final hasSearch = content.children.any((child) => child.tag == 'search');
+  if (!hidesBar(content) && (content['bar'] != 'overlay' || hasSearch)) return false;
+  return switch (listParts(content.children).firstOrNull) {
+    ContentPart(:final element) => element.tag == 'image',
+    _ => false,
+  };
+}
+
 const misplacedList =
     'A <list> scrolls with its screen, and draws only the rows in view, if it is a child of the '
     '<screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once.';
