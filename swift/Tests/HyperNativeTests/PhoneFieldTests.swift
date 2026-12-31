@@ -38,6 +38,9 @@
     }
 
     func testTypingFastAndEditingInTheMiddle() async throws {
+      #if targetEnvironment(macCatalyst)
+        throw XCTSkip("Catalyst has no windows without an app.")
+      #endif
       #if os(macOS)
         NSApplication.shared.setActivationPolicy(.accessory)
         let window = NSWindow(
@@ -68,8 +71,16 @@
           let place = field.position(from: field.beginningOfDocument, offset: cursor)!
           field.selectedTextRange = field.textRange(from: place, to: place)
         }
-        func type(_ text: String) { field.insertText(text) }
-        func delete() { field.deleteBackward() }
+        /// UIKit sends this through the app, and none is running here.
+        func tell() { for target in field.allTargets { (target as? NSObject)?.perform(Selector(("changed:")), with: field) } }
+        func type(_ text: String) {
+          field.insertText(text)
+          tell()
+        }
+        func delete() {
+          field.deleteBackward()
+          tell()
+        }
       #endif
       // Without a turn of the run loop between them.
       for key in "2125550123" { type(String(key)) }
