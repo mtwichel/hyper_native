@@ -62,3 +62,22 @@ It answers every address without a route, and each route that returns `notFound(
   `hyper-request` says which it is.
 - **With `auth`, someone who is signed out gets the `signedOut` answer** for an address without a route, as for any other that needs
   a user. So they don't learn which addresses exist, not even by trying another method. The link opens after signing in, as usual. Without `notFound`, it is an empty 404.
+
+## The log
+
+The server prints a line for each request, such as `GET /orders/7 200`, once it has answered. `log` replaces that, or turns it off
+with `false`:
+
+```tsx
+const app = new HyperServer({
+  log: ({ method, path, status, took }) => logger.info({ method, path, status, took }),   // `took` is in milliseconds
+});
+```
+
+- It gets every request that reaches the routes, also those that end in a 400, 404, 405 or 500, and a 413. What a middleware answers by
+  itself, such as a file of the web app, is not logged. For those, log in a middleware of your own.
+- Errors are apart from this. They go to `console.error`, and to [`onError`](../server/README.md).
+
+**Queries are not in the log, and shouldn't be.** A sign-in callback has its `code` and `state` there, a signed address its
+signature, and a search what someone typed. If you log addresses in a middleware, leave out `url.search`. A proxy or a host in front of
+the server often logs whole addresses too, so check what yours keeps. The path is logged, so put no secret in that.

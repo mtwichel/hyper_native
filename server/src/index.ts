@@ -168,6 +168,16 @@ export type OnError<User> = (error: unknown, request: Request<User | undefined>)
  */
 export type NotFound<User> = (request: Request<User | undefined>) => Awaitable<Markup | Reply>;
 
+/** What the log gets for a request, once it is answered. */
+export interface LogEntry {
+  method: string;
+  /** Without the query, which can have secrets, such as the `code` of a sign-in callback. */
+  path: string;
+  status: number;
+  /** Milliseconds, middleware included. */
+  took: number;
+}
+
 /**
  * With `auth`, every route needs a user, except those added to `public`. That way, a route
  * that someone forgets about is closed.
@@ -180,16 +190,28 @@ export class HyperServer<User = undefined> extends Routes<User> {
   private auth?: Auth<User>;
   private onError?: OnError<User>;
   private notFound?: NotFound<User>;
+  private log?: (entry: LogEntry) => void;
   private maxBodyBytes: number;
 
-  /** A request with more than `maxBodyBytes`, files included, gets a 413. It is all held in memory. */
-  constructor(options: { auth?: Auth<User>; onError?: OnError<User>; notFound?: NotFound<User>; maxBodyBytes?: number } = {}) {
+  constructor(options: {
+    auth?: Auth<User>;
+    onError?: OnError<User>;
+    notFound?: NotFound<User>;
+    /**
+     * Gets every request that reaches the routes, and every one that is refused or fails before that. What a
+     * middleware answers by itself is not logged. By default it prints a line, and with `false` nothing does.
+     */
+    log?: false | ((entry: LogEntry) => void);
+    /** A request with more, files included, gets a 413. It is all held in memory. */
+    maxBodyBytes?: number;
+  } = {}) {
     const table: Route[] = [];
     super(table, false);
     this.table = table;
     this.auth = options.auth;
     this.onError = options.onError;
     this.notFound = options.notFound;
+    this.log = options.log === false ? undefined : (options.log ?? (({ method, path, status }) => console.log(`${method} ${path} ${status}`)));
     this.maxBodyBytes = options.maxBodyBytes ?? 1_000_000;
     this.public = new Routes(table, true);
   }
@@ -297,34 +319,44 @@ export class HyperServer<User = undefined> extends Routes<User> {
     // HTTP asks for this with a 401.
     if (status === 401) sent["WWW-Authenticate"] = "Bearer";
     addHeaders(sent, result.headers);
-    if (isUnchanged) {
-      console.log(`${sentMethod} ${url.pathname}${url.search} 304`);
-      return { status: 304, headers: sent };
-    }
-    console.log(`${sentMethod} ${url.pathname}${url.search} ${status}`);
+    if (isUnchanged) return { status: 304, headers: sent };
     return { status, headers: sent, body: xml };
+  }
+
+  /** A log that fails must not take the answer with it. */
+  private write(entry: LogEntry) {
+    (async () => this.log?.(entry))().catch((error) => console.error(error));
   }
 
   listen(port: number, host = "127.0.0.1"): Promise<Server> {
     const server = createServer(async (incoming, outgoing) => {
+      const start = performance.now();
+      const method = incoming.method ?? "GET";
+      const url = new URL(addressOf(incoming.url));
       let response: RawResponse;
+      let isLogged = true;
       try {
         const bytes = await read(incoming, this.maxBodyBytes);
         if (bytes === undefined) response = { status: 413, headers: {} };
         else {
-          const url = new URL(addressOf(incoming.url));
           const body = isMultipart(incoming.headers["content-type"]) ? "" : bytes.toString("utf8");
-          const request = { method: incoming.method ?? "GET", url, headers: incoming.headers, body, bytes };
+          const request = { method, url, headers: incoming.headers, body, bytes };
+          isLogged = false;
           const run = this.middleware.reduceRight<() => Promise<RawResponse>>(
             (next, middleware) => async () => middleware(request, next),
-            () => this.respond(request),
+            () => {
+              isLogged = true;
+              return this.respond(request);
+            },
           );
           response = await run();
         }
       } catch (error) {
         console.error(error);
+        isLogged = true;
         response = { status: 500, headers: {} };
       }
+      if (isLogged) this.write({ method, path: url.pathname, status: response.status, took: performance.now() - start });
       const { status, headers, body } = response;
       // Said here, so that a HEAD has it too. Node leaves out the body of that.
       const length = body === undefined ? {} : { "Content-Length": Buffer.byteLength(body) };
