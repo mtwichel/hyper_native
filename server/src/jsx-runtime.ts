@@ -159,6 +159,15 @@ interface TextHints {
   autocorrect?: "on" | "off";
 }
 
+interface PictureSource {
+  src?: string;
+  /** A picture that is built into the app, under the name it was registered with. It comes before `src`. */
+  asset?: string;
+  /** What shows when there is no other picture: a built-in one, or else an icon. */
+  "fallback-asset"?: string;
+  "fallback-icon"?: string;
+}
+
 type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
 /** What a `<theme>` can color: behind a screen, behind a row, and what `tone` names. */
 export type ThemeColor = "background" | "row" | Tone;
@@ -219,15 +228,14 @@ export namespace JSX {
     link: Control & { trigger?: "tap" };
     icon: Control & { name: string; size?: "small" | "medium" | "large"; tone?: Tone };
     /** A `badge` inside is in a corner of it, and a `progress` with a `value` along its lower edge. */
-    image: Control & {
-      src: string;
+    image: Control & (PictureSource & { src: string } | PictureSource & { asset: string }) & {
       label?: string;
       ratio?: number;
       shape?: "rounded" | "circle";
       fit?: "cover" | "contain";
       zoom?: boolean;
     };
-    avatar: Control & { name: string; src?: string; size?: "small" | "medium" | "large" };
+    avatar: Control & PictureSource & { name: string; size?: "small" | "medium" | "large" };
     "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     /** With `tone="secondary"` it looks less important, such as a message that was read. */
     item: Control & { title: string; subtitle?: string; detail?: string; icon?: string; tone?: "secondary" };

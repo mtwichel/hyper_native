@@ -8,6 +8,7 @@ import { coreIcons } from "./icons.ts";
 import { typingDelay } from "./inputs.ts";
 import { keyed, type Keyed } from "./slot.ts";
 import type { Children } from "./view.ts";
+import { warn } from "./warning.ts";
 
 /** A component that keeps its HTML element when the server changes it. */
 export interface Drawn {
@@ -28,6 +29,7 @@ export class Registry {
   readonly inputs = new Map<string, (element: HyperElement) => string>();
   private components = new Map<string, { draw: Component; handlesTaps: boolean }>();
   private icons = new Map(Object.entries(coreIcons));
+  private images = new Map<string, string>();
 
   /**
    * Starts with the core catalog. `catalog` names yours, such as `coffee/1`, so the server can
@@ -63,6 +65,19 @@ export class Registry {
   icon(name: string, path: string) {
     this.icons.set(name, path);
     return this;
+  }
+
+  /**
+   * Names a picture that is built into the app. `address` is what importing the file gives: its address, or with
+   * esbuild's `dataurl` loader the picture itself.
+   */
+  image(name: string, address: string) {
+    this.images.set(name, address);
+    return this;
+  }
+
+  imageNamed(name: string) {
+    return this.images.get(name);
   }
 
   lookUp(tag: string) {
@@ -119,6 +134,15 @@ export class Node {
   /** The same for a name of your own. */
   iconNamed(name: string): SVGElement {
     return this.context.registry.iconNamed(name)!;
+  }
+
+  /** The address of the built-in picture that an attribute names. Undefined if this version of the app lacks it. */
+  image(name: string): string | undefined {
+    const asset = this.element.get(name);
+    if (asset === undefined) return undefined;
+    const address = this.context.registry.imageNamed(asset);
+    if (address === undefined) warn(this.context, `No picture is registered as "${asset}", for the ${name} of <${this.element.tag}>.`);
+    return address;
   }
 
   /** Whether this element's request is running. */

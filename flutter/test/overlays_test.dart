@@ -58,8 +58,11 @@ void main() {
     final server = FakeServer()
       ..on('GET /', '<app href="/home"/>')
       ..on('POST /open', '', status: 204)
-      ..on('GET /home', '''<screen title="Home"><image label="A" ratio="2" post="/open">
-        <badge corner="top-leading">New</badge><badge>${'12:34 ' * 40}</badge><progress value="0.4"/></image></screen>''');
+      ..on(
+        'GET /home',
+        '''<screen title="Home"><image label="A" ratio="2" post="/open">
+        <badge corner="top-leading">New</badge><badge>${'12:34 ' * 40}</badge><progress value="0.4"/></image></screen>''',
+      );
     for (final direction in TextDirection.values) {
       await tester.pumpWidget(
         MaterialApp(

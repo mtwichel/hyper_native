@@ -17,20 +17,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import java.net.URI
 import dev.hypernative.core.drawn
 
 @Composable
 internal fun AvatarView(node: Node) {
     val name = node.string("name").orEmpty()
     Avatar(
-        name, node.url("src"), node.avatarSize(),
+        node, node.avatarSize(),
         Modifier.clearAndSetSemantics { if (name.isNotEmpty()) contentDescription = name },
     )
 }
@@ -48,7 +48,7 @@ internal fun AvatarStackView(node: Node) {
         horizontalArrangement = Arrangement.spacedBy(-size / 4),
     ) {
         for (person in shown) {
-            Avatar(person["name"].orEmpty(), Node(person, node.screen, node.session).url("src"), size, ring)
+            Avatar(Node(person, node.screen, node.session), size, ring)
         }
         if (people.size > shown.size) AvatarCircle(size, ring) { AvatarLetters("+${people.size - shown.size}", size) }
     }
@@ -61,16 +61,21 @@ private fun Node.avatarSize() = when (string("size")) {
 }
 
 @Composable
-private fun Avatar(name: String, url: URI?, size: Dp, modifier: Modifier = Modifier) {
+private fun Avatar(node: Node, size: Dp, modifier: Modifier = Modifier) {
     val pixels = with(LocalDensity.current) { size.roundToPx() }
-    val image = rememberRemoteImage(url, IntSize(pixels, pixels)).bitmap
-    if (image != null) {
-        return Image(image, contentDescription = null, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+    val asset = node.image("asset")
+    val image = rememberRemoteImage(node.url("src").takeIf { asset == null }, IntSize(pixels, pixels))
+    val hasFailed = asset == null && image.hasFailed
+    val standIn = node.image("fallback-asset")?.let { painterResource(it) }.takeIf { hasFailed }
+    val picture = pictureOf(asset, image) ?: standIn
+    if (picture != null) {
+        return Image(picture, contentDescription = null, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
     }
     AvatarCircle(size, modifier) {
-        val letters = initials(name)
-        if (letters.isEmpty()) {
-            Icon(coreIcons.getValue("person"), contentDescription = null, Modifier.size(size * 0.6f), MaterialTheme.colorScheme.primary)
+        val letters = initials(node.string("name").orEmpty())
+        val icon = node.icon("fallback-icon").takeIf { hasFailed }
+        if (icon != null || letters.isEmpty()) {
+            Icon(icon ?: coreIcons.getValue("person"), contentDescription = null, Modifier.size(size * 0.6f), MaterialTheme.colorScheme.primary)
         } else {
             AvatarLetters(letters, size)
         }

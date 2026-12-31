@@ -13,6 +13,7 @@
     private(set) var components: [String: Component] = [:]
     private(set) var inputs: [String: @Sendable (Element) -> String] = ["search": { _ in "" }, "hidden": { _ in "" }]
     private(set) var icons: [String: String] = coreIcons
+    private(set) var images: [String: Image] = [:]
     /// From `HyperView`, so that whatever draws has it.
     var theme = Theme()
 
@@ -45,6 +46,11 @@
     /// Maps an icon name to an SF Symbol.
     public mutating func icon(_ name: String, systemName: String) {
       icons[name] = systemName
+    }
+
+    /// Names a picture that is built into the app, such as `Image(.logo)` from its asset catalog.
+    public mutating func image(_ name: String, _ image: Image) {
+      images[name] = image
     }
   }
 
@@ -79,6 +85,13 @@
     /// The same for a name of your own.
     public func iconNamed(_ name: String) -> Image {
       Image(systemName: registry.icons[name] ?? "questionmark.square.dashed")
+    }
+
+    /// The built-in picture that an attribute names, or nil if this version of the app lacks it.
+    public func image(_ name: String) -> Image? {
+      guard let asset = element[name] else { return nil }
+      if registry.images[asset] == nil { warn("No picture is registered as \"\(asset)\", for the \(name) of <\(element.tag)>.") }
+      return registry.images[asset]
     }
 
     /// Whether this element's request is running.

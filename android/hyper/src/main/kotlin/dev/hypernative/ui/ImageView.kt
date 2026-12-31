@@ -27,9 +27,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -60,8 +63,11 @@ internal fun ImageView(node: Node) {
 private fun Picture(node: Node) {
     val url = remember(node.string("src"), node.screen.url) { node.url("src") }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val image = rememberRemoteImage(url, size)
-    val bitmap = image.bitmap
+    val asset = node.image("asset")
+    val image = rememberRemoteImage(url.takeIf { asset == null }, size)
+    val picture = pictureOf(asset, image)
+    val hasFailed = picture == null && image.hasFailed
+    val standIn = node.image("fallback-asset")?.let { painterResource(it) }.takeIf { hasFailed }
     val label = node.element.pictureLabel
     val isCircle = node.string("shape") == "circle"
     // An image that already does something can't also open.
@@ -72,10 +78,10 @@ private fun Picture(node: Node) {
         Modifier.fillMaxWidth()
             .aspectRatio(node.float("ratio")?.takeIf { it > 0 && !isCircle } ?: 1f)
             .clip(if (isCircle) CircleShape else if (node.string("shape") == "rounded") MaterialTheme.shapes.medium else RectangleShape)
-            .then(if (bitmap == null) Modifier.background(scheme.surfaceContainerHigh) else Modifier)
+            .then(if (picture == null) Modifier.background(scheme.surfaceContainerHigh) else Modifier)
             .onSizeChanged { size = it }
             .then(
-                if (isZoomable && bitmap != null) {
+                if (isZoomable && picture != null) {
                     Modifier.clickable(onClickLabel = "Open full screen", role = Role.Button) { isOpen = true }
                 } else {
                     Modifier
@@ -87,26 +93,31 @@ private fun Picture(node: Node) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (bitmap != null) {
+        if (picture != null || standIn != null) {
             Image(
-                bitmap, contentDescription = null, Modifier.fillMaxSize(),
+                (picture ?: standIn)!!, contentDescription = null, Modifier.fillMaxSize(),
                 contentScale = if (node.string("fit") == "contain") ContentScale.Fit else ContentScale.Crop,
             )
-        } else if (image.hasFailed) {
-            Icon(brokenImage, contentDescription = null, tint = scheme.onSurfaceVariant)
+        } else if (hasFailed) {
+            Icon(node.icon("fallback-icon") ?: brokenImage, contentDescription = null, tint = scheme.onSurfaceVariant)
         }
         PictureProgress(node, Modifier.align(Alignment.BottomCenter))
     }
-    if (isOpen && url != null) FullScreenImage(url, label) { isOpen = false }
+    if (isOpen) FullScreenImage(asset, url, label) { isOpen = false }
 }
 
+/** What there is to draw: a built-in picture, or one that has loaded. */
 @Composable
-private fun FullScreenImage(url: URI, label: String?, onClose: () -> Unit) {
+internal fun pictureOf(asset: Int?, image: ImageState): Painter? =
+    if (asset != null) painterResource(asset) else image.bitmap?.let { remember(it) { BitmapPainter(it) } }
+
+@Composable
+private fun FullScreenImage(asset: Int?, url: URI?, label: String?, onClose: () -> Unit) {
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         var size by remember { mutableStateOf(IntSize.Zero) }
         var zoom by remember { mutableStateOf(Zoom()) }
         // Sharp when zoomed in too.
-        val image = rememberRemoteImage(url, IntSize(size.width * 2, size.height * 2))
+        val image = rememberRemoteImage(url.takeIf { asset == null }, IntSize(size.width * 2, size.height * 2))
         Box(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clipToBounds()
                 .onSizeChanged { size = it }
@@ -119,7 +130,7 @@ private fun FullScreenImage(url: URI, label: String?, onClose: () -> Unit) {
                     })
                 },
         ) {
-            image.bitmap?.let {
+            pictureOf(asset, image)?.let {
                 Image(
                     it, contentDescription = label ?: "Image",
                     Modifier.fillMaxSize().graphicsLayer {

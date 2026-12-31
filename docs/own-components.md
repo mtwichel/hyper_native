@@ -88,6 +88,34 @@ registry.icon('sailboat', Icons.sailing);
 
 On Android and the web, an icon is the path data of a 24 by 24 drawing.
 
+## Pictures
+
+A picture that is built into the app shows at once, with no connection. Give it a name, for the `asset` of an
+[`image`](components/image.mdx#built-in-pictures) or `avatar`:
+
+```swift
+registry.image("logo", Image(.logo))
+```
+
+```kotlin
+image("logo", R.drawable.logo)
+```
+
+```dart
+registry.image('logo', const AssetImage('assets/logo.png'));
+```
+
+```ts
+import logo from "./logo.svg";
+
+registry.image("logo", logo);
+```
+
+They are from the asset catalog, from `res/drawable`, and from the `assets` in `pubspec.yaml`. On the web it is an address, which the
+browser keeps as it does any other. With esbuild's `dataurl` loader it is the picture itself.
+
+A component of your own gets one with `node.image("asset")`.
+
 ## Apps that don't have it yet
 
 An app that is installed can meet a newer server. Say what it should show instead:

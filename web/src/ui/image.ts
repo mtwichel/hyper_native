@@ -6,9 +6,11 @@ import type { Component } from "./registry.ts";
 const broken = "M21,5v6.59l-3,-3.01 -4,4.01 -4,-4 -4,4 -3,-3.01L3,5c0,-1.1 0.9,-2 2,-2h14c1.1,0 2,0.9 2,2zM18,11.42l3,3.01L21,19c0,1.1 -0.9,2 -2,2L5,21c-1.1,0 -2,-0.9 -2,-2v-6.58l3,2.99 4,-4 4,4 4,-3.99z";
 
 export const image: Component = (node) => {
-  const picture = h("img", { loading: "lazy", decoding: "async" });
+  const picture = h("img", { decoding: "async" });
   const opener = h("button", { type: "button", class: "h-image-open", "data-control": "true", "aria-haspopup": "dialog", onclick: () => openFullScreen(picture) });
-  const element = h("div", { class: "h-image" }, picture, svgIcon(broken), opener);
+  const element = h("div", { class: "h-image" }, picture, opener);
+  /** What shows when it has failed. */
+  let standIn: Element | undefined;
   const updateOverlays = overlays(element);
   let state: "loading" | "loaded" | "failed" = "loading";
   const show = (next: typeof state) => {
@@ -31,7 +33,14 @@ export const image: Component = (node) => {
     element.classList.toggle("h-rounded", shape === "rounded");
     element.classList.toggle("h-contain", node.string("fit") === "contain");
     element.style.aspectRatio = String(ratio > 0 && shape !== "circle" ? ratio : 1);
-    const source = node.url("src")?.href;
+    const asset = node.image("asset");
+    const source = asset ?? node.url("src")?.href;
+    setAttribute(picture, "loading", asset === undefined && "lazy");
+    const other = node.image("fallback-asset");
+    standIn?.remove();
+    standIn = other === undefined ? node.icon("fallback-icon") ?? svgIcon(broken) : h("img", { src: other, alt: "" });
+    standIn.classList.add("h-stand-in");
+    picture.after(standIn);
     if (!source) state = "failed";
     else if (picture.getAttribute("src") !== source) state = "loading";
     setAttribute(picture, "src", source);
