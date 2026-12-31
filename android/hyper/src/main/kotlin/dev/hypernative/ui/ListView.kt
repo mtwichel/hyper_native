@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +42,7 @@ import dev.hypernative.core.MISPLACED_LIST
 import dev.hypernative.core.Screen
 import dev.hypernative.core.drawn
 import dev.hypernative.core.holdsList
+import dev.hypernative.core.isPlain
 import dev.hypernative.core.listParts
 import dev.hypernative.core.polling
 import dev.hypernative.core.takenApart
@@ -58,7 +60,7 @@ private sealed interface Line {
     /** [isAtEnd] is whether it is the last thing in a screen without a list. */
     class Content(override val key: String, val element: Element, val followsRows: Boolean, val isAtEnd: Boolean) : Line
     class Label(override val key: String, val text: String, val isHeader: Boolean) : Line
-    class Row(override val key: String, val element: Element, val isFirst: Boolean, val isLast: Boolean) : Line
+    class Row(override val key: String, val element: Element, val isFirst: Boolean, val isLast: Boolean, val isPlain: Boolean) : Line
 }
 
 /**
@@ -73,6 +75,7 @@ internal fun ListView(elements: List<Element>, screen: Screen) {
     val lines = lines(elements)
     val hasRows = elements.any { it.holdsList }
     val hasEmpty = lines.any { it is Line.Content && it.element.tag == "empty" }
+    val isPlain = isPlain(elements)
     // An empty state that is alone is centered.
     val fills = hasEmpty && lines.size == 1
     val state = rememberLazyListState()
@@ -87,13 +90,13 @@ internal fun ListView(elements: List<Element>, screen: Screen) {
         }
     }
     // Without a list, there are margins only beside an empty state, as it often stands in for one.
-    val margin = if (hasRows || (hasEmpty && !fills)) 16.dp else 0.dp
+    val margin = if (if (hasRows) !isPlain else hasEmpty && !fills) 16.dp else 0.dp
     val bottom = LocalBottomSpace.current - if (fills) 16.dp else 0.dp
     CompositionLocalProvider(LocalPolledByScreen provides polling.mapTo(mutableSetOf()) { it.uid }) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state,
-            contentPadding = PaddingValues(start = margin, end = margin, top = if (hasRows) 4.dp else 0.dp, bottom = bottom),
+            contentPadding = PaddingValues(start = margin, end = margin, top = if (hasRows && !isPlain) 4.dp else 0.dp, bottom = bottom),
         ) {
             for (line in lines) {
                 item(key = line.key, contentType = line::class) {
@@ -129,6 +132,7 @@ private class Changed(var isHandled: Boolean = false)
 private fun lines(elements: List<Element>): List<Line> = buildList {
     val parts = listParts(elements)
     val hasRows = elements.any { it.holdsList }
+    val isPlain = isPlain(elements)
     for (part in parts) {
         val followsRows = isNotEmpty() && last() !is Line.Content
         when (part) {
@@ -136,11 +140,11 @@ private fun lines(elements: List<Element>): List<Line> = buildList {
             is ListPart.Group -> {
                 val header = part.section?.get("header")
                 // Without a header, an empty one keeps the groups apart.
-                if (header != null || followsRows) {
+                if (header != null || (followsRows && !isPlain)) {
                     add(Line.Label("${part.key}/header", header.orEmpty(), isHeader = header != null))
                 }
                 part.rows.forEachIndexed { index, (key, element) ->
-                    add(Line.Row(key, element, isFirst = index == 0, isLast = index == part.rows.lastIndex))
+                    add(Line.Row(key, element, isFirst = index == 0, isLast = index == part.rows.lastIndex, isPlain))
                 }
                 part.section?.get("footer")?.let { add(Line.Label("${part.key}/footer", it, isHeader = false)) }
             }
@@ -164,12 +168,12 @@ private fun LineView(line: Line, screen: Screen) = when (line) {
 
 @Composable
 private fun Row(line: Line.Row, screen: Screen) {
-    fun corner(isOuter: Boolean) = if (isOuter) 20.dp else 4.dp
+    fun corner(isOuter: Boolean) = if (line.isPlain) 0.dp else if (isOuter) 20.dp else 4.dp
     val shape = RoundedCornerShape(
         topStart = corner(line.isFirst), topEnd = corner(line.isFirst),
         bottomStart = corner(line.isLast), bottomEnd = corner(line.isLast),
     )
-    Box(Modifier.padding(bottom = if (line.isLast) 0.dp else 2.dp)) {
+    Box(Modifier.padding(bottom = if (line.isLast || line.isPlain) 0.dp else 2.dp)) {
         Swipeable(line.element, screen, shape) {
             Surface(Modifier.fillMaxWidth(), shape, rowColor()) {
                 Box(Modifier.heightIn(min = 56.dp), contentAlignment = Alignment.CenterStart) {
@@ -177,6 +181,7 @@ private fun Row(line: Line.Row, screen: Screen) {
                 }
             }
         }
+        if (line.isPlain && !line.isLast) HorizontalDivider(Modifier.align(Alignment.BottomStart).padding(start = 16.dp))
     }
 }
 

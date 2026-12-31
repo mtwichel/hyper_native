@@ -198,7 +198,8 @@ export namespace JSX {
     column: Control & { spacing?: number; align?: "leading" | "center" | "trailing"; padding?: number };
     row: Control & { spacing?: number; align?: "top" | "center" | "bottom"; wrap?: boolean };
     card: Control & { spacing?: number; padding?: number };
-    list: Control;
+    /** `plain` goes from edge to edge, without cards. */
+    list: Control & { style?: "plain" };
     section: Control & { header?: string; footer?: string };
     /** A place to fill later. It draws only what is in it. */
     slot: { id: string; children?: Child };

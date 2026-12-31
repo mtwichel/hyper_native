@@ -55,6 +55,14 @@ class ListPartTest {
     }
 
     @Test
+    fun `a screen is plain if all its lists are`() {
+        fun isPlain(xml: String) = isPlain(parse("<screen>$xml</screen>").children)
+        assertTrue(isPlain("<text/><form><slot><list style='plain'/></slot></form><list style='plain'/>"))
+        assertFalse(isPlain("<list style='plain'/><list/>"))
+        assertFalse(isPlain("<text/>"))
+    }
+
+    @Test
     fun `a list in a column does not count`() {
         assertFalse(parse("<column><list/></column>").holdsList)
         assertTrue(parse("<slot><form><list/></form></slot>").holdsList)

@@ -34,10 +34,11 @@ class _Label extends _Line {
 }
 
 class _Row extends _Line {
-  const _Row(super.key, this.element, {required this.isFirst, required this.isLast});
+  const _Row(super.key, this.element, {required this.isFirst, required this.isLast, required this.isPlain});
   final Element element;
   final bool isFirst;
   final bool isLast;
+  final bool isPlain;
 }
 
 /// In either mode, a row is lighter than what is behind it.
@@ -53,6 +54,7 @@ List<(String, List<_Line>)> _linesOf(List<Element> elements) {
   final groups = <(String, List<_Line>)>[];
   final parts = listParts(elements);
   final hasRows = elements.any(holdsList);
+  final plain = isPlain(elements);
   for (final part in parts) {
     final followsRows = groups.isNotEmpty && groups.last.$2.last is! _Content;
     final lines = <_Line>[];
@@ -63,11 +65,13 @@ List<(String, List<_Line>)> _linesOf(List<Element> elements) {
       case GroupPart(:final key, :final section, :final rows):
         final header = section?['header'];
         // Without a header, an empty one keeps the groups apart.
-        if (header != null || followsRows) {
+        if (header != null || (followsRows && !plain)) {
           lines.add(_Label('$key/header', header ?? '', isHeader: header != null));
         }
         for (final (index, (key, element)) in rows.indexed) {
-          lines.add(_Row(key, element, isFirst: index == 0, isLast: index == rows.length - 1));
+          lines.add(
+            _Row(key, element, isFirst: index == 0, isLast: index == rows.length - 1, isPlain: plain),
+          );
         }
         if (section?['footer'] case final footer?) {
           lines.add(_Label('$key/footer', footer, isHeader: false));
@@ -89,7 +93,8 @@ class ScreenList extends StatelessWidget {
   Widget build(BuildContext context) {
     final groups = _linesOf(elements);
     final hasRows = elements.any(holdsList);
-    final hasMargins = hasRows || elements.any(fillsScreen);
+    final plain = isPlain(elements);
+    final hasMargins = hasRows ? !plain : elements.any(fillsScreen);
     final isFilled = switch (groups.lastOrNull?.$2.last) {
       final _Content line => line.isAtEnd && fillsScreen(line.element),
       _ => false,
@@ -105,7 +110,7 @@ class ScreenList extends StatelessWidget {
       slivers: [
         SliverPadding(
           key: const ValueKey('top'),
-          padding: EdgeInsets.only(top: hasRows ? 4 : 0),
+          padding: EdgeInsets.only(top: hasRows && !plain ? 4 : 0),
         ),
         for (final (key, lines) in groups)
           SliverPadding(
@@ -202,11 +207,12 @@ class _LineView extends StatelessWidget {
   }
 
   Widget _row(BuildContext context, _Row row) {
-    final top = Radius.circular(row.isFirst ? 20 : 4);
-    final bottom = Radius.circular(row.isLast ? 20 : 4);
+    Radius corner({required bool isOuter}) => Radius.circular(row.isPlain ? 0 : (isOuter ? 20 : 4));
+    final top = corner(isOuter: row.isFirst);
+    final bottom = corner(isOuter: row.isLast);
     final shape = BorderRadius.vertical(top: top, bottom: bottom);
-    return Padding(
-      padding: EdgeInsets.only(bottom: row.isLast ? 0 : 2),
+    final line = Padding(
+      padding: EdgeInsets.only(bottom: row.isLast || row.isPlain ? 0 : 2),
       child: ClipRRect(
         borderRadius: shape,
         child: _Swipeable(
@@ -230,6 +236,13 @@ class _LineView extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return Stack(
+      children: [
+        line,
+        if (row.isPlain && !row.isLast)
+          const PositionedDirectional(start: 16, end: 0, bottom: 0, child: Divider(height: 1)),
+      ],
     );
   }
 }

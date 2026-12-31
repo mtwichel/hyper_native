@@ -94,6 +94,13 @@ class ContainerTest {
     }
 
     @Test
+    fun `a plain list goes from edge to edge, and stays lazy`() {
+        show("<list style='plain'>${(0 until 500).joinToString("") { "<player name='$it'/>" }}</list>")
+        assertTrue("${started.size}", started.size in 4..40)
+        assertEquals(0.dp, compose.onNodeWithText("Player 0").getUnclippedBoundsInRoot().left)
+    }
+
+    @Test
     fun `an empty state is centered, and gives way to a list`() {
         show("<empty id='quiz' title='None'><button label='Question' get='/question' target='#quiz'/></empty>")
         val (title, button) = top("None") to compose.onNodeWithText("Question").getUnclippedBoundsInRoot().bottom

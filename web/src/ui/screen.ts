@@ -4,7 +4,7 @@ import { h, setAttribute, setText } from "./dom.ts";
 import { menuButton } from "./menu.ts";
 import { Node, type Context } from "./registry.ts";
 import { drawn } from "./slot.ts";
-import { hasMisplacedList, misplacedList } from "./list-place.ts";
+import { hasMisplacedList, isPlain, misplacedList } from "./list-place.ts";
 import { Children } from "./view.ts";
 import { warn } from "./warning.ts";
 
@@ -77,6 +77,7 @@ export class ScreenView {
       this.children.fill(this.body, content?.children ?? []);
     });
 
+    this.body.classList.toggle("h-plain-lists", isPlain(content?.children ?? []));
     this.back.hidden = leading.length > 0 || !(layer.path.includes(screen) || layer.parent);
     this.more.hidden = this.secondary.length === 0;
     this.search.hidden = !search;

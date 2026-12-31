@@ -158,6 +158,11 @@
     > :is(.h-image, .h-divider, .h-progress, .h-field) { width: auto; }
   .h-app .h-group-header { padding: 0 14px 8px; font-size: 14px; font-weight: 600; color: var(--hyper-muted); }
   .h-app .h-group-footer { padding: 8px 14px 0; font-size: 13px; color: var(--hyper-muted); }
+  /* Plain lists go from edge to edge, and so does what is beside them. */
+  .h-body.h-plain-lists .h-list { gap: 0; padding: 0; }
+  .h-body.h-plain-lists .h-rows { border-radius: 0; }
+  .h-app .h-plain-lists .h-group-header { padding-top: 16px; }
+  .h-body.h-plain-lists > *, .h-body.h-plain-lists > .h-form > * { margin-inline: 0 !important; margin-top: 0 !important; padding-top: 0 !important; }
   .h-rows { list-style: none; border-radius: var(--hyper-radius); overflow: hidden; background: var(--hyper-surface); }
   .h-row { display: flex; align-items: stretch; min-height: 52px; background: var(--hyper-surface); position: relative; }
   .h-row > :first-child { flex: 1 0 0; min-width: 0; align-self: center; }

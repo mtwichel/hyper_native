@@ -94,4 +94,11 @@ void main() {
     expect(find.text('Answer'), findsOneWidget);
     expect(_PlayerState.started, ['a']);
   });
+
+  testWidgets('a plain list goes from edge to edge, and stays lazy', (tester) async {
+    final rows = [for (var i = 0; i < 500; i++) '<player name="$i"/>'].join();
+    await pump(tester, '<list style="plain">$rows</list>');
+    expect(_PlayerState.started.length, inInclusiveRange(4, 40));
+    expect(tester.getTopLeft(find.text('Player 0')).dx, 0);
+  });
 }

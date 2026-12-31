@@ -24,6 +24,12 @@ extension Element {
 }
 
 extension [Element] {
+  /// Whether the rows go from edge to edge. A screen draws all its lists alike, so every one has to say so.
+  var isPlain: Bool {
+    let lists = takenApart.filter { $0.tag == "list" }
+    return !lists.isEmpty && lists.allSatisfy { $0["style"] == "plain" }
+  }
+
   var listParts: [ListPart] {
     var parts: [ListPart] = []
     collectParts(under: "", into: &parts)

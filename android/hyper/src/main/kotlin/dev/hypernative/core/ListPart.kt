@@ -19,6 +19,12 @@ internal val Element.holdsList: Boolean
 internal const val MISPLACED_LIST =
     "A <list> scrolls with its screen, and draws only the rows in view, if it is a child of the <screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once."
 
+/** Whether the rows go from edge to edge. A screen draws all its lists alike, so every one has to say so. */
+internal fun isPlain(elements: List<Element>): Boolean {
+    val lists = takenApart(elements).filter { it.tag == "list" }
+    return lists.isNotEmpty() && lists.all { it["style"] == "plain" }
+}
+
 internal fun listParts(elements: List<Element>): List<ListPart> = buildList {
     fun rows(prefix: String, list: Element) {
         var loose = mutableListOf<Pair<String, Element>>()

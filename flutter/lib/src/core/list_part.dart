@@ -26,6 +26,12 @@ bool holdsList(Element element) =>
     element.tag == 'list' ||
     ((element.tag == 'form' || element.tag == 'slot') && element.children.any(holdsList));
 
+/// Whether the rows go from edge to edge. A screen draws all its lists alike, so every one has to say so.
+bool isPlain(List<Element> elements) {
+  final lists = takenApart(elements).where((element) => element.tag == 'list');
+  return lists.isNotEmpty && lists.every((list) => list['style'] == 'plain');
+}
+
 const misplacedList =
     'A <list> scrolls with its screen, and draws only the rows in view, if it is a child of the '
     '<screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once.';

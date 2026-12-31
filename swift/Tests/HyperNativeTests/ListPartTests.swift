@@ -49,6 +49,13 @@ struct ListPartTests {
     #expect(screen.children.listParts.polling.map(\.id) == ["a", "b"])
   }
 
+  @Test func aScreenIsPlainIfAllItsListsAre() throws {
+    func isPlain(_ xml: String) throws -> Bool { try parse("<screen>\(xml)</screen>").children.isPlain }
+    #expect(try isPlain("<text/><form><slot><list style='plain'/></slot></form><list style='plain'/>"))
+    #expect(try !isPlain("<list style='plain'/><list/>"))
+    #expect(try !isPlain("<text/>"))
+  }
+
   @Test func aListInAColumnDoesNotCount() throws {
     #expect(try !parse("<column><list/></column>").holdsList)
     #expect(try parse("<slot><form><list/></form></slot>").holdsList)

@@ -176,6 +176,26 @@ A swap that adds the first list of a screen, or takes away the last one, leaves 
 beside it plays on, and the scroll position stays. In SwiftUI and Compose, what is below the screen's edge is drawn
 when it first comes into view, with or without a list, and stays from then on.
 
+`style="plain"` draws the rows as wide as the screen, with a line between them and no cards around them, as for a menu
+or messages:
+
+```xml
+<list style="plain">
+  <section header="Coffee"><item title="Latte"/><item title="Mocha"/></section>
+</list>
+```
+
+| | Without a style | `plain` |
+| --- | --- | --- |
+| **iOS** | Inset groups with round corners | From edge to edge, on the color of the page unless the theme has a `row` |
+| **Mac** | Rows on the page, with a line between them | The same |
+| **Android** and **Flutter** | Inset groups with round corners and small gaps | From edge to edge, with lines, in the color of a row |
+| **Web** | Cards with round corners | As wide as the content, with lines, in the color of a row |
+
+Everything else is the same: headers, footers, swipes, refreshing, and drawing only the rows in view. Headers scroll
+away with their rows. What is beside a plain list goes from edge to edge too, so give text there a `padding`. A screen
+draws all its lists alike, so they are plain only if every one of them is. A client from before this ignores the style.
+
 ## Controls
 
 | Attribute | Meaning |

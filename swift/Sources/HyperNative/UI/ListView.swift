@@ -18,7 +18,8 @@
       let hasEmpty = parts.contains { $0.elements.contains { $0.element.tag == "empty" } }
       let fills = hasEmpty && parts.count == 1
       // Without a list, there are margins only beside an empty state, as it often stands in for one.
-      let hasMargins = hasRows || (hasEmpty && !fills)
+      let isPlain = elements.isPlain
+      let hasMargins = hasRows ? !isPlain : hasEmpty && !fills
       let polling = parts.polling
       List {
         ForEach(parts, id: \.key) { part in
@@ -27,8 +28,17 @@
             content(part, fills: fills, hasMargins: hasMargins)
           case .rows(let header, let footer):
             group(part, header: header, footer: footer) {
-              ForEach(part.elements, id: \.key) { ListRow(element: $0.element, screen: screen) }
+              #if os(iOS)
+                if isPlain { sectionEdge }
+              #endif
+              ForEach(part.elements, id: \.key) { ListRow(element: $0.element, screen: screen, isPlain: isPlain) }
+              #if os(iOS)
+                if isPlain { sectionEdge }
+              #endif
             }
+            #if os(iOS)
+              .listSectionSpacing(isPlain ? .custom(0) : .default)
+            #endif
           }
         }
       }
@@ -38,13 +48,13 @@
         .listStyle(.inset)
       #endif
       .contentMargins(.horizontal, hasMargins ? nil : 0, for: .scrollContent)
-      .contentMargins(.top, hasRows ? nil : 0, for: .scrollContent)
+      .contentMargins(.top, hasRows && !isPlain ? nil : 0, for: .scrollContent)
       #if os(iOS)
         // Rows have their own least height.
         .environment(\.defaultMinListRowHeight, 0)
         // The list's own background doesn't always come back after it was hidden.
         .scrollContentBackground(.hidden)
-        .background { if hasRows, registry?.theme.background == nil { Color.groupedPage.ignoresSafeArea() } }
+        .background { if hasRows, !isPlain, registry?.theme.background == nil { Color.groupedPage.ignoresSafeArea() } }
       #else
         .scrollContentBackground(hasRows && registry?.theme.background == nil ? .automatic : .hidden)
       #endif
@@ -76,21 +86,28 @@
           .listRowBackground(Color.clear)
           .listRowSeparator(.hidden)
       #else
-        // iOS cuts off the corners of the first and last row in a section.
-        let edge = Color.clear.frame(height: 0).accessibilityHidden(true)
         return Section {
-          Group {
-            edge
-            row
-            edge
-          }
-          .listRowInsets(EdgeInsets())
-          .listRowBackground(Color.clear)
-          .listRowSeparator(.hidden)
+          sectionEdge
+          row
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+          sectionEdge
         }
         .listSectionSpacing(12)
       #endif
     }
+
+    #if os(iOS)
+      /// iOS cuts off the corners of the first and last row in a section, so these come before and after.
+      private var sectionEdge: some View {
+        Color.clear.frame(height: 0)
+          .accessibilityHidden(true)
+          .listRowInsets(EdgeInsets())
+          .listRowBackground(Color.clear)
+          .listRowSeparator(.hidden)
+      }
+    #endif
 
     @ViewBuilder private func group(
       _ part: ListPart, header: String?, footer: String?, @ViewBuilder rows: () -> some View
@@ -132,6 +149,7 @@
   private struct ListRow: View {
     let element: Element
     let screen: Screen
+    let isPlain: Bool
     @Environment(\.registry) private var registry
 
     var body: some View {
@@ -145,7 +163,7 @@
         .bodyFont(.body)
         .environment(\.isRow, true)
         .environment(\.isWholeRow, element.tag == "button")
-        .listRowBackground(registry?.theme.row)
+        .listRowBackground(registry?.theme.row ?? (isPlain ? .clear : nil))
         .swipeActions(edge: .trailing) { actions(trailing: true) }
         .swipeActions(edge: .leading) { actions(trailing: false) }
         #if os(macOS)
@@ -173,6 +191,7 @@
 
     var body: some View {
       let _ = warn(Element.misplacedList)
+      let isPlain = node.string("style") == "plain"
       VStack(alignment: .leading, spacing: 20) {
         ForEach([node.element].listParts, id: \.key) { part in
           if case .rows(let header, let footer) = part.kind {
@@ -189,7 +208,7 @@
                 }
               }
               .frame(maxWidth: .infinity, alignment: .leading)
-              .background(node.theme.row ?? .groupedRow, in: .rect(cornerRadius: 10))
+              .background(node.theme.row ?? (isPlain ? .clear : .groupedRow), in: .rect(cornerRadius: isPlain ? 0 : 10))
               if let footer { Text(footer).textFont(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16) }
             }
           }
