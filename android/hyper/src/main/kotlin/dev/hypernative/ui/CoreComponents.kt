@@ -18,6 +18,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.isCollapsible
 import dev.hypernative.core.keyed
 import dev.hypernative.core.limited
 import dev.hypernative.core.suggestions
@@ -102,16 +104,24 @@ internal fun Registry.registerCore() {
     }
     // Those in a place where they can scroll are drawn by the screen.
     component("list") { MisplacedList(it) }
+    component("grid") { MisplacedGrid(it) }
     component("section") { node ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            node.string("header")?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-            CompositionLocalProvider(LocalTextAlign provides TextAlign.Start) { node.Children() }
-            node.string("footer")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (node.element.isCollapsible) {
+                SectionHeader(node.element, node.screen, MaterialTheme.typography.titleSmall, LocalContentColor.current)
+            } else {
+                node.string("header")?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+            }
+            if (node.screen.sections.isOpen(node.element)) {
+                CompositionLocalProvider(LocalTextAlign provides TextAlign.Start) { node.Children() }
+                node.string("footer")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
     // Whatever draws elements puts what is in a slot in its place.
     component("slot") { it.Children() }
     component("card") { CardView(it) }
+    component("carousel") { CarouselView(it) }
     component("spacer") { Spacer(Modifier.size(8.dp)) }
     component("divider") { HorizontalDivider() }
 

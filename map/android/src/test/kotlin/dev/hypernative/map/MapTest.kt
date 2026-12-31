@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -152,7 +153,7 @@ class MapTest {
 
     @Test fun saysWhoMadeTheMap() {
         open(shops)
-        compose.onNodeWithText("© Mapmakers").assertExists()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("© Mapmakers").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun anAppWithoutThePackageShowsTheFallback() {

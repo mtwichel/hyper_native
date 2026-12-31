@@ -10,7 +10,7 @@ view. All the sides must agree, so change them all in one go.
 
 ## First, is it needed?
 
-`column`, `row`, `list`, `item`, `badge`, `progress`, `image` and `text` with a `style` or `tone`
+`column`, `row`, `carousel`, `list`, `grid`, `item`, `badge`, `progress`, `image` and `text` with a `style` or `tone`
 cover a lot, and need no new app release. Add a component for a branded look, something
 interactive on the device such as a slider, or an animation between states.
 
@@ -109,6 +109,10 @@ current. The same works for React, Vue or Lit: render in `update`, and unmount i
 | Handle taps yourself | `handlesTaps: true` | `handlesTaps = true` | `handlesTaps: true` | `{ handlesTaps: true }` |
 
 All also have `text` and `isBusy`, and `children`, which on the web is `node.fill(container)`.
+
+**A lazy layout**: in Compose, `node.Children()` draws all children at once. For your own row or grid that can be long, take them one by
+one, and only those in view are drawn: `LazyRow { items(node.children, key = { it.key }) { it.Content() } }`. In SwiftUI and Flutter,
+`node.children` works in a `LazyHStack` and a `ListView.builder` as it is.
 
 **Icons, addresses, typing and rows** work as in the built-in components:
 

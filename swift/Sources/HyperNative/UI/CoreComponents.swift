@@ -19,17 +19,23 @@
       }
       // Those in a place where they can scroll are drawn by the screen.
       component("list") { MisplacedList(node: $0) }
+      component("grid") { MisplacedGrid(node: $0) }
       component("section") { node in
         VStack(alignment: .leading, spacing: 8) {
-          if let header = node.string("header") { Text(header).textFont(.headline) }
-          node.children
-          if let footer = node.string("footer") { Text(footer).textFont(.footnote).foregroundStyle(.secondary) }
+          if let header = node.string("header") {
+            SectionHeader(text: header, section: node.element, screen: node.screen).textFont(.headline)
+          }
+          if node.screen.sections.isOpen(node.element) {
+            node.children
+            if let footer = node.string("footer") { Text(footer).textFont(.footnote).foregroundStyle(.secondary) }
+          }
         }
         .environment(\.textAlignment, .leading)
       }
       // Whatever draws elements puts what is in a slot in its place.
       component("slot") { $0.children }
       component("card") { CardView(node: $0) }
+      component("carousel") { CarouselView(node: $0) }
       component("spacer") { _ in Spacer() }
       component("divider") { _ in Divider() }
 

@@ -14,6 +14,9 @@ that it may not know.
 - **Theme from the server:** `<app theme="/theme">` names a route whose `<theme>` replaces the app's colors, with no new build (#49)
 - **Video:** `<video>` plays a film or a silent, looping clip in all four clients
 - **Icons:** 75 more built-in ones, in every client (#60)
+- **Carousel and grid:** `<carousel>` scrolls cards sideways, and `<grid>` has as many columns as fit (#57, #58)
+- **Sections:** `collapsible` ones open and close on the device (#75)
+- **Own components in Compose:** `node.children` puts them in a layout of your own, also a lazy one (#57)
 - **Images:** a `badge` or `progress` on top of one (#59), `asset` for a picture built into the app, and `fallback-asset` or `fallback-icon` for one that can't be loaded (#79)
 - **Codes:** `<code-image>` draws a QR code or a barcode on the device (#86)
 - **Phone numbers:** `kind="phone"` on a `text-field` (#78)

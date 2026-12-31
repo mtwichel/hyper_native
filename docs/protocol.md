@@ -205,6 +205,45 @@ The native clients then draw only the rows in view, however many there are. Anyw
 `<column>`, they draw every row at once and without swipe actions on iOS, and all clients warn in the log of a
 debug build.
 
+#### A grid
+
+A `<grid>` has cards in as many columns as fit. All that is said above of a list holds for it too: where it can be, its margins and those
+of what is beside it, and that the native clients draw only what is in view.
+
+```xml
+<screen title="Shop">
+  <grid id="products" min-item-width="150">
+    <card get="/products/1"><image src="/cup.jpg"/><text>Cup</text></card>
+    <card get="/products/2"><image src="/jug.jpg"/><text>Jug</text></card>
+    <card get="/products?page=2" trigger="appear" target="this"><progress/></card>
+  </grid>
+</screen>
+```
+
+No card is narrower than `min-item-width`, 160 by default, unless the screen is, and they share the width evenly. In the native clients that
+grows with the user's text size, so large text gets fewer and wider columns. In a browser, zooming does the same.
+More cards come as in a list: with a last card that is replaced once it appears, as here, or with `target="#products"`
+and `swap="append"` on it. A client from before this shows only its `<fallback>`, which can be a list.
+
+#### Collapsible sections
+
+With `collapsible="true"`, a tap on the `header` of a `<section>` opens and closes it, with no request. It starts closed, or open with
+`expanded="true"`. Without a header, it is always open.
+
+```xml
+<section id="extra" header="More options" collapsible="true">
+  <text-field name="note" label="Note"/>
+</section>
+```
+
+What the user opened or closed stays so when a swap or refresh brings the same section, which is one with the same `id`, or without
+an `id` the same `header`. So give sections with the same header an `id`. It lasts as long as the screen, but not when
+the app is closed.
+
+A form also sends the inputs in a closed section. A section opens when an input in it gets an `error`, so
+the user sees it. A closed one draws nothing of what is in it, so a `trigger="appear"` in there waits until it is opened.
+A client from before this always shows the section open.
+
 ## Controls
 
 | Attribute | Meaning |
@@ -982,7 +1021,7 @@ In a browser, neither the web client nor the Flutter one keeps copies. Both alwa
 Built-in components and registered ones are the same thing: a tag, and a native view
 registered for it. The `core` catalog has these.
 
-- **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
+- **Layout**: `column` `row` `card` `carousel` `list` `grid` `section` `slot` `spacer` `divider`
 - **Content**: `text` `icon` `image` `code-image` `video` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
@@ -1092,6 +1131,20 @@ stack and not on an avatar inside.
 ```
 
 A `row` with `wrap="true"` goes on below when it is full. A `spacer` in it does nothing.
+
+A `carousel` puts any elements in a row that scrolls sideways, such as cards or components of the app's own. The native clients draw only
+those in view, so it can be long. It can be anywhere, also in a `list` or between two.
+
+```xml
+<carousel label="New drinks" item-width="200">
+  <card get="/menu/latte"><text style="headline">Latte</text></card>
+  <card get="/menu/mocha"><text style="headline">Mocha</text></card>
+</carousel>
+```
+
+With `item-width`, every one of them is that wide. Without it, each is as wide as it needs to be, up to 280. `label` says what they
+are, and is only read aloud. In a `<screen>` with no margins of its own, `padding` keeps the first and the last from the edges, and the others
+scroll up to them. A swap with `append` adds to it. A client from before this shows only its `<fallback>`.
 
 A `card` puts what is in it on a surface of its own. A `banner` is a notice with a `tone`, `title`, `message` and
 `icon`, and a `button` inside is its action. A `chip` is a small label with text inside, and an `icon` and a `tone` if it needs

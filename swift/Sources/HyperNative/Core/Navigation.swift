@@ -33,6 +33,9 @@ public final class Screen: Identifiable, Hashable {
   /// When the content was made, if the server can't be reached for anything newer.
   var outdatedSince: Date?
 
+  /// Which sections the user has opened and closed.
+  let sections = OpenSections()
+
   /// What the user entered, by the input's `uid`.
   var drafts: [Int: String] = [:]
   /// The files the user chose, by the input's `uid`. Its draft is the file's name.

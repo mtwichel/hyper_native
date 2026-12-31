@@ -21,5 +21,28 @@ import Preview from "../src/components/Preview.astro";
 | --- | --- |
 | `header` | Above the rows. |
 | `footer` | Below them, in small text. |
+| `collapsible` | `true` if a tap on the `header` opens and closes it. |
+| `expanded` | `true` if a collapsible one starts open. |
+
+## Collapsible
+
+It opens and closes with no request, so also offline.
+
+<Preview code={`
+  <list>
+    <section header="Stay" collapsible="true" expanded="true">
+      <item title="Casa do Bairro" detail="€540"/>
+    </section>
+    <section header="Getting there" collapsible="true">
+      <item title="Flight" subtitle="TP 1234" detail="09:40"/>
+      <item title="Train to the city" detail="11:15"/>
+    </section>
+  </list>
+`} />
+
+What the user opened stays open when the same section comes again. It is the same if it has the same `id`, or without one the same
+`header`. A [`form`](form.mdx) sends the inputs in a closed section too, and one with an `error` in it opens.
+
+[Collapsible sections in the protocol](../protocol.md#collapsible-sections)
 
 It can be [a control](index.mdx#what-every-control-can-do).

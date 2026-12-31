@@ -49,6 +49,18 @@ registry.component("drink-card", (node) =>
 
 The request belongs to the element, so a tap anywhere on it opens the drink. The view makes no requests itself.
 
+A component can hold other elements. SwiftUI and Flutter have them as `node.children`, Compose as `node.Children()`, and the web puts them in
+an element with `node.fill(element)`. In Compose, `node.children` also has them one by one, for a lazy layout that draws only
+those in view:
+
+```kotlin
+component("drink-shelf") { node ->
+    LazyRow { items(node.children, key = { it.key }) { it.Content() } }
+}
+```
+
+For most of those, the built-in [`carousel`](components/carousel.mdx) will do.
+
 ## Types for the server
 
 In TypeScript, add the tag to the ones that JSX knows:

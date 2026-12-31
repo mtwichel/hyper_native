@@ -1,7 +1,8 @@
 import 'element.dart';
+import 'grid.dart';
 import 'slot.dart';
 
-/// A piece of a screen that has a list, all of which scrolls as one.
+/// A piece of a screen that has a list or grid, all of which scrolls as one.
 sealed class ListPart {
   const ListPart(this.key);
   final String key;
@@ -20,13 +21,21 @@ class GroupPart extends ListPart {
   final List<(String, Element)> rows;
 }
 
-/// Whether it is a list that scrolls with the screen, or a form or slot around one.
+/// The cards of a [grid], which are not rows either.
+class CardsPart extends ListPart {
+  const CardsPart(super.key, this.grid, this.cards);
+  final Grid grid;
+  final List<(String, Element)> cards;
+}
+
+/// Whether it is a list or grid that scrolls with the screen, or a form or slot around one.
 bool holdsList(Element element) =>
     element.tag == 'list' ||
+    element.tag == 'grid' ||
     ((element.tag == 'form' || element.tag == 'slot') && element.children.any(holdsList));
 
 const misplacedList =
-    'A <list> scrolls with its screen, and draws only the rows in view, if it is a child of the '
+    'A <list> or <grid> scrolls with its screen, and draws only the rows in view, if it is a child of the '
     '<screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once.';
 
 List<ListPart> listParts(List<Element> elements) {
@@ -55,6 +64,12 @@ List<ListPart> listParts(List<Element> elements) {
     for (final (key, element) in keyed(elements)) {
       if (element.tag == 'list') {
         addRows('$prefix$key/', element);
+      } else if (element.tag == 'grid') {
+        parts.add(
+          CardsPart('$prefix$key', Grid(element), [
+            for (final (card, child) in keyed(element.children)) ('$prefix$key/$card', child),
+          ]),
+        );
       } else if (holdsList(element)) {
         collect('$prefix$key/', element.children);
       } else {

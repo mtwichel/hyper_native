@@ -1,10 +1,12 @@
-/// A piece of a screen that has a list, all of which scrolls as one.
+/// A piece of a screen that has a list or grid, all of which scrolls as one.
 struct ListPart {
   enum Kind {
     /// Elements beside a list, which are not rows.
     case content
-    /// Rows that belong together. Those outside a section form groups of their own.
-    case rows(header: String?, footer: String?)
+    /// Rows that belong together. Those outside a `section` form groups of their own.
+    case rows(section: Element?)
+    /// The cards of a grid, which are not rows either.
+    case cards(Grid)
   }
 
   let key: String
@@ -13,13 +15,13 @@ struct ListPart {
 }
 
 extension Element {
-  /// Whether it is a list that scrolls with the screen, or a form or slot around one.
+  /// Whether it is a list or grid that scrolls with the screen, or a form or slot around one.
   var holdsList: Bool {
-    tag == "list" || (["form", "slot"].contains(tag) && children.contains(where: \.holdsList))
+    tag == "list" || tag == "grid" || (["form", "slot"].contains(tag) && children.contains(where: \.holdsList))
   }
 
   static let misplacedList =
-    "A <list> scrolls with its screen, and draws only the rows in view, if it is a child of the <screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once."
+    "A <list> or <grid> scrolls with its screen, and draws only the rows in view, if it is a child of the <screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once."
 }
 
 extension [Element] {
@@ -39,6 +41,9 @@ extension [Element] {
       let key = prefix + key
       if element.tag == "list" {
         element.collectRows(under: "\(key)/", into: &parts)
+      } else if element.tag == "grid" {
+        let cards = element.children.keyed.map { (key: "\(key)/\($0.key)", element: $0.element) }
+        parts.append(ListPart(key: key, kind: .cards(Grid(element)), elements: cards))
       } else if element.holdsList {
         element.children.collectParts(under: "\(key)/", into: &parts)
       } else if let last = parts.last, case .content = last.kind {
@@ -60,12 +65,12 @@ extension Element {
       let key = prefix + key
       if element.tag == "section" {
         let rows = element.children.keyed.map { (key: "\(key)/\($0.key)", element: $0.element) }
-        parts.append(ListPart(key: key, kind: .rows(header: element["header"], footer: element["footer"]), elements: rows))
+        parts.append(ListPart(key: key, kind: .rows(section: element), elements: rows))
       } else if isLoose {
         parts[parts.count - 1].elements.append((key, element))
       } else {
         looseCount += 1
-        parts.append(ListPart(key: "\(prefix)loose/\(looseCount)", kind: .rows(header: nil, footer: nil), elements: [(key, element)]))
+        parts.append(ListPart(key: "\(prefix)loose/\(looseCount)", kind: .rows(section: nil), elements: [(key, element)]))
       }
       isLoose = element.tag != "section"
     }

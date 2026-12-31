@@ -1,3 +1,4 @@
+import { OpenSections } from "./open-sections.ts";
 import type { HyperElement } from "./element.ts";
 
 let lastKey = 0;
@@ -40,6 +41,8 @@ export class Screen {
   readonly busy = new Set<number>();
   /** Elements whose `appear` has already fired, by `uid`. */
   readonly appeared = new Set<number>();
+  /** Which sections the user has opened and closed. */
+  readonly sections = new OpenSections();
   latestLoad = 0;
   /** Whether it was opened by its address, and so may stand in for a sheet. */
   isLinked = false;

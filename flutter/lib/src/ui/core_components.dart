@@ -1,14 +1,17 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/open_sections.dart';
 import '../core/slot.dart';
 import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
+import 'carousel_view.dart';
 import 'code_image_view.dart';
 import 'date_field.dart';
 import 'file_field.dart';
 import 'element_view.dart';
 import 'empty_view.dart';
+import 'grid_view.dart';
 import 'image_view.dart';
 import 'inline_text.dart';
 import 'inputs.dart';
@@ -17,6 +20,7 @@ import 'list_view.dart';
 import 'multi_picker.dart';
 import 'overlays.dart';
 import 'registry.dart';
+import 'section_header.dart';
 import 'server_colors.dart';
 import 'video_view.dart';
 
@@ -84,21 +88,28 @@ void registerCore(Registry registry) {
     )
     // Those in a place where they can scroll are drawn by the screen.
     ..component('list', (context, node) => MisplacedList(node))
+    ..component('grid', (context, node) => MisplacedGrid(node))
     ..component('section', (context, node) {
       final text = Theme.of(context).textTheme;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          if (node.string('header') case final header?) Text(header, style: text.titleSmall),
-          for (final child in node.children) TextAlignScope(TextAlign.start, key: child.key, child: child),
-          if (node.string('footer') case final footer?) Text(footer, style: text.bodySmall),
+          if (isCollapsible(node.element))
+            SectionHeader(node.element, node.screen, style: text.titleSmall)
+          else if (node.string('header') case final header?)
+            Text(header, style: text.titleSmall),
+          if (node.screen.sections.isOpen(node.element)) ...[
+            for (final child in node.children) TextAlignScope(TextAlign.start, key: child.key, child: child),
+            if (node.string('footer') case final footer?) Text(footer, style: text.bodySmall),
+          ],
         ],
       );
     })
     // Whatever draws elements puts what is in a slot in its place.
     ..component('slot', (context, node) => Column(children: node.children))
     ..component('card', (context, node) => CardView(node))
+    ..component('carousel', (context, node) => CarouselRow(node))
     ..component('spacer', (context, node) => const SizedBox.square(dimension: 8))
     ..component('divider', (context, node) => const Divider(height: 1))
     // Content

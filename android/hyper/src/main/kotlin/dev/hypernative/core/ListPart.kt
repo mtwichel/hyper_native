@@ -1,20 +1,23 @@
 package dev.hypernative.core
 
-/** A piece of a screen that has a list, all of which scrolls as one. */
+/** A piece of a screen that has a list or grid, all of which scrolls as one. */
 internal sealed interface ListPart {
     /** An element beside a list, which is not a row. */
     class Content(val key: String, val element: Element) : ListPart
 
     /** Rows that belong together. Those outside a [section] form groups of their own. */
     class Group(val key: String, val section: Element?, val rows: List<Pair<String, Element>>) : ListPart
+
+    /** The cards of a [grid], which are not rows either. */
+    class Cards(val key: String, val grid: Grid, val cards: List<Pair<String, Element>>) : ListPart
 }
 
-/** Whether it is a list that scrolls with the screen, or a form or slot around one. */
+/** Whether it is a list or grid that scrolls with the screen, or a form or slot around one. */
 internal val Element.holdsList: Boolean
-    get() = tag == "list" || ((tag == "form" || tag == "slot") && children.any { it.holdsList })
+    get() = tag == "list" || tag == "grid" || ((tag == "form" || tag == "slot") && children.any { it.holdsList })
 
 internal const val MISPLACED_LIST =
-    "A <list> scrolls with its screen, and draws only the rows in view, if it is a child of the <screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once."
+    "A <list> or <grid> scrolls with its screen, and draws only the rows in view, if it is a child of the <screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once."
 
 internal fun listParts(elements: List<Element>): List<ListPart> = buildList {
     fun rows(prefix: String, list: Element) {
@@ -38,6 +41,8 @@ internal fun listParts(elements: List<Element>): List<ListPart> = buildList {
         for ((key, element) in elements.keyed()) {
             when {
                 element.tag == "list" -> rows("$prefix$key/", element)
+                element.tag == "grid" ->
+                    add(ListPart.Cards(prefix + key, Grid(element), element.children.keyed().map { (card, child) -> "$prefix$key/$card" to child }))
                 element.holdsList -> collect("$prefix$key/", element.children)
                 else -> add(ListPart.Content(prefix + key, element))
             }

@@ -209,8 +209,13 @@ export namespace JSX {
     column: Control & { spacing?: number; align?: "leading" | "center" | "trailing"; padding?: number };
     row: Control & { spacing?: number; align?: "top" | "center" | "bottom"; wrap?: boolean };
     card: Control & { spacing?: number; padding?: number };
+    /** Cards that scroll sideways. Without an `item-width`, each is as wide as it needs to be, up to 280. */
+    carousel: Control & { label?: string; "item-width"?: number; spacing?: number; padding?: number };
     list: Control;
-    section: Control & { header?: string; footer?: string };
+    /** Cards in as many columns as fit, each at least `min-item-width` wide, which is 160 by default. */
+    grid: Control & { "min-item-width"?: number; spacing?: number };
+    /** With `collapsible`, a tap on the `header` opens and closes it. It starts closed, unless it is `expanded`. */
+    section: Control & { header?: string; footer?: string; collapsible?: boolean; expanded?: boolean };
     /** A place to fill later. It draws only what is in it. */
     slot: { id: string; children?: Child };
     spacer: {};
