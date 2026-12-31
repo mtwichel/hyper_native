@@ -13,6 +13,7 @@ Skills for building apps with [hyper_native](https://github.com/mtwichel/hyper_n
 | `build-feature` | The protocol and its patterns, for screens, forms, lists and navigation. |
 | `add-component` | Adds a native component to the server's types and to every client. |
 | `add-auth` | Adds sign-in, with a session cookie, Firebase, Supabase or another service. |
+| `upgrade` | Moves the server and every client to a newer version, and finds what that changes in the app. |
 | `run-and-debug` | Runs the apps and reads the inspector to check work and find mistakes. |
 
 Claude picks them by itself. You can also ask for one: `/hyper-native:new-app`.

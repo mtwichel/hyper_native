@@ -67,6 +67,19 @@ function copy(from, to) {
   }
 }
 
+/** The newest release, or undefined if GitHub does not say so in time. The request has nothing about the user or the app. */
+async function newestVersion() {
+  try {
+    // It redirects to the release's own page, whose address has the version.
+    const response = await fetch(process.env.HYPER_NATIVE_RELEASES ?? `${repository}/releases/latest`, {
+      method: "HEAD", redirect: "manual", headers: { "user-agent": "hyper-native" }, signal: AbortSignal.timeout(3000),
+    });
+    return /\/v(\d+\.\d+\.\d+)$/.exec(response.headers.get("location") ?? "")?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
 /** Whether this is a checkout whose plugin is no longer the one in the release. */
 function isAhead() {
   try {
@@ -150,6 +163,8 @@ function finishWeb() {
     .replace("await app.listen", 'app.use(web({ folder: new URL("../../web/dist", import.meta.url) }));\n$&'));
 }
 
+// Before anything that would keep the answer waiting, such as `flutter create`.
+const newest = await newestVersion();
 if (isAhead()) {
   console.warn(`Warning: this copy of the plugin has changed since release ${version}, which the app will install.
 Its skills and templates may use what that release lacks. Use the plugin from the tag v${version} instead.`);
@@ -168,3 +183,11 @@ if (clients.includes("android")) {
 
 console.log(`Created ${name} in ${relative(process.cwd(), dir) || "."}, with hyper_native ${version}.
 Next: npm install, npm test, npm run dev, then ${clients.map((client) => (client === "web" ? `http://localhost:${port}` : `./${client}/run.sh`)).join(" or ")}`);
+
+if (newest?.localeCompare(version, "en", { numeric: true }) > 0) {
+  console.warn(`
+Warning: hyper_native ${newest} is out, and this plugin has ${version}. To start on the newest version, delete the new app, run
+  claude plugin marketplace update hyper-native
+  claude plugin update hyper-native@hyper-native
+then restart Claude Code and create the app again.`);
+}

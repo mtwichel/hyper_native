@@ -36,6 +36,8 @@ In `server/src/components.d.ts`. `Control` brings `id`, `get`, `open` and the re
 "star-rating": Control & { name: string; value: string };
 ```
 
+If a client will not have it, put `/** @missing web: it shows the fallback */` above the tag, with the names of those clients.
+
 ## 3. Every client the project has
 
 Write an ordinary view that knows nothing about the server, in its own file next to the one that
@@ -147,6 +149,10 @@ If its attributes change in a way that breaks older apps, make a new tag or rais
 from `…/1` to `…/2` in every client, and read the `Hyper-Catalogs` header on the server.
 
 ## 5. Check
+
+`npm run check` names each client that lacks a component from `components.d.ts`, or an icon that the markup names. An app
+from before 0.4.0 needs `&& hyper-native check` at the end of its `check` script. It reads the source and can't tell whether
+the view works, so then:
 
 Build **every** client, not only the one you looked at: `run-and-debug` has the commands. Open the screen in each with the
 `run-and-debug` skill. "Unknown component <trip-card>" in a debug build means that client's

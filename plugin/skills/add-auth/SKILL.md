@@ -38,8 +38,8 @@ Ask the user which service and which sign-in methods, unless they said. Then rea
 
 Creating the project at the service, its keys and its settings are the user's to do. Say exactly
 what you need from them. Never ask for a secret in the chat: name the environment variable, have
-them put it in `.env`, and check that git ignores that file. To load it, change the `dev`
-script to `INSPECT=1 tsx watch --env-file=.env server/src/main.ts`. A host has its own page for variables.
+them put it in `.env`, and check that git ignores that file. To load it, put `--env-file=.env`
+after `tsx watch` in the `dev` script. A host has its own page for variables.
 
 ## 2. The server, the same for all
 

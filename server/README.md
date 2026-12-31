@@ -60,4 +60,7 @@ has the rules.
 
 [The guide](https://mtwichel.github.io/hyper_native/server/) says how it answers an unknown path, another method or a `HEAD`.
 
+`npx hyper-native check` names the components and icons that your server has and one of your clients lacks:
+[Find what is missing](https://mtwichel.github.io/hyper_native/own-components/#find-what-is-missing).
+
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "hyper-native"` in `tsconfig.json`.

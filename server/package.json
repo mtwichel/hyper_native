@@ -11,6 +11,7 @@
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-runtime.ts"
   },
+  "bin": { "hyper-native": "./src/cli.ts" },
   "description": "Server-driven native apps, in the style of htmx",
   "license": "MIT",
   "repository": {
