@@ -6,6 +6,7 @@ import { parseDevice, type Device } from "./device.ts";
 import { Markup } from "./jsx-runtime.ts";
 import { messageHeader, type Message } from "./message.ts";
 import { isMultipart, readForm, type UploadedFile } from "./multipart.ts";
+import { Values } from "./values.ts";
 
 export type { UploadedFile } from "./multipart.ts";
 export type { Cookie } from "./cookies.ts";
@@ -13,6 +14,7 @@ export { parseDevice, type Device } from "./device.ts";
 export { Markup, type Child, type Control } from "./jsx-runtime.ts";
 export type { Message } from "./message.ts";
 export { returnTo } from "./return-to.ts";
+export { ValueKey, Values } from "./values.ts";
 
 const contentType = "application/vnd.hyper+xml; charset=utf-8";
 
@@ -23,6 +25,8 @@ export interface Credentials {
   token?: string;
   device: Device;
   headers: IncomingHttpHeaders;
+  /** What middleware has added. Unlike all the rest, none of it comes from the client. */
+  values: Values;
 }
 
 export interface Request<User = undefined> extends Credentials {
@@ -96,6 +100,9 @@ export interface RawRequest {
   method: string;
   url: URL;
   headers: IncomingHttpHeaders;
+  cookies: Record<string, string>;
+  /** What to hand to later middleware, `auth` and the route. */
+  values: Values;
   /** Empty for a form with files, which only `bytes` has. */
   body: string;
   bytes: Buffer;
@@ -106,6 +113,17 @@ export interface RawResponse {
   status: number;
   headers: Record<string, string | string[]>;
   body?: string | Uint8Array;
+}
+
+/**
+ * An answer with more cookies, for middleware. One that the answer sets already stays as it is, so a
+ * route has the last word.
+ */
+export function withCookies(response: RawResponse, request: RawRequest, cookies: Record<string, Cookie | null>): RawResponse {
+  const name = Object.keys(response.headers).find((each) => each.toLowerCase() === "set-cookie") ?? "Set-Cookie";
+  const old = [response.headers[name] ?? []].flat();
+  const added = Object.entries(cookies).filter(([name]) => !old.some((each) => each.startsWith(`${name}=`)));
+  return { ...response, headers: { ...response.headers, [name]: [...old, ...serialize(Object.fromEntries(added), request)] } };
 }
 
 /** Runs around every request. It can answer by itself, or change what `next` returns. */
@@ -325,7 +343,9 @@ export class HyperServer<User = undefined> extends Routes<User> {
     if (typeof bytes === "number") response = new Response(null, { status: bytes });
     else {
       const body = isMultipart(headers["content-type"]) ? "" : bytes.toString("utf8");
-      ({ response, isRouted: isLogged } = await this.respond({ method, url, headers, body, bytes }));
+      ({ response, isRouted: isLogged } = await this.respond({
+        method, url, headers, cookies: parseCookies(headers.cookie), values: new Values(), body, bytes,
+      }));
     }
     if (isLogged) this.write({ method, path: url.pathname, status: response.status, took: performance.now() - start });
     return response;
@@ -354,10 +374,10 @@ interface Answer {
 }
 
 /** Throws if a multipart body is damaged. */
-async function requestFrom({ method, url, headers, bytes }: RawRequest): Promise<Request<undefined>> {
+async function requestFrom({ method, url, headers, cookies, values, bytes }: RawRequest): Promise<Request<undefined>> {
   const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
   return {
-    cookies: parseCookies(headers.cookie), token, device: parseDevice(headers), headers, user: undefined,
+    cookies, token, device: parseDevice(headers), headers, values, user: undefined,
     // The body of the answer is left out later.
     method: method === "HEAD" ? "GET" : method,
     path: url.pathname, params: {}, query: url.searchParams, ...(await readForm(headers["content-type"], bytes)),
@@ -365,7 +385,7 @@ async function requestFrom({ method, url, headers, bytes }: RawRequest): Promise
 }
 
 /** Turns an answer into HTTP. */
-function toHttp({ result, xml }: Answer, { method, headers }: Request<unknown>, { url }: RawRequest): RawResponse {
+function toHttp({ result, xml }: Answer, { method, headers }: Request<unknown>, raw: RawRequest): RawResponse {
   const status = result.status ?? (result.markup ? 200 : 204);
   const sent: RawResponse["headers"] = { "Cache-Control": "no-cache" };
   let isUnchanged = false;
@@ -383,15 +403,19 @@ function toHttp({ result, xml }: Answer, { method, headers }: Request<unknown>, 
   if (result.open) sent["Nav-Open"] = headerSafe(result.open);
   if (result.message) sent["Nav-Message"] = messageHeader(result.message);
   if (result.ask) sent["Hyper-Ask"] = result.ask;
-  // A proxy, as every host has, says what the app used to reach it.
-  const scheme = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() ?? url.protocol.slice(0, -1);
-  const cookies = Object.entries(result.cookies ?? {});
-  if (cookies.length) sent["Set-Cookie"] = cookies.map(([name, cookie]) => serializeCookie(name, cookie, scheme === "https"));
+  const cookies = serialize(result.cookies ?? {}, raw);
+  if (cookies.length) sent["Set-Cookie"] = cookies;
   if (result.markup && !isUnchanged) sent["Content-Type"] = contentType;
   // HTTP asks for this with a 401.
   if (status === 401) sent["WWW-Authenticate"] = "Bearer";
   addHeaders(sent, result.headers);
   return isUnchanged ? { status: 304, headers: sent } : { status, headers: sent, body: xml };
+}
+
+function serialize(cookies: Record<string, Cookie | null>, { headers, url }: RawRequest) {
+  // A proxy, as every host has, says what the app used to reach it.
+  const scheme = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() ?? url.protocol.slice(0, -1);
+  return Object.entries(cookies).map(([name, cookie]) => serializeCookie(name, cookie, scheme === "https"));
 }
 
 function toResponse({ status, headers, body }: RawResponse, { method }: RawRequest): Response {

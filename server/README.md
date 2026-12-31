@@ -33,6 +33,9 @@ route still runs, with `user` undefined, and `onError` is not asked.
 `new HyperServer({ notFound })` answers an address without a route, and each route that returns `notFound()`, such as for an
 order that is gone. Its status is 404. With `auth`, someone who is signed out gets the `signedOut` answer instead.
 
+Middleware can hand typed values to the routes: `request.values.set(key, value)`, with a `new ValueKey<Shop>("shop")` as the key, and
+`values.get(key)` in the route. No client can send one. [Sessions for visitors](https://mtwichel.github.io/hyper_native/auth/visitors/) are made with it.
+
 `await app.fetch(request)` answers a standard `Request` with a `Response`, with no port, so the app can be
 [part of another server](https://mtwichel.github.io/hyper_native/server/#inside-another-server), such as one made with Hono.
 

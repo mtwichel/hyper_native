@@ -27,6 +27,8 @@ Ask the user which service and which sign-in methods, unless they said. Then rea
 
 - [references/cookies.md](references/cookies.md): sessions and forms. Also for a service, whenever
   you choose the cookie. Has accounts of your own, too.
+- [references/visitors.md](references/visitors.md): when people can use the app before they sign in, and keep what they
+  did, such as a bag. Has a session for everyone, and replaces the one in `cookies.md`.
 - [references/browser.md](references/browser.md): a sign-in page of Google, Apple or another service, with
   `state` and PKCE. Never leave out either, or the tests for them.
 - [references/firebase.md](references/firebase.md)

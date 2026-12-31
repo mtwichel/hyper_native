@@ -94,6 +94,23 @@ app.use(async (request, next) => {
 });
 ```
 
+To hand something to the routes, use a key of its own. It has a type, and nothing that a client sends can be mistaken for it, as a
+made-up header of the request could:
+
+```tsx
+const currentShop = new ValueKey<Shop>("shop");                     // from "hyper-native"
+
+app.use(async (request, next) => {
+  request.values.set(currentShop, await findShop(request.url.hostname));
+  return next();
+});
+app.get("/menu", ({ values }) => <MenuScreen shop={values.get(currentShop)} />);
+```
+
+`auth.user`, `notFound` and `onError` have `values` too. `get` throws if no middleware has set the key, and `has` says whether one did.
+`request.cookies` has the cookies that came, and `withCookies(response, request, { name: value })` sets some. [Visitors without an account](auth/visitors.md)
+uses all of these for a bag that is there before signing in.
+
 An error in a middleware is one in a route: `onError` answers it, and `user` is undefined if the route had not run yet.
 An `onError` must not count on what that middleware does.
 
