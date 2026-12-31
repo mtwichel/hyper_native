@@ -235,4 +235,75 @@ final class FormTests {
     await closeSheet()
     #expect(visible.title == "Home")
   }
+
+  /// A sheet with a guarded form, and controls that have the server close it.
+  func openDraft() async throws {
+    await start("""
+      <screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>
+      """)
+    server.on("GET /edit", """
+      <screen title="Edit"><button id="drop" delete="/draft" guard="sheet"/><button id="plain" delete="/draft"/>
+      <button id="sure" delete="/draft" guard="sheet" confirm="Really?"/><button id="more" get="/more"/>
+      <form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="x"/><button id="save" submit="" delete="/draft" guard="sheet"/></form></screen>
+      """)
+    server.on("GET /more", """
+      <screen title="More"><button id="here" delete="/draft" guard="screen"/><button id="all" delete="/draft" guard="sheet"/></screen>
+      """)
+    server.on("DELETE /draft", "", status: 204, headers: ["Nav-Close": "sheet"])
+    try await tap("edit")
+  }
+
+  @Test func aControlWithAGuardAsksBeforeItsRequestAndOnlyOnce() async throws {
+    try await openDraft()
+    try enter("y", "a")
+    let before = server.requests.count
+    try await tap("drop")
+    #expect(question == "Discard changes?" && server.requests.count == before)
+    // The user stays, and then does not.
+    visible.confirming = nil
+    #expect(app.value(of: try named("a"), on: visible) == "y")
+    try await tap("drop")
+    try await agree()
+    #expect(visible.title == "Home" && question == nil)
+    #expect(server.requests.dropFirst(before) == ["DELETE /draft"])
+  }
+
+  @Test func aControlWithAGuardAsksNothingIfNothingWasChangedOrIfItSubmitsTheForm() async throws {
+    try await openDraft()
+    try await tap("drop")
+    #expect(visible.title == "Home" && question == nil)
+    for id in ["save", "plain"] {
+      try await tap("edit")
+      try enter("y", "a")
+      try await tap(id)
+      #expect(visible.title == "Home" && question == nil)
+    }
+  }
+
+  @Test func aControlWithAGuardCountsWhatItMayCloseAndAsksItsOwnQuestionInstead() async throws {
+    try await openDraft()
+    try enter("y", "a")
+    try await tap("sure")
+    #expect(question == "Really?")
+    visible.confirming = nil
+    try await tap("more")
+    try await tap("all")
+    #expect(question == "Discard changes?")
+    visible.confirming = nil
+    try await tap("here")
+    #expect(visible.title == "Home" && question == nil)
+  }
+
+  @Test func changesStayGuardedIfTheRequestAfterTheQuestionFails() async throws {
+    try await openDraft()
+    server.on("DELETE /draft", "", status: 500)
+    try enter("y", "a")
+    try await tap("drop")
+    try await agree()
+    #expect(visible.title == "Edit")
+    #expect(app.value(of: try named("a"), on: visible) == "y")
+    visible.confirming = nil
+    await closeSheet()
+    #expect(question == "Discard changes?")
+  }
 }

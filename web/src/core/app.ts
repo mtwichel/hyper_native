@@ -548,8 +548,9 @@ export class HyperApp {
 
   /** Runs a control, asking its question first. */
   async tap(element: HyperElement, screen: Screen) {
-    if (!element.question) return this.perform(element, screen);
-    screen.confirming = element;
+    const control = this.guarded(element, screen);
+    if (!control.question) return this.perform(element, screen);
+    screen.confirming = control;
     this.changed();
   }
 
@@ -669,6 +670,14 @@ export class HyperApp {
           && this.value(element, screen) !== (screen.savedInput[key] ?? screen.loadedInput[key] ?? this.initialValue(element))));
       if (form) return form.get("guard");
     }
+  }
+
+  /** A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own. */
+  private guarded(element: HyperElement, screen: Screen) {
+    if (!element.guard || element.question) return element;
+    const confirm = this.guard([screen, ...this.closedBy(element.guard, screen)]);
+    if (confirm === undefined) return element;
+    return element.with({ attributes: { ...element.attributes, confirm, "confirm-label": "Discard", role: "destructive" } });
   }
 
   /** Whether leaving the page would lose something. */

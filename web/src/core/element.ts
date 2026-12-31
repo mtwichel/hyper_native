@@ -96,6 +96,11 @@ export class HyperElement {
   get close() {
     return oneOf(closeScopes, this.attributes.close);
   }
+  /** What the answer to its request may close, which has to be asked about first. */
+  get guard() {
+    const isPlain = this.tag !== "form" && this.request && !this.close && this.attributes.submit === undefined;
+    return isPlain ? oneOf(closeScopes, this.attributes.guard) : undefined;
+  }
   /** Whether it gives text to the system, with no request. */
   get isHandedOver() {
     return this.attributes.share !== undefined || this.attributes.copy !== undefined;

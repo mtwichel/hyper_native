@@ -236,4 +236,73 @@ void main() {
     await closeSheet();
     expect(visible().title, 'Home');
   });
+
+  /// A sheet with a guarded form, and controls that have the server close it.
+  Future<void> openDraft() async {
+    await start('<screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>');
+    server
+      ..on('GET /edit', '''
+      <screen title="Edit"><button id="drop" delete="/draft" guard="sheet"/><button id="plain" delete="/draft"/>
+      <button id="sure" delete="/draft" guard="sheet" confirm="Really?"/><button id="more" get="/more"/>
+      <form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="x"/><button id="save" submit="" delete="/draft" guard="sheet"/></form></screen>''')
+      ..on(
+        'GET /more',
+        '<screen title="More"><button id="here" delete="/draft" guard="screen"/><button id="all" delete="/draft" guard="sheet"/></screen>',
+      )
+      ..on('DELETE /draft', '', status: 204, headers: {'nav-close': 'sheet'});
+    await tap('edit');
+  }
+
+  test('a control with a guard asks before its request, and only once', () async {
+    await openDraft();
+    app.enter('y', named('a'), visible());
+    final before = server.requests.length;
+    await tap('drop');
+    expect((question(), server.requests.length), ('Discard changes?', before));
+    // The user stays, and then does not.
+    visible().confirming = null;
+    expect(app.value(named('a'), visible()), 'y');
+    await tap('drop');
+    await agree();
+    expect((visible().title, question()), ('Home', null));
+    expect(server.requests.skip(before), ['DELETE /draft']);
+  });
+
+  test('a control with a guard asks nothing if nothing was changed, or if it submits the form', () async {
+    await openDraft();
+    await tap('drop');
+    expect((visible().title, question()), ('Home', null));
+    for (final id in ['save', 'plain']) {
+      await tap('edit');
+      app.enter('y', named('a'), visible());
+      await tap(id);
+      expect((visible().title, question()), ('Home', null), reason: id);
+    }
+  });
+
+  test('a control with a guard counts what it may close, and asks its own question instead', () async {
+    await openDraft();
+    app.enter('y', named('a'), visible());
+    await tap('sure');
+    expect(question(), 'Really?');
+    visible().confirming = null;
+    await tap('more');
+    await tap('all');
+    expect(question(), 'Discard changes?');
+    visible().confirming = null;
+    await tap('here');
+    expect((visible().title, question()), ('Home', null));
+  });
+
+  test('changes stay guarded if the request after the question fails', () async {
+    await openDraft();
+    server.on('DELETE /draft', '', status: 500);
+    app.enter('y', named('a'), visible());
+    await tap('drop');
+    await agree();
+    expect((visible().title, app.value(named('a'), visible())), ('Edit', 'y'));
+    visible().confirming = null;
+    await closeSheet();
+    expect(question(), 'Discard changes?');
+  });
 }

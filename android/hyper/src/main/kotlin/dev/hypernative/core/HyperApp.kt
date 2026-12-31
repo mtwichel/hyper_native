@@ -638,8 +638,9 @@ internal class HyperApp(
 
     /** Runs a control, asking its question first. */
     fun tap(element: Element, screen: Screen): Job {
-        if (element.question != null) screen.confirming = element
-        return scope.launch { if (element.question == null) perform(element, screen) }
+        val control = guarded(element, screen)
+        if (control.question != null) screen.confirming = control
+        return scope.launch { if (control.question == null) perform(element, screen) }
     }
 
     fun confirm(element: Element, screen: Screen): Job {
@@ -743,6 +744,14 @@ internal class HyperApp(
                     value(it.element, screen) != (screen.savedInput[it.key] ?: screen.loadedInput[it.key] ?: initialValue(it.element))
             }
         }?.get("guard")
+    }
+
+    /** A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own. */
+    private fun guarded(element: Element, screen: Screen): Element {
+        val scope = element.guard
+        if (scope == null || element.question != null) return element
+        val question = guardQuestion(listOf(screen) + closedBy(scope, screen)) ?: return element
+        return element.with(element.attributes + mapOf("confirm" to question, "confirm-label" to "Discard", "role" to "destructive"))
     }
 
     /** Closes screens for the user, who is asked first if that loses anything. */

@@ -193,6 +193,70 @@ test("changes stay unsaved after an error, and not after a success", async () =>
   assert.equal(visible().title, "Home");
 });
 
+/** A sheet with a guarded form, and controls that have the server close it. */
+async function openDraft() {
+  await start('<screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>');
+  server.on("GET /edit", `<screen title="Edit"><button id="drop" delete="/draft" guard="sheet"/><button id="plain" delete="/draft"/>
+      <button id="sure" delete="/draft" guard="sheet" confirm="Really?"/><button id="more" get="/more"/>
+      <form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="x"/><button id="save" submit="" delete="/draft" guard="sheet"/></form></screen>`)
+    .on("GET /more", '<screen title="More"><button id="here" delete="/draft" guard="screen"/><button id="all" delete="/draft" guard="sheet"/></screen>')
+    .on("DELETE /draft", "", { status: 204, "nav-close": "sheet" });
+  await tap("edit");
+}
+
+test("a control with a guard asks before its request, and only once", async () => {
+  await openDraft();
+  app.enter("y", named("a"), visible());
+  const before = server.requests.length;
+  await tap("drop");
+  assert.deepEqual([question(), server.requests.length], ["Discard changes?", before]);
+  // The user stays, and then does not.
+  visible().confirming = undefined;
+  assert.equal(app.value(named("a"), visible()), "y");
+  await tap("drop");
+  await app.perform(visible().confirming!, visible());
+  assert.deepEqual([visible().title, question()], ["Home", undefined]);
+  assert.deepEqual(server.requests.slice(before), ["DELETE /draft"]);
+});
+
+test("a control with a guard asks nothing if nothing was changed, or if it submits the form", async () => {
+  await openDraft();
+  await tap("drop");
+  assert.deepEqual([visible().title, question()], ["Home", undefined]);
+  for (const id of ["save", "plain"]) {
+    await tap("edit");
+    app.enter("y", named("a"), visible());
+    await tap(id);
+    assert.deepEqual([visible().title, question()], ["Home", undefined], id);
+  }
+});
+
+test("a control with a guard counts what it may close, and asks its own question instead", async () => {
+  await openDraft();
+  app.enter("y", named("a"), visible());
+  await tap("sure");
+  assert.equal(question(), "Really?");
+  visible().confirming = undefined;
+  await tap("more");
+  await tap("all");
+  assert.equal(question(), "Discard changes?");
+  visible().confirming = undefined;
+  await tap("here");
+  assert.deepEqual([visible().title, question()], ["Home", undefined]);
+});
+
+test("changes stay guarded if the request after the question fails", async () => {
+  await openDraft();
+  server.on("DELETE /draft", "", { status: 500 });
+  app.enter("y", named("a"), visible());
+  await tap("drop");
+  await app.perform(visible().confirming!, visible());
+  assert.deepEqual([visible().title, app.value(named("a"), visible())], ["Edit", "y"]);
+  visible().confirming = undefined;
+  await closeSheet();
+  assert.equal(question(), "Discard changes?");
+});
+
 test("every kind of input counts as a change, and a multi-picker sends each of its values", async () => {
   const inputs = `<text-area id="text" name="text"/><date-field id="date" name="date"/>
     <multi-picker id="many" name="many" value="a" post="/ask" include="form"><option value="a" label="A"/><option value="b" label="B"/></multi-picker>`;

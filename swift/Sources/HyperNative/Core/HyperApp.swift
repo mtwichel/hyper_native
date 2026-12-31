@@ -644,8 +644,9 @@ public final class HyperApp {
 
   /// Runs a control, asking its question first.
   func tap(_ element: Element, on screen: Screen) async {
-    if element.question != nil {
-      screen.confirming = element
+    let control = guarded(element, on: screen)
+    if control.question != nil {
+      screen.confirming = control
     } else {
       await perform(element, on: screen)
     }
@@ -764,6 +765,16 @@ public final class HyperApp {
       if let form { return form["guard"] }
     }
     return nil
+  }
+
+  /// A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own.
+  private func guarded(_ element: Element, on screen: Screen) -> Element {
+    guard let scope = element.guardScope, element.question == nil,
+      let question = guardQuestion(closing: [screen] + closed(by: scope, from: screen))
+    else { return element }
+    var control = element
+    control.attributes.merge(["confirm": question, "confirm-label": "Discard", "role": "destructive"]) { $1 }
+    return control
   }
 
   /// Closes screens for the user, who is asked first if that loses anything.

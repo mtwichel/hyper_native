@@ -138,6 +138,7 @@ debug build.
 | `confirm` | Ask this question first, in a native dialog. See below. |
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
+| `guard` | `screen`, `sheet` or `root`: ask about [unsaved changes](#unsaved-changes) before the request, whose answer may close that. |
 | `include` | `form`: send every value of the [form](#forms) around this element. |
 | `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
 | `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
@@ -299,7 +300,7 @@ and value.
 **A submit button** has `submit`, `confirm`, `loading-title`, and what makes up its look. The form says where to
 send and where the answer goes. A button with its own `get`, `post`, `put`, `patch` or `delete` takes only the
 values from the form: then its own `open`, `target` and `swap` count, and none of the form's. That is for
-a form with two buttons. `trigger`, `close` and `include` do nothing on a submit button.
+a form with two buttons. `trigger`, `close`, `guard` and `include` do nothing on a submit button.
 
 ### Files
 
@@ -380,6 +381,18 @@ after the request was sent, and in a password field without a `value`. Those kee
 the user can close its screen: swiping a sheet away, going back, a control with `close`, and a link from outside the app that closes it. Another tab closes nothing, so it does not ask. On the web that includes
 the browser's back button, and leaving or reloading the page, where the browser asks in its own words. A control with
 a `confirm` of its own asks only that.
+
+A control that tells the server first, and is closed by the answer, asks only if it has a `guard` of its own. That says
+what the answer may close, with the words of `close`:
+
+```xml
+<button label="Cancel" delete="/drafts/7" guard="sheet"/>
+```
+
+If a form in there has a `guard` and unsaved changes, its question comes before the request. The form on the control's own
+screen always counts, so `screen` also suits an answer that replaces it. If the user stays, nothing is sent. If they
+agree, the request is sent, and no answer asks again. If it fails, what they typed is still there, and still guarded. A
+submit button never asks, and a client from before this sends the request at once.
 
 Nothing is asked if every input is as the screen was loaded, or as the form was last sent
 with success (a status under 400). A `Nav-Close` or any other change by the server never asks. Without

@@ -44,6 +44,11 @@ internal val Element.request: Pair<String, String>?
 internal val Element.open get() = OpenStyle.of(this["open"])
 internal val Element.close get() = CloseScope.of(this["close"])
 
+/** What the answer to its request may close, which has to be asked about first. */
+internal val Element.guard: CloseScope?
+    get() = CloseScope.of(this["guard"])
+        .takeIf { tag != "form" && request != null && close == null && this["submit"] == null }
+
 /** Text for the system's share sheet or the clipboard, with no request. */
 internal val Element.share get() = this["share"]
 internal val Element.copy get() = this["copy"]

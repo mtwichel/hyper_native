@@ -38,6 +38,11 @@ extension Element {
 
   var open: OpenStyle? { attributes["open"].flatMap(OpenStyle.init) }
   var close: CloseScope? { attributes["close"].flatMap(CloseScope.init) }
+  /// What the answer to its request may close, which has to be asked about first.
+  var guardScope: CloseScope? {
+    guard tag != "form", request != nil, close == nil, attributes["submit"] == nil else { return nil }
+    return attributes["guard"].flatMap(CloseScope.init)
+  }
   /// Text for the system's share sheet or the clipboard, with no request.
   var share: String? { attributes["share"] }
   var copy: String? { attributes["copy"] }

@@ -769,8 +769,9 @@ class HyperApp extends ChangeNotifier {
 
   /// Runs a control, asking its question first.
   Future<void> tap(Element element, Screen screen) async {
-    if (element.question != null) {
-      screen.update(() => screen.confirming = element);
+    final control = _guarded(element, screen);
+    if (control.question != null) {
+      screen.update(() => screen.confirming = control);
     } else {
       await perform(element, screen);
     }
@@ -900,6 +901,22 @@ class HyperApp extends ChangeNotifier {
       if (form != null) return form['guard'];
     }
     return null;
+  }
+
+  /// A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own.
+  Element _guarded(Element element, Screen screen) {
+    final scope = element.guard;
+    if (scope == null || element.question != null) return element;
+    final question = guardQuestion([screen, ..._closedBy(scope, screen)]);
+    if (question == null) return element;
+    return element.copyWith(
+      attributes: {
+        ...element.attributes,
+        'confirm': question,
+        'confirm-label': 'Discard',
+        'role': 'destructive',
+      },
+    );
   }
 
   /// Closes screens for the user, who is asked first if that loses anything.

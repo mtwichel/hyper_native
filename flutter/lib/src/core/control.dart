@@ -55,6 +55,11 @@ extension Control on Element {
   OpenStyle? get open => OpenStyle.values.asNameMap()[this['open']];
   CloseScope? get close => CloseScope.values.asNameMap()[this['close']];
 
+  /// What the answer to its request may close, which has to be asked about first.
+  CloseScope? get guard => tag != 'form' && request != null && close == null && this['submit'] == null
+      ? CloseScope.values.asNameMap()[this['guard']]
+      : null;
+
   /// Text for the system's share sheet or the clipboard, with no request.
   String? get share => this['share'];
   String? get copy => this['copy'];
