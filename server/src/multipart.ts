@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 /** A file that a form was sent with. Its name and type are what the user's device says, so check them. */
 export interface UploadedFile {
   /** The `name` of the `file-field`. */

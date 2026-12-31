@@ -192,7 +192,7 @@ the amount, and accept an order only after asking the service. Digital goods may
 
 ## When something breaks
 
-`onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is
+`onError` decides what the user sees when a handler, a middleware or `auth.user` throws, such as when a backend is
 down. Without it, the app can only say that something went wrong.
 
 ```tsx
@@ -219,6 +219,22 @@ onError: (error) => {
 },
 ```
 
+## Something that is gone
+
+`notFound` answers every address without a route, and each route that returns `notFound()`. Use it for someone else's things
+too. A new app has one from the start:
+
+```tsx
+const app = new HyperServer({
+  notFound: ({ headers }) =>
+    headers["hyper-request"] === "fragment" ? reply(undefined, { message: "That's gone." }) : <views.NotFound />,
+});
+
+return trip ? <TripScreen trip={trip} /> : notFound();   // from "hyper-native"
+```
+
+Something with `trigger="every 5s"` would show that message again and again. In its route, answer with the screen instead.
+
 ## A component that loads its own data
 
 A component may be `async`. Use it like any other, anywhere in the markup. Never name a prop `key`, async or not:
@@ -236,7 +252,7 @@ const Weather = async ({ place }: { place: string }) => {
 Those next to each other load at the same time, and stay in order. One inside another's markup starts
 when that one has loaded. The answer waits for all of them, so for something slow use `trigger="appear"`
 as above. If one throws, the whole answer is an error, as if the handler threw. A component can't set
-the status, so look up in the route what may not exist, and answer 404 there.
+the status, so look up in the route what may not exist, and return `notFound()` there.
 
 Outside a route, such as in a test, `await markup.render()` gives the XML. `markup.xml` is only for
 markup with nothing async in it.
@@ -248,7 +264,7 @@ Give each feature a folder with its markup, its routes and its data, and one fun
 ```
 server/src/
   app.tsx              creates the server, and adds every feature
-  shared/views.tsx     what several features show, such as NotFound
+  shared/views.tsx     what the whole app shows, such as NotFound
   trips/routes.tsx     addTrips(app, store)
   trips/views.tsx      TripsScreen, TripScreen, TripRow
   trips/store.ts
@@ -270,14 +286,14 @@ export const TripScreen = async ({ store, trip }: { store: Store; trip: Trip }) 
 export function addTrips(app: HyperServer<User>, store: Store) {
   app.get("/trips/:id", async ({ params, user }) => {
     const trip = await store.trips.find(params.id, user.id);
-    if (!trip) return reply(<NotFound />, { status: 404 });
+    if (!trip) return notFound();
     return reply(<TripScreen store={store} trip={trip} />, { groups: [`trip-${trip.id}`, "packing"] });
   });
 }
 
 // app.tsx
 export function createApp(store: Store) {
-  const app = new HyperServer<User>({ auth, onError });
+  const app = new HyperServer<User>({ auth, onError, notFound: () => <NotFound /> });
   app.get("/", () => <Shell />);
   addTrips(app, store);
   addPacking(app, store);

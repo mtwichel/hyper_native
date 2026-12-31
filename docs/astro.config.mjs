@@ -38,7 +38,7 @@ export default defineConfig({
         },
         {
           label: "Guides",
-          items: [{ label: "Signing in", items: ["auth", "auth/cookies", "auth/browser", "auth/firebase", "auth/supabase", "auth/tokens"] }, "links", "push", "payments"],
+          items: [{ label: "Signing in", items: ["auth", "auth/cookies", "auth/visitors", "auth/browser", "auth/firebase", "auth/supabase", "auth/tokens"] }, "links", "push", "payments", "server"],
         },
         { label: "Reference", items: ["protocol"] },
       ],

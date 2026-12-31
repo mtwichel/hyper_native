@@ -1,10 +1,13 @@
-import { HyperServer, reply } from "hyper-native";
+import { HyperServer, notFound, reply } from "hyper-native";
 import type { Store } from "./store.ts";
 import * as views from "./views.tsx";
 
 export function createApp(store: Store) {
-  const app = new HyperServer();
-  const notFound = () => reply(<views.NotFound />, { status: 404 });
+  const app = new HyperServer({
+    // For an unknown address, and for `notFound()` below. A tap keeps its screen, and only says so.
+    notFound: ({ headers }) =>
+      headers["hyper-request"] === "fragment" ? reply(undefined, { message: "That's gone." }) : <views.NotFound />,
+  });
 
   app.get("/", () => <views.Shell />);
 

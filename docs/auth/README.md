@@ -24,6 +24,7 @@ are doesn't matter, since your server can ask Firebase or Supabase whether a pas
 | Guide | For |
 | --- | --- |
 | [Cookies](cookies.md) | Sessions and a sign-in form, with accounts of your own or at a service |
+| [Visitors](visitors.md) | A bag or a draft from before signing in, which is still there afterwards |
 | [In the browser](browser.md) | Google, Apple and other sign-in pages, with `state` and PKCE |
 | [Firebase](firebase.md) | Firebase Auth, with a token or a cookie |
 | [Supabase](supabase.md) | Supabase Auth, with a token or a cookie |
