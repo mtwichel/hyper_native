@@ -16,22 +16,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -225,29 +217,12 @@ private fun Tabs(app: HyperApp) {
 
     // Keeps scroll positions in the tabs that are not showing.
     val saved = rememberSaveableStateHolder()
-    Column {
-        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-            saved.SaveableStateProvider(tab.id) { key(tab.id) { LayerView(tab.layer) } }
-        }
-        NavigationBar {
-            for (each in app.tabs) {
-                val title = each.element["title"].orEmpty()
-                NavigationBarItem(
-                    selected = each === tab,
-                    onClick = {
-                        // Tapping the current tab goes back to its start.
-                        if (each === tab) app.setPath(emptyList(), each.layer) else app.select(each.id)
-                    },
-                    icon = {
-                        val icons = LocalSession.current.registry.icons
-                        BadgedBox(badge = { each.element["badge"]?.let { Badge { Text(it) } } }) {
-                            Icon(icons[each.element["icon"]] ?: icons.getValue("question"), contentDescription = null)
-                        }
-                    },
-                    label = { Text(title) },
-                )
-            }
-        }
+    TabShell(
+        app.tabs, tab,
+        // Tapping the current tab goes back to its start.
+        choose = { if (it === tab) app.setPath(emptyList(), it.layer) else app.select(it.id) },
+    ) {
+        saved.SaveableStateProvider(tab.id) { key(tab.id) { LayerView(tab.layer) } }
     }
 }
 

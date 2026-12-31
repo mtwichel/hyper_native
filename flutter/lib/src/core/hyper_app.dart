@@ -646,12 +646,7 @@ class HyperApp extends ChangeNotifier {
       if (isLink && response.status != 401 && !_outages.contains(response.status)) _link = null;
       if (response.status == 304 && found != null) {
         final copy = _cache.confirm(found.copy, response, since: since);
-        final origin = ScreenOrigin(
-          groups: copy.groups,
-          madeAt: copy.madeAt,
-          etag: copy.etag,
-          status: 200,
-        );
+        final origin = ScreenOrigin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag, status: 200);
         screen.url = response.url;
         // What is on screen may be exactly this. Drawing it again would start everything in it anew.
         final isSame = screen.content != null && screen.origin.etag == copy.etag && screen.isUntouched;

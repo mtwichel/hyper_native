@@ -16,6 +16,7 @@ import 'registry.dart';
 import 'screen_view.dart';
 import 'server_colors.dart';
 import 'sign_in.dart';
+import 'tab_shell.dart';
 
 /// A whole app, driven by the server at [url].
 ///
@@ -236,42 +237,20 @@ class _Shell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final HyperScope(:app, :registry) = HyperScope.of(context);
+    final app = HyperScope.of(context).app;
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
         if (app.single case final layer?) return _LayerView(layer);
         final selected = app.tabs.indexWhere((tab) => tab.id == app.selectedTab);
         if (selected < 0) return const Loading();
-        return Scaffold(
-          backgroundColor: Colors.transparent,
+        return TabShell(
+          app: app,
           // Every tab keeps its scroll positions.
-          body: IndexedStack(
+          content: IndexedStack(
             index: selected,
             children: [for (final tab in app.tabs) _LayerView(tab.layer, key: ObjectKey(tab))],
           ),
-          // Material has no bar for one tab.
-          bottomNavigationBar: app.tabs.length < 2
-              ? null
-              : NavigationBar(
-                  selectedIndex: selected,
-                  onDestinationSelected: (index) {
-                    final tab = app.tabs[index];
-                    // Tapping the current tab goes back to its start.
-                    unawaited(index == selected ? app.setPath(const [], tab.layer) : app.select(tab.id));
-                  },
-                  destinations: [
-                    for (final tab in app.tabs)
-                      NavigationDestination(
-                        icon: Badge(
-                          isLabelVisible: tab.element['badge'] != null,
-                          label: Text(tab.element['badge'] ?? ''),
-                          child: Icon(registry.iconNamed(tab.element['icon'] ?? '')),
-                        ),
-                        label: tab.element['title'] ?? '',
-                      ),
-                  ],
-                ),
         );
       },
     );

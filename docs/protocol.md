@@ -56,6 +56,10 @@ shown. For an app with no tabs, use `<app href="/home"/>`.
 Every tab needs an `id` of its own and an `href` on this server. Any other is left out, and of two with the same
 `id` only the first is shown.
 
+The tabs are at the bottom of a phone and at the side of a large window: in a sidebar on an iPad, a Mac and a page of
+800 px or wider, and in a navigation rail on Android and in Flutter, from 600 dp wide and 480 dp high. Folding, turning or resizing
+the window keeps the tab, the stacks and what the user has typed. `title`, `icon` and `badge` show in both places.
+
 The first tab is the one that shows. To begin somewhere else, such as with a welcome after signing in, name
 the screen: `<app start="/welcome">`. It opens as [an address](#opening-an-address) does. It is left out when
 there is something better to show: an address that was opened, or the place that the user returns to.
@@ -141,8 +145,8 @@ Closing the window or quitting asks nothing about unsaved changes.
   fills them with color. The toolbar takes the place of the tab bar for as long as the screen shows.
 - **On a Mac** there is a bar below the content, with buttons of their own size at its end.
 - **Android** and **Flutter** draw one lone `style="primary"` button as a floating one in the corner. Otherwise there
-  is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tab
-  bar stays below it.
+  is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tabs
+  stay below it, or beside both.
 - **The web** has a bar as wide as the screen, in which a `style="primary"` button takes all the room that is
   left. The tabs stay too.
 
