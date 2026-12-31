@@ -70,7 +70,8 @@ private sealed interface Line {
  */
 @Composable
 internal fun ListView(elements: List<Element>, screen: Screen) {
-    for (element in takenApart(elements)) key(element.uid) { Triggers(element, screen) }
+    val hasOwnGrid = LocalSession.current.registry.hasOwnGrid
+    for (element in takenApart(elements, hasOwnGrid)) key(element.uid) { Triggers(element, screen) }
     val state = rememberLazyListState()
     // Compose keeps the first visible row in place when rows arrive above it. At the very top
     // that would hide them, such as when a search is cleared.
@@ -84,7 +85,7 @@ internal fun ListView(elements: List<Element>, screen: Screen) {
     }
     // Around every list, so that nothing is drawn anew when a grid comes or goes.
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val lines = lines(elements, screen, maxWidth - 32.dp, LocalDensity.current.fontScale)
+        val lines = lines(elements, screen, hasOwnGrid, maxWidth - 32.dp, LocalDensity.current.fontScale)
         LazyColumn(
             Modifier.fillMaxSize(),
             state,
@@ -103,14 +104,14 @@ internal fun ListView(elements: List<Element>, screen: Screen) {
 @Composable
 internal fun MisplacedList(node: Node) {
     node.session.warn(MISPLACED_LIST)
-    Column { for (line in lines(listOf(node.element), node.screen, width = 0.dp, textScale = 1f)) key(line.key) { LineView(line, node.screen) } }
+    Column { for (line in lines(listOf(node.element), node.screen, node.session.registry.hasOwnGrid, width = 0.dp, textScale = 1f)) key(line.key) { LineView(line, node.screen) } }
 }
 
 private class Changed(var isHandled: Boolean = false)
 
 /** [width] is what a grid has. */
-private fun lines(elements: List<Element>, screen: Screen, width: Dp, textScale: Float): List<Line> = buildList {
-    for (part in listParts(elements)) {
+private fun lines(elements: List<Element>, screen: Screen, hasOwnGrid: Boolean, width: Dp, textScale: Float): List<Line> = buildList {
+    for (part in listParts(elements, hasOwnGrid)) {
         val followsRows = isNotEmpty() && last().let { it is Line.Row || it is Line.Label || it is Line.Header }
         when (part) {
             is ListPart.Content -> add(Line.Content(part.key, part.element, followsRows))

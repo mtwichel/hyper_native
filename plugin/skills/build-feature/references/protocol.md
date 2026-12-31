@@ -191,6 +191,7 @@ No card is narrower than `min-item-width`, 160 by default, unless the screen is,
 grows with the user's text size, so large text gets fewer and wider columns. In a browser, zooming does the same.
 More cards come as in a list: with a last card that is replaced once it appears, as here, or with `target="#products"`
 and `swap="append"` on it. A client from before this shows only its `<fallback>`, which can be a list.
+An app with a `grid` component of its own keeps that, drawn as any other component.
 
 #### Collapsible sections
 

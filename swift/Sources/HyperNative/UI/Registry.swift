@@ -13,6 +13,8 @@
     private(set) var components: [String: Component] = [:]
     private(set) var inputs: [String: @Sendable (Element) -> String] = ["search": { _ in "" }, "hidden": { _ in "" }]
     private(set) var icons: [String: String] = coreIcons
+    /// Whether the app has a `grid` of its own, which is then no list.
+    private(set) var hasOwnGrid = false
     /// From `HyperView`, so that whatever draws has it.
     var theme = Theme()
 
@@ -20,6 +22,7 @@
     /// server can tell which components this version of the app has.
     public init(catalog: String? = nil) {
       registerCore()
+      hasOwnGrid = false
       if let catalog { catalogs.append(catalog) }
     }
 
@@ -31,6 +34,7 @@
       _ tag: String, handlesTaps: Bool = false, @ViewBuilder view: @escaping @MainActor (Node) -> V
     ) {
       components[tag] = Component(handlesTaps: handlesTaps) { AnyView(view($0)) }
+      if tag == "grid" { hasOwnGrid = true }
     }
 
     /// Draws a tag that has a value, sent with the form it is in. Use `node.value`.

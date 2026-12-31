@@ -28,17 +28,19 @@ class CardsPart extends ListPart {
   final List<(String, Element)> cards;
 }
 
-/// Whether it is a list or grid that scrolls with the screen, or a form or slot around one.
-bool holdsList(Element element) =>
+/// Whether it is a list or grid that scrolls with the screen, or a form or slot around one. An app with a
+/// `grid` of its own ([hasOwnGrid]) draws that as any other component.
+bool holdsList(Element element, {bool hasOwnGrid = false}) =>
     element.tag == 'list' ||
-    element.tag == 'grid' ||
-    ((element.tag == 'form' || element.tag == 'slot') && element.children.any(holdsList));
+    (element.tag == 'grid' && !hasOwnGrid) ||
+    ((element.tag == 'form' || element.tag == 'slot') &&
+        element.children.any((child) => holdsList(child, hasOwnGrid: hasOwnGrid)));
 
 const misplacedList =
     'A <list> or <grid> scrolls with its screen, and draws only the rows in view, if it is a child of the '
     '<screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once.';
 
-List<ListPart> listParts(List<Element> elements) {
+List<ListPart> listParts(List<Element> elements, {bool hasOwnGrid = false}) {
   final parts = <ListPart>[];
 
   void addRows(String prefix, Element list) {
@@ -64,13 +66,13 @@ List<ListPart> listParts(List<Element> elements) {
     for (final (key, element) in keyed(elements)) {
       if (element.tag == 'list') {
         addRows('$prefix$key/', element);
-      } else if (element.tag == 'grid') {
+      } else if (element.tag == 'grid' && !hasOwnGrid) {
         parts.add(
           CardsPart('$prefix$key', Grid(element), [
             for (final (card, child) in keyed(element.children)) ('$prefix$key/$card', child),
           ]),
         );
-      } else if (holdsList(element)) {
+      } else if (holdsList(element, hasOwnGrid: hasOwnGrid)) {
         collect('$prefix$key/', element.children);
       } else {
         parts.add(ContentPart('$prefix$key', element));
@@ -83,7 +85,10 @@ List<ListPart> listParts(List<Element> elements) {
 }
 
 /// The lists and forms that [listParts] takes apart, which may still have a trigger.
-List<Element> takenApart(List<Element> elements) => [
+List<Element> takenApart(List<Element> elements, {bool hasOwnGrid = false}) => [
   for (final element in drawn(elements))
-    if (holdsList(element)) ...[element, if (element.tag == 'form') ...takenApart(element.children)],
+    if (holdsList(element, hasOwnGrid: hasOwnGrid)) ...[
+      element,
+      if (element.tag == 'form') ...takenApart(element.children, hasOwnGrid: hasOwnGrid),
+    ],
 ];

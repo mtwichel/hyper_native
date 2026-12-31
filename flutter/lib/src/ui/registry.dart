@@ -16,10 +16,15 @@ class Registry {
   /// tell which components this version of the app has.
   Registry({String? catalog}) : catalogs = ['core/1', ?catalog] {
     registerCore(this);
+    _hasOwnGrid = false;
   }
 
   final List<String> catalogs;
   final Map<String, ({bool handlesTaps, ComponentBuilder build})> _components = {};
+  bool _hasOwnGrid = false;
+
+  /// Whether the app has a `grid` of its own, which is then no list.
+  bool get hasOwnGrid => _hasOwnGrid;
   final Map<String, String Function(Element)> inputs = {'search': (_) => '', 'hidden': (_) => ''};
   final Map<String, IconData> _icons = {
     'add': Icons.add,
@@ -48,8 +53,10 @@ class Registry {
   ///
   /// If the server gives the element something to do, the whole widget becomes tappable. Pass
   /// [handlesTaps] to call [Node.perform] yourself instead.
-  void component(String tag, ComponentBuilder build, {bool handlesTaps = false}) =>
-      _components[tag] = (handlesTaps: handlesTaps, build: build);
+  void component(String tag, ComponentBuilder build, {bool handlesTaps = false}) {
+    _components[tag] = (handlesTaps: handlesTaps, build: build);
+    if (tag == 'grid') _hasOwnGrid = true;
+  }
 
   /// Draws a tag that has a value, sent with the form it is in. Use [Node.value].
   ///

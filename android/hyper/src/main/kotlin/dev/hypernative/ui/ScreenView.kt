@@ -188,12 +188,13 @@ private fun OutdatedNotice(since: Long) {
 private fun ScreenBody(content: Element, screen: Screen, bottomSpace: Dp) {
     val body = content.children
     val drawn = body.drawn()
+    val hasOwnGrid = LocalSession.current.registry.hasOwnGrid
     // An empty state is centered.
     fun fills(element: Element): Boolean =
         element.tag == "empty" || (element.tag in setOf("form", "slot") && element.children.any(::fills))
 
     CompositionLocalProvider(LocalBottomSpace provides bottomSpace) {
-        if (body.any { it.holdsList }) {
+        if (body.any { it.holdsList(hasOwnGrid) }) {
             ListView(body, screen)
         } else if (drawn.size == 1 && fills(drawn[0])) {
             Box(Modifier.fillMaxSize()) { Elements(body, screen) }

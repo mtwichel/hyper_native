@@ -70,7 +70,8 @@ Color rowColor(BuildContext context) {
 /// [width] is what a grid has.
 List<_Line> _linesOf(BuildContext context, List<Element> elements, Screen screen, {double width = 0}) {
   final lines = <_Line>[];
-  for (final part in listParts(elements)) {
+  final hasOwnGrid = HyperScope.of(context).registry.hasOwnGrid;
+  for (final part in listParts(elements, hasOwnGrid: hasOwnGrid)) {
     final followsRows =
         lines.isNotEmpty && (lines.last is _Row || lines.last is _Label || lines.last is _Header);
     switch (part) {
@@ -136,7 +137,11 @@ class ScreenList extends StatelessWidget {
       findChildIndexCallback: (key) => indexes[(key as ValueKey<String>).value],
       itemBuilder: (context, index) => _LineView(lines[index], screen, key: ValueKey(lines[index].key)),
     );
-    return takenApart(elements).fold(list, (child, element) => withTriggers(element, screen, child));
+    final hasOwnGrid = HyperScope.of(context).registry.hasOwnGrid;
+    return takenApart(
+      elements,
+      hasOwnGrid: hasOwnGrid,
+    ).fold(list, (child, element) => withTriggers(element, screen, child));
   }
 }
 
