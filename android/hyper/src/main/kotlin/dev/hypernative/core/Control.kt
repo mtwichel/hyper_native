@@ -44,8 +44,10 @@ internal val Element.request: Pair<String, String>?
 internal val Element.open get() = OpenStyle.of(this["open"])
 internal val Element.close get() = CloseScope.of(this["close"])
 
-/** Text for the system's share sheet or the clipboard, with no request. */
-internal val Element.share get() = this["share"]
+/** Whether it has something for the system's share sheet, with no request. */
+internal val Element.isShared get() = this["share"] != null || this["share-url"] != null
+
+/** Text for the clipboard, with no request. */
 internal val Element.copy get() = this["copy"]
 internal val Element.asksForPush get() = this["ask"] == "push"
 internal val Element.trigger get() = Trigger.of(this["trigger"])
@@ -53,4 +55,4 @@ internal val Element.trigger get() = Trigger.of(this["trigger"])
 /** Whether a tap on this element does something. */
 internal val Element.isTappable: Boolean
     get() = (trigger == null || trigger == Trigger.Tap) && tag != "form" &&
-        (request != null || close != null || share != null || copy != null || asksForPush || this["submit"] != null)
+        (request != null || close != null || isShared || copy != null || asksForPush || this["submit"] != null)

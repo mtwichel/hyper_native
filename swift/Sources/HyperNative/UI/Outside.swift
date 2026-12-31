@@ -4,19 +4,16 @@
   /// What the system does for the app.
   @MainActor
   enum Outside {
-    /// As an address, it gets a preview, and apps that only take links.
-    private static func shared(_ text: String) -> Any {
-      (text.wholeMatch(of: /https?:\/\/\S+/) == nil ? nil : URL(string: text)) ?? text
-    }
-
   #if os(iOS)
     static func open(_ url: URL) async -> Bool { await UIApplication.shared.open(url) }
 
     static func copy(_ text: String) { UIPasteboard.general.string = text }
 
-    static func share(_ text: String) {
+    static func share(_ shared: Shared) {
       guard let presenter = topController else { return }
-      let sheet = UIActivityViewController(activityItems: [shared(text)], applicationActivities: nil)
+      var items = shared.items
+      if let subject = shared.subject { items[0] = Titled(item: items[0], subject: subject) }
+      let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
       // On iPad it needs a place to come from, and nothing says where the tap was.
       sheet.popoverPresentationController?.sourceView = presenter.view
       sheet.popoverPresentationController?.sourceRect = CGRect(
@@ -44,17 +41,48 @@
       NSPasteboard.general.setString(text, forType: .string)
     }
 
-    static func share(_ text: String) {
+    static func share(_ shared: Shared) {
       guard let window, let view = window.contentView else { return }
       // Where the click was, since nothing else says which control it is for.
       let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
       let place = view.bounds.contains(point) ? point : CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-      NSSharingServicePicker(items: [shared(text)])
-        .show(relativeTo: CGRect(origin: place, size: CGSize(width: 1, height: 1)), of: view, preferredEdge: .minY)
+      let picker = NSSharingServicePicker(items: shared.items)
+      subject = shared.subject.map(Subject.init)
+      picker.delegate = subject
+      picker.show(relativeTo: CGRect(origin: place, size: CGSize(width: 1, height: 1)), of: view, preferredEdge: .minY)
     }
+
+    /// Kept here, since the picker doesn't.
+    private static var subject: Subject?
 
     /// A sheet is a window too, and has the keyboard while it is open.
     static var window: NSWindow? { NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible } }
   #endif
   }
+
+  #if os(iOS)
+    /// Something to share that has a subject.
+    private final class Titled: NSObject, UIActivityItemSource {
+      private let item: Any
+      private let subject: String
+      init(item: Any, subject: String) { (self.item, self.subject) = (item, subject) }
+
+      func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { item }
+      func activityViewController(
+        _ controller: UIActivityViewController, itemForActivityType type: UIActivity.ActivityType?
+      ) -> Any? { item }
+      func activityViewController(
+        _ controller: UIActivityViewController, subjectForActivityType type: UIActivity.ActivityType?
+      ) -> String { subject }
+    }
+  #else
+    private final class Subject: NSObject, NSSharingServicePickerDelegate {
+      private let text: String
+      init(_ text: String) { self.text = text }
+
+      func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
+        service?.subject = text
+      }
+    }
+  #endif
 #endif

@@ -12,7 +12,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlin.concurrent.thread
 
-/** Opens a page for signing in, and makes images smaller. Everything else is in Dart. */
+/** Opens a page for signing in, shares what has an address or a subject, and makes images smaller. Everything else is in Dart. */
 class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
     private var system: MethodChannel? = null
@@ -34,6 +34,7 @@ class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     }
 
     private fun onSystemCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "share") return share(call, result)
         if (call.method != "shrink") return result.notImplemented()
         val bytes = call.argument<ByteArray>("bytes")!!
         val type = call.argument<String>("type")!!
@@ -43,6 +44,16 @@ class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
             val smaller = shrink(bytes, type, pixels)
             main.post { result.success(smaller?.let { (bytes, type) -> mapOf("bytes" to bytes, "type" to type) }) }
         }
+    }
+
+    private fun share(call: MethodCall, result: MethodChannel.Result) {
+        val activity = activity ?: return result.error("failed", "No activity", null)
+        // Android has no place of its own for an address.
+        val text = listOfNotNull(call.argument<String>("text"), call.argument<String>("url")).joinToString("\n")
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        call.argument<String>("subject")?.let { intent.putExtra(Intent.EXTRA_SUBJECT, it) }
+        activity.startActivity(Intent.createChooser(intent, null))
+        result.success(null)
     }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {

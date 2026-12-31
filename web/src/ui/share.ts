@@ -1,11 +1,17 @@
+import type { Shared } from "../core/app.ts";
 import { h } from "./dom.ts";
 
 /** Opens the system's share sheet. False if this browser has none, or refuses it. */
-export async function share(text: string): Promise<boolean> {
+export async function share({ text, url, subject }: Shared): Promise<boolean> {
   if (!navigator.share) return false;
   try {
     // As an address, it gets a preview, and apps that only take links.
-    await navigator.share(/^https?:\/\/\S+$/.test(text) ? { url: text } : { text });
+    const isAddress = !url && /^https?:\/\/\S+$/.test(text ?? "");
+    await navigator.share({
+      ...(subject !== undefined && { title: subject }),
+      ...(text !== undefined && !isAddress && { text }),
+      ...((url || isAddress) && { url: url ?? text }),
+    });
     return true;
   } catch (error) {
     // The user changed their mind.

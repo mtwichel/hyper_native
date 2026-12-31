@@ -50,7 +50,7 @@ public final class HyperApp {
   @ObservationIgnored private let schemes: Schemes
   /// False if nothing could open it.
   @ObservationIgnored private let openExternally: @MainActor (URL) async -> Bool
-  @ObservationIgnored private let share: @MainActor (String) -> Void
+  @ObservationIgnored private let share: @MainActor (Shared) -> Void
   @ObservationIgnored private let copy: @MainActor (String) -> Void
   @ObservationIgnored private let signIn: @MainActor (URL) async -> SignIn.Result
   @ObservationIgnored private var latestSignIn = 0
@@ -76,7 +76,7 @@ public final class HyperApp {
     token: BearerToken? = nil, push: PushToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
     uploader: @escaping Uploader = uploadFile, schemes: Set<String> = [],
     openExternally: @escaping @MainActor (URL) async -> Bool,
-    share: @escaping @MainActor (String) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
+    share: @escaping @MainActor (Shared) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
     signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed }
   ) {
     self.cache = cache
@@ -812,7 +812,14 @@ public final class HyperApp {
       let closing = element.question == nil ? closed(by: scope, from: screen) : []
       return await askToLeave(closing) { self.close(scope, from: screen) }.value
     }
-    if let text = element.share { return share(text) }
+    if element.isShared {
+      let shared = Shared(element, from: screen.url)
+      if let address = element["share-url"], shared?.url == nil {
+        log.error("Not an address to share: \(address, privacy: .public)")
+      }
+      if let shared { share(shared) }
+      return
+    }
     if let text = element.copy {
       copy(text)
       return say(Message("Copied"))

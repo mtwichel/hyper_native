@@ -96,9 +96,13 @@ export class HyperElement {
   get close() {
     return oneOf(closeScopes, this.attributes.close);
   }
-  /** Whether it gives text to the system, with no request. */
+  /** Whether it has something for the system's share sheet, with no request. */
+  get isShared() {
+    return this.attributes.share !== undefined || this.attributes["share-url"] !== undefined;
+  }
+  /** Whether it gives something to the system, with no request. */
   get isHandedOver() {
-    return this.attributes.share !== undefined || this.attributes.copy !== undefined;
+    return this.isShared || this.attributes.copy !== undefined;
   }
   get asksForPush() {
     return this.attributes.ask === "push";

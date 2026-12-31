@@ -50,13 +50,21 @@ export interface AppOptions {
   /** Returns what to tell the user if it didn't work. */
   openExternally?: (url: URL) => Promise<Message | undefined> | void;
   /** False if there is no share sheet here. */
-  share?: (text: string) => Promise<boolean>;
+  share?: (shared: Shared) => Promise<boolean>;
   /** False if it didn't work. */
   copy?: (text: string) => Promise<boolean>;
   /** Opens a page for signing in. Without an address, waits for the one that `save` told about. */
   signIn?: (url?: URL) => Promise<SignInResult>;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
+}
+
+/** What a control gives to the system's share sheet. */
+export interface Shared {
+  text?: string;
+  url?: string;
+  /** For apps that have one, such as mail. */
+  subject?: string;
 }
 
 /** A value of a form, or a file until it has been uploaded to the address in `upload`. */
@@ -740,7 +748,9 @@ export class HyperApp {
       const closing = !element.question ? this.closedBy(scope, screen) : [];
       return this.askToLeave(closing, () => this.close(scope, screen));
     }
-    if (element.isHandedOver) return this.handOver(element.get("share"), element.get("copy") ?? "");
+    if (element.isShared) return this.share(element, screen);
+    const text = element.get("copy");
+    if (text !== undefined) return this.copy(text);
     if (element.asksForPush) return this.askForPush(element, screen);
 
     let control = element;
@@ -1006,9 +1016,18 @@ export class HyperApp {
     }
   }
 
-  private async handOver(share: string | undefined, copy: string) {
-    if (share !== undefined && (await this.options.share?.(share))) return;
-    const isCopied = await this.options.copy?.(share ?? copy);
+  private async share(element: HyperElement, screen: Screen) {
+    const text = element.get("share");
+    const address = element.get("share-url");
+    const url = address === undefined ? undefined : new Schemes().resolve(address, screen.url)?.href;
+    if (address !== undefined && !url) this.log(`Not an address to share: ${address}`);
+    if (text === undefined && !url) return;
+    if (await this.options.share?.({ text, url, subject: element.get("share-subject") })) return;
+    await this.copy([text, url].filter((part) => part !== undefined).join("\n"));
+  }
+
+  private async copy(text: string) {
+    const isCopied = await this.options.copy?.(text);
     this.say({ text: isCopied ? "Copied" : "Couldn't copy this." });
   }
 

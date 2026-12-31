@@ -112,6 +112,10 @@ export interface Control {
   callback?: `/${string}`;
   /** Text, or an absolute address, for the system's share sheet. Needs no request. */
   share?: string;
+  /** An address to share, with the text or alone. A relative one is on this server. */
+  "share-url"?: string;
+  /** What a mail with it is about. */
+  "share-subject"?: string;
   /** Text for the clipboard. Needs no request. */
   copy?: string;
   /** Asks for permission to show notifications, with no request of its own. See `push` on `<app>`. */

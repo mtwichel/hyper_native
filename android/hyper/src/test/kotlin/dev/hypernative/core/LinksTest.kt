@@ -4,6 +4,7 @@ import java.net.URI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,7 +104,7 @@ class LinksTest {
             "GET /home",
             "<screen><menu><button id=\"share\" share=\"https://a.test/7\"/></menu><item id=\"copy\" copy=\"K7&#10;é\"/></screen>",
         )
-        val shared = mutableListOf<String>()
+        val shared = mutableListOf<Shared>()
         val copied = mutableListOf<String>()
         var tells = false
         val app = HyperApp(
@@ -117,7 +118,8 @@ class LinksTest {
         app.start()
         for (id in listOf("share", "copy")) assertTrue(app.visibleScreen!!.content!!.first { it.id == id }!!.isTappable)
         app.tap("share")
-        assertEquals(listOf("https://a.test/7"), shared)
+        assertEquals(listOf(Shared("https://a.test/7")), shared)
+        assertEquals("https://a.test/7", shared.single().fullText)
         // Android says so itself.
         app.tap("copy")
         assertNull(app.message)
@@ -126,5 +128,30 @@ class LinksTest {
         assertEquals(listOf("K7\né", "K7\né"), copied)
         assertEquals("Copied", app.message?.text)
         assertEquals(listOf("GET /", "GET /home"), server.requests)
+    }
+
+    @Test fun anAddressAndASubjectAreSharedWithTheText() = runBlocking {
+        server.on("GET /", "<app href=\"/menu/home\"/>")
+        server.on(
+            "GET /menu/home",
+            """<screen><button id="all" share="Come along" share-url="https://a.test/7" share-subject="Lunch"/>
+            <button id="link" share-url="7?a=b"/><button id="bad" share="Text" share-url="mailto:a@b.test"/>
+            <button id="worse" share-url="javascript:alert(1)"/><button id="text" share="See https://a.test/7"/>
+            <button id="none" share-subject="Lunch"/></screen>""",
+        )
+        val shared = mutableListOf<Shared>()
+        val app = HyperApp(
+            home = URI("http://shop.test/"), transport = server, inputs = emptyMap(), catalogs = emptyList(), scope = this,
+            cache = ScreenCache(MemoryStorage()), share = { shared += it },
+        )
+        app.start()
+        assertTrue(app.visibleScreen!!.content!!.first { it.id == "link" }!!.isTappable)
+        assertFalse(app.visibleScreen!!.content!!.first { it.id == "none" }!!.isTappable)
+        for (id in listOf("all", "link", "bad", "worse", "text")) app.tap(id)
+        assertEquals(
+            listOf("Come along\nhttps://a.test/7" to "Lunch", "http://shop.test/menu/7?a=b" to null, "Text" to null, "See https://a.test/7" to null),
+            shared.map { it.fullText to it.subject },
+        )
+        assertEquals(listOf("GET /", "GET /menu/home"), server.requests)
     }
 }

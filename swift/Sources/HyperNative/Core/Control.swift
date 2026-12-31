@@ -38,8 +38,9 @@ extension Element {
 
   var open: OpenStyle? { attributes["open"].flatMap(OpenStyle.init) }
   var close: CloseScope? { attributes["close"].flatMap(CloseScope.init) }
-  /// Text for the system's share sheet or the clipboard, with no request.
-  var share: String? { attributes["share"] }
+  /// Whether it has something for the system's share sheet, with no request.
+  var isShared: Bool { attributes["share"] != nil || attributes["share-url"] != nil }
+  /// Text for the clipboard, with no request.
   var copy: String? { attributes["copy"] }
   var asksForPush: Bool { attributes["ask"] == "push" }
   var trigger: Trigger? { attributes["trigger"].flatMap(Trigger.init) }
@@ -48,6 +49,6 @@ extension Element {
   var isTappable: Bool {
     guard trigger == nil || trigger == .tap else { return false }
     return tag != "form"
-      && (request != nil || close != nil || share != nil || copy != nil || asksForPush || attributes["submit"] != nil)
+      && (request != nil || close != nil || isShared || copy != nil || asksForPush || attributes["submit"] != nil)
   }
 }
