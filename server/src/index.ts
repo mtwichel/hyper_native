@@ -181,19 +181,11 @@ export class HyperServer<User = undefined> extends Routes<User> {
     return this;
   }
 
-  /** The first route that matches, in the order they were added. */
-  private match(method: string, path: string) {
+  /** The routes at a path, whatever their method, in the order they were added. */
+  private routesAt(path: string) {
     const parts = path.split("/");
-    for (const route of this.table) {
-      if (route.method !== method || route.parts.length !== parts.length) continue;
-      const params: Record<string, string> = {};
-      const matches = route.parts.every((part, i) => {
-        if (!part.startsWith(":")) return part === parts[i];
-        params[part.slice(1)] = decodeURIComponent(parts[i]);
-        return true;
-      });
-      if (matches) return { route, params };
-    }
+    return this.table.filter((route) =>
+      route.parts.length === parts.length && route.parts.every((part, i) => part.startsWith(":") || part === parts[i]));
   }
 
   private async failed(error: unknown, request: Request<User | undefined>): Promise<{ result: Reply; xml?: string }> {
@@ -211,7 +203,10 @@ export class HyperServer<User = undefined> extends Routes<User> {
   }
 
   /** Runs the route, and turns its answer into HTTP. */
-  private async respond({ method, url, headers, bytes }: RawRequest): Promise<RawResponse> {
+  private async respond({ method: sentMethod, url, headers, bytes }: RawRequest): Promise<RawResponse> {
+    // What is sent leaves out the body.
+    const method = sentMethod === "HEAD" ? "GET" : sentMethod;
+    if (!canDecode(url.pathname)) return { status: 400, headers: {} };
     let sentForm: Awaited<ReturnType<typeof readForm>>;
     try {
       sentForm = await readForm(headers["content-type"], bytes);
@@ -226,12 +221,16 @@ export class HyperServer<User = undefined> extends Routes<User> {
     };
     let result: Reply;
     let xml: string | undefined;
+    let allow: string | undefined;
     try {
-      const match = this.match(method, path);
-      if (!match) result = { status: 404 };
-      else {
-        const { route, params } = match;
-        request.params = params;
+      const routes = this.routesAt(path);
+      const route = routes.find((route) => route.method === method);
+      if (!routes.length) result = { status: 404 };
+      else if (!route) {
+        result = { status: 405 };
+        allow = [...new Set(routes.flatMap((route) => (route.method === "GET" ? ["GET", "HEAD"] : route.method)))].join(", ");
+      } else {
+        request.params = paramsOf(route, path);
         try {
           request.user = await this.auth?.user(credentials);
         } catch (error) {
@@ -251,6 +250,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
 
     const status = result.status ?? (result.markup ? 200 : 204);
     const sent: RawResponse["headers"] = { "Cache-Control": "no-cache" };
+    if (allow) sent.Allow = allow;
     let isUnchanged = false;
     if (result.cache && method === "GET" && status === 200 && xml !== undefined) {
       const { maxAge = 0, staleWhileRevalidate = 0, staleIfError = 0 } = result.cache;
@@ -271,13 +271,13 @@ export class HyperServer<User = undefined> extends Routes<User> {
     const cookies = Object.entries(result.cookies ?? {});
     if (cookies.length) sent["Set-Cookie"] = cookies.map(([name, cookie]) => serializeCookie(name, cookie, isSecure));
     if (isUnchanged) {
-      console.log(`${method} ${url.pathname}${url.search} 304`);
+      console.log(`${sentMethod} ${url.pathname}${url.search} 304`);
       return { status: 304, headers: sent };
     }
     if (result.markup) sent["Content-Type"] = contentType;
     // HTTP asks for this with a 401.
     if (status === 401) sent["WWW-Authenticate"] = "Bearer";
-    console.log(`${method} ${url.pathname}${url.search} ${status}`);
+    console.log(`${sentMethod} ${url.pathname}${url.search} ${status}`);
     return { status, headers: sent, body: xml };
   }
 
@@ -288,7 +288,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
         const bytes = await read(incoming, this.maxBodyBytes);
         if (bytes === undefined) response = { status: 413, headers: {} };
         else {
-          const url = new URL(incoming.url ?? "/", "http://localhost");
+          const url = new URL(addressOf(incoming.url));
           const body = isMultipart(incoming.headers["content-type"]) ? "" : bytes.toString("utf8");
           const request = { method: incoming.method ?? "GET", url, headers: incoming.headers, body, bytes };
           const run = this.middleware.reduceRight<() => Promise<RawResponse>>(
@@ -301,7 +301,10 @@ export class HyperServer<User = undefined> extends Routes<User> {
         console.error(error);
         response = { status: 500, headers: {} };
       }
-      outgoing.writeHead(response.status, response.headers).end(response.body);
+      const { status, headers, body } = response;
+      // Said here, so that a HEAD has it too. Node leaves out the body of that.
+      const length = body === undefined ? {} : { "Content-Length": Buffer.byteLength(body) };
+      outgoing.writeHead(status, { ...headers, ...length }).end(body);
     });
     return new Promise((resolve, reject) => {
       server.once("error", reject);
@@ -321,6 +324,26 @@ async function read(incoming: IncomingMessage, limit: number) {
     else chunks.length = 0;
   }
   return size > limit ? undefined : Buffer.concat(chunks);
+}
+
+/** The path, also if it begins with two slashes, or if a proxy sends the whole address. */
+function addressOf(target = "/") {
+  const path = target.replace(/^https?:\/\/[^/?#]*/i, "");
+  return `http://localhost${path.startsWith("/") ? "" : "/"}${path}`;
+}
+
+function canDecode(path: string) {
+  try {
+    decodeURIComponent(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function paramsOf({ parts }: Route, path: string) {
+  const values = path.split("/");
+  return Object.fromEntries(parts.flatMap((part, i) => (part.startsWith(":") ? [[part.slice(1), decodeURIComponent(values[i])]] : [])));
 }
 
 const asReply = (answer: Markup | Reply): Reply => (answer instanceof Markup ? { markup: answer } : answer);
