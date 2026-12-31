@@ -1,5 +1,6 @@
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
+import type { IncomingHttpHeaders, Server } from "node:http";
 import { parseCookies, serializeCookie, type Cookie } from "./cookies.ts";
 import { parseDevice, type Device } from "./device.ts";
 import { Markup } from "./jsx-runtime.ts";
@@ -154,7 +155,7 @@ export interface Auth<User> {
 }
 
 /**
- * Answers a request whose route, or `auth.user`, threw something. The status is 500 unless the
+ * Answers a request whose route, middleware or `auth.user` threw something. The status is 500 unless the
  * answer has one. Undefined gives an empty 500, as without this. The error is logged unless the
  * answer's status is below 500: that is a refusal, such as a 409, and not a failure.
  * `user` is undefined if the error came before it was known.
@@ -229,7 +230,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
       route.parts.length === parts.length && route.parts.every((part, i) => part.startsWith(":") || part === parts[i]));
   }
 
-  private async failed(error: unknown, request: Request<User | undefined>): Promise<{ result: Reply; xml?: string }> {
+  private async failed(error: unknown, request: Request<User | undefined>): Promise<Answer> {
     try {
       const answer = asReply((await this.onError?.(error, request)) ?? {});
       const xml = await answer.markup?.render();
@@ -243,27 +244,11 @@ export class HyperServer<User = undefined> extends Routes<User> {
     }
   }
 
-  /** Runs the route, and turns its answer into HTTP. */
-  private async respond({ method: sentMethod, url, headers, bytes }: RawRequest): Promise<RawResponse> {
-    // What is sent leaves out the body.
-    const method = sentMethod === "HEAD" ? "GET" : sentMethod;
-    if (!canDecode(url.pathname)) return { status: 400, headers: {} };
-    let sentForm: Awaited<ReturnType<typeof readForm>>;
+  /** Runs the route. */
+  private async route(request: Request<User | undefined>): Promise<Answer> {
+    const { method, path } = request;
     try {
-      sentForm = await readForm(headers["content-type"], bytes);
-    } catch {
-      return { status: 400, headers: {} };
-    }
-    const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
-    const credentials = { cookies: parseCookies(headers.cookie), token, device: parseDevice(headers), headers };
-    const { pathname: path, searchParams: query } = url;
-    const request: Request<User | undefined> = {
-      ...credentials, user: undefined, method, path, params: {}, query, ...sentForm,
-    };
-    let result: Reply;
-    let xml: string | undefined;
-    let allow: string | undefined;
-    try {
+      let result: Reply;
       const routes = this.routesAt(path);
       const route = routes.find((route) => route.method === method);
       if (route) request.params = paramsOf(route, path);
@@ -271,121 +256,169 @@ export class HyperServer<User = undefined> extends Routes<User> {
       const isPublic = route ? route.isPublic : !this.notFound || routes.some((route) => route.isPublic);
       if (route || !isPublic) {
         try {
-          request.user = await this.auth?.user(credentials);
+          request.user = await this.auth?.user(request);
         } catch (error) {
           if (!isPublic) throw error;
           console.error(error);
         }
       }
       if (this.auth && request.user === undefined && !isPublic) {
-        result = { status: 401, ...asReply(await this.auth.signedOut(credentials)) };
+        result = { status: 401, ...asReply(await this.auth.signedOut(request)) };
       } else if (route) {
         result = asReply(await route.handler(request));
       } else if (routes.length) {
-        result = { status: 405 };
-        allow = [...new Set(routes.flatMap((route) => (route.method === "GET" ? ["GET", "HEAD"] : route.method)))].join(", ");
+        result = { status: 405, headers: { Allow: methodsOf(routes) } };
       } else {
         result = notFound();
       }
       if (result.isNotFound && this.notFound) result = { status: 404, ...asReply(await this.notFound(request)) };
-      xml = await result.markup?.render();
+      return { result, xml: await result.markup?.render() };
     } catch (error) {
-      ({ result, xml } = await this.failed(error, request));
+      return this.failed(error, request);
     }
-
-    const status = result.status ?? (result.markup ? 200 : 204);
-    const sent: RawResponse["headers"] = { "Cache-Control": "no-cache" };
-    if (allow) sent.Allow = allow;
-    let isUnchanged = false;
-    if (result.cache && method === "GET" && status === 200 && xml !== undefined) {
-      const { maxAge = 0, staleWhileRevalidate = 0, staleIfError = 0 } = result.cache;
-      sent["Cache-Control"] = `private, max-age=${maxAge}, stale-while-revalidate=${staleWhileRevalidate}, stale-if-error=${staleIfError}`;
-      const tag = ownTag(result) ?? `"${createHash("sha256").update(xml).digest("base64url").slice(0, 22)}"`;
-      sent.ETag = tag;
-      isUnchanged = (headers["if-none-match"] ?? "").split(",").some((each) => each.trim().replace(/^W\//, "") === tag.replace(/^W\//, ""));
-    }
-    if (result.groups) sent["Cache-Groups"] = quoted(result.groups);
-    if (result.invalidates) sent["Cache-Group-Invalidation"] = quoted(result.invalidates);
-    if (result.close) sent["Nav-Close"] = result.close;
-    if (result.tab) sent["Nav-Tab"] = result.tab;
-    if (result.open) sent["Nav-Open"] = headerSafe(result.open);
-    if (result.message) sent["Nav-Message"] = messageHeader(result.message);
-    if (result.ask) sent["Hyper-Ask"] = result.ask;
-    // A proxy, as every host has, says what the app used to reach it.
-    const isSecure = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() === "https";
-    const cookies = Object.entries(result.cookies ?? {});
-    if (cookies.length) sent["Set-Cookie"] = cookies.map(([name, cookie]) => serializeCookie(name, cookie, isSecure));
-    if (result.markup && !isUnchanged) sent["Content-Type"] = contentType;
-    // HTTP asks for this with a 401.
-    if (status === 401) sent["WWW-Authenticate"] = "Bearer";
-    addHeaders(sent, result.headers);
-    if (isUnchanged) return { status: 304, headers: sent };
-    return { status, headers: sent, body: xml };
   }
+
+  /** Runs the middleware, and in the middle of it the route. */
+  private async respond(raw: RawRequest): Promise<{ response: Response; isRouted: boolean }> {
+    let request: Request<User | undefined> | undefined;
+    let isRouted = false;
+    const inner = async (): Promise<RawResponse> => {
+      isRouted = true;
+      if (!canDecode(raw.url.pathname)) return { status: 400, headers: {} };
+      try {
+        request = await requestFrom(raw);
+      } catch {
+        return { status: 400, headers: {} };
+      }
+      return toHttp(await this.route(request), request, raw);
+    };
+    try {
+      const run = this.middleware.reduceRight<() => Promise<RawResponse>>(
+        (next, middleware) => async () => middleware(raw, next), inner);
+      return { response: toResponse(await run(), raw), isRouted };
+    } catch (error) {
+      // Its form may be what is wrong.
+      request ??= await requestFrom(raw).catch(() => requestFrom({ ...raw, bytes: Buffer.alloc(0), headers: { ...raw.headers, "content-type": undefined } }));
+      try {
+        return { response: toResponse(toHttp(await this.failed(error, request), request, raw), raw), isRouted: true };
+      } catch (another) {
+        console.error(another);
+        return { response: new Response(null, { status: 500 }), isRouted: true };
+      }
+    }
+  }
+
+  /**
+   * Answers a standard `Request`, with no port. So this server can be a part of another one, or run where
+   * there is no port to listen on. It can be passed on by itself, as in `{ fetch: app.fetch }`.
+   *
+   * The library needs `node:buffer` and `node:crypto` for this. `listen`, `web` and `inspector` need all of Node.
+   */
+  fetch = async (request: globalThis.Request): Promise<Response> => {
+    const start = performance.now();
+    const { method } = request;
+    const url = new URL(request.url);
+    const headers: IncomingHttpHeaders = Object.fromEntries(request.headers);
+    let response: Response;
+    let isLogged = true;
+    const bytes = await read(request.body, this.maxBodyBytes);
+    if (typeof bytes === "number") response = new Response(null, { status: bytes });
+    else {
+      const body = isMultipart(headers["content-type"]) ? "" : bytes.toString("utf8");
+      ({ response, isRouted: isLogged } = await this.respond({ method, url, headers, body, bytes }));
+    }
+    if (isLogged) this.write({ method, path: url.pathname, status: response.status, took: performance.now() - start });
+    return response;
+  };
 
   /** A log that fails must not take the answer with it. */
   private write(entry: LogEntry) {
     (async () => this.log?.(entry))().catch((error) => console.error(error));
   }
 
-  listen(port: number, host = "127.0.0.1"): Promise<Server> {
-    const server = createServer(async (incoming, outgoing) => {
-      const start = performance.now();
-      const method = incoming.method ?? "GET";
-      const url = new URL(addressOf(incoming.url));
-      let response: RawResponse;
-      let isLogged = true;
-      try {
-        const bytes = await read(incoming, this.maxBodyBytes);
-        if (bytes === undefined) response = { status: 413, headers: {} };
-        else {
-          const body = isMultipart(incoming.headers["content-type"]) ? "" : bytes.toString("utf8");
-          const request = { method, url, headers: incoming.headers, body, bytes };
-          isLogged = false;
-          const run = this.middleware.reduceRight<() => Promise<RawResponse>>(
-            (next, middleware) => async () => middleware(request, next),
-            () => {
-              isLogged = true;
-              return this.respond(request);
-            },
-          );
-          response = await run();
-        }
-      } catch (error) {
-        console.error(error);
-        isLogged = true;
-        response = { status: 500, headers: {} };
-      }
-      if (isLogged) this.write({ method, path: url.pathname, status: response.status, took: performance.now() - start });
-      const { status, headers, body } = response;
-      // Said here, so that a HEAD has it too. Node leaves out the body of that.
-      const length = body === undefined ? {} : { "Content-Length": Buffer.byteLength(body) };
-      outgoing.writeHead(status, { ...headers, ...length }).end(body);
-    });
-    return new Promise((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(port, host, () => resolve(server));
+  /** Answers over HTTP at a port, in Node. */
+  async listen(port: number, host = "127.0.0.1"): Promise<Server> {
+    // Only here, since not every place with a `fetch` has this.
+    const { listen } = await import("./listen.ts");
+    return listen(this.fetch, port, host, (method, path) => {
+      this.write({ method, path, status: 501, took: 0 });
+      return new Response(null, { status: 501 });
     });
   }
 }
 
-/** Undefined if the body is too large. */
-async function read(incoming: IncomingMessage, limit: number) {
-  const chunks: Buffer[] = [];
+/** What a route, `notFound` or `onError` answered, and its markup. */
+interface Answer {
+  result: Reply;
+  xml?: string;
+}
+
+/** Throws if a multipart body is damaged. */
+async function requestFrom({ method, url, headers, bytes }: RawRequest): Promise<Request<undefined>> {
+  const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
+  return {
+    cookies: parseCookies(headers.cookie), token, device: parseDevice(headers), headers, user: undefined,
+    // The body of the answer is left out later.
+    method: method === "HEAD" ? "GET" : method,
+    path: url.pathname, params: {}, query: url.searchParams, ...(await readForm(headers["content-type"], bytes)),
+  };
+}
+
+/** Turns an answer into HTTP. */
+function toHttp({ result, xml }: Answer, { method, headers }: Request<unknown>, { url }: RawRequest): RawResponse {
+  const status = result.status ?? (result.markup ? 200 : 204);
+  const sent: RawResponse["headers"] = { "Cache-Control": "no-cache" };
+  let isUnchanged = false;
+  if (result.cache && method === "GET" && status === 200 && xml !== undefined) {
+    const { maxAge = 0, staleWhileRevalidate = 0, staleIfError = 0 } = result.cache;
+    sent["Cache-Control"] = `private, max-age=${maxAge}, stale-while-revalidate=${staleWhileRevalidate}, stale-if-error=${staleIfError}`;
+    const tag = ownTag(result) ?? `"${createHash("sha256").update(xml).digest("base64url").slice(0, 22)}"`;
+    sent.ETag = tag;
+    isUnchanged = (headers["if-none-match"] ?? "").split(",").some((each) => each.trim().replace(/^W\//, "") === tag.replace(/^W\//, ""));
+  }
+  if (result.groups) sent["Cache-Groups"] = quoted(result.groups);
+  if (result.invalidates) sent["Cache-Group-Invalidation"] = quoted(result.invalidates);
+  if (result.close) sent["Nav-Close"] = result.close;
+  if (result.tab) sent["Nav-Tab"] = result.tab;
+  if (result.open) sent["Nav-Open"] = headerSafe(result.open);
+  if (result.message) sent["Nav-Message"] = messageHeader(result.message);
+  if (result.ask) sent["Hyper-Ask"] = result.ask;
+  // A proxy, as every host has, says what the app used to reach it.
+  const scheme = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() ?? url.protocol.slice(0, -1);
+  const cookies = Object.entries(result.cookies ?? {});
+  if (cookies.length) sent["Set-Cookie"] = cookies.map(([name, cookie]) => serializeCookie(name, cookie, scheme === "https"));
+  if (result.markup && !isUnchanged) sent["Content-Type"] = contentType;
+  // HTTP asks for this with a 401.
+  if (status === 401) sent["WWW-Authenticate"] = "Bearer";
+  addHeaders(sent, result.headers);
+  return isUnchanged ? { status: 304, headers: sent } : { status, headers: sent, body: xml };
+}
+
+function toResponse({ status, headers, body }: RawResponse, { method }: RawRequest): Response {
+  const sent = new Headers();
+  for (const [name, value] of Object.entries(headers)) for (const each of [value].flat()) sent.append(name, each);
+  // These never have a body.
+  if (body === undefined || [204, 205, 304].includes(status)) return new Response(null, { status, headers: sent });
+  // Said here, so that a HEAD has it too.
+  sent.set("Content-Length", String(Buffer.byteLength(body)));
+  return new Response(method === "HEAD" ? null : (body as BodyInit), { status, headers: sent });
+}
+
+/** The status if there is no use in going on: the body is too large, or did not arrive whole. */
+async function read(body: ReadableStream<Uint8Array> | null, limit: number): Promise<Buffer | 413 | 400> {
+  const chunks: Uint8Array[] = [];
   let size = 0;
-  for await (const chunk of incoming) {
-    size += chunk.length;
-    // The rest is read too, since most clients look for an answer only after they have sent everything.
-    if (size <= limit) chunks.push(chunk);
-    else chunks.length = 0;
+  try {
+    for await (const chunk of body ?? []) {
+      size += chunk.length;
+      // The rest is read too, since most clients look for an answer only after they have sent everything.
+      if (size <= limit) chunks.push(chunk);
+      else chunks.length = 0;
+    }
+  } catch {
+    return 400;
   }
-  return size > limit ? undefined : Buffer.concat(chunks);
-}
-
-/** The path, also if it begins with two slashes, or if a proxy sends the whole address. */
-function addressOf(target = "/") {
-  const path = target.replace(/^https?:\/\/[^/?#]*/i, "");
-  return `http://localhost${path.startsWith("/") ? "" : "/"}${path}`;
+  return size > limit ? 413 : Buffer.concat(chunks);
 }
 
 function canDecode(path: string) {
@@ -396,6 +429,9 @@ function canDecode(path: string) {
     return false;
   }
 }
+
+const methodsOf = (routes: Route[]) =>
+  [...new Set(routes.flatMap(({ method }) => (method === "GET" ? ["GET", "HEAD"] : method)))].join(", ");
 
 function paramsOf({ parts }: Route, path: string) {
   const values = path.split("/");

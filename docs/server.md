@@ -81,3 +81,52 @@ const app = new HyperServer({
 **Queries are not in the log, and shouldn't be.** A sign-in callback has its `code` and `state` there, a signed address its
 signature, and a search what someone typed. If you log addresses in a middleware, leave out `url.search`. A proxy or a host in front of
 the server often logs whole addresses too, so check what yours keeps. The path is logged, so put no secret in that.
+
+## Middleware and errors
+
+`app.use` takes a function that gets the request and `next`, and returns a response. The first one added is the outermost:
+
+```tsx
+app.use(async (request, next) => {
+  if (isTooMany(request)) return { status: 429, headers: { "Retry-After": "60" } };
+  const response = await next();
+  return { ...response, headers: { ...response.headers, "X-Version": version } };
+});
+```
+
+An error in a middleware is one in a route: `onError` answers it, and `user` is undefined if the route had not run yet.
+An `onError` must not count on what that middleware does.
+
+## Inside another server
+
+`app.listen(4100)` is one way in. The other is `app.fetch`, which takes a standard `Request` and returns a `Response`, with no
+port. It gives the same answers, and middleware, forms, files and `maxBodyBytes` work the same: `listen` is built on it. So the app can share a port with
+an API, such as one made with [Hono](https://hono.dev):
+
+```ts
+import { serve } from "@hono/node-server";
+import { Hono } from "hono";
+import { createApp } from "./app.tsx";
+
+const shop = createApp(store);
+const server = new Hono();
+server.get("/api/health", (c) => c.json({ ok: true }));
+server.all("*", (c) => shop.fetch(c.req.raw));      // everything else
+serve({ fetch: server.fetch, port: 4100 });
+```
+
+Give it the whole address, as here, and not a part of it with `mount("/shop", …)`: the addresses in the markup begin at the root
+of the server. A cookie is `Secure` if the address of the request, or `X-Forwarded-Proto`, is `https`.
+
+Bun, Deno and Workers start from an object with a `fetch`: `export default { fetch: shop.fetch }`.
+
+### What needs Node
+
+| Part | Needs |
+| --- | --- |
+| Routes, JSX, `app.fetch`, `returnTo` | The modules `node:buffer` and `node:crypto`. On Workers, turn on the `nodejs_compat` flag. |
+| `app.listen` | `node:http`, so Node or something with all of it |
+| `web()`, from `hyper-native/web` | The file system. Elsewhere, let the host serve the web client's files. |
+| `inspector()`, from `hyper-native/inspector` | The file system too, and one process that keeps running |
+
+The library is developed and tested on Node only.

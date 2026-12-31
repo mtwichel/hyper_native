@@ -23,7 +23,7 @@ in one is an error in the handler. It can't have a prop named `key`, which JSX k
 
 `new HyperServer({ auth })` asks for a user on every route except those added to `app.public`.
 
-`new HyperServer({ onError })` decides what the user sees when a handler or `auth.user` throws. It gets the
+`new HyperServer({ onError })` decides what the user sees when a handler, a middleware or `auth.user` throws. It gets the
 error and the request, and answers as a handler does, with status 500 unless it says otherwise. Without it, or
 if it returns undefined, the answer is an empty 500. An error is logged, unless the answer's
 status is below 500, such as a 409 for something that isn't allowed. To log one of those, use `console.error` in
@@ -32,6 +32,9 @@ route still runs, with `user` undefined, and `onError` is not asked.
 
 `new HyperServer({ notFound })` answers an address without a route, and each route that returns `notFound()`, such as for an
 order that is gone. Its status is 404. With `auth`, someone who is signed out gets the `signedOut` answer instead.
+
+`await app.fetch(request)` answers a standard `Request` with a `Response`, with no port, so the app can be
+[part of another server](https://mtwichel.github.io/hyper_native/server/#inside-another-server), such as one made with Hono.
 
 It prints the method, path and status of each request, without the query. `new HyperServer({ log })` takes a function of your
 own instead, or `false`.

@@ -186,7 +186,7 @@ iOS or Android app, follow [this guide](https://github.com/mtwichel/hyper_native
 
 ## When something breaks
 
-`onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is
+`onError` decides what the user sees when a handler, a middleware or `auth.user` throws, such as when a backend is
 down. Without it, the app can only say that something went wrong.
 
 ```tsx
