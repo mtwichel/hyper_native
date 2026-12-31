@@ -28,7 +28,7 @@ export default defineConfig({
             group("Structure", "components", ["app", "screen", "toolbar", "search"]),
             group("Layout", "components", ["column", "row", "card", "list", "section", "slot", "spacer"]),
             group("Content", "components", [
-              "text", "icon", "image", "avatar", "item", "badge", "chip", "banner", "progress", "empty",
+              "text", "icon", "image", "video", "avatar", "item", "badge", "chip", "banner", "progress", "empty",
             ]),
             group("Actions", "components", ["button", "menu", "swipe-actions"]),
             group("Input", "components", [

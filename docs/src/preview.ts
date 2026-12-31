@@ -34,7 +34,7 @@ async function answer({ method, url, body }: Request): Promise<Response> {
   await new Promise((resolve) => setTimeout(resolve, method === "GET" ? 0 : 300));
   const path = url.pathname;
   const reply = (body: string, message?: string): Response => ({
-    status: body ? 200 : 204, url, body: body.replaceAll('src="/', `src="${base}/samples/`),
+    status: body ? 200 : 204, url, body: body.replace(/ (src|poster)="\//g, ` $1="${base}/samples/`),
     headers: new Headers({ "Content-Type": "application/vnd.hyper+xml", ...(message && { "Nav-Message": encodeURIComponent(message) }) }),
   });
   if (path === `${base}/preview/`) return reply(isApp ? code : '<app href="/example"/>');

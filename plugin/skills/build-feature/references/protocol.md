@@ -301,7 +301,8 @@ A component with something to do can hold others: a row that opens a person can 
 in it. **The innermost control under the finger gets the tap**, and no other one does. A tap anywhere
 else runs the outer one.
 
-- Inputs and menus count as controls too, and so do a `link` in a `text` and an `image` with `zoom`.
+- Inputs and menus count as controls too, and so do a `link` in a `text`, an `image` with `zoom` and a
+  `video` with controls.
 - Each is busy by itself: only the control that was tapped shows that it is loading. A tap on one that is
   busy or disabled does nothing, rather than run the one around it.
 - A screen reader and a keyboard reach each of them separately. On iOS and the web the outer one is then
@@ -924,7 +925,7 @@ Built-in components and registered ones are the same thing: a tag, and a native 
 registered for it. The `core` catalog has these.
 
 - **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
-- **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
+- **Content**: `text` `icon` `image` `video` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
 
@@ -954,6 +955,35 @@ An `image` is as wide as it can be, and `ratio` is its width divided by its heig
 | `zoom` | With `true`, a tap opens it full screen, where the user can pinch. A control on the image comes first. |
 
 A plain box shows while it loads, and a box with a broken picture if it can't be loaded.
+
+A `video` plays with the platform's own player, or one that looks like the platform. Its `ratio` is 16 to 9 by default (`1.78`), so give it that of
+the video: then nothing moves when it loads.
+
+```xml
+<video src="/films/lisbon.mp4" poster="/films/lisbon.jpg" label="Three days in Lisbon" ratio="1.78"/>
+<video src="/clips/waves.mp4" label="Waves" autoplay="true" loop="true" controls="none"/>
+```
+
+| Attribute | |
+| --- | --- |
+| `poster` | A picture to show until it plays. With one, nothing of the video is loaded before that. |
+| `label` | What it shows, read aloud. |
+| `shape` | `rounded` corners. Square ones by default. |
+| `fit` | `contain` shows all of the video, and is the default. `cover` fills the frame and cuts off the rest. |
+| `autoplay` | With `true`, it starts by itself, **always without sound**, since browsers allow nothing else. The user can turn the sound on. |
+| `loop` | With `true`, it starts again at the end. |
+| `controls` | With `none`, there is nothing to play, pause or seek with. Use it only with `autoplay`. |
+
+It plays only while the user can see it: at least a fifth of it is in view, on the screen in front, in an app that isn't in the
+background. Otherwise it pauses. One with `autoplay` that was playing goes on when it is back, and any other waits for the user. If the device asks for less motion,
+nothing starts by itself. When markup changes but `src` does not, it plays on.
+
+A video with a request of its own, such as `get`, has no controls: a tap anywhere sends the request.
+
+Two things are up to the server of the file. **It must answer range requests** (status 206), or Apple's devices and Safari
+don't play it. Storage services and CDNs do that. And the format has to suit every client: an MP4 with H.264 and AAC does.
+HLS (`.m3u8`) works on Apple's devices and Android, but not in every browser. Subtitles have to be in the video or in the HLS playlist.
+Like an image, it is asked for without a cookie or token, so a private one needs [a signed address](#private-images).
 
 An `avatar` shows the picture at `src`, or the initials of `name` while there is none. An `avatar-stack` holds
 avatars, and shows the first `max` of them, 5 by default, and then how many more there are. Its own `size`
@@ -1133,7 +1163,7 @@ A token only says where to send. Never take it as proof of who someone is. An ap
 
 ### Private images
 
-An image may come from anywhere, so the client never proves who the user is when it loads one. That way no
+An image or a video may come from anywhere, so the client never proves who the user is when it loads one. That way no
 redirect or mistake can send a cookie or token to another origin. Only a browser adds the cookies it already has for an
 address by its own rules, and an app can't count on that.
 

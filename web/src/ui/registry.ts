@@ -80,6 +80,8 @@ export interface Context {
   app: HyperApp;
   registry: Registry;
   isDebug: boolean;
+  /** Run after every change of what is on the page, such as of the screen in front. */
+  watchers: Set<() => void>;
 }
 
 /** What a component gets: its element, and the one thing it can do. Always up to date. */

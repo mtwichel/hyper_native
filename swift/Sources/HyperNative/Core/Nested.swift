@@ -12,6 +12,7 @@ extension Element {
 
   private func isControl(_ handlesTaps: (String) -> Bool?) -> Bool {
     isTappable || handlesTaps(tag) == true || (tag == "image" && self["zoom"] == "true")
+      || (tag == "video" && self["controls"] != "none")
   }
 
   /// All that a `text` says, with the words of its links.

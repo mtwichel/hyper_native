@@ -1,0 +1,42 @@
+---
+title: video
+description: A film from an address, with the player of the platform.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+A `video` is as wide as it can be. It waits for the user to start it, and pauses once they can't see it.
+
+<Preview code={`
+  <video src="/boat.mp4" poster="/boat.jpg" label="A boat on a lake" shape="rounded"/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `src` | Its address. |
+| `poster` | The address of a picture to show until it plays. With one, nothing of the video is loaded before then. |
+| `label` | What it shows, read aloud. |
+| `ratio` | Its width divided by its height, 16:9 by default. |
+| `shape` | `rounded` corners. Square by default. |
+| `fit` | `contain` shows all of the picture, and is the default. `cover` fills the frame and cuts off the rest. |
+| `autoplay` | With `true`, it plays by itself while it is in view, without sound. |
+| `loop` | With `true`, it starts again at its end. |
+| `controls` | With `none`, there is nothing to play or pause it with. |
+
+## A moving picture
+
+Together, the last three make a clip that plays on by itself. It stays still for a user who has asked their device for less motion.
+
+<Preview code={`
+  <video src="/boat.mp4" label="A boat on a lake" ratio="2.4" fit="cover" shape="rounded"
+    autoplay="true" loop="true" controls="none"/>
+`} />
+
+It can be [a control](index.mdx#what-every-control-can-do). Then it has no controls of its own, and a tap anywhere on it sends its request.
+
+## The file
+
+- MP4 with H.264 and AAC plays everywhere. HLS plays in SwiftUI, Compose and Flutter, but not in every browser.
+- Keep it where range requests are answered, such as a storage service or a CDN. Apple's devices play nothing without them.
+- The request for it has no cookie or token, so a private one needs [a signed address](../protocol.md#private-images).
+- A Flutter app plays it on Android, iOS, macOS and the web. Elsewhere it shows a broken picture.

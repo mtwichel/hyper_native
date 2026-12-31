@@ -20,6 +20,9 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.material.icons.core)
+    // Android's own player can't show which part it has, and differs from device to device.
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
     implementation(libs.navigation3.ui)
     testImplementation(libs.junit)
     // Android has its own, which unit tests on a computer lack.

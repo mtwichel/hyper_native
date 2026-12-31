@@ -226,6 +226,22 @@ export namespace JSX {
       fit?: "cover" | "contain";
       zoom?: boolean;
     };
+    /** Paused while it is out of view. The server of `src` must answer range requests, or Apple's devices don't play it. */
+    video: Control & {
+      src: string;
+      /** A picture to show until it plays. */
+      poster?: string;
+      label?: string;
+      /** Its width divided by its height. 16 to 9 by default. */
+      ratio?: number;
+      shape?: "rounded";
+      fit?: "contain" | "cover";
+      /** Starts by itself, and always without sound. */
+      autoplay?: boolean;
+      loop?: boolean;
+      /** Leaves nothing to play or pause it with. */
+      controls?: "none";
+    };
     avatar: Control & { name: string; src?: string; size?: "small" | "medium" | "large" };
     "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     /** With `tone="secondary"` it looks less important, such as a message that was read. */
