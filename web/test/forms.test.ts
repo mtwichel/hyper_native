@@ -257,6 +257,56 @@ test("changes stay guarded if the request after the question fails", async () =>
   assert.equal(question(), "Discard changes?");
 });
 
+const address = `<screen><form><text-field name="street" get="/find" target="this" swap="inner"/>
+    <text-field id="city" name="city"/><text-field id="state" name="state"/><text-field name="note"/></form></screen>`;
+/** Types into the street, and then chooses the second suggestion. */
+async function chooseStreet() {
+  server.on("GET /find?street=ma", '<response><option value="Main St" label="Main St, Ames" get="/places/1"/><option value="Main St" label="Main St, Boise" get="/places/2"/></response>')
+    .on("GET /places/2", '<response><update target="#city" value="Boise"/><update target="#state" value="ID"/></response>');
+  app.enter("ma", named("street"), visible());
+  await wait(10);
+  app.choose({ value: "Main St", label: "Main St, Boise" }, named("street"), visible());
+}
+const values = (...names: string[]) => names.map((name) => app.value(named(name), visible()));
+
+test("a suggestion with a request shows its value at once, and its answer fills in other inputs", async () => {
+  await start(address);
+  app.enter("Old", named("city"), visible());
+  app.enter("Ring twice", named("note"), visible());
+  await chooseStreet();
+  assert.deepEqual(values("street", "city"), ["Main St", "Old"]);
+  await wait(10);
+  assert.deepEqual(server.requests.slice(3), ["GET /places/2"]);
+  assert.deepEqual(values("street", "city", "state", "note"), ["Main St", "Boise", "ID", "Ring twice"]);
+});
+
+test("the answer to a suggestion keeps what was typed while it was on its way", async () => {
+  await start(address);
+  server.during.set("GET /places/2", async () => app.enter("New", named("city"), visible()));
+  await chooseStreet();
+  await wait(10);
+  assert.deepEqual(values("street", "city", "state"), ["Main St", "New", "ID"]);
+});
+
+test("another suggestion takes the place of the last one, and sends nothing without a request", async () => {
+  await start(`<screen><form><text-field name="street"><option value="A" label="A" post="/a" include="form"/><option value="B" label="B"/></text-field>
+    <text-field id="city" name="city"/></form></screen>`);
+  server.on("POST /a", '<update target="#city" value="Ames"/>');
+  server.during.set("POST /a", async () => app.choose({ value: "B", label: "B" }, named("street"), visible()));
+  app.choose({ value: "A", label: "A" }, named("street"), visible());
+  await wait(20);
+  assert.deepEqual(server.requests.slice(2), ["POST /a street=A&city="]);
+  assert.deepEqual(values("street", "city"), ["B", ""]);
+});
+
+test("an update with a value replaces what was typed, and any other keeps it", async () => {
+  await start('<screen><button id="go" post="/go"/><text-field id="a" name="a"/><text-field id="b" name="b"/><text-field id="c" name="c"/></screen>');
+  server.on("POST /go", '<response><update target="#a" value="10"/><update target="#b" error="No"/><update target="#c" value=""/></response>');
+  for (const name of ["a", "b", "c"]) app.enter("1", named(name), visible());
+  await tap("go");
+  assert.deepEqual(values("a", "b", "c"), ["10", "1", ""]);
+});
+
 test("every kind of input counts as a change, and a multi-picker sends each of its values", async () => {
   const inputs = `<text-area id="text" name="text"/><date-field id="date" name="date"/>
     <multi-picker id="many" name="many" value="a" post="/ask" include="form"><option value="a" label="A"/><option value="b" label="B"/></multi-picker>`;

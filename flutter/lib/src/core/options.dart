@@ -11,8 +11,14 @@ extension Matching on Option {
 extension Options on Element {
   List<Option> get options => [
     for (final child in children)
-      if (child.tag == 'option') (value: child['value'] ?? '', label: child['label'] ?? child['value'] ?? ''),
+      if (child.tag == 'option') child._asOption,
   ];
+  Option get _asOption => (value: this['value'] ?? '', label: this['label'] ?? this['value'] ?? '');
+
+  /// The element of an option, if it has a request.
+  Element? controlOf(Option option) => children
+      .where((child) => child.tag == 'option' && child.request != null && child._asOption == option)
+      .firstOrNull;
 
   /// Whether a text field asks the server for its options while the user types.
   bool get fetchesSuggestions => tag == 'text-field' && request?.$1 == 'GET' && this['target'] == 'this';

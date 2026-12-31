@@ -105,7 +105,7 @@
     /// An input's value, as the server will get it.
     public var value: Binding<String> { value(delay: .zero) }
 
-    func fillIn(_ value: String) { app.fillIn(value, into: element, on: screen) }
+    func choose(_ option: Option) { app.choose(option, for: element, on: screen) }
 
     /// The file the user chose, in a component that takes the place of `file-field`. Its `value` is the name.
     public var file: PickedFile? { screen.files[element.uid] }

@@ -5,6 +5,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -264,5 +265,57 @@ class FormTest {
         assertEquals("Edit" to "y", visible.title to app.value(named("a"), visible))
         closeSheet()
         assertEquals("Discard changes?", question)
+    }
+
+    // Suggestions with a request
+
+    private val address = """<screen><form><text-field name="street" get="/find" target="this" swap="inner"/>
+    <text-field id="city" name="city"/><text-field id="state" name="state"/><text-field name="note"/></form></screen>"""
+
+    /** Types into the street, and then chooses the second suggestion. */
+    private suspend fun chooseStreet() {
+        server.on("GET /find?street=ma", """<response><option value="Main St" label="Main St, Ames" get="/places/1"/><option value="Main St" label="Main St, Boise" get="/places/2"/></response>""")
+        server.on("GET /places/2", """<response><update target="#city" value="Boise"/><update target="#state" value="ID"/></response>""")
+        app.enter("ma", named("street"), visible)
+        delay(30)
+        app.choose(Option("Main St", "Main St, Boise"), named("street"), visible)
+    }
+    private fun values(vararg names: String) = names.map { app.value(named(it), visible) }
+
+    @Test fun aSuggestionWithARequestShowsItsValueAtOnceAndItsAnswerFillsInOtherInputs() = test(address) {
+        app.enter("Old", named("city"), visible)
+        app.enter("Ring twice", named("note"), visible)
+        chooseStreet()
+        assertEquals(listOf("Main St", "Old"), values("street", "city"))
+        delay(30)
+        assertEquals(listOf("GET /places/2"), server.requests.drop(3))
+        assertEquals(listOf("Main St", "Boise", "ID", "Ring twice"), values("street", "city", "state", "note"))
+    }
+
+    @Test fun theAnswerToASuggestionKeepsWhatWasTypedWhileItWasOnItsWay() = test(address) {
+        server.during["GET /places/2"] = { app.enter("New", named("city"), visible) }
+        chooseStreet()
+        delay(30)
+        assertEquals(listOf("Main St", "New", "ID"), values("street", "city", "state"))
+    }
+
+    @Test fun anotherSuggestionTakesThePlaceOfTheLastOneAndSendsNothingWithoutARequest() = test("""<screen><form><text-field name="street"><option value="A" label="A" post="/a" include="form"/><option value="B" label="B"/></text-field>
+    <text-field id="city" name="city"/></form></screen>""") {
+        server.on("POST /a", "<update target=\"#city\" value=\"Ames\"/>")
+        server.during["POST /a"] = {
+            app.choose(Option("B", "B"), named("street"), visible)
+            yield()
+        }
+        app.choose(Option("A", "A"), named("street"), visible)
+        delay(50)
+        assertEquals(listOf("POST /a street=A&city="), server.requests.drop(2))
+        assertEquals(listOf("B", ""), values("street", "city"))
+    }
+
+    @Test fun anUpdateWithAValueReplacesWhatWasTypedAndAnyOtherKeepsIt() = test("""<screen><button id="go" post="/go"/><text-field id="a" name="a"/><text-field id="b" name="b"/><text-field id="c" name="c"/></screen>""") {
+        server.on("POST /go", """<response><update target="#a" value="10"/><update target="#b" error="No"/><update target="#c" value=""/></response>""")
+        for (name in listOf("a", "b", "c")) app.enter("1", named(name), visible)
+        tap("go")
+        assertEquals(listOf("10", "1", ""), values("a", "b", "c"))
     }
 }

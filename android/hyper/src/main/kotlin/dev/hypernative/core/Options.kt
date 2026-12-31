@@ -5,7 +5,12 @@ internal data class Option(val value: String, val label: String) {
 }
 
 internal val Element.options: List<Option>
-    get() = children.filter { it.tag == "option" }.map { Option(it["value"].orEmpty(), it["label"] ?: it["value"].orEmpty()) }
+    get() = children.filter { it.tag == "option" }.map { it.asOption }
+private val Element.asOption get() = Option(this["value"].orEmpty(), this["label"] ?: this["value"].orEmpty())
+
+/** The element of an option, if it has a request. */
+internal fun Element.controlOf(option: Option): Element? =
+    children.find { it.tag == "option" && it.request != null && it.asOption == option }
 
 /** Whether a text field asks the server for its options while the user types. */
 internal val Element.fetchesSuggestions: Boolean

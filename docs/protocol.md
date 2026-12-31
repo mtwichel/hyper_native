@@ -400,7 +400,8 @@ with success (a status under 400). A `Nav-Close` or any other change by the serv
 
 ### When markup replaces an input
 
-When markup is swapped in, the server's `value` replaces the draft. A background refresh
+When markup is swapped in, the server's `value` replaces the draft. So does the `value` of an `<update>` that only sets
+attributes, also an empty one. Without a `value`, such as one that sets an `error`, it keeps the draft. A background refresh
 keeps drafts, so nobody loses typing because another screen changed something. The exception is
 an input that saves itself with its own `post`, `put` or `patch`: once that request has ended,
 a refresh shows what the server has.
@@ -453,9 +454,26 @@ answer takes the place of its options:
 ```
 
 This is an ordinary `change` request, so an answer that comes late never replaces a newer one. All of the first five
-are shown, whether or not they contain what was typed. Choosing one sends nothing, and a failed request shows no error.
+are shown, whether or not they contain what was typed. Choosing one does not ask again, and a failed request shows no error.
 
 With `swap="inner"`, an empty `<response/>` to a `get` empties the target. That is how to say that nothing fits.
+
+An `option` can have a request of its own, to fill in more than its field. It can be one from the markup or from an answer:
+
+```xml
+<option value="12 Main St" label="12 Main St, Boise" get="/places/7"/>
+```
+
+```xml
+<response><update target="#city" value="Boise"/><update target="#state" value="ID"/></response>
+```
+
+The field shows the `value` at once, and then the request is sent. It has no values, or with `include="form"` all of the
+form, with the new one. `open`, `target` and `swap` work as on any control, but a `get` with neither `open` nor `target`
+opens nothing here: only its `<update>`s count. The answer changes the inputs that it names, except one that the user
+changed after choosing. All others keep what they have. Choosing another suggestion drops the request of the last one.
+Choosing also counts as a change of the field, so a form with `trigger="change"` still sends its own request. What an
+answer fills in does not. An `option` without a request sends nothing itself, and a client from before this only fills in the field.
 
 ### Several choices
 

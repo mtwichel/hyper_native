@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.hypernative.core.Element
+import dev.hypernative.core.Option
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.PickedFile
 import dev.hypernative.core.Screen
@@ -106,7 +107,7 @@ class Node internal constructor(
     /** How much of the file has been sent, from 0 to 1. Null while it is not being sent. */
     val progress: Float? get() = screen.progress[element.uid]
 
-    internal fun fillIn(value: String) = session.app.fillIn(value, element, screen)
+    internal fun choose(option: Option) = session.app.choose(option, element, screen)
 
     /** Sets the value, and waits [delay] for another one before it saves itself. */
     fun enter(value: String, delay: Duration = Duration.ZERO) = session.app.enter(value, element, screen, delay)

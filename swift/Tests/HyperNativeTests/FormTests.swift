@@ -306,4 +306,72 @@ final class FormTests {
     await closeSheet()
     #expect(question == "Discard changes?")
   }
+
+  // MARK: Suggestions with a request
+
+  static let address = """
+    <screen><form><text-field name="street" get="/find" target="this" swap="inner"/>
+    <text-field id="city" name="city"/><text-field id="state" name="state"/><text-field name="note"/></form></screen>
+    """
+
+  /// Types into the street, and then chooses the second suggestion.
+  func chooseStreet() async throws {
+    server.on("GET /find?street=ma", """
+      <response><option value="Main St" label="Main St, Ames" get="/places/1"/><option value="Main St" label="Main St, Boise" get="/places/2"/></response>
+      """)
+    server.on("GET /places/2", """
+      <response><update target="#city" value="Boise"/><update target="#state" value="ID"/></response>
+      """)
+    try enter("ma", "street")
+    try await wait(50)
+    try choose("Main St", label: "Main St, Boise")
+  }
+  func choose(_ value: String, label: String) throws {
+    app.choose(Option(value: value, label: label), for: try named("street"), on: visible)
+  }
+  func values(_ names: String...) throws -> [String] { try names.map { app.value(of: try named($0), on: visible) } }
+
+  @Test func aSuggestionWithARequestShowsItsValueAtOnceAndItsAnswerFillsInOtherInputs() async throws {
+    await start(Self.address)
+    try enter("Old", "city")
+    try enter("Ring twice", "note")
+    try await chooseStreet()
+    #expect(try values("street", "city") == ["Main St", "Old"])
+    try await wait(50)
+    #expect(server.requests.dropFirst(3) == ["GET /places/2"])
+    #expect(try values("street", "city", "state", "note") == ["Main St", "Boise", "ID", "Ring twice"])
+  }
+
+  @Test func theAnswerToASuggestionKeepsWhatWasTypedWhileItWasOnItsWay() async throws {
+    await start(Self.address)
+    server.during("GET /places/2") { try? self.enter("New", "city") }
+    try await chooseStreet()
+    try await wait(50)
+    #expect(try values("street", "city", "state") == ["Main St", "New", "ID"])
+  }
+
+  @Test func anotherSuggestionTakesThePlaceOfTheLastOneAndSendsNothingWithoutARequest() async throws {
+    await start("""
+      <screen><form><text-field name="street"><option value="A" label="A" post="/a" include="form"/><option value="B" label="B"/></text-field>
+      <text-field id="city" name="city"/></form></screen>
+      """)
+    server.on("POST /a", "<update target=\"#city\" value=\"Ames\"/>")
+    server.during("POST /a") { try? self.choose("B", label: "B") }
+    try choose("A", label: "A")
+    try await wait(80)
+    #expect(server.requests.dropFirst(2) == ["POST /a street=A&city="])
+    #expect(try values("street", "city") == ["B", ""])
+  }
+
+  @Test func anUpdateWithAValueReplacesWhatWasTypedAndAnyOtherKeepsIt() async throws {
+    await start("""
+      <screen><button id="go" post="/go"/><text-field id="a" name="a"/><text-field id="b" name="b"/><text-field id="c" name="c"/></screen>
+      """)
+    server.on("POST /go", """
+      <response><update target="#a" value="10"/><update target="#b" error="No"/><update target="#c" value=""/></response>
+      """)
+    for name in ["a", "b", "c"] { try enter("1", name) }
+    try await tap("go")
+    #expect(try values("a", "b", "c") == ["10", "1", ""])
+  }
 }

@@ -96,7 +96,7 @@ class _TextFieldViewState extends State<TextFieldView> {
                 suggestions,
                 onChoose: (option) {
                   setState(() => _isSuggesting = false);
-                  node.fillIn(option.value);
+                  node.chooseOption(option);
                 },
               ),
           ],

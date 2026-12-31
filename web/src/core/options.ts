@@ -5,9 +5,18 @@ export interface Option {
   label: string;
 }
 
+const optionOf = (element: HyperElement): Option =>
+  ({ value: element.get("value") ?? "", label: element.get("label") ?? element.get("value") ?? "" });
+
 export const optionsOf = (element: HyperElement): Option[] =>
-  element.children.filter((child) => child.tag === "option")
-    .map((option) => ({ value: option.get("value") ?? "", label: option.get("label") ?? option.get("value") ?? "" }));
+  element.children.filter((child) => child.tag === "option").map(optionOf);
+
+/** The element of an option, if it has a request. */
+export const controlOf = (element: HyperElement, { value, label }: Option) =>
+  element.children.find((child) => {
+    const option = optionOf(child);
+    return child.tag === "option" && child.request && option.value === value && option.label === label;
+  });
 
 export const contains = ({ label, value }: Option, text: string) =>
   [label, value].some((each) => each.toLowerCase().includes(text.trim().toLowerCase()));

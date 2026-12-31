@@ -75,7 +75,7 @@ struct InputTests {
     try await Task.sleep(for: .milliseconds(50))
     #expect(try input(screen).suggestions(for: "par").map(\.value) == ["Paris", "Lutetia"])
     let count = server.requests.count
-    app.fillIn("Paris", into: try input(screen), on: screen)
+    app.choose(Option(value: "Paris", label: "Paris"), for: try input(screen), on: screen)
     try await Task.sleep(for: .milliseconds(50))
     #expect(app.value(of: try input(screen), on: screen) == "Paris")
     #expect(server.requests.count == count)

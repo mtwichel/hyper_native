@@ -281,7 +281,8 @@ export namespace JSX {
       max?: number;
       placeholder?: string;
     };
-    option: { value: string; label: string };
+    /** Under a `text-field` it can have a request, which is sent when the user chooses it. */
+    option: Pick<Control, Request | Destination | "id" | "include"> & { value: string; label: string };
     stepper: Field & { value?: number; min?: number; max?: number };
   }
 }

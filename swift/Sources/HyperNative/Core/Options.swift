@@ -12,7 +12,13 @@ struct Option: Equatable {
 
 extension Element {
   var options: [Option] {
-    children.filter { $0.tag == "option" }.map { Option(value: $0["value"] ?? "", label: $0["label"] ?? $0["value"] ?? "") }
+    children.filter { $0.tag == "option" }.map(\.asOption)
+  }
+  private var asOption: Option { Option(value: self["value"] ?? "", label: self["label"] ?? self["value"] ?? "") }
+
+  /// The element of an option, if it has a request.
+  func control(of option: Option) -> Element? {
+    children.first { $0.tag == "option" && $0.request != nil && $0.asOption == option }
   }
 
   /// Whether a text field asks the server for its options while the user types.

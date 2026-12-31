@@ -4,6 +4,7 @@ import '../core/element.dart';
 import '../core/files.dart';
 import '../core/hyper_app.dart';
 import '../core/navigation.dart';
+import '../core/options.dart';
 import 'core_components.dart';
 import 'element_view.dart';
 
@@ -129,6 +130,9 @@ class Node {
 
   /// Sets the value to a suggestion of this element's.
   void fillIn(String value) => _scope.app.fillIn(value, element, _screen);
+
+  /// The same with one of its options, whose request is sent if it has one.
+  void chooseOption(Option option) => _scope.app.choose(option, element, _screen);
 
   /// How long `text-field` waits for the next key.
   static const typingDelay = Duration(milliseconds: 300);

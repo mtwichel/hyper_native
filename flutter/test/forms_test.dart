@@ -305,4 +305,75 @@ void main() {
     await closeSheet();
     expect(question(), 'Discard changes?');
   });
+
+  // Suggestions with a request
+
+  const address = '''
+    <screen><form><text-field name="street" get="/find" target="this" swap="inner"/>
+    <text-field id="city" name="city"/><text-field id="state" name="state"/><text-field name="note"/></form></screen>''';
+
+  /// Types into the street, and then chooses the second suggestion.
+  Future<void> chooseStreet() async {
+    server
+      ..on(
+        'GET /find?street=ma',
+        '<response><option value="Main St" label="Main St, Ames" get="/places/1"/><option value="Main St" label="Main St, Boise" get="/places/2"/></response>',
+      )
+      ..on(
+        'GET /places/2',
+        '<response><update target="#city" value="Boise"/><update target="#state" value="ID"/></response>',
+      );
+    app.enter('ma', named('street'), visible());
+    await wait(20);
+    app.choose((value: 'Main St', label: 'Main St, Boise'), named('street'), visible());
+  }
+
+  List<String> values(List<String> names) => [for (final name in names) app.value(named(name), visible())];
+
+  test('a suggestion with a request shows its value at once, and its answer fills in other inputs', () async {
+    await start(address);
+    app
+      ..enter('Old', named('city'), visible())
+      ..enter('Ring twice', named('note'), visible());
+    await chooseStreet();
+    expect(values(['street', 'city']), ['Main St', 'Old']);
+    await wait(20);
+    expect(server.requests.skip(3), ['GET /places/2']);
+    expect(values(['street', 'city', 'state', 'note']), ['Main St', 'Boise', 'ID', 'Ring twice']);
+  });
+
+  test('the answer to a suggestion keeps what was typed while it was on its way', () async {
+    await start(address);
+    server.during['GET /places/2'] = () async => app.enter('New', named('city'), visible());
+    await chooseStreet();
+    await wait(20);
+    expect(values(['street', 'city', 'state']), ['Main St', 'New', 'ID']);
+  });
+
+  test('another suggestion takes the place of the last one, and sends nothing without a request', () async {
+    await start('''
+    <screen><form><text-field name="street"><option value="A" label="A" post="/a" include="form"/><option value="B" label="B"/></text-field>
+    <text-field id="city" name="city"/></form></screen>''');
+    server.on('POST /a', '<update target="#city" value="Ames"/>');
+    server.during['POST /a'] = () async => app.choose((value: 'B', label: 'B'), named('street'), visible());
+    app.choose((value: 'A', label: 'A'), named('street'), visible());
+    await wait(40);
+    expect(server.requests.skip(2), ['POST /a street=A&city=']);
+    expect(values(['street', 'city']), ['B', '']);
+  });
+
+  test('an update with a value replaces what was typed, and any other keeps it', () async {
+    await start(
+      '<screen><button id="go" post="/go"/><text-field id="a" name="a"/><text-field id="b" name="b"/><text-field id="c" name="c"/></screen>',
+    );
+    server.on(
+      'POST /go',
+      '<response><update target="#a" value="10"/><update target="#b" error="No"/><update target="#c" value=""/></response>',
+    );
+    for (final name in ['a', 'b', 'c']) {
+      app.enter('1', named(name), visible());
+    }
+    await tap('go');
+    expect(values(['a', 'b', 'c']), ['10', '1', '']);
+  });
 }

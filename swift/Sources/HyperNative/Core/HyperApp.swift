@@ -58,6 +58,8 @@ public final class HyperApp {
   /// An address to open, until the server has answered it with something else than a way to sign in.
   @ObservationIgnored private var link: (url: URL, isRefused: Bool)?
   @ObservationIgnored private var changes: [Int: Task<Void, Never>] = [:]
+  /// The last suggestion with a request that the user chose, by the `uid` of its field.
+  @ObservationIgnored private var choices: [Int: Int] = [:]
   /// How many changes the server has reported, and the latest one of each cache group.
   @ObservationIgnored private var changeCount = 0
   @ObservationIgnored private var changedGroups: [String: Int] = [:]
@@ -695,8 +697,17 @@ public final class HyperApp {
     return fields(in: content).first { $0.key == key }?.element
   }
 
-  /// Stores a suggestion that the user chose. That is no reason to ask for more of them.
-  func fillIn(_ value: String, into element: Element, on screen: Screen) {
+  /// Stores a suggestion that the user chose, and runs its control if it has one.
+  func choose(_ option: Option, for element: Element, on screen: Screen) {
+    if let older = choices.removeValue(forKey: element.uid) { changes.removeValue(forKey: older)?.cancel() }
+    fillIn(option.value, into: element, on: screen)
+    guard let control = element.control(of: option) else { return }
+    choices[element.uid] = control.uid
+    schedule(control, on: screen, delay: .zero)
+  }
+
+  /// Stores a suggestion. That is no reason to ask for more of them.
+  private func fillIn(_ value: String, into element: Element, on screen: Screen) {
     guard element.fetchesSuggestions else { return enter(value, into: element, on: screen) }
     changes.removeValue(forKey: element.uid)?.cancel()
     if let key = key(of: element, on: screen) { screen.edited.insert(key) }
@@ -864,7 +875,7 @@ public final class HyperApp {
       url = url.adding(query: FormEncoding.encode(values))
     }
 
-    if method == "GET", control.open != nil || control["target"] == nil {
+    if method == "GET", control.open != nil || (control["target"] == nil && control.tag != "option") {
       // A second tap while the first is still animating.
       guard screen === visibleScreen else { return }
       await open(url, as: control.open ?? .push, from: screen, title: element["loading-title"])
@@ -1021,7 +1032,7 @@ public final class HyperApp {
         log.error("No target \(control["target"] ?? "", privacy: .public) on \(screen.url, privacy: .public)")
       }
     }
-    for update in updates { applyEverywhere(update) }
+    for update in updates { applyEverywhere(update, except: typed?.newer ?? []) }
 
     var start = start
     if succeeded, method != "GET" {
@@ -1082,8 +1093,18 @@ public final class HyperApp {
     }
   }
 
-  private func applyEverywhere(_ update: Element) {
-    for screen in liveScreens where screen.content?.apply(update: update) == true { screen.isUntouched = false }
+  /// `newer` are the inputs that the user has changed since the request. They keep that.
+  private func applyEverywhere(_ update: Element, except newer: Set<Int>) {
+    let setsValue = update.children.isEmpty && update["swap"] == nil && update["value"] != nil
+    let input = setsValue ? update["target"].flatMap { Target($0, on: update) } : nil
+    for screen in liveScreens {
+      if let input = input.flatMap({ target in screen.content?.first(where: target.matches) }),
+        input.tag != "file-field", !newer.contains(input.uid)
+      {
+        screen.drafts[input.uid] = nil
+      }
+      if screen.content?.apply(update: update) == true { screen.isUntouched = false }
+    }
     guard let target = update["target"], target.hasPrefix("#tab-") else { return }
     for tab in tabs where "#tab-\(tab.id)" == target {
       for (name, value) in update.attributes where name != "target" {
@@ -1240,6 +1261,7 @@ public final class HyperApp {
   private struct Typed {
     /// The inputs from before the answer.
     var uids: Set<Int> = []
+    var newer: Set<Int> = []
     var values: [String: (value: String, isNewer: Bool)] = [:]
   }
 
@@ -1250,6 +1272,7 @@ public final class HyperApp {
       typed.uids.insert(element.uid)
       let value = value(of: element, on: screen)
       let isNewer = value != sent[key]
+      if isNewer { typed.newer.insert(element.uid) }
       if isNewer || element["kind"] == "password" { typed.values[key] = (value, isNewer) }
     }
     return typed

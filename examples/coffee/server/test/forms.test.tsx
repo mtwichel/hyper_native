@@ -21,3 +21,8 @@ test("a submit button has only attributes that work", () => {
   ];
   assert.equal(String(buttons[0]), '<button label="Save" submit="true" confirm="Sure?" loading-title="Saving"/>');
 });
+
+test("a suggestion can have a request", () => {
+  const option = <option value="12 Main St" label="12 Main St, Boise" get="/places/7" />;
+  assert.equal(String(option), '<option value="12 Main St" label="12 Main St, Boise" get="/places/7"/>');
+});
