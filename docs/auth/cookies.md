@@ -1,4 +1,6 @@
-# Sessions with a cookie
+---
+title: Sessions with a cookie
+---
 
 A form posts to your server, and the answer sets a cookie. Every client keeps it like a browser, so
 the apps need no changes.

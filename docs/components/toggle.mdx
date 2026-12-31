@@ -1,0 +1,19 @@
+---
+title: toggle
+description: On or off.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <list>
+    <toggle name="flights" label="Find flights" value="true"/>
+    <toggle name="hotels" label="Find hotels"/>
+  </list>
+`} />
+
+With its own request, it saves itself: `<toggle name="notify" label="Notifications" put="/settings/notify"/>`.
+
+| Attribute | |
+| --- | --- |
+| `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). `value` is `true` or `false`, and so is what is sent. |

@@ -1,0 +1,23 @@
+---
+title: badge
+description: A short status.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <row wrap="true">
+    <badge>New</badge>
+    <badge tone="accent">Accent</badge>
+    <badge tone="secondary">Draft</badge>
+    <badge tone="success">Paid</badge>
+    <badge tone="warning">Late</badge>
+    <badge tone="danger">Failed</badge>
+  </row>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `tone` | `accent`, `secondary`, `success`, `warning` or `danger`. |
+
+It can be [a control](index.mdx#what-every-control-can-do), but a [`chip`](chip.mdx) is larger and fit to tap.

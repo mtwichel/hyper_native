@@ -1,0 +1,24 @@
+---
+title: banner
+description: A notice, with an action if it needs one.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <banner tone="warning" icon="info" title="Your card has expired" message="Add a new one to keep your trips.">
+    <button label="Add a card" get="/cards/new" open="sheet"/>
+  </banner>
+  <banner tone="success" icon="check" title="You're all set"/>
+  <banner tone="danger" message="The payment didn't go through."/>
+  <banner tone="accent" icon="heart" title="New: shared trips" message="Plan together."/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `title`, `message` | What it says. |
+| `icon` | [An icon](icon.mdx#names) in front. |
+| `tone` | `accent`, `secondary`, `success`, `warning` or `danger`. |
+
+A `button` inside is its action. The banner can itself be [a control](index.mdx#what-every-control-can-do), and then all of
+it reacts to a tap.

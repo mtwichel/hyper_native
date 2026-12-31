@@ -1,0 +1,41 @@
+---
+title: avatar, avatar-stack
+description: People, with a picture or their initials.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <row spacing="12">
+    <avatar name="Ada Lovelace" size="small"/>
+    <avatar name="Alan Turing"/>
+    <avatar name="Grace Hopper" src="/person.svg" size="large"/>
+  </row>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name` | Read aloud. Its initials show while there is no picture. |
+| `src` | The address of a picture. |
+| `size` | `small`, `medium` (the default) or `large`. |
+
+## avatar-stack
+
+Several people in the room of a few. A screen reader reads it as one thing, with every name in it.
+
+<Preview code={`
+  <avatar-stack max="3">
+    <avatar name="Ada Lovelace" src="/person.svg"/>
+    <avatar name="Alan Turing"/>
+    <avatar name="Grace Hopper"/>
+    <avatar name="Edsger Dijkstra"/>
+    <avatar name="Barbara Liskov"/>
+  </avatar-stack>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `max` | How many to show, 5 by default. Then comes how many more there are. |
+| `size` | The size of all of them. |
+
+Both can be [a control](index.mdx#what-every-control-can-do). In a stack, that goes on the stack and not on an avatar.

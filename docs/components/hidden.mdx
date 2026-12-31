@@ -1,0 +1,25 @@
+---
+title: hidden
+description: A value that is sent and not shown.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+It takes no space, and is sent with its form. Send this one to see `version` in the message.
+
+<Preview height={210} code={`
+  <form post="/trips/7">
+    <list>
+      <hidden name="version" value="7"/>
+      <text-field name="place" label="Where to" value="Lisbon"/>
+      <button label="Save" style="primary" submit="true"/>
+    </list>
+  </form>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name`, `value` | What is sent. |
+| `id` | So that an `<update>` can change its value. |
+
+Users can read it and change it, so check it on the server.

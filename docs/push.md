@@ -1,4 +1,6 @@
-# Push notifications
+---
+title: Push notifications
+---
 
 The server decides when to ask, gets a token for each device, and sends to it through a push service. The app has one
 function for the part that needs a library, so any service works. [The protocol](protocol.md#notifications) has the rules.

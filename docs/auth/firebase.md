@@ -1,4 +1,6 @@
-# Firebase Auth
+---
+title: Firebase Auth
+---
 
 You need a Firebase project with your sign-in methods turned on, and its project id, which is not a
 secret. For Google or Apple sign-in, use the library and a token. For only email and password, a

@@ -1,0 +1,20 @@
+---
+title: text-area
+description: Several lines of text.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+It grows with its text, and then scrolls.
+
+<Preview code={`
+  <text-area name="notes" label="Notes" value="Bring the good camera.&#10;Ask Ada about the ferry." max-length="500"/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). |
+| `min-lines`, `max-lines` | 3 and 8 by default. |
+| `placeholder`, `max-length`, `autofocus`, `autocapitalize`, `autocorrect` | As on a [`text-field`](text-field.mdx). |
+
+In XML, write a line break in `value` as `&#10;`. The TypeScript server does so by itself.

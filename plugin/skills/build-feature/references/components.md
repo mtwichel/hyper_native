@@ -37,8 +37,8 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 
 | Tag | Attributes |
 | --- | --- |
-| `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`), `weight` (`regular`, `semibold`, `bold`), `tone` |
-| `b`, `i`, `link` * | Only inside `text`, around some of its words: `<text>Read the <link get="/terms">Terms</link>.</text>`. In JSX, a line break before or after a tag drops the space there, so write `{" "}`. |
+| `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`, `quote`), `weight` (`regular`, `semibold`, `bold`), `tone` |
+| `b`, `i`, `s`, `code`, `link` * | Only inside `text`, around some of its words: `<text>Read the <link get="/terms">Terms</link>.</text>`. In JSX, a line break before or after a tag drops the space there, so write `{" "}`. |
 | `icon` * | `name`, `size` (`small`, `medium`, `large`), `tone` |
 | `image` * | `src`, `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). |
 | `avatar` * | `name` (its initials show without a picture, and it is read aloud), `src`, `size` (`small`, `medium`, `large`) |

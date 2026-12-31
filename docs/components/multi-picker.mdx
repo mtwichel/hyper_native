@@ -1,0 +1,32 @@
+---
+title: multi-picker
+description: Any number of choices.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+What is chosen shows as chips, each with a way to remove it.
+
+<Preview height={420} code={`
+  <column padding="16">
+    <multi-picker name="extra" label="Extras" value="oat&#10;cinnamon" search="true" custom="true" max="5">
+      <option value="oat" label="Oat milk"/>
+      <option value="soy" label="Soy milk"/>
+      <option value="cinnamon" label="Cinnamon"/>
+      <option value="shot" label="Extra shot"/>
+    </multi-picker>
+  </column>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). `value` has one choice on each line, and can be a list in JSX. |
+| `search` | Adds a search field. |
+| `custom` | Lets the user add a value of their own. |
+| `max` | The most that can be chosen. |
+| `placeholder` | On the button that opens the options. |
+| `marker` | The name of a field that is sent as `true` with the choices, also when there are none. |
+
+Each choice is sent as a field of its own: `extra=oat&extra=cinnamon`.
+
+[More about several choices](../protocol.md#several-choices)

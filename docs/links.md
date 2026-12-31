@@ -1,4 +1,6 @@
-# Links that open the app
+---
+title: Links that open the app
+---
 
 Every screen has a URL, so a link to your server can open that screen in the installed app: a universal link on
 iOS, an app link on Android. Someone without the app gets the same address in their browser, where

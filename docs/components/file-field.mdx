@@ -1,0 +1,27 @@
+---
+title: file-field
+description: A photo or another file.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+It opens the device's own picker, for photos or files.
+
+<Preview code={`
+  <file-field name="photo" label="Receipt" accept="image/*,application/pdf" max-size="5000000" max-pixels="1600"/>
+  <file-field name="passport" label="Passport" value="passport.pdf"/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name`, `label`, `error` | As on [every input](index.mdx#what-every-input-has). |
+| `value` | What to show before the user chooses, such as the name of the file the server has. |
+| `placeholder` | Shown while there is none. |
+| `accept` | Types and endings, such as `image/*,.pdf`. |
+| `max-size` | In bytes. A larger file is refused on the device. |
+| `max-pixels` | The longest side of an image. A larger one is made smaller before it is sent. |
+| `upload` | Where to ask for an address at [a storage service](../protocol.md#files-that-go-to-a-storage-service). |
+
+An animated image that is made smaller keeps only its first frame. A Flutter app must pass a `pickFile` function to its `HyperView`.
+
+[More about files](../protocol.md#files)

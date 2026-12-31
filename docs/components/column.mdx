@@ -1,0 +1,32 @@
+---
+title: column
+description: Puts things below each other.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <column spacing="12">
+    <text style="headline">Lisbon</text>
+    <text>Three days by the river.</text>
+    <button label="Open" style="primary" get="/trips/7" open="sheet"/>
+  </column>
+`} />
+
+`align` also counts for the lines of each `text` in it.
+
+<Preview code={`
+  <column align="center" spacing="8">
+    <avatar name="Ada Lovelace" size="large"/>
+    <text style="headline">Ada Lovelace</text>
+    <text tone="secondary">Twelve trips, and three of them were planned on the way there</text>
+  </column>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `spacing` | The space between its children. |
+| `align` | `leading` (the default), `center` or `trailing`. |
+| `padding` | The space around them. |
+
+It can also be [a control](index.mdx#what-every-control-can-do).

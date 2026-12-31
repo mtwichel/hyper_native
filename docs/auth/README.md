@@ -1,4 +1,6 @@
-# Signing in
+---
+title: Signing in
+---
 
 Your server decides who is signed in, and what everyone else sees. The libraries have two generic
 parts for it, and nothing for any one service:

@@ -20,6 +20,8 @@ const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
 for (const folder of ["server", "web"]) lock.packages[folder].version = version;
 writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
 // The install instructions name it in several places.
-const readme = readFileSync("README.md", "utf8");
-writeFileSync("README.md", readme.replace(/(\/v|hyper-native(?:-web)?[-:]|ref: v|--branch v)\d+\.\d+\.\d+/g, (_, before) => before + version));
+for (const file of ["README.md", "docs/start.md"]) {
+  const text = readFileSync(file, "utf8");
+  writeFileSync(file, text.replace(/(\/v|hyper-native(?:-web)?[-:]|ref: v|--branch v)\d+\.\d+\.\d+/g, (_, before) => before + version));
+}
 copyFileSync("docs/protocol.md", "plugin/skills/build-feature/references/protocol.md");

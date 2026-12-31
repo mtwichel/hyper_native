@@ -1,0 +1,25 @@
+---
+title: slot
+description: A place for something that comes later.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+A `slot` draws only what is in it, so nothing at all while it is empty. Fill it with `swap="inner"`, which keeps the slot
+for the next time.
+
+<Preview height={210} code={`
+  <column spacing="12" padding="16">
+    <button label="Check the weather" style="primary" get="/weather" target="#weather" swap="inner"/>
+    <slot id="weather"/>
+    <text>Three days in Lisbon.</text>
+  </column>
+`} answers={{
+  "GET /weather": `<banner tone="warning" icon="info" title="Rain on Saturday"/>`,
+}} />
+
+| Attribute | |
+| --- | --- |
+| `id` | What a `target` names. |
+
+[A place for later](../protocol.md#a-place-for-later)

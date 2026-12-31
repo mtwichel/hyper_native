@@ -1,0 +1,26 @@
+---
+title: date-field
+description: A date, a time or both.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+It opens the platform's own picker, in the device's language.
+
+<Preview code={`
+  <date-field name="from" label="From" value="2027-05-03" min="2027-01-01"/>
+  <date-field name="pickup" label="Pick up" kind="time" value="18:00"/>
+  <date-field name="starts" label="Starts" kind="datetime" placeholder="Not set" clearable="true"/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). |
+| `kind` | `date` (the default), `time` or `datetime`. |
+| `min`, `max` | The first and the last that can be chosen. |
+| `placeholder` | Shown while nothing is chosen. |
+| `clearable` | Lets the user go back to nothing. |
+
+Values are always `2027-01-10`, `18:00` or `2027-01-10T18:00`. They are local: the server applies the time zone.
+
+[More about dates and times](../protocol.md#dates-and-times)

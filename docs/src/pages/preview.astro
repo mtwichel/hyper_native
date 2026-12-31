@@ -1,0 +1,18 @@
+---
+// What is in each frame of the component pages: src/preview.ts draws the markup in the frame's name.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Preview</title>
+  </head>
+  <body data-base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+    <script>
+      import "../preview.ts";
+    </script>
+  </body>
+</html>

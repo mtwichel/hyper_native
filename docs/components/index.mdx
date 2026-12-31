@@ -1,0 +1,77 @@
+---
+title: Components
+description: Every built-in component of hyper_native, drawn live.
+---
+
+import Gallery from "../src/components/Gallery.astro";
+
+These tags work in every client. The previews are live: each one is the real web client, drawing the markup that is shown
+with it. The SwiftUI, Compose and Flutter clients draw the same markup with their platform's own components, so there it looks
+like that platform. Buttons work too, and a message shows what would be sent to your server.
+
+## Structure
+
+<Gallery group="Structure" />
+
+## Layout
+
+<Gallery group="Layout" />
+
+## Content
+
+<Gallery group="Content" />
+
+## Actions
+
+<Gallery group="Actions" />
+
+## Input
+
+<Gallery group="Input" />
+
+When nothing here fits, [register a component of your own](../own-components.md).
+
+## What every control can do
+
+Most tags can carry a control: something that happens on a tap, a change or a timer. Its page says so.
+
+| Attribute | |
+| --- | --- |
+| `id` | What a `target` or an `<update>` names. |
+| `get`, `post`, `put`, `patch`, `delete` | The address to ask. |
+| `open` | Where a screen in the answer goes: `push`, `sheet`, `cover`, `replace`, `browser` or `auth`. |
+| `target` | The element that the answer replaces: `#its-id`, or `this`. |
+| `swap` | How: `outer` (the default), `inner`, `append`, `prepend`, `before`, `after`, `delete` or `none`. |
+| `trigger` | When: `tap`, `change`, `appear` or `every 5s`. |
+| `confirm`, `confirm-title`, `confirm-label` | [A question first](../protocol.md#asking-first). |
+| `loading-title` | The title of a new screen while it loads. |
+| `close` | Closes the `screen`, the `sheet` or everything down to the `root`. |
+| `guard` | What the answer may close, so that [unsaved changes](../protocol.md#unsaved-changes) are asked about before anything is sent. |
+| `include` | With `form`, sends every value of the form around it. |
+| `share`, `share-url`, `share-subject`, `copy` | [Sharing and copying](../protocol.md#sharing-and-copying), without a request. |
+| `callback` | For `open="auth"`, [what to ask for when the user is back](../protocol.md#signing-in-on-a-page). |
+| `ask` | With `push`, asks for permission to [show notifications](../push.md). |
+
+[The protocol](../protocol.md#controls) has the rules.
+
+## What every input has
+
+| Attribute | |
+| --- | --- |
+| `name` | What its value is sent as. |
+| `label` | What it is for. It is read aloud, also where it isn't shown. |
+| `value` | What it starts with. |
+| `error` | What is wrong, shown below it. |
+
+## Tags for answers
+
+These are not drawn. They say what an answer means.
+
+| Tag | |
+| --- | --- |
+| `response` | Holds several things in one answer. |
+| `update` | Changes an element on any screen: `<update target="#bag" badge="2"/>`. |
+| `fallback` | What an app shows that doesn't know [the component around it](../protocol.md#unknown-components). |
+| `upload`, `header` | Where [one file](../protocol.md#files-that-go-to-a-storage-service) may be sent. |
+
+[Where a response goes](../protocol.md#where-a-response-goes)

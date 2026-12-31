@@ -1,4 +1,6 @@
-# Supabase Auth
+---
+title: Supabase Auth
+---
 
 You need your project's URL and its publishable (or `anon`) key. Neither is a secret. You don't
 need the secret (`service_role`) key for any of this. It skips every row-level rule, so it must

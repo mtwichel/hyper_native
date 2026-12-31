@@ -1,0 +1,17 @@
+---
+title: stepper
+description: A number, one up or down.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <list>
+    <stepper name="people" label="People" value="2" min="1" max="8"/>
+  </list>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). Without a `value`, it starts at `min`. |
+| `min`, `max` | The least and the most. |

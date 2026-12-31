@@ -1,0 +1,35 @@
+---
+title: toolbar
+description: Buttons in the navigation bar and at the bottom.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+A `toolbar` holds [`button`](button.mdx)s and [`menu`](menu.mdx)s for the bars of its screen. Each has a `placement`, which
+says what it is for. Where that is differs by platform.
+
+<Preview height={360} code={`
+  <screen title="Edit trip">
+    <toolbar>
+      <button placement="cancel" label="Cancel" close="screen"/>
+      <button placement="confirm" label="Save" style="primary" post="/trips/7"/>
+      <button placement="secondary" label="Share" icon="share" share="Lisbon in May"/>
+      <button placement="secondary" label="Delete" icon="trash" role="destructive" delete="/trips/7"/>
+      <button placement="bottom" label="Add a stop" style="primary" icon="add" post="/trips/7/stops"/>
+    </toolbar>
+    <column padding="16"><text>Three days in Lisbon.</text></column>
+  </screen>
+`} />
+
+| `placement` | |
+| --- | --- |
+| `primary` | The main actions of the screen. This is the default. |
+| `secondary` | Less important ones, in a "more" menu. |
+| `cancel`, `confirm` | The two answers to a form or a sheet. |
+| `leading` | In front of the title. |
+| `title` | In place of the title. |
+| `bottom` | Below the content. On Android and Flutter, one primary button floats in the corner. |
+
+A toolbar can have an `id`, and so can everything in it. A screen may have several.
+
+[How each platform draws them](../protocol.md#a-screen)

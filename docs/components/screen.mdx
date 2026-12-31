@@ -1,0 +1,47 @@
+---
+title: screen
+description: One screen, with its title, its bar and its content.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+A `screen` is one page of the app. The platform's own navigation bar shows its `title`, and everything in it that
+isn't a [`toolbar`](toolbar.mdx) or a [`search`](search.mdx) is its content.
+
+<Preview height={440} code={`
+  <screen title="Lisbon" title-display="large">
+    <list>
+      <section header="Stay">
+        <item title="Casa do Bairro" subtitle="6 nights" detail="€540"/>
+      </section>
+      <section header="People">
+        <item title="Ada" icon="person"/>
+        <item title="Alan" icon="person"/>
+      </section>
+    </list>
+  </screen>
+`} />
+
+A control's `open` says how a screen appears: `push`, `sheet`, `cover` or `replace`.
+
+<Preview height={440} code={`
+  <screen title="Trips">
+    <column padding="16">
+      <button label="Push a screen" get="/trips/7" open="push"/>
+      <button label="Open a sheet" get="/trips/7" open="sheet"/>
+      <button label="Cover everything" get="/trips/7" open="cover"/>
+    </column>
+  </screen>
+`} answers={{
+  "GET /trips/7": `<screen title="Lisbon">
+    <column padding="16"><text>May 3 to 9</text></column>
+  </screen>`,
+}} />
+
+| Attribute | |
+| --- | --- |
+| `title` | Shown in the bar, and read aloud when the screen opens. |
+| `title-display` | `large` or `inline`. |
+| `tab` | The `id` of the tab it belongs to, for when it is opened by its address. |
+
+[More about screens](../protocol.md#a-screen)

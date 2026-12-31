@@ -1,0 +1,37 @@
+---
+title: list
+description: Rows, and sections of them.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+Each child of a `list` is a row, or a [`section`](section.mdx) of rows. The native clients draw only the rows in view.
+
+<Preview code={`
+  <list>
+    <item title="Passport" icon="check" detail="Packed"/>
+    <item title="Sunscreen" subtitle="Buy it at the airport" icon="bag"/>
+    <item title="Tickets" icon="receipt" get="/tickets" open="push"/>
+  </list>
+`} />
+
+Put it directly in the `screen`, or in a [`form`](form.mdx) or [`slot`](slot.mdx) there, and not in a `column`. What is before and
+after it scrolls along and has the same margins.
+
+<Preview height={400} code={`
+  <screen title="Zoe">
+    <column align="center">
+      <avatar name="Zoe Park" size="large"/>
+      <text style="title">Zoe</text>
+    </column>
+    <list>
+      <item title="Lisbon" subtitle="May 3 to 9"/>
+      <item title="Kyoto" subtitle="October"/>
+    </list>
+    <text style="caption">Since 2024</text>
+  </screen>
+`} />
+
+It can be [a control](index.mdx#what-every-control-can-do), and has no attributes of its own.
+
+[A list, and what is around it](../protocol.md#a-list-and-what-is-around-it)

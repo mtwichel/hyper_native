@@ -1,0 +1,22 @@
+---
+title: chip
+description: A small label that can be tapped.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <row wrap="true">
+    <chip icon="check" tone="success">Paid</chip>
+    <chip icon="info" tone="warning">Two days left</chip>
+    <chip get="/trips?with=ada" open="sheet">Ada</chip>
+    <chip>Museums</chip>
+  </row>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `icon` | [An icon](icon.mdx#names) in front of the text. |
+| `tone` | `accent`, `secondary`, `success`, `warning` or `danger`. |
+
+It can be [a control](index.mdx#what-every-control-can-do).
