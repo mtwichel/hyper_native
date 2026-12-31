@@ -4,6 +4,7 @@ import '../core/slot.dart';
 import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
+import 'code_image_view.dart';
 import 'date_field.dart';
 import 'file_field.dart';
 import 'element_view.dart';
@@ -114,6 +115,7 @@ void registerCore(Registry registry) {
       ),
     )
     ..component('image', (context, node) => ImageView(node))
+    ..component('code-image', (context, node) => CodeImageView(node))
     ..component('avatar', (context, node) => AvatarView(node))
     ..component('avatar-stack', (context, node) => AvatarStackView(node))
     ..component('item', (context, node) => ItemComponent(node))

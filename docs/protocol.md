@@ -924,7 +924,7 @@ Built-in components and registered ones are the same thing: a tag, and a native 
 registered for it. The `core` catalog has these.
 
 - **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
-- **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
+- **Content**: `text` `icon` `image` `code-image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
 
@@ -977,6 +977,17 @@ doesn't know this shows only the picture.
   <badge>12:34</badge>
   <progress value="0.4"/>
 </image>
+```
+
+A `code-image` draws its `value` as a code for a scanner, with no request. `kind` is `qr` (the default), for up to 2331 bytes of
+UTF-8 text, or `code-128`, a barcode for up to 80 letters, digits and signs of ASCII. It is dark on light in dark mode too, with the
+empty space around it that a scanner needs. A screen reader reads `label`. For a value that doesn't fit, or an unknown `kind`, a
+debug build shows a message and a release build nothing. An older client has no such component, so put an `image` of the code in a
+`fallback`.
+
+```xml
+<code-image value="https://example.com/gift/7" label="Code for the gift card"/>
+<code-image kind="code-128" value="GIFT-1234" label="Gift card GIFT-1234"/>
 ```
 
 An `avatar` shows the picture at `src`, or the initials of `name` while there is none. It can have an `asset` too, and a
