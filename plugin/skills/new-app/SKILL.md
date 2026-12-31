@@ -26,7 +26,9 @@ Take them from the request where you can. Ask once, for only what is missing:
 node "${CLAUDE_PLUGIN_ROOT}/skills/new-app/scripts/create.mjs" --name "Trip Notes" --id com.example.tripnotes --clients ios,android --dir ./trip-notes
 ```
 
-It refuses a folder that is not empty. Then, in the new folder:
+It refuses a folder that is not empty. If it warns that a newer release is out, tell the user before you go on, and offer to
+update the plugin and create the app again. It asks GitHub for the newest version, sends nothing about the user or the app, and
+goes on without an answer after three seconds. Then, in the new folder:
 
 ```bash
 npm install && npm test

@@ -4,7 +4,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "dev": "INSPECT=1 tsx watch server/src/main.ts",
+    "dev": "hyper-native versions && INSPECT=1 tsx watch server/src/main.ts",
     "start": "HOST=0.0.0.0 tsx server/src/main.ts",
     "check": "tsc --noEmit && hyper-native check",
     "test": "npm run check && tsx --test server/test/*.test.ts"
