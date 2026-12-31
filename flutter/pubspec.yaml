@@ -1,6 +1,6 @@
 name: hyper_native
 description: The Flutter client. A server sends markup, and this draws it with your widgets.
-version: 0.2.0
+version: 0.3.0
 publish_to: none
 
 environment:
