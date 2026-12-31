@@ -63,4 +63,7 @@ has the rules.
 `npx hyper-native check` names the components and icons that your server has and one of your clients lacks:
 [Find what is missing](https://mtwichel.github.io/hyper_native/own-components/#find-what-is-missing).
 
+`import "hyper-native/map"` adds the types of `<map>` and `<pin>`, for apps with
+[the map package](https://mtwichel.github.io/hyper_native/map/).
+
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "hyper-native"` in `tsconfig.json`.

@@ -102,6 +102,16 @@
       Task { await app.tap(element, on: screen) }
     }
 
+    /// Whether a tap on it does something.
+    public var isTappable: Bool { element.isTappable }
+
+    /// The elements with a tag inside this one, also in a `slot`, for a component that draws them itself, such
+    /// as the pins of a map. Each can do what the server gave it.
+    public func nodes(_ tag: String) -> [Node] {
+      element.children.drawn.filter { $0.tag == tag }
+        .map { Node(element: $0, screen: screen, app: app, registry: registry) }
+    }
+
     /// The native views for the elements inside this one.
     public var children: some View {
       Elements(elements: element.children, screen: screen).environment(\.isRow, false)

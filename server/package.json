@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./inspector": "./src/inspector.ts",
+    "./map": "./src/map.ts",
     "./web": "./src/web.ts",
     "./testing": "./src/testing/client.ts",
     "./jsx-runtime": "./src/jsx-runtime.ts",

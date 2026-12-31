@@ -18,6 +18,7 @@ that it may not know.
 - **Codes:** `<code-image>` draws a QR code or a barcode on the device (#86)
 - **Phone numbers:** `kind="phone"` on a `text-field` (#78)
 - **Previews and tests:** `HyperPreview`, or `preview` on the web, draws markup with your components and no server, and `SentRequests` has what its controls would send (#89)
+- **Maps:** `<map>` with pins that can be tapped, in a package of its own for each client (#87)
 - **Payments:** a guide with an example for Stripe (#88)
 - **Server without a port:** `app.fetch(request)` answers a standard `Request`, such as inside a Hono app (#54)
 - **Not found:** `notFound` answers an address without a route, and a route can return `notFound()` (#82)
@@ -35,6 +36,8 @@ that it may not know.
   `&& hyper-native check`, and put `hyper-native versions && ` before `INSPECT=1` in `dev`.
 - **A known path with another method is a 405 with `Allow`, not a 404. A path that can't be decoded is a 400, not a 500.**
   `HEAD` answers as `GET` does, without the body (#81). *What to do:* change tests that expect the old status.
+- **An Android app that adds the map package needs a change in `settings.gradle.kts`** (#87). *What to do:* use `includeGroup` in place
+  of `includeModule` there. Other apps need nothing.
 - **The server's log has no query** (#52). *What to do:* if you need it, give the server a `log` of your own, and keep secrets out.
 - **`onError` also gets errors from middleware** (#54). Its request may have no user yet. *What to do:* handle that.
 - **Middleware that changes `headers.cookie` no longer changes `cookies`,** which are read first. *What to do:* use `request.values`.

@@ -45,6 +45,7 @@ npm ci
 npm test
 swift test
 (cd flutter && $flutter test)
+(cd map/flutter && $flutter test)
 
 # Starts from the versions that are out already, so they stay available.
 rm -rf dist
@@ -54,7 +55,8 @@ if git ls-remote --exit-code --heads origin maven >/dev/null; then
 else
     git init -q -b maven dist/maven
 fi
-(cd android && ./gradlew :hyper:testDebugUnitTest :hyper:publishReleasePublicationToDistRepository)
+(cd android && ./gradlew :hyper:testDebugUnitTest :map:testDebugUnitTest \
+    :hyper:publishReleasePublicationToDistRepository :map:publishReleasePublicationToDistRepository)
 node scripts/pack-npm.mjs
 # Stops the release if an app created by this version of the plugin doesn't install or pass its tests.
 node scripts/check-new-app.mjs

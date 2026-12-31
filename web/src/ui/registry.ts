@@ -6,7 +6,7 @@ import { registerCore } from "./components.ts";
 import { svgIcon } from "./dom.ts";
 import { coreIcons } from "./icons.ts";
 import { typingDelay } from "./inputs.ts";
-import { keyed, type Keyed } from "./slot.ts";
+import { drawn, keyed, type Keyed } from "./slot.ts";
 import type { Children } from "./view.ts";
 import { warn } from "./warning.ts";
 
@@ -177,6 +177,18 @@ export class Node {
   /** The same for the parts of a sentence. */
   fillInline(container: HTMLElement) {
     this.children?.fill(container, this.element.children, { isInline: true });
+  }
+
+  /** Whether a tap on it does something. */
+  get isTappable() {
+    return this.element.isTappable;
+  }
+  /**
+   * The elements with a tag inside this one, also in a `slot`, for a component that draws them itself, such as
+   * the pins of a map. Each can do what the server gave it.
+   */
+  nodes(tag: string): Node[] {
+    return drawn(this.element.children).filter((child) => child.tag === tag).map((child) => this.at(child));
   }
 
   /** The same for another element of this screen. */

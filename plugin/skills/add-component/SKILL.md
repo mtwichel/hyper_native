@@ -12,7 +12,10 @@ view. All the sides must agree, so change them all in one go.
 
 `column`, `row`, `list`, `item`, `badge`, `progress`, `image` and `text` with a `style` or `tone`
 cover a lot, and need no new app release. Add a component for a branded look, something
-interactive on the device such as a map or a slider, or an animation between states.
+interactive on the device such as a slider, or an animation between states.
+
+For pins on a map, add the map package instead: https://mtwichel.github.io/hyper_native/map/ has the steps for
+each client, and the terms and keys of the services that a map's pictures come from.
 
 ## 1. Design the tag
 
@@ -118,6 +121,8 @@ All also have `text` and `isBusy`, and `children`, which on the web is `node.fil
 | Image from it | `RemoteImage(url: node.url("src")) { $0.resizable() } placeholder: { hasFailed in … }` | `RemoteImage(node.url("src"), label, modifier)` | `RemoteImage(node.url('src'), placeholder: (context, {required hasFailed}) => …)` | `h("img", { src: url.href })` |
 | Wait while the user types | `value(delay: Node.typingDelay)`, a `Binding` | `enter(text, Node.typingDelay)` | `enter(text, delay: Node.typingDelay)` | `enter(text, Node.typingDelay)` |
 | Is it a row of a list itself? | `isRow` | `isRow` | `isRow` | `isRow` |
+| Elements inside that you draw yourself, such as the bars of a chart | `nodes("bar")` | `nodes("bar")` | `nodes('bar')` | `nodes("bar")` |
+| Does a tap do anything? | `isTappable` | `isTappable` | `isTappable` | `isTappable` |
 
 - Register an icon once, and take it from the node. One that is missing is a question mark.
 - Name a built-in picture on the registry, as with an icon: `registry.image("logo", Image(.logo))`, `image("logo", R.drawable.logo)`,

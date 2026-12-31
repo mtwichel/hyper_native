@@ -10,7 +10,7 @@ const inRepository = (path: string, pattern: RegExp) =>
 test("every client has the same icons, and the documentation shows them", () => {
   assert.ok(names.length >= 60);
   const android = "android/hyper/src/main/kotlin/dev/hypernative/ui";
-  assert.deepEqual([...inRepository(`${android}/Icons.kt`, /^    "([\w-]+)" to /gm), ...inRepository(`${android}/IconPaths.kt`, /^    "([\w-]+)" to /gm)].sort(), names);
+  assert.deepEqual([...inRepository(`${android}/Icons.kt`, /^    "([\w-]+)" to /gm), ...inRepository(`${android}/PathIcons.kt`, /^    "([\w-]+)" to /gm)].sort(), names);
   assert.deepEqual(inRepository("swift/Sources/HyperNative/UI/CoreIcons.swift", /"([\w-]+)": "/g), names);
   assert.deepEqual(inRepository("flutter/lib/src/ui/icons.dart", /^  '([\w-]+)': /gm), names);
   assert.deepEqual(inRepository("docs/components/icon.mdx", /<chip icon="([\w-]+)">\1</g), names);

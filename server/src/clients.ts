@@ -83,10 +83,13 @@ function readFiles(folder: string, ending: RegExp): string {
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
-/** The library's own clients, in its repository. */
+/** The library's own clients, in its repository, each with its map package. */
 export const readLibrary = () =>
-  Object.entries({ ios: "swift/Sources", android: "android/hyper/src/main", flutter: "flutter/lib", web: "web/src" })
-    .map(([name, folder]) => new ClientSource(name as ClientName, readFiles(join(root, folder), kinds[name as ClientName].ending)));
+  Object.entries({
+    ios: ["swift/Sources", "map/swift/Sources"], android: ["android/hyper/src/main", "map/android/src/main"],
+    flutter: ["flutter/lib", "map/flutter/lib"], web: ["web/src", "map/web/src"],
+  }).map(([name, folders]) =>
+    new ClientSource(name as ClientName, folders.map((folder) => readFiles(join(root, folder), kinds[name as ClientName].ending)).join("\n")));
 
 export const builtInIcons = (client: ClientSource) => client.keys(/\w*[iI]cons/);
 

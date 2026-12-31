@@ -10,6 +10,8 @@ import dev.hypernative.core.Option
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.PickedFile
 import dev.hypernative.core.Screen
+import dev.hypernative.core.drawn
+import dev.hypernative.core.isTappable
 import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -103,6 +105,15 @@ class Node internal constructor(
     fun perform() {
         session.app.tap(element, screen)
     }
+
+    /** Whether a tap on it does something. */
+    val isTappable: Boolean get() = element.isTappable
+
+    /**
+     * The elements with a tag inside this one, also in a `slot`, for a component that draws them itself, such
+     * as the pins of a map. Each can do what the server gave it.
+     */
+    fun nodes(tag: String): List<Node> = element.children.drawn().filter { it.tag == tag }.map { Node(it, screen, session) }
 
     /** The native views for the elements inside this one. */
     @Composable

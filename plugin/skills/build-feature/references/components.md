@@ -90,6 +90,16 @@ out other fields.
 | `multi-picker` * | `search`, `custom`, `max`, `placeholder`, `marker`. Holds `option`s. `value` is a list. Read what is sent with `form.getAll(name)`; it is empty when nothing is chosen. With `marker="extra-sent"`, `form.has("extra-sent")` tells that from a request without the picker. |
 | `stepper` * | `min`, `max` |
 
+## Maps
+
+In a package of its own, which each client must add first: see the `add-component` skill. The server then needs
+`import "hyper-native/map"` for the types.
+
+| Tag | Attributes |
+| --- | --- |
+| `map` | `id`, `label`, `ratio` (1.5). Holds `pin`s, best in a `slot` so that `swap="inner"` can replace them, and a `fallback`. Shows all pins at first, and doesn't move when they change. |
+| `pin` * | `latitude`, `longitude`, `title`, `selected`. Give it an `id`. Put a `list` of the same places next to the map. |
+
 ## Icons
 
 - Media: `play`, `pause`, `stop`, `next`, `previous`, `volume`, `mute`, `microphone`, `headphones`, `music`, `video`, `camera`, `photo`

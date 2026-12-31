@@ -1115,6 +1115,24 @@ Icons are names such as `bag`, which each client maps to its platform's own.
 A registered component gets attributes, children and one function that runs its control. It
 must not make requests itself, and only presents: what is on the menu stays on the server.
 
+### Maps
+
+A `<map>` holds `<pin>`s, each with a place, a title and a control, which a tap runs:
+
+```xml
+<map id="shops" label="Shops near you">
+  <slot id="pins">
+    <pin id="soho" latitude="51.513" longitude="-0.136" title="Soho" selected="true" get="/shops/soho" open="sheet"/>
+  </slot>
+  <fallback><text>Update the app to see the map.</text></fallback>
+</map>
+```
+
+It shows all of its pins at first. An `<update>` can then add, move, remove and select pins, and the map stays where the user
+left it. A pin without a valid `latitude` and `longitude` is left out.
+
+Clients have it in [a package of its own](https://mtwichel.github.io/hyper_native/map/), so an app may lack it.
+
 ### Unknown components
 
 An old app will meet a newer server. The client renders a `<fallback>` child if there is

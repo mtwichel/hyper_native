@@ -1,14 +1,14 @@
 {
   "name": "hyper-native-repo",
   "private": true,
-  "workspaces": ["server", "web", "examples/coffee/server", "examples/coffee/web", "examples/payments/server"],
+  "workspaces": ["server", "web", "map/web", "examples/coffee/server", "examples/coffee/web", "examples/payments/server"],
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "npm --workspace coffee-web run build && npm --workspace coffee-server run serve",
     "coffee": "npm --workspace coffee-web run build && npm --workspace coffee-server run start",
     "payments": "npm --workspace payments-server run start",
-    "check": "cmp docs/protocol.md plugin/skills/build-feature/references/protocol.md && diff -r -x README.md docs/auth plugin/skills/add-auth/references && tsc --noEmit -p server && tsc --noEmit -p examples/coffee/server && tsc --noEmit -p examples/payments/server && tsc -p web && tsc -p examples/coffee/web && tsx scripts/check-clients.mjs",
-    "test": "npm run check && tsx --test scripts/test/*.test.mjs && npm --workspace coffee-server run test && npm --workspace payments-server run test && npm --workspace hyper-native-web run test"
+    "check": "cmp docs/protocol.md plugin/skills/build-feature/references/protocol.md && diff -r -x README.md docs/auth plugin/skills/add-auth/references && tsc --noEmit -p server && tsc --noEmit -p examples/coffee/server && tsc --noEmit -p examples/payments/server && tsc -p web && tsc -p map/web && tsc -p examples/coffee/web && tsx scripts/check-clients.mjs",
+    "test": "npm run check && tsx --test scripts/test/*.test.mjs && npm --workspace coffee-server run test && npm --workspace payments-server run test && npm --workspace hyper-native-web run test && npm --workspace hyper-native-web-map run test"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -87,6 +87,7 @@ To add a package to a project you have, take the version from the latest
 | `android/` | The Jetpack Compose client, with the same rules and the same tests. Android 8 and later. |
 | `flutter/` | The Flutter client, with Material widgets on both iOS and Android, and the same tests again. |
 | [`web/`](web/README.md) | The web client, for phones and desktops: plain TypeScript, no framework, no dependencies, and the same tests. |
+| `map/` | [A map with pins](https://mtwichel.github.io/hyper_native/map/), a package of its own for each client, so that only apps with a map carry one. |
 | `plugin/` | The Claude Code plugin, with the templates for new apps. |
 | `examples/coffee/` | A coffee shop: one server, and an iPhone, iPad and Mac app, an Android, a Flutter and a web app that are each only a URL and four components. |
 
@@ -230,13 +231,13 @@ give any of the three scripts `--railway` first to use it instead of localhost:
 ## Test
 
 ```bash
-npm test & swift test & (cd android && ./gradlew :hyper:testDebugUnitTest) & (cd flutter && flutter test) & wait
+npm test & swift test & (cd android && ./gradlew testDebugUnitTest) & (cd flutter && flutter test) & (cd map/flutter && flutter test) & wait
 ```
 
 `swift test` runs the views as a Mac app has them. This runs them as iOS does, on the Mac and without a simulator:
 
 ```bash
-xcodebuild test -scheme HyperNative -destination 'platform=macOS,variant=Mac Catalyst'
+xcodebuild test -scheme HyperNative-Package -destination 'platform=macOS,variant=Mac Catalyst'
 ```
 
 ## Change the documentation
