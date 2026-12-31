@@ -3,7 +3,17 @@
   import Testing
   @testable import HyperNative
 
+  /// Not on the main actor, as in an app that keeps its theme as a constant. It is enough that this compiles.
+  private enum Brand {
+    static let theme = Theme(accent: .brown, titleFont: PlatformFont(name: "Georgia-Bold", size: 17))
+  }
+
   @MainActor struct ThemeTests {
+    @Test func aThemeCanBeAPlainConstant() async {
+      let accent = await Task.detached { Brand.theme.accent }.value
+      #expect(accent == .brown)
+    }
+
     @Test func whatIsLeftOutLooksAsTheSystemHasIt() {
       let theme = Theme(success: .mint)
       #expect(theme.tone("success") == .mint)

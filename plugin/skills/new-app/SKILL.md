@@ -64,12 +64,14 @@ Each client has its own, in one place, for light and dark:
 | Web | `--hyper-…` variables, in `web/app.css` |
 
 ```swift
-HyperView(
-  url: url, registry: .app,
-  theme: Theme(
+extension Theme {
+  static let brand = Theme(
     accent: Color(light: .brown, dark: .orange), background: Color("Page"), row: Color("Row"),
     success: .mint, titleFont: UIFont(name: "Georgia-Bold", size: 17),
-    bodyFont: UIFont(name: "Georgia", size: 17)))
+    bodyFont: UIFont(name: "Georgia", size: 17))
+}
+
+HyperView(url: url, registry: .app, theme: .brand)
 ```
 
 The server can replace the colors, and only those, without a new build: `<app theme="/theme">` and a route that answers

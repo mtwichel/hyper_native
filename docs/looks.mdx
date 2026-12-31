@@ -20,11 +20,13 @@ Each client takes its colors and fonts from one place. Leave out what should loo
 **SwiftUI**: the `theme` of `HyperView`. The size of a font is ignored, since each text keeps the size the system gives it.
 
 ```swift
-HyperView(
-  url: url, registry: .app,
-  theme: Theme(
+extension Theme {
+  static let brand = Theme(
     accent: .brown, background: Color(light: .white, dark: .black),
-    titleFont: UIFont(name: "Georgia-Bold", size: 17), bodyFont: UIFont(name: "Georgia", size: 17)))
+    titleFont: UIFont(name: "Georgia-Bold", size: 17), bodyFont: UIFont(name: "Georgia", size: 17))
+}
+
+HyperView(url: url, registry: .app, theme: .brand)
 ```
 
 **Compose**: the `MaterialTheme` around `HyperView`.

@@ -2,7 +2,8 @@
   import SwiftUI
 
   /// What an app can make its own, in one place. Whatever is left out looks as the system has it.
-  public struct Theme {
+  /// It can be a plain `static let`. Fonts never change, although AppKit doesn't say so.
+  public struct Theme: Sendable {
     /// Buttons, icons, links and `tone="accent"`. Without one, the app's own accent color.
     public var accent: Color?
     /// Behind every screen.
@@ -16,11 +17,11 @@
     public var danger: Color?
     /// For the titles of screens. They keep the sizes of iOS, whatever size it has.
     /// The Mac draws titles in its own font, so there it does nothing.
-    public var titleFont: PlatformFont?
+    nonisolated(unsafe) public var titleFont: PlatformFont?
     /// For all other text, except in bars and what the system draws itself: the value of a menu picker, and on
     /// the Mac filled buttons. Each text keeps the size it has in the system's font, whatever size this one
     /// has, and follows the user's text size.
-    public var bodyFont: PlatformFont?
+    nonisolated(unsafe) public var bodyFont: PlatformFont?
 
     public init(
       accent: Color? = nil, background: Color? = nil, row: Color? = nil, secondary: Color? = nil,
