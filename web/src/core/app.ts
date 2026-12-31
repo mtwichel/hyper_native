@@ -10,6 +10,7 @@ import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
 import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
 import { parseTheme, type ServerTheme } from "./theme.ts";
+import { takeDue, track, untilDue } from "./timers.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
 const mimeType = "application/vnd.hyper+xml";
@@ -48,6 +49,8 @@ export interface AppOptions {
   /** Where the last `<theme>` is kept, for the next time the page opens. */
   themeStorage?: { read(): string | null; write(markup: string | undefined): void };
   isDebug?: boolean;
+  /** Whether a tag has a component, so that its `<fallback>` is not shown. */
+  isKnown?: (tag: string) => boolean;
   /** What may be opened outside the app, besides `http` and `https`. */
   schemes?: readonly string[];
   /** Returns what to tell the user if it didn't work. */
@@ -439,6 +442,7 @@ export class HyperApp {
       if (isLoad) screen.loadedInput[key] = this.initialValue(element);
     }
     screen.content = root;
+    this.track(screen);
     this.keepFiles(new Map([...files].filter(([key]) => typed.has(key))), screen);
     screen.groups = quotedList(response.headers.get("cache-groups"));
     screen.isStale = this.expiry > start || [...screen.groups].some((group) => (this.changedGroups.get(group) ?? 0) > start);
@@ -731,6 +735,24 @@ export class HyperApp {
     if (screen === this.visibleScreen) await this.perform(element, screen);
   }
 
+  // Controls that wait for their time
+
+  private track(screen: Screen) {
+    track(screen.timers, screen.content, Date.now(), this.options.isKnown ?? (() => false));
+  }
+
+  /** How many milliseconds until something on a screen is due. Undefined if nothing is, or if the user doesn't see the screen. */
+  untilDue(screen: Screen): number | undefined {
+    return screen === this.visibleScreen ? untilDue(screen.timers, Date.now()) : undefined;
+  }
+
+  /** Runs what is due on a screen. */
+  async runDue(screen: Screen) {
+    if (screen !== this.visibleScreen) return;
+    const due = takeDue(screen.timers, Date.now()).map((uid) => screen.content?.first((element) => element.uid === uid));
+    await Promise.all(due.map((element) => element && this.perform(element, screen)));
+  }
+
   // These change at once. The promise ends when the screen they reveal is up to date.
 
   select(tab: string) {
@@ -989,6 +1011,7 @@ export class HyperApp {
       else this.log(`No target ${control.get("target")} on ${screen.url}`);
     }
     for (const update of updates) this.applyEverywhere(update, typed?.newer);
+    for (const each of new Set([screen, ...this.liveScreens])) this.track(each);
 
     let start = sentAt;
     if (succeeded && method !== "GET") {

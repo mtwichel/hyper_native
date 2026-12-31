@@ -98,7 +98,7 @@ export interface Control {
   open?: Open;
   target?: `#${string}` | "this";
   swap?: Swap;
-  trigger?: "tap" | "change" | "appear" | `every ${number}s`;
+  trigger?: "tap" | "change" | "appear" | `every ${number}s` | `after ${number}s`;
   /** Asks first. With a `confirm-title`, this is the smaller text under it. */
   confirm?: string;
   "confirm-title"?: string;
@@ -200,8 +200,8 @@ export namespace JSX {
     card: Control & { spacing?: number; padding?: number };
     list: Control;
     section: Control & { header?: string; footer?: string };
-    /** A place to fill later. It draws only what is in it. */
-    slot: { id: string; children?: Child };
+    /** A place to fill later. It draws only what is in it. It can fill itself after a time. */
+    slot: { id: string; children?: Child } | (Control & { id: string; trigger: `after ${number}s` });
     spacer: {};
     divider: {};
 

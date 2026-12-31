@@ -66,7 +66,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   let isScheduled = false;
   const app = new HyperApp({
     home, transport, token, push: options.push, themeStorage, isDebug, version: options.version, build: options.build,
-    inputs: registry.inputs, catalogs: registry.catalogs,
+    inputs: registry.inputs, catalogs: registry.catalogs, isKnown: (tag) => registry.lookUp(tag) !== undefined,
     schemes: options.schemes, openExternally, share, copy, shrink, signIn: (url) => redirect.run(url, save),
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
@@ -107,6 +107,8 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
       save();
     } else if (leftAt !== undefined) {
       void app.comeBack(Date.now() - leftAt);
+      // Something may have become due meanwhile.
+      view.update();
       leftAt = undefined;
     }
   };

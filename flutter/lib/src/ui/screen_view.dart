@@ -9,6 +9,7 @@ import '../core/list_part.dart';
 import '../core/navigation.dart';
 import '../core/slot.dart';
 import 'buttons.dart';
+import 'due_controls.dart';
 import 'element_view.dart';
 import 'message_view.dart';
 import 'list_view.dart';
@@ -109,7 +110,11 @@ class _ScreenViewState extends State<ScreenView> {
   @override
   Widget build(BuildContext context) => ScaffoldMessenger(
     key: _messenger,
-    child: ListenableBuilder(listenable: _screen, builder: (context, _) => _build(context)),
+    child: DueControls(
+      HyperScope.of(context).app,
+      _screen,
+      child: ListenableBuilder(listenable: _screen, builder: (context, _) => _build(context)),
+    ),
   );
 
   Widget _build(BuildContext context) {

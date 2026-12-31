@@ -58,6 +58,7 @@ class HyperApp extends ChangeNotifier {
     this.uploader = uploadFile,
     this.shrink,
     this._device = _noDevice,
+    this._isKnown = _knowsNone,
   }) : _catalogs = catalogs.join(', '),
        _schemes = Schemes(schemes);
 
@@ -95,6 +96,10 @@ class HyperApp extends ChangeNotifier {
   final String _catalogs;
   final Device Function() _device;
   static Device _noDevice() => const Device();
+
+  /// Whether a tag has a component, so that its `<fallback>` is not shown.
+  final bool Function(String tag) _isKnown;
+  static bool _knowsNone(String tag) => false;
   final ScreenCache _cache;
 
   /// How long to wait for the server before a copy is shown instead.
@@ -724,6 +729,7 @@ class HyperApp extends ChangeNotifier {
     screen.update(() {
       screen.drafts = {for (final field in _fields(root)) field.element.uid: ?byKey[field.key]};
       screen.content = root;
+      _track(screen);
       _keepFiles(files, screen);
       screen.isUntouched = true;
       if (isLoad) {
@@ -955,6 +961,24 @@ class HyperApp extends ChangeNotifier {
   /// One round of `trigger="every 5s"`.
   Future<void> poll(Element element, Screen screen) async {
     if (identical(screen, visibleScreen)) await perform(element, screen);
+  }
+
+  // Controls that wait for their time
+
+  void _track(Screen screen) => screen.timers.track(screen.content, _cache.now(), _isKnown);
+
+  /// How long until something on a screen is due. Null if nothing is, or if the user doesn't see the screen.
+  Duration? untilDue(Screen screen) =>
+      identical(screen, visibleScreen) ? screen.timers.untilDue(_cache.now()) : null;
+
+  /// Runs what is due on a screen.
+  Future<void> runDue(Screen screen) async {
+    if (!identical(screen, visibleScreen)) return;
+    await Future.wait([
+      for (final uid in screen.timers.takeDue(_cache.now()))
+        if (screen.content?.first((element) => element.uid == uid) case final element?)
+          perform(element, screen),
+    ]);
   }
 
   // These change at once, since the navigator reads the value back straight away. The future
@@ -1310,6 +1334,9 @@ class HyperApp extends ChangeNotifier {
     }
     for (final update in updates) {
       _applyEverywhere(update, typed?.newer ?? const {});
+    }
+    for (final each in {screen, ..._liveScreens}) {
+      _track(each);
     }
 
     var start = sentAt;

@@ -288,6 +288,25 @@ does nothing on such a control, so put what matters on the screen too.
 | `change` | When an input's value changes. The default for inputs and `<search>`. On a form, when any of its inputs changes. |
 | `appear` | When the element first scrolls into view. Lazy loading, infinite scroll. |
 | `every 5s` | Repeatedly, while its screen is the visible one. |
+| `after 20s` | Once, that long after the element arrived. See below. |
+
+### After a time
+
+```xml
+<slot id="help" get="/checkout/help" trigger="after 20s" target="this"/>
+```
+
+Time counts from when the element arrived, wherever it is on the screen. The least is half a second.
+
+- **It never runs unseen.** If its time is up while another screen or a sheet covers its screen, another tab shows, or the
+  app is in the background, it waits. When the user returns it runs at once, still only once.
+- If the element is replaced or removed first, or its screen is closed, it doesn't run.
+- A new element starts from the beginning, also one with the same `id`, and so one that came with a refresh of its screen. An `<update>`
+  that only sets attributes leaves the time as it is, unless it sets another `trigger`.
+- After the app has been closed, the screen loads again, and so does the time.
+
+Never rely on it for a rule, such as the end of an auction: the server has to check the time itself. A client from before this
+sends nothing by itself, but takes it for a control without a `trigger`, which a tap runs. On a `slot`, as here, it does nothing at all.
 
 ### Overlapping requests
 
@@ -327,7 +346,7 @@ what is in it, as if that stood there by itself: nothing while it is empty, and 
 
 Fill it with `swap="inner"`, `append` or `prepend`, which keep the slot for the next time. The default swap,
 `outer`, replaces the slot as it does any other target. After that nothing has the id, unless the new content
-is a `<slot>` with the same one. A slot has no request or look of its own. A client from before it draws
+is a `<slot>` with the same one. A slot has no look of its own, and no request except one [after a time](#after-a-time). A client from before it draws
 nothing in its place, in a release build.
 
 ## Forms

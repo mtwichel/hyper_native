@@ -7,7 +7,7 @@ enum CloseScope { screen, sheet, root }
 sealed class Trigger {
   const Trigger();
 
-  static final _every = RegExp(r'^every (\d+(?:\.\d+)?)s$');
+  static final _timed = RegExp(r'^(every|after) (\d+(?:\.\d+)?)s$');
 
   static Trigger? parse(String? text) {
     switch (text) {
@@ -20,9 +20,11 @@ sealed class Trigger {
       case 'appear':
         return const AppearTrigger();
     }
-    final seconds = double.tryParse(_every.firstMatch(text)?[1] ?? '');
+    final match = _timed.firstMatch(text);
+    final seconds = double.tryParse(match?[2] ?? '');
     if (seconds == null || seconds < 0.5) return null;
-    return EveryTrigger(Duration(milliseconds: (seconds * 1000).round()));
+    final time = Duration(milliseconds: (seconds * 1000).round());
+    return match![1] == 'every' ? EveryTrigger(time) : AfterTrigger(time);
   }
 }
 
@@ -41,6 +43,12 @@ class AppearTrigger extends Trigger {
 class EveryTrigger extends Trigger {
   const EveryTrigger(this.interval);
   final Duration interval;
+}
+
+/// Once, that long after the element arrived.
+class AfterTrigger extends Trigger {
+  const AfterTrigger(this.delay);
+  final Duration delay;
 }
 
 extension Control on Element {

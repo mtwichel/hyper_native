@@ -1,3 +1,5 @@
+import { delayOf } from "./timers.ts";
+
 /** One tag from the server. It never changes: a swap makes a new tree around the parts that stay. */
 export class HyperElement {
   private static lastUid = 0;
@@ -112,10 +114,11 @@ export class HyperElement {
   get asksForPush() {
     return this.attributes.ask === "push";
   }
-  /** How often, in milliseconds, for `every 5s`. */
-  get trigger(): "tap" | "change" | "appear" | number | undefined {
+  /** How often, in milliseconds, for `every 5s`. `delayOf` says how long for `after 20s`. */
+  get trigger(): "tap" | "change" | "appear" | "after" | number | undefined {
     const text = this.attributes.trigger;
     if (text === "tap" || text === "change" || text === "appear") return text;
+    if (delayOf(this) !== undefined) return "after";
     const seconds = Number(/^every (\d+(?:\.\d+)?)s$/.exec(text ?? "")?.[1]);
     return seconds >= 0.5 ? Math.round(seconds * 1000) : undefined;
   }

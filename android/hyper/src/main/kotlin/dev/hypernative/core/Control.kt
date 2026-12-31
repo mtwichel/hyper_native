@@ -22,15 +22,21 @@ internal sealed interface Trigger {
     data object Appear : Trigger
     data class Every(val seconds: Double) : Trigger
 
+    /** Once, that long after the element arrived. */
+    data class After(val seconds: Double) : Trigger
+
     companion object {
-        private val every = Regex("""every (\d+(?:\.\d+)?)s""")
+        private val timed = Regex("""(every|after) (\d+(?:\.\d+)?)s""")
 
         fun of(text: String?): Trigger? = when (text) {
             null -> null
             "tap" -> Tap
             "change" -> Change
             "appear" -> Appear
-            else -> every.matchEntire(text)?.groupValues?.get(1)?.toDouble()?.takeIf { it >= 0.5 }?.let(::Every)
+            else -> timed.matchEntire(text)?.destructured?.let { (word, number) ->
+                val seconds = number.toDouble()
+                if (seconds < 0.5) null else if (word == "every") Every(seconds) else After(seconds)
+            }
         }
     }
 }

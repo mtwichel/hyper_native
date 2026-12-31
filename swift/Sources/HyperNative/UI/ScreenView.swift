@@ -16,6 +16,7 @@
           if let date = screen.outdatedSince { OutdatedNotice(date: date) }
         }
         .modifier(MessageOverlay(screen: screen))
+        .modifier(DueControls(screen: screen))
         .navigationTitle(screen.title)
         #if os(iOS)
           .navigationBarTitleDisplayMode(titleDisplay)

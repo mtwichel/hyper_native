@@ -5,6 +5,8 @@ name or value. A false or undefined attribute is not sent. Every tag marked * ca
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
 `confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `include`.
 
+`trigger` is `tap`, `change`, `appear`, `every 5s` or `after 20s`, which runs once, that long after the element arrived.
+
 `open="browser"` takes `http`, `https`, and the schemes that every client lists in `schemes`, such as `mailto`,
 `sms`, `webcal` or `geo`. Adding one needs a new build.
 
@@ -32,7 +34,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `card` * | `spacing`, `padding` (16 by default). Holds anything. As wide as it can be, so put it in a `column` with `padding`. |
 | `list` * | Each child is a row, or a `section`. Put it directly in the `screen`, or in a `form` or `slot` there, not in a `column`. What is before and after it scrolls along, such as a header, and needs no padding. |
 | `section` * | `header`, `footer` |
-| `slot` | `id`. Draws only what is in it, so nothing while empty. Fill and empty it with `swap="inner"`, since the default swap replaces the slot itself. |
+| `slot` | `id`. Can have a request with `trigger="after 20s"`, to fill itself later. Draws only what is in it, so nothing while empty. Fill and empty it with `swap="inner"`, since the default swap replaces the slot itself. |
 | `spacer`, `divider` | |
 
 ## Content

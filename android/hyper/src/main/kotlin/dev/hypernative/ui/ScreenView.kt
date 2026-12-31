@@ -102,6 +102,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         }
     }
     AppMessage(app, screen, snackbar)
+    DueControls(app, screen)
 
     // One main action floats, as Android's own apps have it. Anything more needs a bar.
     val bottom = placed("bottom")

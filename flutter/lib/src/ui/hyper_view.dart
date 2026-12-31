@@ -76,6 +76,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     cache: ScreenCache.shared(widget.url),
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,
+    isKnown: (tag) => widget.registry.lookUp(tag) != null,
     platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
     schemes: widget.schemes,
     openExternally: openOutside,

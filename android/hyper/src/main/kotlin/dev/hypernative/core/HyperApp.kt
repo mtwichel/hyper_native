@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
@@ -78,6 +79,9 @@ internal class HyperApp(
     /** What the server has changed about the app's own theme. */
     var theme by mutableStateOf(ServerTheme())
         private set
+
+    /** The tags that have a component, whose `<fallback>` is not shown. */
+    var components: Set<String> = emptySet()
 
     private val schemes = Schemes(schemes)
     /** An address to open, until the server has answered it with something else than a way to sign in. */
@@ -679,6 +683,7 @@ internal class HyperApp(
         // The new drafts go in first, so an input never shows its old value in between.
         screen.drafts += drafts
         screen.content = root
+        track(screen)
         screen.drafts.keys.retainAll(drafts.keys)
         keepFiles(files, screen)
         screen.isUntouched = true
@@ -813,6 +818,21 @@ internal class HyperApp(
 
     fun appear(element: Element, screen: Screen) {
         if (screen.appeared.add(element.uid)) scope.launch { perform(element, screen) }
+    }
+
+    private fun track(screen: Screen) = screen.timers.track(screen.content, cache.now(), components)
+
+    /** How long until something on a screen is due. Null if nothing is, or if the user doesn't see the screen. */
+    fun untilDue(screen: Screen): Duration? =
+        if (screen === visibleScreen) screen.timers.untilDue(cache.now())?.milliseconds else null
+
+    /** Runs what is due on a screen. */
+    fun runDue(screen: Screen) {
+        if (screen !== visibleScreen) return
+        for (uid in screen.timers.takeDue(cache.now())) {
+            val element = screen.content?.first { it.uid == uid } ?: continue
+            scope.launch { perform(element, screen) }
+        }
     }
 
     /** One round of `trigger="every 5s"`. */
@@ -1089,6 +1109,7 @@ internal class HyperApp(
             if (swapped != null) change(screen, swapped) else log("No target ${control["target"]} on ${screen.url}")
         }
         updates.forEach { applyEverywhere(it, typed?.newer.orEmpty()) }
+        (liveScreens + screen).distinct().forEach(::track)
 
         var start = sentAt
         if (succeeded && method != "GET") {

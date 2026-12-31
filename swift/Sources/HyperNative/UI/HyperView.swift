@@ -46,6 +46,7 @@
           openExternally: { await Outside.open($0) },
           share: Outside.share, copy: Outside.copy,
           signIn: session.run))
+      app.components = Set(registry.components.keys)
     }
 
     /// With the server's colors in its theme.

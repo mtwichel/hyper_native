@@ -115,6 +115,7 @@ private class HyperViewModel(
     )
 
     init {
+        session.app.components = registry.components.keys
         state.setSavedStateProvider("app") { Bundle().apply { putString("xml", session.app.save()) } }
         start()
     }

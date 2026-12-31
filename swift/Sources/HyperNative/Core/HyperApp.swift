@@ -74,6 +74,9 @@ public final class HyperApp {
   @ObservationIgnored private var expiry = 0
   @ObservationIgnored private let log = Logger(subsystem: "HyperNative", category: "protocol")
 
+  /// The tags that have a component, whose `<fallback>` is not shown.
+  @ObservationIgnored var components: Set<String> = []
+
   /// `inputs` maps each input's tag to the value it has when the server gave none.
   let uploader: Uploader
   /// What the server calls the files that were uploaded, until their form is saved.
@@ -681,6 +684,7 @@ public final class HyperApp {
     }
     screen.drafts = drafts
     screen.content = root
+    track(screen)
     keep(files, on: screen)
     screen.isUntouched = true
     screen.phase = .loaded
@@ -775,6 +779,27 @@ public final class HyperApp {
   /// One round of `trigger="every 5s"`.
   func poll(_ element: Element, on screen: Screen) async {
     if screen === visibleScreen { await perform(element, on: screen) }
+  }
+
+  // MARK: Controls that wait for their time
+
+  private func track(_ screen: Screen) {
+    let timers = screen.timers.tracking(screen.content, at: cache.now(), known: components)
+    if timers != screen.timers { screen.timers = timers }
+  }
+
+  /// How many seconds until something on a screen is due. Nil if nothing is, or if the user doesn't see the screen.
+  func untilDue(on screen: Screen) -> Double? {
+    screen === visibleScreen ? screen.timers.untilDue(at: cache.now()) : nil
+  }
+
+  /// Runs what is due on a screen.
+  func runDue(on screen: Screen) async {
+    guard screen === visibleScreen else { return }
+    let due = screen.timers.takeDue(at: cache.now()).compactMap { uid in screen.content?.first { $0.uid == uid } }
+    await withTaskGroup { group in
+      for element in due { group.addTask { await self.perform(element, on: screen) } }
+    }
   }
 
   // These change at once, since SwiftUI reads the value back straight away. The task
@@ -1094,6 +1119,7 @@ public final class HyperApp {
       }
     }
     for update in updates { applyEverywhere(update, except: typed?.newer ?? []) }
+    for each in Set(liveScreens).union([screen]) { track(each) }
 
     var start = start
     if succeeded, method != "GET" {
