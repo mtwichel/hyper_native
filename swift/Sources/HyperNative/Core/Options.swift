@@ -12,7 +12,13 @@ struct Option: Equatable {
 
 extension Element {
   var options: [Option] {
-    children.filter { $0.tag == "option" }.map { Option(value: $0["value"] ?? "", label: $0["label"] ?? $0["value"] ?? "") }
+    children.filter { $0.tag == "option" }.map(\.asOption)
+  }
+  private var asOption: Option { Option(value: self["value"] ?? "", label: self["label"] ?? self["value"] ?? "") }
+
+  /// The element of an option, if it has a request.
+  func control(of option: Option) -> Element? {
+    children.first { $0.tag == "option" && $0.request != nil && $0.asOption == option }
   }
 
   /// Whether a text field asks the server for its options while the user types.
@@ -27,6 +33,13 @@ extension Element {
   /// What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line.
   func values(of value: String) -> [String] {
     tag == "multi-picker" ? value.split(separator: "\n").map(String.init) : [value]
+  }
+
+  /// The names and values that a request has for an input. With a `marker`, a `multi-picker` says that it was
+  /// there, even if it is empty.
+  func sent(as name: String, value: String) -> [(name: String, value: String)] {
+    let marker = tag == "multi-picker" ? self["marker"] ?? "" : ""
+    return (marker.isEmpty ? [] : [(marker, "true")]) + values(of: value).map { (name, $0) }
   }
 
   /// What the user typed, if it may be added to a `multi-picker` as a value of their own.

@@ -193,6 +193,131 @@ test("changes stay unsaved after an error, and not after a success", async () =>
   assert.equal(visible().title, "Home");
 });
 
+/** A sheet with a guarded form, and controls that have the server close it. */
+async function openDraft() {
+  await start('<screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>');
+  server.on("GET /edit", `<screen title="Edit"><button id="drop" delete="/draft" guard="sheet"/><button id="plain" delete="/draft"/>
+      <button id="sure" delete="/draft" guard="sheet" confirm="Really?"/><button id="more" get="/more"/>
+      <form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="x"/><button id="save" submit="" delete="/draft" guard="sheet"/></form></screen>`)
+    .on("GET /more", '<screen title="More"><button id="here" delete="/draft" guard="screen"/><button id="all" delete="/draft" guard="sheet"/></screen>')
+    .on("DELETE /draft", "", { status: 204, "nav-close": "sheet" });
+  await tap("edit");
+}
+
+test("a control with a guard asks before its request, and only once", async () => {
+  await openDraft();
+  app.enter("y", named("a"), visible());
+  const before = server.requests.length;
+  await tap("drop");
+  assert.deepEqual([question(), server.requests.length], ["Discard changes?", before]);
+  // The user stays, and then does not.
+  visible().confirming = undefined;
+  assert.equal(app.value(named("a"), visible()), "y");
+  await tap("drop");
+  await app.perform(visible().confirming!, visible());
+  assert.deepEqual([visible().title, question()], ["Home", undefined]);
+  assert.deepEqual(server.requests.slice(before), ["DELETE /draft"]);
+});
+
+test("a control with a guard asks nothing if nothing was changed, or if it submits the form", async () => {
+  await openDraft();
+  await tap("drop");
+  assert.deepEqual([visible().title, question()], ["Home", undefined]);
+  for (const id of ["save", "plain"]) {
+    await tap("edit");
+    app.enter("y", named("a"), visible());
+    await tap(id);
+    assert.deepEqual([visible().title, question()], ["Home", undefined], id);
+  }
+});
+
+test("a control with a guard counts what it may close, and asks its own question instead", async () => {
+  await openDraft();
+  app.enter("y", named("a"), visible());
+  await tap("sure");
+  assert.equal(question(), "Really?");
+  visible().confirming = undefined;
+  await tap("more");
+  await tap("all");
+  assert.equal(question(), "Discard changes?");
+  visible().confirming = undefined;
+  await tap("here");
+  assert.deepEqual([visible().title, question()], ["Home", undefined]);
+});
+
+test("changes stay guarded if the request after the question fails", async () => {
+  await openDraft();
+  server.on("DELETE /draft", "", { status: 500 });
+  app.enter("y", named("a"), visible());
+  await tap("drop");
+  await app.perform(visible().confirming!, visible());
+  assert.deepEqual([visible().title, app.value(named("a"), visible())], ["Edit", "y"]);
+  visible().confirming = undefined;
+  await closeSheet();
+  assert.equal(question(), "Discard changes?");
+});
+
+const address = `<screen><form><text-field name="street" get="/find" target="this" swap="inner"/>
+    <text-field id="city" name="city"/><text-field id="state" name="state"/><text-field name="note"/></form></screen>`;
+/** Types into the street, and then chooses the second suggestion. */
+async function chooseStreet() {
+  server.on("GET /find?street=ma", '<response><option value="Main St" label="Main St, Ames" get="/places/1"/><option value="Main St" label="Main St, Boise" get="/places/2"/></response>')
+    .on("GET /places/2", '<response><update target="#city" value="Boise"/><update target="#state" value="ID"/></response>');
+  app.enter("ma", named("street"), visible());
+  await wait(10);
+  app.choose({ value: "Main St", label: "Main St, Boise" }, named("street"), visible());
+}
+const values = (...names: string[]) => names.map((name) => app.value(named(name), visible()));
+
+test("a suggestion with a request shows its value at once, and its answer fills in other inputs", async () => {
+  await start(address);
+  app.enter("Old", named("city"), visible());
+  app.enter("Ring twice", named("note"), visible());
+  await chooseStreet();
+  assert.deepEqual(values("street", "city"), ["Main St", "Old"]);
+  await wait(10);
+  assert.deepEqual(server.requests.slice(3), ["GET /places/2"]);
+  assert.deepEqual(values("street", "city", "state", "note"), ["Main St", "Boise", "ID", "Ring twice"]);
+});
+
+test("the answer to a suggestion keeps what was typed while it was on its way", async () => {
+  await start(address);
+  server.during.set("GET /places/2", async () => app.enter("New", named("city"), visible()));
+  await chooseStreet();
+  await wait(10);
+  assert.deepEqual(values("street", "city", "state"), ["Main St", "New", "ID"]);
+});
+
+test("another suggestion takes the place of the last one, and sends nothing without a request", async () => {
+  await start(`<screen><form><text-field name="street"><option value="A" label="A" post="/a" include="form"/><option value="B" label="B"/></text-field>
+    <text-field id="city" name="city"/></form></screen>`);
+  server.on("POST /a", '<update target="#city" value="Ames"/>');
+  server.during.set("POST /a", async () => app.choose({ value: "B", label: "B" }, named("street"), visible()));
+  app.choose({ value: "A", label: "A" }, named("street"), visible());
+  await wait(20);
+  assert.deepEqual(server.requests.slice(2), ["POST /a street=A&city="]);
+  assert.deepEqual(values("street", "city"), ["B", ""]);
+});
+
+test("an update with a value replaces what was typed, and any other keeps it", async () => {
+  await start('<screen><button id="go" post="/go"/><text-field id="a" name="a"/><text-field id="b" name="b"/><text-field id="c" name="c"/></screen>');
+  server.on("POST /go", '<response><update target="#a" value="10"/><update target="#b" error="No"/><update target="#c" value=""/></response>');
+  for (const name of ["a", "b", "c"]) app.enter("1", named(name), visible());
+  await tap("go");
+  assert.deepEqual(values("a", "b", "c"), ["10", "1", ""]);
+});
+
+test("a multi-picker with a marker says that it was sent, also when nothing is chosen", async () => {
+  await start(`<screen><form id="f" post="/send"><multi-picker name="x" value="oat" marker="x-sent"/></form><button id="send" submit="f"/>
+    <multi-picker name="y" value="a" marker="y-sent" post="/save"/></screen>`);
+  await tap("send");
+  app.enter("", named("x"), visible());
+  app.enter("", named("y"), visible());
+  await wait(10);
+  await tap("send");
+  assert.deepEqual(server.requests.slice(2), ["POST /send x-sent=true&x=oat", "POST /save y-sent=true", "POST /send x-sent=true"]);
+});
+
 test("every kind of input counts as a change, and a multi-picker sends each of its values", async () => {
   const inputs = `<text-area id="text" name="text"/><date-field id="date" name="date"/>
     <multi-picker id="many" name="many" value="a" post="/ask" include="form"><option value="a" label="A"/><option value="b" label="B"/></multi-picker>`;

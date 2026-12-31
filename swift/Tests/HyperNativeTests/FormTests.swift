@@ -15,7 +15,7 @@ final class FormTests {
     server.on("GET /form", screen)
     app = HyperApp(
       home: URL(string: "http://shop.test/")!, transport: server,
-      inputs: ["text-field": { _ in "" }, "toggle": { _ in "false" }, "hidden": { _ in "" }],
+      inputs: ["text-field": { _ in "" }, "toggle": { _ in "false" }, "hidden": { _ in "" }, "multi-picker": { _ in "" }],
       catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in true })
     await app.start()
   }
@@ -234,5 +234,157 @@ final class FormTests {
     try await tap("save")
     await closeSheet()
     #expect(visible.title == "Home")
+  }
+
+  /// A sheet with a guarded form, and controls that have the server close it.
+  func openDraft() async throws {
+    await start("""
+      <screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>
+      """)
+    server.on("GET /edit", """
+      <screen title="Edit"><button id="drop" delete="/draft" guard="sheet"/><button id="plain" delete="/draft"/>
+      <button id="sure" delete="/draft" guard="sheet" confirm="Really?"/><button id="more" get="/more"/>
+      <form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="x"/><button id="save" submit="" delete="/draft" guard="sheet"/></form></screen>
+      """)
+    server.on("GET /more", """
+      <screen title="More"><button id="here" delete="/draft" guard="screen"/><button id="all" delete="/draft" guard="sheet"/></screen>
+      """)
+    server.on("DELETE /draft", "", status: 204, headers: ["Nav-Close": "sheet"])
+    try await tap("edit")
+  }
+
+  @Test func aControlWithAGuardAsksBeforeItsRequestAndOnlyOnce() async throws {
+    try await openDraft()
+    try enter("y", "a")
+    let before = server.requests.count
+    try await tap("drop")
+    #expect(question == "Discard changes?" && server.requests.count == before)
+    // The user stays, and then does not.
+    visible.confirming = nil
+    #expect(app.value(of: try named("a"), on: visible) == "y")
+    try await tap("drop")
+    try await agree()
+    #expect(visible.title == "Home" && question == nil)
+    #expect(server.requests.dropFirst(before) == ["DELETE /draft"])
+  }
+
+  @Test func aControlWithAGuardAsksNothingIfNothingWasChangedOrIfItSubmitsTheForm() async throws {
+    try await openDraft()
+    try await tap("drop")
+    #expect(visible.title == "Home" && question == nil)
+    for id in ["save", "plain"] {
+      try await tap("edit")
+      try enter("y", "a")
+      try await tap(id)
+      #expect(visible.title == "Home" && question == nil)
+    }
+  }
+
+  @Test func aControlWithAGuardCountsWhatItMayCloseAndAsksItsOwnQuestionInstead() async throws {
+    try await openDraft()
+    try enter("y", "a")
+    try await tap("sure")
+    #expect(question == "Really?")
+    visible.confirming = nil
+    try await tap("more")
+    try await tap("all")
+    #expect(question == "Discard changes?")
+    visible.confirming = nil
+    try await tap("here")
+    #expect(visible.title == "Home" && question == nil)
+  }
+
+  @Test func changesStayGuardedIfTheRequestAfterTheQuestionFails() async throws {
+    try await openDraft()
+    server.on("DELETE /draft", "", status: 500)
+    try enter("y", "a")
+    try await tap("drop")
+    try await agree()
+    #expect(visible.title == "Edit")
+    #expect(app.value(of: try named("a"), on: visible) == "y")
+    visible.confirming = nil
+    await closeSheet()
+    #expect(question == "Discard changes?")
+  }
+
+  // MARK: Suggestions with a request
+
+  static let address = """
+    <screen><form><text-field name="street" get="/find" target="this" swap="inner"/>
+    <text-field id="city" name="city"/><text-field id="state" name="state"/><text-field name="note"/></form></screen>
+    """
+
+  /// Types into the street, and then chooses the second suggestion.
+  func chooseStreet() async throws {
+    server.on("GET /find?street=ma", """
+      <response><option value="Main St" label="Main St, Ames" get="/places/1"/><option value="Main St" label="Main St, Boise" get="/places/2"/></response>
+      """)
+    server.on("GET /places/2", """
+      <response><update target="#city" value="Boise"/><update target="#state" value="ID"/></response>
+      """)
+    try enter("ma", "street")
+    try await wait(50)
+    try choose("Main St", label: "Main St, Boise")
+  }
+  func choose(_ value: String, label: String) throws {
+    app.choose(Option(value: value, label: label), for: try named("street"), on: visible)
+  }
+  func values(_ names: String...) throws -> [String] { try names.map { app.value(of: try named($0), on: visible) } }
+
+  @Test func aSuggestionWithARequestShowsItsValueAtOnceAndItsAnswerFillsInOtherInputs() async throws {
+    await start(Self.address)
+    try enter("Old", "city")
+    try enter("Ring twice", "note")
+    try await chooseStreet()
+    #expect(try values("street", "city") == ["Main St", "Old"])
+    try await wait(50)
+    #expect(server.requests.dropFirst(3) == ["GET /places/2"])
+    #expect(try values("street", "city", "state", "note") == ["Main St", "Boise", "ID", "Ring twice"])
+  }
+
+  @Test func theAnswerToASuggestionKeepsWhatWasTypedWhileItWasOnItsWay() async throws {
+    await start(Self.address)
+    server.during("GET /places/2") { try? self.enter("New", "city") }
+    try await chooseStreet()
+    try await wait(50)
+    #expect(try values("street", "city", "state") == ["Main St", "New", "ID"])
+  }
+
+  @Test func anotherSuggestionTakesThePlaceOfTheLastOneAndSendsNothingWithoutARequest() async throws {
+    await start("""
+      <screen><form><text-field name="street"><option value="A" label="A" post="/a" include="form"/><option value="B" label="B"/></text-field>
+      <text-field id="city" name="city"/></form></screen>
+      """)
+    server.on("POST /a", "<update target=\"#city\" value=\"Ames\"/>")
+    server.during("POST /a") { try? self.choose("B", label: "B") }
+    try choose("A", label: "A")
+    try await wait(80)
+    #expect(server.requests.dropFirst(2) == ["POST /a street=A&city="])
+    #expect(try values("street", "city") == ["B", ""])
+  }
+
+  @Test func anUpdateWithAValueReplacesWhatWasTypedAndAnyOtherKeepsIt() async throws {
+    await start("""
+      <screen><button id="go" post="/go"/><text-field id="a" name="a"/><text-field id="b" name="b"/><text-field id="c" name="c"/></screen>
+      """)
+    server.on("POST /go", """
+      <response><update target="#a" value="10"/><update target="#b" error="No"/><update target="#c" value=""/></response>
+      """)
+    for name in ["a", "b", "c"] { try enter("1", name) }
+    try await tap("go")
+    #expect(try values("a", "b", "c") == ["10", "1", ""])
+  }
+
+  @Test func aMultiPickerWithAMarkerSaysThatItWasSentAlsoWhenNothingIsChosen() async throws {
+    await start("""
+      <screen><form id="f" post="/send"><multi-picker name="x" value="oat" marker="x-sent"/></form><button id="send" submit="f"/>
+      <multi-picker name="y" value="a" marker="y-sent" post="/save"/></screen>
+      """)
+    try await tap("send")
+    try enter("", "x")
+    try enter("", "y")
+    try await wait(50)
+    try await tap("send")
+    #expect(server.requests.dropFirst(2) == ["POST /send x-sent=true&x=oat", "POST /save y-sent=true", "POST /send x-sent=true"])
   }
 }

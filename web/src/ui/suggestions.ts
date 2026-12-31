@@ -18,16 +18,16 @@ export function suggestionList(node: Node, input: HTMLInputElement | HTMLTextAre
     if (now !== shows) {
       shows = now;
       active = -1;
-      list.replaceChildren(...found.map(({ value, label }) => h("li", {
+      list.replaceChildren(...found.map((option) => h("li", {
         role: "option", id: newId(), class: "h-choice",
         // Before the field loses the focus.
         onpointerdown: (event: Event) => event.preventDefault(),
         onclick: () => {
           isOpen = false;
-          node.fillIn(value);
+          node.chooseOption(option);
           update();
         },
-      }, label)));
+      }, option.label)));
       setText(count, found.length ? `${found.length} ${found.length === 1 ? "suggestion" : "suggestions"}` : "");
     }
     list.hidden = !found.length;

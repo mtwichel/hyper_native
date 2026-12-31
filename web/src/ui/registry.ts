@@ -1,6 +1,7 @@
 import type { HyperApp } from "../core/app.ts";
 import type { HyperElement } from "../core/element.ts";
 import type { Screen } from "../core/navigation.ts";
+import type { Option } from "../core/options.ts";
 import { registerCore } from "./components.ts";
 import { svgIcon } from "./dom.ts";
 import { coreIcons } from "./icons.ts";
@@ -183,6 +184,10 @@ export class Node {
   /** Sets the value to a suggestion of this element's. */
   fillIn(value: string) {
     this.context.app.fillIn(value, this.element, this.screen);
+  }
+  /** The same with one of its options, whose request is sent if it has one. */
+  chooseOption(option: Option) {
+    this.context.app.choose(option, this.element, this.screen);
   }
   /** Sets the value, and waits `delay` milliseconds for another one before it saves itself. */
   enter(value: string, delay = 0) {

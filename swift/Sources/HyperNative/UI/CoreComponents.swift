@@ -373,7 +373,7 @@
         if !suggestions.isEmpty {
           SuggestionList(suggestions: suggestions, focus: $focus) {
             isSuggesting = false
-            node.fillIn($0.value)
+            node.choose($0)
           }
         }
         ErrorText(node: node).accessibilityHidden(true)

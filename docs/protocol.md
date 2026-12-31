@@ -138,6 +138,7 @@ debug build.
 | `confirm` | Ask this question first, in a native dialog. See below. |
 | `loading-title` | Title for a pushed screen until it arrives. |
 | `close` | `screen`, `sheet` or `root`: go back with no request at all. |
+| `guard` | `screen`, `sheet` or `root`: ask about [unsaved changes](#unsaved-changes) before the request, whose answer may close that. |
 | `include` | `form`: send every value of the [form](#forms) around this element. |
 | `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
 | `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
@@ -299,7 +300,7 @@ and value.
 **A submit button** has `submit`, `confirm`, `loading-title`, and what makes up its look. The form says where to
 send and where the answer goes. A button with its own `get`, `post`, `put`, `patch` or `delete` takes only the
 values from the form: then its own `open`, `target` and `swap` count, and none of the form's. That is for
-a form with two buttons. `trigger`, `close` and `include` do nothing on a submit button.
+a form with two buttons. `trigger`, `close`, `guard` and `include` do nothing on a submit button.
 
 ### Files
 
@@ -381,13 +382,26 @@ the user can close its screen: swiping a sheet away, going back, a control with 
 the browser's back button, and leaving or reloading the page, where the browser asks in its own words. A control with
 a `confirm` of its own asks only that.
 
+A control that tells the server first, and is closed by the answer, asks only if it has a `guard` of its own. That says
+what the answer may close, with the words of `close`:
+
+```xml
+<button label="Cancel" delete="/drafts/7" guard="sheet"/>
+```
+
+If a form in there has a `guard` and unsaved changes, its question comes before the request. The form on the control's own
+screen always counts, so `screen` also suits an answer that replaces it. If the user stays, nothing is sent. If they
+agree, the request is sent, and no answer asks again. If it fails, what they typed is still there, and still guarded. A
+submit button never asks, and a client from before this sends the request at once.
+
 Nothing is asked if every input is as the screen was loaded, or as the form was last sent
 with success (a status under 400). A `Nav-Close` or any other change by the server never asks. Without
 `guard`, a form is closed at once.
 
 ### When markup replaces an input
 
-When markup is swapped in, the server's `value` replaces the draft. A background refresh
+When markup is swapped in, the server's `value` replaces the draft. So does the `value` of an `<update>` that only sets
+attributes, also an empty one. Without a `value`, such as one that sets an `error`, it keeps the draft. A background refresh
 keeps drafts, so nobody loses typing because another screen changed something. The exception is
 an input that saves itself with its own `post`, `put` or `patch`: once that request has ended,
 a refresh shows what the server has.
@@ -440,9 +454,26 @@ answer takes the place of its options:
 ```
 
 This is an ordinary `change` request, so an answer that comes late never replaces a newer one. All of the first five
-are shown, whether or not they contain what was typed. Choosing one sends nothing, and a failed request shows no error.
+are shown, whether or not they contain what was typed. Choosing one does not ask again, and a failed request shows no error.
 
 With `swap="inner"`, an empty `<response/>` to a `get` empties the target. That is how to say that nothing fits.
+
+An `option` can have a request of its own, to fill in more than its field. It can be one from the markup or from an answer:
+
+```xml
+<option value="12 Main St" label="12 Main St, Boise" get="/places/7"/>
+```
+
+```xml
+<response><update target="#city" value="Boise"/><update target="#state" value="ID"/></response>
+```
+
+The field shows the `value` at once, and then the request is sent. It has no values, or with `include="form"` all of the
+form, with the new one. `open`, `target` and `swap` work as on any control, but a `get` with neither `open` nor `target`
+opens nothing here: only its `<update>`s count. The answer changes the inputs that it names, except one that the user
+changed after choosing. All others keep what they have. Choosing another suggestion drops the request of the last one.
+Choosing also counts as a change of the field, so a form with `trigger="change"` still sends its own request. What an
+answer fills in does not. An `option` without a request sends nothing itself, and a client from before this only fills in the field.
 
 ### Several choices
 
@@ -460,6 +491,16 @@ most that can be chosen. The server must check both, since anyone can send anyth
 `value` has one value on each line, and in the TypeScript server it can be a list. Each one is sent as a field of its own, in
 the order they were chosen: `extra=oat&extra=cinnamon`. When nothing is chosen, nothing is sent, as with checkboxes in HTML.
 That goes for one that saves itself too: its request then has an empty body.
+
+A handler that gets only part of a form can't tell from that whether the user removed every choice or the picker was not on
+that screen. With `marker="extra-sent"`, every request that has the picker's value also has `extra-sent=true`, whether the
+picker is in a form or saves itself:
+
+```ts
+const extras = form.has("extra-sent") ? form.getAll("extra") : undefined;   // [] when the user removed them all
+```
+
+A client from before this never sends the marker. While there are any, also count a request with an `extra` in it.
 
 ### Dates and times
 

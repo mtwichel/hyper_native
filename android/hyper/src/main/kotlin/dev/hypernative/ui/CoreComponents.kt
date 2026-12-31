@@ -213,7 +213,7 @@ private fun TextFieldView(node: Node, isArea: Boolean = false) {
         if (suggestions.isNotEmpty()) {
             Suggestions(suggestions) {
                 isSuggesting = false
-                node.fillIn(it.value)
+                node.choose(it)
             }
         }
     }

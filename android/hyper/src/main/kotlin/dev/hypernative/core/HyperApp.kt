@@ -79,6 +79,9 @@ internal class HyperApp(
     private val catalogs = catalogs.joinToString(", ")
     private val changes = mutableMapOf<Int, Job>()
 
+    /** The last suggestion with a request that the user chose, by the `uid` of its field. */
+    private val choices = mutableMapOf<Int, Int>()
+
     /** How many changes the server has reported, and the latest one of each cache group. */
     private var changeCount = 0
     private val changedGroups = mutableMapOf<String, Int>()
@@ -638,8 +641,9 @@ internal class HyperApp(
 
     /** Runs a control, asking its question first. */
     fun tap(element: Element, screen: Screen): Job {
-        if (element.question != null) screen.confirming = element
-        return scope.launch { if (element.question == null) perform(element, screen) }
+        val control = guarded(element, screen)
+        if (control.question != null) screen.confirming = control
+        return scope.launch { if (control.question == null) perform(element, screen) }
     }
 
     fun confirm(element: Element, screen: Screen): Job {
@@ -699,8 +703,17 @@ internal class HyperApp(
         return inputsOf(screen).find { it.key == key }?.element
     }
 
-    /** Stores a suggestion that the user chose. That is no reason to ask for more of them. */
-    fun fillIn(value: String, element: Element, screen: Screen) {
+    /** Stores a suggestion that the user chose, and runs its control if it has one. */
+    fun choose(option: Option, element: Element, screen: Screen) {
+        choices.remove(element.uid)?.let { changes.remove(it)?.cancel() }
+        fillIn(option.value, element, screen)
+        val control = element.controlOf(option) ?: return
+        choices[element.uid] = control.uid
+        schedule(control, screen, Duration.ZERO)
+    }
+
+    /** Stores a suggestion. That is no reason to ask for more of them. */
+    private fun fillIn(value: String, element: Element, screen: Screen) {
         if (!element.fetchesSuggestions) return enter(value, element, screen)
         changes.remove(element.uid)?.cancel()
         keyOf(element, screen)?.let { screen.edited += it }
@@ -743,6 +756,14 @@ internal class HyperApp(
                     value(it.element, screen) != (screen.savedInput[it.key] ?: screen.loadedInput[it.key] ?: initialValue(it.element))
             }
         }?.get("guard")
+    }
+
+    /** A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own. */
+    private fun guarded(element: Element, screen: Screen): Element {
+        val scope = element.guard
+        if (scope == null || element.question != null) return element
+        val question = guardQuestion(listOf(screen) + closedBy(scope, screen)) ?: return element
+        return element.with(element.attributes + mapOf("confirm" to question, "confirm-label" to "Discard", "role" to "destructive"))
     }
 
     /** Closes screens for the user, who is asked first if that loses anything. */
@@ -813,7 +834,7 @@ internal class HyperApp(
         val withFiles = if (method == "GET" || (replacesEarlier && source.tag == "form")) emptyList()
         else fields(source).map { it.element }.filter { it.tag == "file-field" }
 
-        if (method == "GET" && (control.open != null || control["target"] == null)) {
+        if (method == "GET" && (control.open != null || (control["target"] == null && control.tag != "option"))) {
             // A second tap while the first is still animating.
             if (screen !== visibleScreen) return
             open(url, control.open ?: OpenStyle.Push, screen, element["loading-title"])
@@ -970,7 +991,7 @@ internal class HyperApp(
             val swapped = screen.content?.swap(target, style, content)
             if (swapped != null) change(screen, swapped) else log("No target ${control["target"]} on ${screen.url}")
         }
-        updates.forEach(::applyEverywhere)
+        updates.forEach { applyEverywhere(it, typed?.newer.orEmpty()) }
 
         var start = sentAt
         if (succeeded && method != "GET") {
@@ -1023,8 +1044,15 @@ internal class HyperApp(
         screen.isUntouched = false
     }
 
-    private fun applyEverywhere(update: Element) {
-        for (screen in liveScreens) screen.content?.apply(update)?.let { change(screen, it) }
+    /** [newer] are the inputs that the user has changed since the request. They keep that. */
+    private fun applyEverywhere(update: Element, newer: Set<Int>) {
+        val setsValue = update.children.isEmpty() && update["swap"] == null && update["value"] != null
+        val target = if (setsValue) Target.of(update["target"], on = update) else null
+        for (screen in liveScreens) {
+            val input = target?.let { target -> screen.content?.first { target.matches(it) } }
+            if (input != null && input.tag != "file-field" && input.uid !in newer) screen.drafts.remove(input.uid)
+            screen.content?.apply(update)?.let { change(screen, it) }
+        }
         tabs.find { "#tab-${it.id}" == update["target"] }?.let { it.element = it.element.withAttributesOf(update) }
     }
 
@@ -1169,7 +1197,7 @@ internal class HyperApp(
     private fun inputsOf(screen: Screen) = screen.content?.let { fields(it) }.orEmpty()
 
     /** Input that an answer must not replace. [uids] are the inputs from before the answer. */
-    private class Typed(val uids: Set<Int>, val values: Map<String, Value>) {
+    private class Typed(val uids: Set<Int>, val newer: Set<Int>, val values: Map<String, Value>) {
         class Value(val value: String, val isNewer: Boolean)
     }
 
@@ -1178,7 +1206,8 @@ internal class HyperApp(
         val inputs = inputsOf(screen)
         val values = inputs.associate { it.key to Typed.Value(value(it.element, screen), value(it.element, screen) != sent[it.key]) }
         val kept = inputs.filter { it.element["kind"] == "password" || values.getValue(it.key).isNewer }.map { it.key }
-        return Typed(inputs.mapTo(mutableSetOf()) { it.element.uid }, values.filterKeys { it in kept })
+        val newer = inputs.filter { values.getValue(it.key).isNewer }.mapTo(mutableSetOf()) { it.element.uid }
+        return Typed(inputs.mapTo(mutableSetOf()) { it.element.uid }, newer, values.filterKeys { it in kept })
     }
 
     private fun keep(typed: Typed, screen: Screen) {
@@ -1206,7 +1235,7 @@ internal class HyperApp(
         val (element, name) = field.element to field.name
         val uid = element.uid
         if (element.tag == "file-field") listOfNotNull(screen.files[uid]).map { Part(name, null, it, element["upload"], uid) }
-        else element.valuesOf(value(element, screen)).map { Part(name, it, null, null, uid) }
+        else element.sentAs(name, value(element, screen)).map { (name, value) -> Part(name, value, null, null, uid) }
     }
 
     /**
@@ -1242,7 +1271,7 @@ internal class HyperApp(
 
     private fun submitted(control: Element, screen: Screen): List<Pair<String, String>> =
         fields(if (control.tag == "form") control else control.with(children = emptyList()))
-            .flatMap { field -> field.element.valuesOf(value(field.element, screen)).map { field.name to it } }
+            .flatMap { it.element.sentAs(it.name, value(it.element, screen)) }
 
     /** The form with an id, or the closest one around an element when [id] is empty or "true". */
     private fun formFor(id: String, element: Element, screen: Screen): Element? {

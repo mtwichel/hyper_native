@@ -106,6 +106,8 @@ export interface Control {
   "confirm-label"?: string;
   "loading-title"?: string;
   close?: "screen" | "sheet" | "root";
+  /** What the answer to its request may close. A form there with a `guard` and unsaved changes asks before anything is sent. */
+  guard?: "screen" | "sheet" | "root";
   /** Sends every value of the form around it. */
   include?: "form";
   /** For `open="auth"`: what to ask this server for when the user is back. */
@@ -125,10 +127,11 @@ type Destination = "open" | "target" | "swap";
  * Sends a form. With an address of its own, that and what comes with it stand in for the form's.
  * Without one, the form says where the answer goes.
  */
-type Submit = Omit<Control, Request | Destination | "trigger" | "close" | "include"> & {
+type Submit = Omit<Control, Request | Destination | "trigger" | "close" | "guard" | "include"> & {
   submit: string | true;
   trigger?: never;
   close?: never;
+  guard?: never;
   include?: never;
 } & (
     | { [name in Request | Destination]?: never }
@@ -233,7 +236,7 @@ export namespace JSX {
     "swipe-actions": { edge?: "leading" | "trailing"; children?: Child };
 
     /** With `trigger="change"`, it sends its request whenever an input in it changes. */
-    form: Control & {
+    form: Omit<Control, "guard"> & {
       /** Asked before the user closes the screen and loses changes in this form. */
       guard?: string;
     };
@@ -279,10 +282,13 @@ export namespace JSX {
       value?: string | string[];
       search?: boolean;
       custom?: boolean;
+      /** The name of a field that is sent as `true` with the choices, also when there are none. */
+      marker?: string;
       max?: number;
       placeholder?: string;
     };
-    option: { value: string; label: string };
+    /** Under a `text-field` it can have a request, which is sent when the user chooses it. */
+    option: Pick<Control, Request | Destination | "id" | "include"> & { value: string; label: string };
     stepper: Field & { value?: number; min?: number; max?: number };
   }
 }

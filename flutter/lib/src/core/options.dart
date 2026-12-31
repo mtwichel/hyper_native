@@ -11,8 +11,14 @@ extension Matching on Option {
 extension Options on Element {
   List<Option> get options => [
     for (final child in children)
-      if (child.tag == 'option') (value: child['value'] ?? '', label: child['label'] ?? child['value'] ?? ''),
+      if (child.tag == 'option') child._asOption,
   ];
+  Option get _asOption => (value: this['value'] ?? '', label: this['label'] ?? this['value'] ?? '');
+
+  /// The element of an option, if it has a request.
+  Element? controlOf(Option option) => children
+      .where((child) => child.tag == 'option' && child.request != null && child._asOption == option)
+      .firstOrNull;
 
   /// Whether a text field asks the server for its options while the user types.
   bool get fetchesSuggestions => tag == 'text-field' && request?.$1 == 'GET' && this['target'] == 'this';
@@ -28,6 +34,13 @@ extension Choices on Element {
   /// What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line.
   List<String> valuesOf(String value) =>
       tag == 'multi-picker' ? value.split('\n').where((line) => line.isNotEmpty).toList() : [value];
+
+  /// The names and values that a request has for an input. With a `marker`, a `multi-picker` says that it was
+  /// there, even if it is empty.
+  List<(String, String)> sentAs(String name, String value) => [
+    if (this['marker'] case final marker? when tag == 'multi-picker' && marker.isNotEmpty) (marker, 'true'),
+    for (final each in valuesOf(value)) (name, each),
+  ];
 
   /// What the user typed, if it may be added to a `multi-picker` as a value of their own.
   String? customValue(String text, List<String> chosen) {

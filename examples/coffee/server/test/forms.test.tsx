@@ -14,7 +14,15 @@ test("a submit button has only attributes that work", () => {
     <button label="Save" submit="f" post="/drafts" close="sheet" />,
     // @ts-expect-error
     <button label="Save" submit="f" trigger="appear" />,
+    // @ts-expect-error A submit button never asks about unsaved changes.
+    <button label="Save" submit="f" guard="sheet" />,
+    <button label="Cancel" delete="/drafts/7" guard="sheet" />,
     <button label="Load" get="/more" target="#list" swap="append" trigger="appear" />,
   ];
   assert.equal(String(buttons[0]), '<button label="Save" submit="true" confirm="Sure?" loading-title="Saving"/>');
+});
+
+test("a suggestion can have a request", () => {
+  const option = <option value="12 Main St" label="12 Main St, Boise" get="/places/7" />;
+  assert.equal(String(option), '<option value="12 Main St" label="12 Main St, Boise" get="/places/7"/>');
 });

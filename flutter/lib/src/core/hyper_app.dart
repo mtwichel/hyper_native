@@ -125,6 +125,9 @@ class HyperApp extends ChangeNotifier {
   ({Uri url, bool isRefused})? _link;
   final Map<int, Timer> _delays = {};
   final Map<int, int> _changes = {};
+
+  /// The last suggestion with a request that the user chose, by the `uid` of its field.
+  final Map<int, Element> _choices = {};
   bool _isDisposed = false;
 
   /// How many changes the server has reported, and the latest one of each cache group.
@@ -769,8 +772,9 @@ class HyperApp extends ChangeNotifier {
 
   /// Runs a control, asking its question first.
   Future<void> tap(Element element, Screen screen) async {
-    if (element.question != null) {
-      screen.update(() => screen.confirming = element);
+    final control = _guarded(element, screen);
+    if (control.question != null) {
+      screen.update(() => screen.confirming = control);
     } else {
       await perform(element, screen);
     }
@@ -830,16 +834,26 @@ class HyperApp extends ChangeNotifier {
     return _inputsOf(screen).where((field) => field.key == key).firstOrNull?.element;
   }
 
-  /// Sending a form makes the request for its last change pointless.
-  void _forgetChange(Element form, Screen screen) {
-    _delays.remove(form.uid)?.cancel();
-    final change = _changes[form.uid];
+  /// Drops a request that something newer has made pointless, such as sending the form that changed.
+  void _forgetChange(Element element, Screen screen) {
+    _delays.remove(element.uid)?.cancel();
+    final change = _changes[element.uid];
     if (change == null) return;
-    _changes[form.uid] = change + 1;
-    screen.update(() => screen.busy.remove(form.uid));
+    _changes[element.uid] = change + 1;
+    screen.update(() => screen.busy.remove(element.uid));
   }
 
-  /// Stores a suggestion that the user chose. That is no reason to ask for more of them.
+  /// Stores a suggestion that the user chose, and runs its control if it has one.
+  void choose(Option option, Element element, Screen screen) {
+    if (_choices.remove(element.uid) case final older?) _forgetChange(older, screen);
+    fillIn(option.value, element, screen);
+    final control = element.controlOf(option);
+    if (control == null) return;
+    _choices[element.uid] = control;
+    _schedule(control, screen, Duration.zero);
+  }
+
+  /// Stores a suggestion. That is no reason to ask for more of them.
   void fillIn(String value, Element element, Screen screen) {
     if (!element.fetchesSuggestions) return enter(value, element, screen);
     _delays.remove(element.uid)?.cancel();
@@ -900,6 +914,22 @@ class HyperApp extends ChangeNotifier {
       if (form != null) return form['guard'];
     }
     return null;
+  }
+
+  /// A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own.
+  Element _guarded(Element element, Screen screen) {
+    final scope = element.guard;
+    if (scope == null || element.question != null) return element;
+    final question = guardQuestion([screen, ..._closedBy(scope, screen)]);
+    if (question == null) return element;
+    return element.copyWith(
+      attributes: {
+        ...element.attributes,
+        'confirm': question,
+        'confirm-label': 'Discard',
+        'role': 'destructive',
+      },
+    );
   }
 
   /// Closes screens for the user, who is asked first if that loses anything.
@@ -995,7 +1025,7 @@ class HyperApp extends ChangeNotifier {
               if (field.element.tag == 'file-field') field.element,
           ];
 
-    if (method == 'GET' && (control.open != null || control['target'] == null)) {
+    if (method == 'GET' && (control.open != null || (control['target'] == null && control.tag != 'option'))) {
       // A second tap while the first is still animating.
       if (!identical(screen, visibleScreen)) return;
       return _open(url, control.open ?? OpenStyle.push, screen, title: element['loading-title']);
@@ -1192,7 +1222,9 @@ class HyperApp extends ChangeNotifier {
         _change(screen, swapped);
       }
     }
-    updates.forEach(_applyEverywhere);
+    for (final update in updates) {
+      _applyEverywhere(update, typed?.newer ?? const {});
+    }
 
     var start = sentAt;
     if (succeeded && method != 'GET') {
@@ -1255,8 +1287,15 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
-  void _applyEverywhere(Element update) {
+  /// [newer] are the inputs that the user has changed since the request. They keep that.
+  void _applyEverywhere(Element update, Set<int> newer) {
+    final setsValue = update.children.isEmpty && update['swap'] == null && update['value'] != null;
+    final target = setsValue ? parseTarget(update['target'], on: update) : null;
     for (final screen in _liveScreens) {
+      final input = target == null ? null : screen.content?.first(target);
+      if (input != null && input.tag != 'file-field' && !newer.contains(input.uid)) {
+        screen.drafts.remove(input.uid);
+      }
       if (screen.content?.apply(update) case final content?) _change(screen, content);
     }
     for (final tab in tabs) {
@@ -1421,15 +1460,16 @@ class HyperApp extends ChangeNotifier {
   /// Input that an answer must not replace: what is newer than the request, and passwords, which
   /// no answer repeats.
   _Typed _typedSince(Map<String, String> sent, Screen screen) {
-    final uids = <int>{};
+    final (uids, newer) = (<int>{}, <int>{});
     final values = <String, ({String value, bool isNewer})>{};
     for (final (:element, name: _, :key) in _inputsOf(screen)) {
       uids.add(element.uid);
       final value = this.value(element, screen);
       final isNewer = value != sent[key];
+      if (isNewer) newer.add(element.uid);
       if (isNewer || element['kind'] == 'password') values[key] = (value: value, isNewer: isNewer);
     }
-    return (uids: uids, values: values);
+    return (uids: uids, newer: newer, values: values);
   }
 
   void _keep(_Typed typed, Screen screen) => screen.update(() {
@@ -1459,7 +1499,8 @@ class HyperApp extends ChangeNotifier {
   List<Part> _parts(Element source, Screen screen) => [
     for (final (:element, :name, key: _) in _fields(source))
       if (element.tag != 'file-field')
-        for (final value in element.valuesOf(value(element, screen))) Part(name, element.uid, text: value)
+        for (final (name, value) in element.sentAs(name, value(element, screen)))
+          Part(name, element.uid, text: value)
       else if (screen.files[element.uid] case final file?)
         Part(name, element.uid, file: file, upload: element['upload']),
   ];
@@ -1496,7 +1537,7 @@ class HyperApp extends ChangeNotifier {
 
   List<(String, String)> _submitted(Element control, Screen screen) => [
     for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
-      for (final value in field.element.valuesOf(value(field.element, screen))) (field.name, value),
+      ...field.element.sentAs(field.name, value(field.element, screen)),
   ];
 
   /// The form with an id, or the closest one around an element when [id] is empty or "true".
@@ -1620,7 +1661,7 @@ class HyperApp extends ChangeNotifier {
 }
 
 /// Input to keep, and the inputs from before an answer.
-typedef _Typed = ({Set<int> uids, Map<String, ({String value, bool isNewer})> values});
+typedef _Typed = ({Set<int> uids, Set<int> newer, Map<String, ({String value, bool isNewer})> values});
 
 extension on Uri {
   /// What tells two screens on the same server apart.

@@ -4,7 +4,7 @@ import {
 import { deviceHeaders } from "./device.ts";
 import { Schemes } from "./links.ts";
 import { parseMessage, type Message } from "./message.ts";
-import { fetchesSuggestions, valuesOf } from "./options.ts";
+import { controlOf, fetchesSuggestions, sentBy, type Option } from "./options.ts";
 import { sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
@@ -95,6 +95,8 @@ export class HyperApp {
   private link?: { url: URL; isRefused: boolean };
   private delays = new Map<number, ReturnType<typeof setTimeout>>();
   private changes = new Map<number, number>();
+  /** The last suggestion with a request that the user chose, by the `uid` of its field. */
+  private choices = new Map<number, HyperElement>();
   /** How many changes the server has reported, and the latest one of each cache group. */
   private changeCount = 0;
   private changedGroups = new Map<string, number>();
@@ -548,8 +550,9 @@ export class HyperApp {
 
   /** Runs a control, asking its question first. */
   async tap(element: HyperElement, screen: Screen) {
-    if (!element.question) return this.perform(element, screen);
-    screen.confirming = element;
+    const control = this.guarded(element, screen);
+    if (!control.question) return this.perform(element, screen);
+    screen.confirming = control;
     this.changed();
   }
 
@@ -607,17 +610,29 @@ export class HyperApp {
     return this.fields(screen.content).find((field) => field.key === key)?.element;
   }
 
-  /** Sending a form makes the request for its last change pointless. */
-  private forgetChange(form: HyperElement, screen: Screen) {
-    clearTimeout(this.delays.get(form.uid));
-    this.delays.delete(form.uid);
-    const change = this.changes.get(form.uid);
+  /** Drops a request that something newer has made pointless, such as sending the form that changed. */
+  private forgetChange(element: HyperElement, screen: Screen) {
+    clearTimeout(this.delays.get(element.uid));
+    this.delays.delete(element.uid);
+    const change = this.changes.get(element.uid);
     if (change === undefined) return;
-    this.changes.set(form.uid, change + 1);
-    screen.busy.delete(form.uid);
+    this.changes.set(element.uid, change + 1);
+    screen.busy.delete(element.uid);
   }
 
-  /** Stores a suggestion that the user chose. That is no reason to ask for more of them. */
+  /** Stores a suggestion that the user chose, and runs its control if it has one. */
+  choose(option: Option, element: HyperElement, screen: Screen) {
+    const older = this.choices.get(element.uid);
+    if (older) this.forgetChange(older, screen);
+    this.choices.delete(element.uid);
+    this.fillIn(option.value, element, screen);
+    const control = controlOf(element, option);
+    if (!control) return;
+    this.choices.set(element.uid, control);
+    this.schedule(control, screen, 0);
+  }
+
+  /** Stores a suggestion. That is no reason to ask for more of them. */
   fillIn(value: string, element: HyperElement, screen: Screen) {
     if (!fetchesSuggestions(element)) return this.enter(value, element, screen);
     clearTimeout(this.delays.get(element.uid));
@@ -669,6 +684,14 @@ export class HyperApp {
           && this.value(element, screen) !== (screen.savedInput[key] ?? screen.loadedInput[key] ?? this.initialValue(element))));
       if (form) return form.get("guard");
     }
+  }
+
+  /** A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own. */
+  private guarded(element: HyperElement, screen: Screen) {
+    if (!element.guard || element.question) return element;
+    const confirm = this.guard([screen, ...this.closedBy(element.guard, screen)]);
+    if (confirm === undefined) return element;
+    return element.with({ attributes: { ...element.attributes, confirm, "confirm-label": "Discard", role: "destructive" } });
   }
 
   /** Whether leaving the page would lose something. */
@@ -747,7 +770,7 @@ export class HyperApp {
       url.search += (url.search ? "&" : "?") + values;
     }
 
-    if (method === "GET" && (control.open || control.get("target") === undefined)) {
+    if (method === "GET" && (control.open || (control.get("target") === undefined && control.tag !== "option"))) {
       // A second tap while the first is still animating.
       if (screen !== this.visibleScreen) return;
       return this.open(url, control.open ?? "push", screen, element.get("loading-title"));
@@ -885,7 +908,7 @@ export class HyperApp {
       if (swapped) screen.content = swapped;
       else this.log(`No target ${control.get("target")} on ${screen.url}`);
     }
-    for (const update of updates) this.applyEverywhere(update);
+    for (const update of updates) this.applyEverywhere(update, typed?.newer);
 
     let start = sentAt;
     if (succeeded && method !== "GET") {
@@ -926,8 +949,15 @@ export class HyperApp {
     await this.settle();
   }
 
-  private applyEverywhere(update: HyperElement) {
-    for (const screen of this.liveScreens) screen.content = screen.content?.apply(update) ?? screen.content;
+  /** `newer` are the inputs that the user has changed since the request. They keep that. */
+  private applyEverywhere(update: HyperElement, newer?: Set<number>) {
+    const setsValue = !update.children.length && update.get("swap") === undefined && update.get("value") !== undefined;
+    const target = setsValue ? parseTarget(update.get("target"), update) : undefined;
+    for (const screen of this.liveScreens) {
+      const input = target && screen.content?.first(target);
+      if (input && input.tag !== "file-field" && !newer?.has(input.uid)) screen.drafts.delete(input.uid);
+      screen.content = screen.content?.apply(update) ?? screen.content;
+    }
     for (const tab of this.tabs) {
       if (update.get("target") === `#tab-${tab.id}`) tab.element = tab.element.withAttributesOf(update);
     }
@@ -1080,13 +1110,15 @@ export class HyperApp {
   private typedSince(sent: Map<string, string>, screen: Screen) {
     const inputs = screen.content ? this.fields(screen.content) : [];
     const uids = new Set(inputs.map(({ element }) => element.uid));
+    const newer = new Set<number>();
     const values = new Map<string, { value: string; isNewer: boolean }>();
     for (const { element, key } of inputs) {
       const value = this.value(element, screen);
       const isNewer = value !== sent.get(key);
+      if (isNewer) newer.add(element.uid);
       if (isNewer || element.get("kind") === "password") values.set(key, { value, isNewer });
     }
-    return { uids, values };
+    return { uids, newer, values };
   }
 
   private keep({ uids, values }: ReturnType<HyperApp["typedSince"]>, screen: Screen) {
@@ -1120,7 +1152,7 @@ export class HyperApp {
   private parts(control: HyperElement, screen: Screen): Part[] {
     return this.fields(control).flatMap(({ element, name }): Part[] => {
       const { uid } = element;
-      if (element.tag !== "file-field") return valuesOf(element, this.value(element, screen)).map((value) => ({ name, value, uid }));
+      if (element.tag !== "file-field") return sentBy(element, name, this.value(element, screen)).map(([name, value]) => ({ name, value, uid }));
       const file = screen.files.get(uid);
       return file ? [{ name, value: file, upload: element.get("upload"), uid }] : [];
     });
@@ -1162,7 +1194,7 @@ export class HyperApp {
 
   private submitted(control: HyperElement, screen: Screen) {
     const fields = this.fields(control.tag === "form" ? control : control.with({ children: [] }));
-    return new URLSearchParams(fields.flatMap(({ element, name }) => valuesOf(element, this.value(element, screen)).map((value) => [name, value])));
+    return new URLSearchParams(fields.flatMap(({ element, name }) => sentBy(element, name, this.value(element, screen))));
   }
 
   /** The form with an id, or the closest one around an element when `id` is empty or "true". */

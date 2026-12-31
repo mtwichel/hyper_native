@@ -67,7 +67,7 @@ class InputTest {
             delay(50)
             assertEquals(listOf("Paris", "Lutetia"), input.suggestions("par").map { it.value })
             val count = server.requests.size
-            app.fillIn("Paris", input, screen)
+            app.choose(Option("Paris", "Paris"), input, screen)
             delay(50)
             assertEquals("Paris", app.value(input, screen))
             assertEquals(count, server.requests.size)
