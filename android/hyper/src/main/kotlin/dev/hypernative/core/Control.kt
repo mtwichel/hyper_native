@@ -22,15 +22,21 @@ internal sealed interface Trigger {
     data object Appear : Trigger
     data class Every(val seconds: Double) : Trigger
 
+    /** Once, that long after the element arrived. */
+    data class After(val seconds: Double) : Trigger
+
     companion object {
-        private val every = Regex("""every (\d+(?:\.\d+)?)s""")
+        private val timed = Regex("""(every|after) (\d+(?:\.\d+)?)s""")
 
         fun of(text: String?): Trigger? = when (text) {
             null -> null
             "tap" -> Tap
             "change" -> Change
             "appear" -> Appear
-            else -> every.matchEntire(text)?.groupValues?.get(1)?.toDouble()?.takeIf { it >= 0.5 }?.let(::Every)
+            else -> timed.matchEntire(text)?.destructured?.let { (word, number) ->
+                val seconds = number.toDouble()
+                if (seconds < 0.5) null else if (word == "every") Every(seconds) else After(seconds)
+            }
         }
     }
 }
@@ -59,5 +65,5 @@ internal val Element.trigger get() = Trigger.of(this["trigger"])
 
 /** Whether a tap on this element does something. */
 internal val Element.isTappable: Boolean
-    get() = (trigger == null || trigger == Trigger.Tap) && tag != "form" &&
+    get() = (trigger == null || trigger == Trigger.Tap) && tag != "form" && tag != "countdown" &&
         (request != null || close != null || isShared || copy != null || asksForPush || this["submit"] != null)

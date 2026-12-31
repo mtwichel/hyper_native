@@ -32,7 +32,7 @@ final class ServerThemeTests {
     await app.start()
     await settled()
   }
-  func settled() async { try? await Task.sleep(for: .milliseconds(30)) }
+  func settled() async { try? await pause(30) }
   var accent: UInt32? { app.theme.colors["accent"]?.light }
   var asked: [String] { server.requests.filter { $0.hasPrefix("GET /theme") } }
 

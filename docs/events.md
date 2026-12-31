@@ -71,7 +71,7 @@ mount(document.body, {
 - A `screen` without a `status` shows a [copy](protocol.md#the-on-device-cache). In a browser, which keeps the copies itself, there always is one.
 - A screen is told about when it has something to show. One that fails to load gives a `failure` alone. The same screen loading
   again, or the app coming back from the background, is not a new one.
-- Triggers that need no user, `appear` and `every 5s`, are not a `control`. An input with a request of its own is one, each time that it sends it.
+- What needs no user, such as `trigger="appear"`, `every 5s` or `after 20s`, or a countdown that runs out, is not a `control`. An input with a request of its own is one, each time that it sends it.
 - A `failure` without a `status` never got an answer. One with a status below 400 got something else than the markup it should be, and
   has no `method`. Pictures are not among the requests.
 - An answer of 422 to a form, or 401 to someone who has to sign in, is a `failure` too. Leave out by `status` what you expect.

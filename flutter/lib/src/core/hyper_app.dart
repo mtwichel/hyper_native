@@ -9,14 +9,17 @@ import 'element.dart';
 import 'files.dart';
 import 'hyper_event.dart';
 import 'links.dart';
+import 'location.dart';
 import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
 import 'phone.dart';
+import 'reminder.dart';
 import 'screen_cache.dart';
 import 'server_theme.dart';
 import 'shared.dart';
 import 'sign_in.dart';
+import 'signal.dart';
 import 'swap.dart';
 import 'transport.dart';
 import 'uploads.dart';
@@ -55,6 +58,9 @@ class HyperApp extends ChangeNotifier {
     this.share,
     this.copy,
     this.signIn,
+    this.signal,
+    this.locate,
+    this.reminders,
     Set<String> schemes = const {},
     this.token,
     this.push,
@@ -65,6 +71,7 @@ class HyperApp extends ChangeNotifier {
     this.shrink,
     this._device = _noDevice,
     this.isPreview = false,
+    this._isKnown = _knowsNone,
   }) : _catalogs = catalogs.join(', '),
        _schemes = Schemes(schemes);
 
@@ -98,6 +105,15 @@ class HyperApp extends ChangeNotifier {
 
   /// Opens a page for signing in. Without an address, waits for the one that [save] told about.
   final Future<SignInResult> Function(Uri? page)? signIn;
+
+  /// Lets the user feel or hear something.
+  final void Function(Signal signal)? signal;
+
+  /// Finds out where the user is.
+  final Future<Location> Function({required bool isPrecise})? locate;
+
+  /// Null in an app that can't remind the user.
+  final ReminderCenter? reminders;
   SignIn? _signingIn;
   final Schemes _schemes;
   final BearerToken? token;
@@ -109,6 +125,10 @@ class HyperApp extends ChangeNotifier {
   final String _catalogs;
   final Device Function() _device;
   static Device _noDevice() => const Device();
+
+  /// Whether a tag has a component, so that its `<fallback>` is not shown.
+  final bool Function(String tag) _isKnown;
+  static bool _knowsNone(String tag) => false;
   final ScreenCache _cache;
 
   /// How long to wait for the server before a copy is shown instead.
@@ -296,7 +316,7 @@ class HyperApp extends ChangeNotifier {
         throw _unusable(response, ProtocolException('$home did not answer with an <app>.'));
       }
       if (response.status == 401) {
-        _cache.clear();
+        _forgetUser();
         if (isCopy()) return await _replace(root, response);
       } else if (response.status >= 400) {
         _cache.delete('app', home);
@@ -351,9 +371,15 @@ class HyperApp extends ChangeNotifier {
   /// Whether the first screen of a new shell is loading. That may not answer with yet another shell.
   bool _isReplaced = false;
 
+  /// Nothing of theirs stays on the device.
+  void _forgetUser() {
+    _cache.clear();
+    unawaited(reminders?.removeAll());
+  }
+
   Future<void> _replace(Element shell, Response response) async {
     // Someone else may be signed in now.
-    _cache.clear();
+    _forgetUser();
     _build(shell, response.url, isSignedOut: response.status >= 400);
     _isReplaced = true;
     try {
@@ -590,14 +616,17 @@ class HyperApp extends ChangeNotifier {
   // Copies
 
   /// Everything the server may have made an answer for. A copy for another is not shown.
-  String get _reader => [_catalogs, ..._device().headers(platform, canPush: push != null).values].join('\n');
+  String get _reader => [
+    _catalogs,
+    ..._device().headers(platform, canPush: push != null, canRemind: reminders != null).values,
+  ].join('\n');
 
   /// What the cache has, unless the user it was for has gone.
   Future<Found?> _copy(String kind, Uri url) async {
     _cache.keepFor(_reader);
     if (!_cache.contains(kind, url)) return null;
     if (_cache.hasToken && await _isTokenGone()) {
-      _cache.clear();
+      _forgetUser();
       return null;
     }
     return _cache.find(kind, url);
@@ -811,6 +840,7 @@ class HyperApp extends ChangeNotifier {
     screen.update(() {
       screen.drafts = {for (final field in _fields(root)) field.element.uid: ?byKey[field.key]};
       screen.content = root;
+      _track(screen);
       _keepFiles(files, screen);
       screen.isUntouched = true;
       if (isLoad) {
@@ -1047,6 +1077,27 @@ class HyperApp extends ChangeNotifier {
     if (identical(_under(screen), visibleScreen)) await perform(element, screen);
   }
 
+  // Controls that wait for their time
+
+  /// The time that [ScreenTimer.at] is in.
+  DateTime now() => _cache.now();
+
+  void _track(Screen screen) => screen.timers.track(screen.content, _cache.now(), _isKnown);
+
+  /// How long until something on a screen is due. Null if nothing is, or if the user doesn't see the screen.
+  Duration? untilDue(Screen screen) =>
+      identical(screen, visibleScreen) ? screen.timers.untilDue(_cache.now()) : null;
+
+  /// Runs what is due on a screen.
+  Future<void> runDue(Screen screen) async {
+    if (!identical(screen, visibleScreen)) return;
+    await Future.wait([
+      for (final uid in screen.timers.takeDue(_cache.now()))
+        if (screen.content?.first((element) => element.uid == uid) case final element?)
+          perform(element, screen, isAutomatic: true),
+    ]);
+  }
+
   // These change at once, since the navigator reads the value back straight away. The future
   // ends when the screen they reveal is up to date.
 
@@ -1217,7 +1268,15 @@ class HyperApp extends ChangeNotifier {
       url = Uri.parse('${url.removeFragment()}${url.hasQuery ? '&' : '?'}$values');
     }
 
-    if (method == 'GET' && (control.open != null || (control['target'] == null && control.tag != 'option'))) {
+    final opensScreen =
+        method == 'GET' && (control.open != null || (control['target'] == null && control.tag != 'option'));
+    final reminds = element['remind'] != null;
+    if ((element.asksForLocation || reminds) && (opensScreen || !element.isRunByHand)) {
+      return _log(
+        'Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.',
+      );
+    }
+    if (opensScreen) {
       // A second tap while the first is still animating.
       if (!identical(_under(screen), visibleScreen)) return;
       tellUsed(control);
@@ -1230,6 +1289,7 @@ class HyperApp extends ChangeNotifier {
     final change = _changes[element.uid] = (_changes[element.uid] ?? 0) + 1;
     screen.update(() => screen.busy.add(element.uid));
     final start = _changeCount;
+    final shell = _shellVersion;
     final sent = {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)};
     try {
       bool isLatest() => change == _changes[element.uid];
@@ -1242,6 +1302,19 @@ class HyperApp extends ChangeNotifier {
         });
       }
 
+      final headers = <String, String>{};
+      if (element.asksForLocation) {
+        final isPrecise = element.asksForPreciseLocation;
+        final location = await locate?.call(isPrecise: isPrecise) ?? const NoLocation.unavailable();
+        headers['Hyper-Location'] = location.header(isPrecise: isPrecise);
+      }
+      final reminder = reminds ? Reminder.parse(element, screen.url, _cache.now()) : null;
+      if (reminds) {
+        final permission = reminder == null ? null : await reminders?.allow();
+        headers['Hyper-Reminder'] = (permission ?? ReminderPermission.unavailable).name;
+      }
+      // Closed while the system was asking.
+      if (headers.isNotEmpty && (!isLatest() || _layerOf(screen) == null)) return;
       final parts = withFiles.isEmpty ? const <Part>[] : _parts(source, screen);
       if (parts.any((part) => part.upload != null)) {
         final answer = await _upload(parts, screen, (part, sent) => report([part], sent));
@@ -1262,9 +1335,14 @@ class HyperApp extends ChangeNotifier {
               parts,
               (sent) => report(parts.where((part) => part.text == null), sent),
             );
-      final response = await _send(method, url, kind: 'fragment', body: body);
+      final response = await _send(method, url, kind: 'fragment', body: body, headers: headers);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      }
+      // Not for someone who has signed out meanwhile.
+      if (response.status < 400 && shell == _shellVersion) {
+        if (reminder != null && headers['Hyper-Reminder'] == 'granted') await reminders?.set(reminder);
+        if (element['forget'] case final id?) await reminders?.remove(id);
       }
       if (response.status < 400) {
         for (final Part(:file) in parts) {
@@ -1377,6 +1455,7 @@ class HyperApp extends ChangeNotifier {
     final message = Message.parse(response.headers['nav-message']);
     var isNothing = false;
     final files = succeeded && sent == null ? <String, PickedFile>{} : _filesOn(screen);
+    if (parseSignal(response) case final asked?) signal?.call(asked);
 
     if (response.status == 413 && !_isMarkup(response)) throw _TooLarge();
     if (response.body.isEmpty) {
@@ -1420,6 +1499,9 @@ class HyperApp extends ChangeNotifier {
     }
     for (final update in updates) {
       _applyEverywhere(update, typed?.newer ?? const {});
+    }
+    for (final each in {screen, ..._liveScreens}) {
+      _track(each);
     }
 
     var start = sentAt;
@@ -1802,9 +1884,10 @@ class HyperApp extends ChangeNotifier {
     required String kind,
     RequestBody? body,
     String? etag,
+    Map<String, String> headers = const {},
   }) async {
     try {
-      final response = await _exchange(method, url, kind: kind, body: body, etag: etag);
+      final response = await _exchange(method, url, kind: kind, body: body, etag: etag, headers: headers);
       final status = response.status;
       if (status >= 400) _tell(HyperEventKind.failure, url, method: method, status: status);
       return response;
@@ -1818,6 +1901,7 @@ class HyperApp extends ChangeNotifier {
     String method,
     Uri url, {
     required String kind,
+    required Map<String, String> headers,
     RequestBody? body,
     String? etag,
   }) async {
@@ -1832,9 +1916,10 @@ class HyperApp extends ChangeNotifier {
           'Hyper-Request': kind,
           'Hyper-Platform': platform,
           'Hyper-Catalogs': _catalogs,
-          ..._device().headers(platform, canPush: push != null),
+          ..._device().headers(platform, canPush: push != null, canRemind: reminders != null),
           if (_pushToken case final token? when method != 'GET' && RegExp(r'^[!-~]+$').hasMatch(token))
             'Hyper-Push-Token': token,
+          ...headers,
           'If-None-Match': ?etag,
           'Content-Type': ?body?.type,
         },
@@ -1856,7 +1941,7 @@ class HyperApp extends ChangeNotifier {
       // Such as a service that can't be reached to renew it.
       throw _Outage(error);
     }
-    if (token == null && _cache.hasToken) _cache.clear();
+    if (token == null && _cache.hasToken) _forgetUser();
     var response = await send(token);
     if (response.status == 401) {
       final fresh = await _newToken();

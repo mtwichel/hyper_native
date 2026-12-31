@@ -1,7 +1,7 @@
 # Patterns
 
 Each has the view, then the route. `reply(markup, options)` adds a `status`, `groups`,
-`invalidates`, `close`, `tab`, `open` or `message` to an answer. `reply(undefined, …)` sends no markup.
+`invalidates`, `close`, `tab`, `open`, `message`, `haptic` or `sound` to an answer. `reply(undefined, …)` sends no markup.
 
 ## A list, and a screen for each row
 
@@ -116,6 +116,8 @@ don't fit on every client.
 
 `confirm-title` and `confirm-label` make a fuller question. To say what happened afterwards, or why it was refused, add
 `message: { text: "Trip deleted", tone: "success" }` to the reply. It outlives the screen.
+Add `haptic: "success"` (or `"warning"`, `"error"`) or `sound: "paid"`, a sound the app has registered, only on top of
+something that can be seen.
 
 Inside an `<item>`, the same button goes in `<swipe-actions>`, usually without `confirm`. From
 the trip's own screen the reply also needs `close: "screen"`, since that screen is about
@@ -189,6 +191,22 @@ iOS or Android app, follow [this guide](https://github.com/mtwichel/hyper_native
 Never build card fields out of `text-field`. Register a component that opens the payment service's own sheet, let the server decide
 the amount, and accept an order only after asking the service. Digital goods may need the app store's own payments. Follow
 [this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/payments.md).
+
+## Where the user is
+
+`<button label="Shops near me" get="/shops/near" ask="location" target="#shops" />` asks the user, and gives the route
+`location`: `{ permission: "granted", latitude, longitude, accuracy }`, or a `permission` of `denied` or `unavailable`, and undefined from an older
+app. Answer those with another way, such as a field for the city. It is about a kilometer exact. Use `precise-location` only if that isn't enough. Never put
+it in an address, a redirect or a log, and not with a `get` that opens a screen. The apps need
+[settings for it](https://github.com/mtwichel/hyper_native/blob/main/docs/location.md).
+
+## Reminders
+
+For a time that is known now, the device can remind the user without push:
+`<button label="Remind me" post="/matches/7/reminder" remind="match-7" remind-at={start.toISOString()} remind-title="Kick-off" remind-open="/matches/7" />`.
+Show it only if `device.canRemind`, which is false in a browser. The route gets `reminder`: `granted`, or `denied` or `unavailable`, which
+the screen should then say. The same id replaces it, `forget="match-7"` on another control removes it, and signing out removes all. The apps need
+[some settings](https://github.com/mtwichel/hyper_native/blob/main/docs/reminders.md).
 
 ## When something breaks
 

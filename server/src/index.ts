@@ -4,6 +4,7 @@ import type { IncomingHttpHeaders, Server } from "node:http";
 import { parseCookies, serializeCookie, type Cookie } from "./cookies.ts";
 import { parseDevice, type Device } from "./device.ts";
 import { Markup } from "./jsx-runtime.ts";
+import { parseLocation, type SentLocation } from "./location.ts";
 import { messageHeader, type Message } from "./message.ts";
 import { isMultipart, readForm, type UploadedFile } from "./multipart.ts";
 import { Values } from "./values.ts";
@@ -11,6 +12,7 @@ import { Values } from "./values.ts";
 export type { UploadedFile } from "./multipart.ts";
 export type { Cookie } from "./cookies.ts";
 export { parseDevice, type Device } from "./device.ts";
+export type { SentLocation } from "./location.ts";
 export { Markup, type Child, type Control } from "./jsx-runtime.ts";
 export type { Message } from "./message.ts";
 export { returnTo } from "./return-to.ts";
@@ -40,6 +42,13 @@ export interface Request<User = undefined> extends Credentials {
   form: URLSearchParams;
   /** What the user chose in each `file-field`. One without a file is not there. */
   files: UploadedFile[];
+  /** Where the user is, or why not, if the control had `ask="location"`. Never put it in an address or a log. */
+  location?: SentLocation;
+  /**
+   * Whether the device may show the reminder of a control with `remind`. `unavailable` also if its time has passed.
+   * Undefined if the control has none, or the app is from before it could.
+   */
+  reminder?: "granted" | "denied" | "unavailable";
 }
 
 /**
@@ -72,6 +81,10 @@ export interface ReplyOptions {
   open?: `${"push" | "sheet" | "cover" | "replace"} /${string}` | `browser ${string}` | `auth /${string} ${string}`;
   /** Shown briefly, whatever the status and wherever the user ends up. */
   message?: Message;
+  /** What a device that can does to the user's hand. It must never be the only sign of something. */
+  haptic?: "success" | "warning" | "error";
+  /** The name of a sound that is built into the app. The same goes for it. An app without it plays nothing. */
+  sound?: string;
   /** Asks for permission to show notifications, after everything else. */
   ask?: "push";
   /** Cookies to set, by name. Null deletes one. */
@@ -378,6 +391,8 @@ async function requestFrom({ method, url, headers, cookies, values, bytes }: Raw
   const token = /^Bearer +(\S+) *$/i.exec(headers.authorization ?? "")?.[1];
   return {
     cookies, token, device: parseDevice(headers), headers, values, user: undefined,
+    location: parseLocation(headers),
+    reminder: (["granted", "denied", "unavailable"] as const).find((each) => each === headers["hyper-reminder"]),
     // The body of the answer is left out later.
     method: method === "HEAD" ? "GET" : method,
     path: url.pathname, params: {}, query: url.searchParams, ...(await readForm(headers["content-type"], bytes)),
@@ -402,6 +417,8 @@ function toHttp({ result, xml }: Answer, { method, headers }: Request<unknown>, 
   if (result.tab) sent["Nav-Tab"] = result.tab;
   if (result.open) sent["Nav-Open"] = headerSafe(result.open);
   if (result.message) sent["Nav-Message"] = messageHeader(result.message);
+  if (result.haptic) sent["Hyper-Haptic"] = result.haptic;
+  if (result.sound) sent["Hyper-Sound"] = headerSafe(result.sound);
   if (result.ask) sent["Hyper-Ask"] = result.ask;
   const cookies = serialize(result.cookies ?? {}, raw);
   if (cookies.length) sent["Set-Cookie"] = cookies;

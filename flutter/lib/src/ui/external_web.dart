@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:math';
-import 'dart:typed_data';
+import 'dart:ui_web' show assetManager;
+
+import 'package:flutter/foundation.dart';
 
 import '../core/files.dart';
+import '../core/location.dart';
 import '../core/message.dart';
 import '../core/shared.dart';
 
@@ -16,6 +19,7 @@ extension type _Window(JSObject _) implements JSObject {
   external _Location get location;
   external _Document get document;
   external _Navigator get navigator;
+  external bool? get isSecureContext;
   external void addEventListener(String type, JSFunction listener, bool isEarly);
   external void removeEventListener(String type, JSFunction listener, bool isEarly);
 }
@@ -28,6 +32,29 @@ extension type _Navigator(JSObject _) implements JSObject {
   @JS('share')
   external JSAny? get sharing;
   external JSPromise<JSAny?> share(_Data data);
+  external _Geolocation? get geolocation;
+}
+
+extension type _Geolocation(JSObject _) implements JSObject {
+  external void getCurrentPosition(JSFunction found, JSFunction failed, _PositionOptions options);
+}
+
+extension type _PositionOptions._(JSObject _) implements JSObject {
+  external factory _PositionOptions({bool enableHighAccuracy, int timeout, int maximumAge});
+}
+
+extension type _Position(JSObject _) implements JSObject {
+  external _Place get coords;
+}
+
+extension type _Place(JSObject _) implements JSObject {
+  external double get latitude;
+  external double get longitude;
+  external double get accuracy;
+}
+
+extension type _PositionError(JSObject _) implements JSObject {
+  external int get code;
 }
 
 extension type _Data._(JSObject _) implements JSObject {
@@ -167,4 +194,71 @@ Future<bool> shareOutside(Shared shared) async {
     // The user changed their mind.
     return '$error'.contains('AbortError');
   }
+}
+
+@JS('AudioContext')
+extension type _Audio._(JSObject _) implements JSObject {
+  external _Audio();
+  external String get state;
+  external JSPromise<JSAny?> resume();
+  external JSPromise<JSObject> decodeAudioData(JSArrayBuffer bytes);
+  external _Source createBufferSource();
+  external JSObject get destination;
+}
+
+extension type _Source(JSObject _) implements JSObject {
+  external set buffer(JSObject buffer);
+  external void connect(JSObject to);
+  external void start();
+}
+
+@JS('fetch')
+external JSPromise<_Fetched> _fetch(String url);
+
+extension type _Fetched(JSObject _) implements JSObject {
+  external JSPromise<JSArrayBuffer> arrayBuffer();
+}
+
+final _audio = _Audio();
+final _sounds = <String, Future<JSObject>>{};
+
+/// Plays a sound of the app's, on top of any music. A browser allows that once the user has done something.
+Future<void> playSound(String asset) async {
+  try {
+    final buffer = await (_sounds[asset] ??= _load(asset));
+    if (_audio.state != 'running') await _audio.resume().toDart.timeout(const Duration(seconds: 1));
+    _audio.createBufferSource()
+      ..buffer = buffer
+      ..connect(_audio.destination)
+      ..start();
+  } on Object catch (error) {
+    _sounds.remove(asset);
+    debugPrint('HyperNative: $error');
+  }
+}
+
+Future<JSObject> _load(String asset) async {
+  final answer = await _fetch(assetManager.getAssetUrl(asset)).toDart;
+  return _audio.decodeAudioData(await answer.arrayBuffer().toDart).toDart;
+}
+
+/// Asks the browser where the user is, which asks the user whether it may.
+Future<Location> locateUser({required bool isPrecise}) {
+  final geolocation = _window.navigator.geolocation;
+  // Without https a browser never asks, and says that the user refused.
+  if (geolocation == null || _window.isSecureContext == false) {
+    return Future.value(const NoLocation.unavailable());
+  }
+  final answer = Completer<Location>();
+  geolocation.getCurrentPosition(
+    ((_Position position) {
+      final _Place(:latitude, :longitude, :accuracy) = position.coords;
+      answer.complete(GrantedLocation(latitude, longitude, accuracy));
+    }).toJS,
+    ((_PositionError error) => answer.complete(
+      error.code == 1 ? const NoLocation.denied() : const NoLocation.unavailable(),
+    )).toJS,
+    _PositionOptions(enableHighAccuracy: isPrecise, timeout: 20000, maximumAge: isPrecise ? 0 : 300000),
+  );
+  return answer.future;
 }

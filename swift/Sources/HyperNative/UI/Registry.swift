@@ -16,6 +16,7 @@
     private(set) var images: [String: Image] = [:]
     /// Whether the app has a `grid` of its own, which is then no list.
     private(set) var hasOwnGrid = false
+    private(set) var sounds: [String: URL] = [:]
     /// From `HyperView`, so that whatever draws has it.
     var theme = Theme()
 
@@ -55,6 +56,11 @@
     /// Names a picture that is built into the app, such as `Image(.logo)` from its asset catalog.
     public mutating func image(_ name: String, _ image: Image) {
       images[name] = image
+    }
+
+    /// A sound the server can name, in a file of your app: WAV, AIFF or CAF, of at most 30 seconds.
+    public mutating func sound(_ name: String, _ file: URL) {
+      sounds[name] = file
     }
   }
 

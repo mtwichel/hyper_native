@@ -25,6 +25,7 @@ final class EventTests {
         <button id="lost" get="/lost" open="push"/>
         <button id="again" get="/item" open="replace"/>
         <button id="live" get="/live" target="this" trigger="every 5s"/>
+        <countdown id="over" seconds="0" get="/over" target="this"/>
       </screen>
       """)
     server.on("GET /item?from=home", "<screen title=\"Item\"><button id=\"done\" close=\"screen\"/></screen>")
@@ -78,6 +79,8 @@ final class EventTests {
     #expect(told() == ["control /home copy", "control POST /save send"])
     await app.poll(find("live"), on: app.visibleScreen!)
     #expect(told() == ["failure GET /live 404"])
+    await app.runDue(on: app.visibleScreen!)
+    #expect(told() == ["failure GET /over 404"])
     await tap("open")
     _ = told()
     await tap("done")

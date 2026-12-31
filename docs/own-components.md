@@ -145,6 +145,29 @@ browser keeps as it does any other. With esbuild's `dataurl` loader it is the pi
 
 A component of your own gets one with `node.image("asset")`.
 
+## Sounds
+
+The server can name a sound in an answer, `reply(…, { sound: "paid" })`, if it is built into the app:
+
+```swift
+registry.sound("paid", Bundle.main.url(forResource: "paid", withExtension: "wav")!)
+```
+
+```kotlin
+sound("paid", R.raw.paid)
+```
+
+```dart
+registry.sound('paid', 'assets/paid.wav');
+```
+
+```ts
+registry.sound("paid", "/sounds/paid.wav");
+```
+
+Use a short WAV file, which plays everywhere. An app without the sound does nothing, so [show it as
+well](protocol.md#something-to-feel-or-hear).
+
 ## See it while you write it
 
 `HyperPreview` draws a piece of markup with your registry and theme. It needs no server, and no other part of the app.

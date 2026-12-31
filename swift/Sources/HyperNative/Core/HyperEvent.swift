@@ -36,7 +36,7 @@ extension URL {
 extension Trigger {
   var isAutomatic: Bool {
     switch self {
-    case .appear, .every: true
+    case .appear, .every, .after: true
     case .tap, .change: false
     }
   }

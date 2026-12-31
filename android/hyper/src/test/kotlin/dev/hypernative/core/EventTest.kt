@@ -29,6 +29,7 @@ class EventTest {
               <button id="lost" get="/lost" open="push"/>
               <button id="again" get="/item" open="replace"/>
               <button id="live" get="/live" target="this" trigger="every 5s"/>
+              <countdown id="over" seconds="0" get="/over" target="this"/>
             </screen>
             """.trimIndent(),
         )
@@ -84,6 +85,8 @@ class EventTest {
         assertEquals(listOf("control /home copy", "control POST /save send"), told())
         app.poll(find("live"), app.visibleScreen!!).join()
         assertEquals(listOf("failure GET /live 404"), told())
+        app.runDue(app.visibleScreen!!)
+        assertEquals(listOf("failure GET /over 404"), told())
         tap("open")
         told()
         tap("done")

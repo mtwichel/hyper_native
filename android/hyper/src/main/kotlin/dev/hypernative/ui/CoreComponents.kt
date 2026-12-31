@@ -147,6 +147,7 @@ internal fun Registry.registerCore() {
     component("chip", handlesTaps = true) { ChipView(it) }
     component("banner") { BannerView(it) }
     component("progress") { ProgressComponent(it) }
+    component("countdown") { CountdownView(it) }
     component("empty") { EmptyView(it) }
 
     // Actions

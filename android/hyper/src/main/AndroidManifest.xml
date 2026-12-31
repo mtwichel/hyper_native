@@ -5,5 +5,14 @@
             android:name="dev.hypernative.ui.SignInActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- For an app with reminders. Without its RECEIVE_BOOT_COMPLETED the first of these never comes. -->
+        <receiver
+            android:name="dev.hypernative.ui.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

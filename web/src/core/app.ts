@@ -4,7 +4,9 @@ import {
 import { deviceHeaders } from "./device.ts";
 import { withoutQuery, type HyperEvent } from "./events.ts";
 import { Schemes } from "./links.ts";
+import { isRunByHand, locationAsked, locationHeader, type Location } from "./location.ts";
 import { parseMessage, type Message } from "./message.ts";
+import { parseSignal, type Signal } from "./signal.ts";
 import { controlOf, fetchesSuggestions, sentBy, type Option } from "./options.ts";
 import { normalized } from "./phone.ts";
 import { canShrink, sizeText } from "./files.ts";
@@ -12,6 +14,7 @@ import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
 import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
 import { parseTheme, type ServerTheme } from "./theme.ts";
+import { takeDue, track, untilDue } from "./timers.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
 const mimeType = "application/vnd.hyper+xml";
@@ -50,6 +53,8 @@ export interface AppOptions {
   /** Where the last `<theme>` is kept, for the next time the page opens. */
   themeStorage?: { read(): string | null; write(markup: string | undefined): void };
   isDebug?: boolean;
+  /** Whether a tag has a component, so that its `<fallback>` is not shown. */
+  isKnown?: (tag: string) => boolean;
   /** What may be opened outside the app, besides `http` and `https`. */
   schemes?: readonly string[];
   /** Returns what to tell the user if it didn't work. */
@@ -64,6 +69,10 @@ export interface AppOptions {
   isPreview?: boolean;
   /** Told what happens, for the app's own analytics. */
   onEvent?: (event: HyperEvent) => void;
+  /** Lets the user feel or hear something. */
+  signal?: (signal: Signal) => void;
+  /** Finds out where the user is. */
+  locate?: (isPrecise: boolean) => Promise<Location>;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -501,6 +510,7 @@ export class HyperApp {
       if (isLoad) screen.loadedInput[key] = this.initialValue(element);
     }
     screen.content = root;
+    this.track(screen);
     this.keepFiles(new Map([...files].filter(([key]) => typed.has(key))), screen);
     screen.groups = quotedList(response.headers.get("cache-groups"));
     screen.isStale = this.expiry > start || [...screen.groups].some((group) => (this.changedGroups.get(group) ?? 0) > start);
@@ -795,6 +805,24 @@ export class HyperApp {
     if (this.under(screen) === this.visibleScreen) await this.perform(element, screen);
   }
 
+  // Controls that wait for their time
+
+  private track(screen: Screen) {
+    track(screen.timers, screen.content, Date.now(), this.options.isKnown ?? (() => false));
+  }
+
+  /** How many milliseconds until something on a screen is due. Undefined if nothing is, or if the user doesn't see the screen. */
+  untilDue(screen: Screen): number | undefined {
+    return screen === this.visibleScreen ? untilDue(screen.timers, Date.now()) : undefined;
+  }
+
+  /** Runs what is due on a screen. */
+  async runDue(screen: Screen) {
+    if (screen !== this.visibleScreen) return;
+    const due = takeDue(screen.timers, Date.now()).map((uid) => screen.content?.first((element) => element.uid === uid));
+    await Promise.all(due.map((element) => element && this.perform(element, screen, false, true)));
+  }
+
   // These change at once. The promise ends when the screen they reveal is up to date.
 
   select(tab: string) {
@@ -928,7 +956,13 @@ export class HyperApp {
       url.search += (url.search ? "&" : "?") + values;
     }
 
-    if (method === "GET" && (control.open || (control.get("target") === undefined && control.tag !== "option"))) {
+    const opensScreen = method === "GET" && (control.open || (control.get("target") === undefined && control.tag !== "option"));
+    const place = locationAsked(element);
+    const reminds = element.get("remind") !== undefined;
+    if ((place || reminds) && (opensScreen || !isRunByHand(element))) {
+      return this.log("Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.");
+    }
+    if (opensScreen) {
       // A second tap while the first is still animating.
       if (this.under(screen) !== this.visibleScreen) return;
       tellUsed(control);
@@ -946,6 +980,15 @@ export class HyperApp {
     const start = this.changeCount;
     const sent = this.entered(screen);
     try {
+      const headers: Record<string, string> = {};
+      // A page that is closed can't remind anyone.
+      if (reminds) headers["Hyper-Reminder"] = "unavailable";
+      if (place) {
+        const isPrecise = place === "precise";
+        headers["Hyper-Location"] = locationHeader((await this.options.locate?.(isPrecise)) ?? "unavailable", isPrecise);
+        // Closed while the browser was asking.
+        if (!isLatest() || !this.layerOf(screen)) return;
+      }
       const parts = withFiles.length ? this.parts(source, screen) : [];
       const files = parts.flatMap(({ value }) => (typeof value === "string" ? [] : [value]));
       if (parts.some(({ upload }) => upload)) {
@@ -962,7 +1005,7 @@ export class HyperApp {
       const response = await this.send(method, url, "fragment", body, (sent) => {
         for (const { value, uid } of parts) if (typeof value !== "string") screen.progress.set(uid, sent);
         this.changed();
-      });
+      }, headers);
       if (response.status < 400) for (const file of files) this.references.delete(file);
       if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
       if (!isLatest()) return;
@@ -1043,6 +1086,9 @@ export class HyperApp {
     let isNothing = false;
     const files = succeeded && !sent ? new Map<string, File>() : this.filesOn(screen);
 
+    const signal = parseSignal(response.headers);
+    if (signal) this.options.signal?.(signal);
+
     if (response.status === 413 && !isMarkup(response)) throw new TooLargeError("Status 413");
     if (response.body) {
       const root = this.document(response);
@@ -1069,6 +1115,7 @@ export class HyperApp {
       else this.log(`No target ${control.get("target")} on ${screen.url}`);
     }
     for (const update of updates) this.applyEverywhere(update, typed?.newer);
+    for (const each of new Set([screen, ...this.liveScreens])) this.track(each);
 
     let start = sentAt;
     if (succeeded && method !== "GET") {
@@ -1407,9 +1454,12 @@ export class HyperApp {
     return url?.origin === this.options.home.origin ? url : undefined;
   }
 
-  private async send(method: string, url: URL, kind: string, body?: string | FormData, onProgress?: (sent: number) => void): Promise<Response> {
+  private async send(
+    method: string, url: URL, kind: string, body?: string | FormData, onProgress?: (sent: number) => void,
+    extra: Record<string, string> = {},
+  ): Promise<Response> {
     try {
-      const response = await this.exchange(method, url, kind, body, onProgress);
+      const response = await this.exchange(method, url, kind, body, onProgress, extra);
       const { status } = response;
       if (status >= 400) this.tell({ kind: "failure", url, method, status });
       return response;
@@ -1419,7 +1469,10 @@ export class HyperApp {
     }
   }
 
-  private async exchange(method: string, url: URL, kind: string, body?: string | FormData, onProgress?: (sent: number) => void): Promise<Response> {
+  private async exchange(
+    method: string, url: URL, kind: string, body: string | FormData | undefined, onProgress: ((sent: number) => void) | undefined,
+    extra: Record<string, string>,
+  ): Promise<Response> {
     const { transport, catalogs } = this.options;
     const send = (token?: string | null) => transport({
       method, url, body,
@@ -1431,6 +1484,7 @@ export class HyperApp {
         "Hyper-Platform": "web",
         "Hyper-Catalogs": catalogs.join(", "),
         ...deviceHeaders(this.options),
+        ...extra,
         ...(method !== "GET" && this.pushToken && /^[!-~]+$/.test(this.pushToken) ? { "Hyper-Push-Token": this.pushToken } : {}),
         // The browser says itself where the parts of a multipart body begin.
         ...(typeof body !== "string" ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),

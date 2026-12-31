@@ -261,7 +261,8 @@ A client from before this always shows the section open.
 | `include` | `form`: send every value of the [form](#forms) around this element. |
 | `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
 | `share-url` `share-subject` | An address to share with that text or alone, and a subject for it. See [below](#sharing-and-copying). |
-| `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
+| `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. `location` or `precise-location`: send [where the user is](#where-the-user-is) with the request. |
+| `remind`, `forget` | Set or remove a [reminder](#reminders) on the device, with the request. |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -361,6 +362,27 @@ does nothing on such a control, so put what matters on the screen too.
 | `change` | When an input's value changes. The default for inputs and `<search>`. On a form, when any of its inputs changes. |
 | `appear` | When the element first scrolls into view. Lazy loading, infinite scroll. |
 | `every 5s` | Repeatedly, while its screen is the visible one. |
+| `after 20s` | Once, that long after the element arrived. See below. |
+
+### After a time
+
+This is for controls. To show the user the time that is left, use a [`<countdown>`](components/countdown.mdx), which follows the same rules.
+
+```xml
+<slot id="help" get="/checkout/help" trigger="after 20s" target="this"/>
+```
+
+Time counts from when the element arrived, wherever it is on the screen. The least is half a second.
+
+- **It never runs unseen.** If its time is up while another screen or a sheet covers its screen, another tab shows, or the
+  app is in the background, it waits. When the user returns it runs at once, still only once.
+- If the element is replaced or removed first, or its screen is closed, it doesn't run.
+- A new element starts from the beginning, also one with the same `id`, and so one that came with a refresh of its screen. An `<update>`
+  that only sets attributes leaves the time as it is, unless it sets another `trigger`.
+- After the app has been closed, the screen loads again, and so does the time.
+
+Never rely on it for a rule, such as the end of an auction: the server has to check the time itself. A client from before this
+sends nothing by itself, but takes it for a control without a `trigger`, which a tap runs. On a `slot`, as here, it does nothing at all.
 
 ### Overlapping requests
 
@@ -401,7 +423,7 @@ what is in it, as if that stood there by itself: nothing while it is empty, and 
 
 Fill it with `swap="inner"`, `append` or `prepend`, which keep the slot for the next time. The default swap,
 `outer`, replaces the slot as it does any other target. After that nothing has the id, unless the new content
-is a `<slot>` with the same one. A slot has no request or look of its own. A client from before it draws
+is a `<slot>` with the same one. A slot has no look of its own, and no request except one [after a time](#after-a-time). A client from before it draws
 nothing in its place, in a release build.
 
 ## Forms
@@ -723,6 +745,7 @@ A link says how it opens. The response can then move the user, using headers:
 | `Nav-Tab: orders` | Switch to a tab. |
 | `Nav-Open: push /orders/7` | Then open a URL, in any `open` style. |
 | `Nav-Open: browser https://…` | The same, [outside the app](#leaving-the-app), such as to connect an account. The same schemes are allowed. |
+| `Hyper-Haptic`, `Hyper-Sound` | Let the user [feel or hear](#something-to-feel-or-hear) that something happened. |
 | `Hyper-Ask: push` | Last, ask for permission to show [notifications](#notifications). |
 
 They always run in that order: updates, close, tab, open. "Place order" in a sheet can
@@ -752,6 +775,28 @@ header can't carry every character by itself. The TypeScript server encodes it.
 It is for what the user may miss without harm. What they have to act on belongs on a screen, such as an
 `error` on the field it is about. Like the other `Nav-` headers, it counts in the answer to a control,
 not in one that only loads a screen.
+
+### Something to feel or hear
+
+```
+Hyper-Haptic: success
+Hyper-Sound: paid
+```
+
+An answer to a control can let the phone tap the user's hand, for a payment that went through or a ticket that was
+refused. `Hyper-Haptic` is `success`, `warning` or `error`. `Hyper-Sound` names a sound that is built into the app, which the
+app registers [as it does an icon](own-components.md#sounds). They come once, when the answer arrives, with any status.
+
+**Neither may be the only sign of something.** Many devices do nothing, the user may have turned them off, and not everyone
+feels or hears them. Also show it, such as with a [message](#a-brief-message). A client that doesn't know the header or the name does nothing.
+
+| | Haptic | Sound |
+| --- | --- | --- |
+| iPhone | The system's three patterns, unless turned off in Settings. iPad has none. | As an alert: not in silent mode, and mixed with any music. |
+| Mac | Nothing. | As an alert, at the alert volume. |
+| Android | The system's confirm and reject, and a long press for a warning. Before Android 11 all are simpler. Not if touch feedback is off. | As a system sound: not when the phone is silent or vibrates, and mixed with any music. |
+| Browser | A short vibration on Android, not in Firefox, and nothing in Safari or on a computer. | Once the user has tapped or typed on the page. On top of music, and in Safari, where it can tell, not in silent mode. |
+| Flutter | On Android 11 and later and on iPhone as above, in a browser maybe a plain vibration, and nothing on a desktop. | On Android and iPhone as above. In a browser, except that Safari may stay silent. Nothing on a desktop. |
 
 ### Back
 
@@ -1023,7 +1068,7 @@ Built-in components and registered ones are the same thing: a tag, and a native 
 registered for it. The `core` catalog has these.
 
 - **Layout**: `column` `row` `card` `carousel` `list` `grid` `section` `slot` `spacer` `divider`
-- **Content**: `text` `icon` `image` `code-image` `video` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
+- **Content**: `text` `icon` `image` `code-image` `video` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `countdown` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
 
@@ -1238,7 +1283,7 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | `Accept` | `application/vnd.hyper+xml` |
 | `Hyper-Request` | `app`, `screen`, `fragment`, `theme` or `upload` |
 | `Hyper-Platform` | `ios`, `macos`, `android` or `web`: the system, whichever client runs on it |
-| `Hyper-Client` | `ios; version="2.1.0"; build="45"; push`: the system again, the app's own version, and whether it can have notifications |
+| `Hyper-Client` | `ios; version="2.1.0"; build="45"; push; reminders`: the system again, the app's own version, and whether it can have notifications and [reminders](#reminders) |
 | `Hyper-Time-Zone` | `Europe/Paris` |
 | `Accept-Language` | `fr-CA, en;q=0.9`: the user's languages, best first |
 | `Hyper-Push-Token` | What the app registered for notifications, in every request but a `get` |
@@ -1312,6 +1357,54 @@ the device's token, and that may ask the user only when the client says so. With
 
 A token only says where to send. Never take it as proof of who someone is. An app that can't have notifications has no
 `push` in `Hyper-Client`: don't show it the button.
+
+## Where the user is
+
+A control can send where the user is along with its request, such as for the shops nearby. A
+[guide](https://github.com/mtwichel/hyper_native/blob/main/docs/location.md) says what each app needs for it.
+
+```xml
+<button label="Shops near me" get="/shops/near" ask="location" target="#shops"/>
+```
+
+```
+Hyper-Location: granted; latitude=52.37; longitude=4.90; accuracy=812
+```
+
+- **Only when the user runs it.** The first time, the system then asks the user whether the app may know. A control that runs by itself, with
+  `appear`, `every`, `after` or as a `<countdown>`, does nothing with this `ask`, so nothing can ask when the app opens. `confirm` works too, to explain it first.
+- `ask="location"` is about right: the client rounds to two decimals, which is about a kilometer. That is enough for a city, the
+  weather or most shops. `ask="precise-location"` is as exact as the device and the user allow.
+- `latitude` and `longitude` are in degrees, and `accuracy` is how far from there the user may be, in meters.
+- `Hyper-Location: denied` says that the user refused, now or earlier, and `unavailable` that the device can't tell, that location is turned off, or
+  that the app was built without it. The request is sent all the same, so answer with another way, such as a field for the city.
+- **It is only for the app's own server.** It goes in a header, never in the address, and to no other server, not even with an `<upload>`.
+  No client logs or keeps it. So it can't go with a `get` that opens a screen, which has to have an address that works again: give the
+  `get` a `target`, or use a `post`. The TypeScript server gives it to the route as `location`, and logs only addresses.
+- A client from before this sends the request without the header, so `location` is undefined.
+
+## Reminders
+
+A control can have the device tell the user something later, by itself: a match that starts, or a parking ticket that runs out. A
+[guide](https://github.com/mtwichel/hyper_native/blob/main/docs/reminders.md) says what each app needs for it.
+
+```xml
+<button label="Remind me" post="/matches/7/reminder" remind="match-7" remind-at="2027-05-03T18:40:00Z"
+  remind-title="Kick-off" remind-message="Reds against Blues" remind-open="/matches/7"/>
+<button label="Don't remind me" post="/matches/7/no-reminder" forget="match-7"/>
+```
+
+- `remind` is the reminder's id. Another one with the same id takes its place, and a control with `forget` removes it, also if it is
+  already on the screen of the device.
+- `remind-at` is an instant, with `Z` or an offset. A reminder needs this and `remind-title`. `remind-message` and `remind-open` can be left out.
+- A tap opens `remind-open` in the app, exactly as a [notification](#notifications) opens its `path`.
+- **Only when the user runs it**, as with [`ask="location"`](#where-the-user-is): not with `appear`, `every`, `after` or a `<countdown>`, and not
+  with a `get` that opens a screen. The first time, the system asks the user whether the app may show notifications.
+- The request then has `Hyper-Reminder: granted`, `denied` if the user refused, now or earlier, or `unavailable` if the app can't, or
+  the time has passed or can't be read. The device sets or removes the reminder once the server has answered with a success. So an answer of 400 or more leaves all as it was.
+- **Signing out removes them all**, and so does any other answer with a new `<app>`, since someone else may be signed in after it. Neither do reminders survive a 401 when the app starts.
+- An app that can do this says so with `reminders` in `Hyper-Client`, which the TypeScript server gives as `device.canRemind`. A
+  browser can't, and neither can an app from before this, which sends the request without `Hyper-Reminder`. Leave the control out for those.
 
 ## Security
 

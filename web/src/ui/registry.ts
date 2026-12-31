@@ -29,6 +29,7 @@ export class Registry {
   readonly inputs = new Map<string, (element: HyperElement) => string>();
   /** Whether the app has a `grid` of its own, which is then no list. */
   hasOwnGrid = false;
+  readonly sounds = new Map<string, string>();
   private components = new Map<string, { draw: Component; handlesTaps: boolean }>();
   private icons = new Map(Object.entries(coreIcons));
   private images = new Map<string, string>();
@@ -82,6 +83,12 @@ export class Registry {
 
   imageNamed(name: string) {
     return this.images.get(name);
+  }
+
+  /** A sound the server can name. `url` is that of the file. */
+  sound(name: string, url: string) {
+    this.sounds.set(name, url);
+    return this;
   }
 
   lookUp(tag: string) {

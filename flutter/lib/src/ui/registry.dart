@@ -32,6 +32,7 @@ class Registry {
   final Map<String, String Function(Element)> inputs = {'search': (_) => '', 'hidden': (_) => ''};
   final Map<String, IconData> _icons = {...coreIcons};
   final Map<String, ImageProvider> _images = {};
+  final Map<String, String> sounds = {};
 
   /// Draws a tag with a widget of yours.
   ///
@@ -54,6 +55,9 @@ class Registry {
 
   /// Names a picture that is built into the app, such as `AssetImage('assets/logo.png')`.
   void image(String name, ImageProvider image) => _images[name] = image;
+
+  /// A sound the server can name, such as `assets/paid.wav`. Use WAV, which every platform can play.
+  void sound(String name, String asset) => sounds[name] = asset;
 
   ({bool handlesTaps, ComponentBuilder build})? lookUp(String tag) => _components[tag];
 
@@ -128,6 +132,10 @@ class Node {
   /// The same component for another element of this screen.
   Node at(Element element) => Node(element, _screen, _scope);
   Screen get screen => _screen;
+
+  /// When this element is due. Null if it isn't a countdown.
+  DateTime? get end => _screen.timers[element.uid]?.at;
+  DateTime now() => _scope.app.now();
 
   /// An input's value, as the server will get it.
   String get value => _scope.app.value(element, _screen);

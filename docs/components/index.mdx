@@ -42,7 +42,7 @@ Most tags can carry a control: something that happens on a tap, a change or a ti
 | `open` | Where a screen in the answer goes: `push`, `sheet`, `cover`, `replace`, `browser` or `auth`. |
 | `target` | The element that the answer replaces: `#its-id`, or `this`. |
 | `swap` | How: `outer` (the default), `inner`, `append`, `prepend`, `before`, `after`, `delete` or `none`. |
-| `trigger` | When: `tap`, `change`, `appear` or `every 5s`. |
+| `trigger` | When: `tap`, `change`, `appear`, `every 5s` or `after 20s`. |
 | `confirm`, `confirm-title`, `confirm-label` | [A question first](../protocol.md#asking-first). |
 | `loading-title` | The title of a new screen while it loads. |
 | `close` | Closes the `screen`, the `sheet` or everything down to the `root`. |
@@ -50,7 +50,8 @@ Most tags can carry a control: something that happens on a tap, a change or a ti
 | `include` | With `form`, sends every value of the form around it. |
 | `share`, `share-url`, `share-subject`, `copy` | [Sharing and copying](../protocol.md#sharing-and-copying), without a request. |
 | `callback` | For `open="auth"`, [what to ask for when the user is back](../protocol.md#signing-in-on-a-page). |
-| `ask` | With `push`, asks for permission to [show notifications](../push.md). |
+| `ask` | With `push`, asks for permission to [show notifications](../push.md). With `location` or `precise-location`, sends [where the user is](../location.md) along with the request. |
+| `remind`, `forget` | Has the device [remind the user](../reminders.md) later, with `remind-at`, `remind-title`, `remind-message` and `remind-open`, or removes that reminder. |
 
 [The protocol](../protocol.md#controls) has the rules.
 

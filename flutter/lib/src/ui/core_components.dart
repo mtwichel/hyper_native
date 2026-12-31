@@ -7,6 +7,7 @@ import 'buttons.dart';
 import 'card_view.dart';
 import 'carousel_view.dart';
 import 'code_image_view.dart';
+import 'countdown_view.dart';
 import 'date_field.dart';
 import 'file_field.dart';
 import 'element_view.dart';
@@ -136,6 +137,7 @@ void registerCore(Registry registry) {
     ..component('chip', handlesTaps: true, (context, node) => ChipView(node))
     ..component('banner', (context, node) => BannerView(node))
     ..component('progress', (context, node) => ProgressComponent(node))
+    ..component('countdown', (context, node) => CountdownView(node))
     ..component('empty', (context, node) => EmptyView(node))
     // Actions
     ..component('button', handlesTaps: true, (context, node) {

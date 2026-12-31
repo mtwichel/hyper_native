@@ -28,7 +28,7 @@ export default defineConfig({
             group("Structure", "components", ["app", "accessory", "screen", "toolbar", "search"]),
             group("Layout", "components", ["column", "row", "card", "carousel", "list", "grid", "section", "slot", "spacer"]),
             group("Content", "components", [
-              "text", "icon", "image", "code-image", "video", "avatar", "item", "badge", "chip", "banner", "progress", "empty",
+              "text", "icon", "image", "code-image", "video", "avatar", "item", "badge", "chip", "banner", "progress", "countdown", "empty",
             ]),
             group("Actions", "components", ["button", "menu", "swipe-actions"]),
             group("Input", "components", [
@@ -38,7 +38,7 @@ export default defineConfig({
         },
         {
           label: "Guides",
-          items: [{ label: "Signing in", items: ["auth", "auth/cookies", "auth/visitors", "auth/browser", "auth/firebase", "auth/supabase", "auth/tokens"] }, "links", "push", "events", "map", "payments", "server"],
+          items: [{ label: "Signing in", items: ["auth", "auth/cookies", "auth/visitors", "auth/browser", "auth/firebase", "auth/supabase", "auth/tokens"] }, "links", "push", "reminders", "location", "events", "map", "payments", "server"],
         },
         { label: "Reference", items: ["protocol"] },
       ],

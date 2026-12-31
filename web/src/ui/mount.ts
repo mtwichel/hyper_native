@@ -8,11 +8,13 @@ import { avoidEdgesOnce } from "./edges.ts";
 import { openExternally } from "./external.ts";
 import { BrowserHistory } from "./history.ts";
 import { avoidKeyboard } from "./keyboard.ts";
+import { locate } from "./locate.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
 import { copy, share } from "./share.ts";
 import { drawn } from "./slot.ts";
 import { shrink } from "./shrink.ts";
+import { Signals } from "./signals.ts";
 import { SignInRedirect } from "./sign-in.ts";
 import { PageColors } from "./theme.ts";
 import { Toast } from "./toast.ts";
@@ -68,11 +70,13 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
     },
   };
   const colors = new PageColors();
+  const signals = new Signals(registry.sounds);
   let isScheduled = false;
   const app = new HyperApp({
     home, transport, token, push: options.push, onEvent: options.onEvent, themeStorage, isDebug, version: options.version, build: options.build,
-    inputs: registry.inputs, catalogs: registry.catalogs,
+    inputs: registry.inputs, catalogs: registry.catalogs, isKnown: (tag) => registry.lookUp(tag) !== undefined,
     schemes: options.schemes, openExternally, share, copy, shrink, signIn: (url) => redirect.run(url, save),
+    signal: (signal) => signals.give(signal), locate,
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
       if (isScheduled) return;
@@ -114,6 +118,8 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
       save();
     } else if (leftAt !== undefined) {
       void app.comeBack(Date.now() - leftAt);
+      // Something may have become due meanwhile.
+      view.update();
       leftAt = undefined;
     }
   };
@@ -140,6 +146,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
     app.stop();
     view.remove();
     colors.remove();
+    signals.stop();
   };
 }
 

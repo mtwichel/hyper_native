@@ -58,6 +58,8 @@ public final class Screen: Identifiable, Hashable {
   var busy: Set<Int> = []
   /// Elements whose `appear` has already fired, by `uid`.
   @ObservationIgnored var appeared: Set<Int> = []
+  /// Elements that do something when their time is up, by `uid`.
+  var timers = ScreenTimers()
   @ObservationIgnored var latestLoad = 0
   /// Whether it was opened by its address, and so may stand in for a sheet.
   @ObservationIgnored var isLinked = false

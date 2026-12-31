@@ -57,6 +57,7 @@
       component("chip") { ChipView(node: $0) }
       component("banner") { BannerView(node: $0) }
       component("progress") { ProgressComponent(node: $0) }
+      component("countdown") { CountdownView(node: $0) }
       component("empty") { EmptyStateView(node: $0) }
 
       // Actions

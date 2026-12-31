@@ -1,6 +1,7 @@
 package dev.hypernative.ui
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -31,6 +32,7 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
     internal val inputs = mutableMapOf<String, (Element) -> String>("search" to { "" }, "hidden" to { "" })
     internal val icons = IconSet()
     internal val images = mutableMapOf<String, Int>()
+    internal val sounds = mutableMapOf<String, Int>()
 
     /** Whether the app has a `grid` of its own, which is then no list. */
     internal var hasOwnGrid = false
@@ -66,6 +68,11 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
     /** Names a picture that is built into the app, such as `R.drawable.logo`. */
     fun image(name: String, @DrawableRes id: Int) {
         images[name] = id
+    }
+
+    /** A sound the server can name, such as `R.raw.paid`. */
+    fun sound(name: String, @RawRes resource: Int) {
+        sounds[name] = resource
     }
 }
 

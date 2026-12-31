@@ -3,7 +3,12 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `include`.
+`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `remind`, `forget`, `include`.
+
+`ask` is `push`, or `location` or `precise-location` to send where the user is along with the request.
+`remind` with `remind-at` and `remind-title` has the device remind the user later, and `forget` removes that.
+
+`trigger` is `tap`, `change`, `appear`, `every 5s` or `after 20s`, which runs once, that long after the element arrived.
 
 `open="browser"` takes `http`, `https`, and the schemes that every client lists in `schemes`, such as `mailto`,
 `sms`, `webcal` or `geo`. Adding one needs a new build.
@@ -35,7 +40,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `list` * | Each child is a row, or a `section`. Put it directly in the `screen`, or in a `form` or `slot` there, not in a `column`. What is before and after it scrolls along, such as a header, and needs no padding. |
 | `grid` * | Cards in as many columns as fit, such as products. `min-item-width` (160), `spacing` (12). Put it where a `list` can be, not in a `column`. For the next page, make the last card `<card trigger="appear" get="/products?page=2" target="this"><progress/></card>`. |
 | `section` * | `header`, `footer`. With `collapsible="true"`, a tap on the header opens and closes it, with no request. It starts closed, unless it has `expanded="true"`. Its inputs are sent either way, and it opens for an input with an `error`. Give it an `id` if another has the same header. |
-| `slot` | `id`. Draws only what is in it, so nothing while empty. Fill and empty it with `swap="inner"`, since the default swap replaces the slot itself. |
+| `slot` | `id`. Can have a request with `trigger="after 20s"`, to fill itself later. Draws only what is in it, so nothing while empty. Fill and empty it with `swap="inner"`, since the default swap replaces the slot itself. |
 | `spacer`, `divider` | |
 
 ## Content
@@ -56,6 +61,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
 | `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
+| `countdown` | `seconds` that are left, `style` (`text`, `bar`), `total` seconds that fill the bar, `tone`, `label` for screen readers. Counts down by itself and at zero sends its request, once. The server has to check the time itself. |
 | `empty` * | `title`, `message`, `icon`. `button`s inside go below the words. An `image` or a component of yours before them takes the icon's place. |
 
 `tone` is `accent`, `secondary`, `success`, `warning` or `danger`.

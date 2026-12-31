@@ -13,6 +13,10 @@ that it may not know.
 
 - **Theme from the server:** `<app theme="/theme">` names a route whose `<theme>` replaces the app's colors, with no new build (#49)
 - **Video:** `<video>` plays a film or a silent, looping clip in all four clients
+- **Later:** `trigger="after 20s"` (#61), and `<countdown>`, which acts when it runs out (#62)
+- **Reminders:** a control can have the device remind the user, with no push service (#64)
+- **Location:** `ask="location"` sends where the user is with a request, if they agree (#84)
+- **Haptics and sound:** `haptic` and `sound` in `reply` (#85)
 - **Icons:** 75 more built-in ones, in every client (#60)
 - **Carousel and grid:** `<carousel>` scrolls cards sideways, and `<grid>` has as many columns as fit (#57, #58)
 - **Sections:** `collapsible` ones open and close on the device (#75)

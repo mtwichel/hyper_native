@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'element.dart';
 import 'files.dart';
 import 'open_sections.dart';
+import 'timers.dart';
 
 /// Where a screen's content came from.
 class ScreenOrigin {
@@ -82,6 +83,9 @@ class Screen extends ChangeNotifier {
 
   /// Elements whose `appear` has already fired, by `uid`.
   final Set<int> appeared = {};
+
+  /// Elements that do something when their time is up, by `uid`.
+  final timers = ScreenTimers();
   int latestLoad = 0;
 
   /// Whether it was opened by its address, and so may stand in for a sheet.

@@ -27,6 +27,7 @@ export class ScreenView {
   private children: Children;
   private secondary: HyperElement[] = [];
   private shownStatus = "";
+  private timer?: ReturnType<typeof setTimeout>;
 
   constructor(private context: Context, private screen: Screen, private layer: Layer) {
     const { app, registry } = context;
@@ -93,6 +94,19 @@ export class ScreenView {
     this.updateNotice();
     this.updateStatus();
     this.ask();
+    this.schedule();
+  }
+
+  /** Waits for what is due next. While the page is hidden nothing is, and then it all is when the user returns. */
+  private schedule() {
+    clearTimeout(this.timer);
+    const wait = this.context.app.untilDue(this.screen);
+    if (wait === undefined || document.hidden) return;
+    this.timer = setTimeout(() => {
+      if (!document.hidden) void this.context.app.runDue(this.screen);
+      this.schedule();
+      // A longer wait would end at once.
+    }, Math.min(wait, 2 ** 31 - 1));
   }
 
   /** How much the bottom bar covers. */
@@ -105,6 +119,7 @@ export class ScreenView {
   }
 
   remove() {
+    clearTimeout(this.timer);
     this.children.remove();
     this.element.remove();
   }

@@ -39,7 +39,7 @@ struct SignInTests {
   private func tap(_ id: String, _ app: HyperApp) async throws {
     let screen = app.visibleScreen!
     await app.tap(screen.content!.first { $0.id == id }!, on: screen)
-    try await Task.sleep(for: .milliseconds(30))
+    try await pause(30)
   }
 
   @Test(arguments: ["go", "direct"]) func theWayBackAsksForTheCallback(id: String) async throws {

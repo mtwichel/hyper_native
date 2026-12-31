@@ -41,6 +41,10 @@ function type(value: string) {
   input.dispatchEvent(new Event("input"));
 }
 const isAsking = () => host.querySelector(".h-alert")?.textContent?.includes("Discard changes?") ?? false;
+/** Going back in the browser's history takes as long as it takes. */
+const until = async (isTrue: () => boolean) => {
+  for (let tries = 0; tries < 200 && !isTrue(); tries++) await wait(10);
+};
 const isHeld = () => !dispatchEvent(new Event("beforeunload", { cancelable: true }));
 
 test("the browser's back button asks before it closes a form with changes", async () => {
@@ -51,16 +55,16 @@ test("the browser's back button asks before it closes a form with changes", asyn
   type("x");
   assert.equal(isHeld(), true);
   history.back();
-  await wait(60);
+  await until(() => isAsking() && location.pathname === "/edit");
   assert.ok(isAsking());
   assert.equal(title(), "Edit");
   assert.equal(location.pathname, "/edit");
   await click("Cancel");
   assert.equal(title(), "Edit");
   history.back();
-  await wait(60);
+  await until(() => isAsking() && location.pathname === "/edit");
   await click("Discard");
-  await wait(40);
+  await until(() => title() === "Home" && location.pathname === "/home");
   assert.equal(title(), "Home");
   assert.equal(location.pathname, "/home");
   assert.equal(isHeld(), false);

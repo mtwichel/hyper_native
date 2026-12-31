@@ -86,6 +86,9 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
 
     /** Elements whose `appear` has already fired, by `uid`. */
     val appeared = mutableSetOf<Int>()
+
+    /** Elements that do something when their time is up, by `uid`. */
+    val timers = ScreenTimers()
     var latestLoad = 0
 
     /** Whether it was opened by its address, and so may stand in for a sheet. */

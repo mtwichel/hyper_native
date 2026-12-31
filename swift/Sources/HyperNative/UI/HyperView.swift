@@ -29,11 +29,13 @@
     ///
     /// `schemes` is what `open="browser"` may open besides `http` and `https`, such as `["mailto", "webcal"]`.
     ///
+    /// `reminders` lets the server have the device remind the user, for which the app has to hand over taps on them.
+    ///
     /// `authScheme` is where a page that `open="auth"` opened comes back to, by default the app's bundle ID.
     public init(
       url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil, push: PushToken? = nil,
       controller: HyperController? = nil, onEvent: OnEvent? = nil,
-      transport: any Transport = HTTPTransport(), schemes: Set<String> = [],
+      transport: any Transport = HTTPTransport(), schemes: Set<String> = [], reminders: Bool = false,
       authScheme: String = Bundle.main.bundleIdentifier ?? ""
     ) {
       var registry = registry
@@ -48,7 +50,9 @@
           device: { .current }, token: token, push: push, onEvent: onEvent, cache: .shared(for: url), schemes: schemes,
           openExternally: { await Outside.open($0) },
           share: Outside.share, copy: Outside.copy,
-          signIn: session.run))
+          signIn: session.run, signal: Signals(sounds: registry.sounds).give,
+          locate: Locator().locate, reminders: reminders ? SystemReminders() : nil))
+      app.components = Set(registry.components.keys)
     }
 
     /// With the server's colors in its theme.

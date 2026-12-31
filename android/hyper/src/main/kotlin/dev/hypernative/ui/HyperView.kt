@@ -1,12 +1,15 @@
 package dev.hypernative.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,6 +71,7 @@ import dev.hypernative.core.HyperEvent
 import dev.hypernative.core.Layer
 import dev.hypernative.core.ScreenCache
 import dev.hypernative.core.Shared
+import dev.hypernative.core.Signal
 import dev.hypernative.core.Transport
 import java.net.URI
 import kotlin.time.Duration.Companion.milliseconds
@@ -88,11 +92,16 @@ private class HyperViewModel(
     schemes: Set<String>,
     copy: (String) -> Boolean,
     device: () -> Device,
+    private val sounds: Sounds,
+    context: Context,
+    val permissions: Permissions,
+    reminders: Boolean,
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Boolean = { false }
     var share: (Shared) -> Unit = {}
     var openSignIn: (URI) -> Unit = {}
+    var vibrate: (Signal.Haptic) -> Unit = {}
     private var leftAt: Long? = null
 
     val session = Session(
@@ -102,17 +111,26 @@ private class HyperViewModel(
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
             token = token, push = push, cache = cache, schemes = schemes, share = { share(it) }, copy = copy,
             signIn = { page -> signIn(page) { openSignIn(it) } }, device = device,
+            signal = { signal ->
+                signal.haptic?.let { vibrate(it) }
+                signal.sound?.let(sounds::play)
+            },
+            locate = Locator(context, permissions)::locate,
+            reminders = if (reminders) SystemReminders(context, permissions) else null,
         ),
         registry,
         isDebug,
     )
 
     init {
+        session.app.components = registry.components.keys
         state.setSavedStateProvider("app") { Bundle().apply { putString("xml", session.app.save()) } }
         start()
     }
 
     fun start() = viewModelScope.launch { session.app.start() }
+
+    override fun onCleared() = sounds.release()
 
     fun leave() {
         leftAt = SystemClock.elapsedRealtime()
@@ -136,6 +154,8 @@ private class HyperViewModel(
  * [push] is for notifications. It returns the token that the server needs to send this device one, or null
  * without the user's permission. Only when `mayAsk` is true may it ask the user for that.
  *
+ * [reminders] lets the server have the device remind the user, for which the app's manifest needs some lines.
+ *
  * [controller] opens links from outside the app.
  *
  * [onEvent] is told when a screen shows, a control is used and a request fails, for the app's own analytics.
@@ -155,6 +175,7 @@ fun HyperView(
     controller: HyperController? = null,
     push: (suspend (mayAsk: Boolean) -> String?)? = null,
     onEvent: ((HyperEvent) -> Unit)? = null,
+    reminders: Boolean = false,
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -164,7 +185,8 @@ fun HyperView(
         val cache = ScreenCache.shared(context.applicationContext, url)
         HyperViewModel(
             url, registry, sender, token, push, isDebug, cache, schemes, copier(context.applicationContext),
-            Device.reader(context.applicationContext), createSavedStateHandle(),
+            Device.reader(context.applicationContext), Sounds(context.applicationContext, registry.sounds),
+            context.applicationContext, Permissions(context.applicationContext), reminders, createSavedStateHandle(),
         )
     }
     // The newest one, since the first may hold on to an activity that has gone.
@@ -184,6 +206,10 @@ fun HyperView(
     }
     model.share = { share(context, it) }
     model.openSignIn = { openSignIn(context, it) }
+    val view = LocalView.current
+    model.vibrate = { view.give(it) }
+    val permissions = rememberLauncherForActivityResult(RequestMultiplePermissions()) { model.permissions.answered() }
+    model.permissions.ask = { permissions.launch(it) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }

@@ -28,7 +28,7 @@ final class FormTests {
   func enter(_ value: String, _ name: String, delay: Duration = .zero) throws {
     app.enter(value, into: try named(name), on: visible, delay: delay)
   }
-  func wait(_ milliseconds: Int) async throws { try await Task.sleep(for: .milliseconds(milliseconds)) }
+  func wait(_ milliseconds: Int) async throws { try await pause(milliseconds) }
 
   @Test func aHiddenValueIsSentAndAnUpdateCanChangeIt() async throws {
     await start(

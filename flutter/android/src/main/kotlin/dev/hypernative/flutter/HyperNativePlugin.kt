@@ -17,6 +17,11 @@ class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     private var channel: MethodChannel? = null
     private var system: MethodChannel? = null
     private var activity: Activity? = null
+    private var sounds: Sounds? = null
+    private var locator: Locator? = null
+    private var reminders: Reminders? = null
+    private var binding: ActivityPluginBinding? = null
+    private var soundPath: (String) -> String = { it }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         if (call.method != "signIn") return result.notImplemented()
@@ -35,6 +40,11 @@ class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
 
     private fun onSystemCall(call: MethodCall, result: MethodChannel.Result) {
         if (call.method == "share") return share(call, result)
+        if (call.method == "locate") return locator!!.locate(call.argument<Boolean>("isPrecise") == true, result)
+        if (call.method == "sound") {
+            sounds?.play(soundPath(call.argument<String>("asset")!!))
+            return result.success(null)
+        }
         if (call.method != "shrink") return result.notImplemented()
         val bytes = call.argument<ByteArray>("bytes")!!
         val type = call.argument<String>("type")!!
@@ -57,6 +67,10 @@ class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        sounds = Sounds(binding.applicationContext.assets)
+        locator = Locator(binding.applicationContext)
+        reminders = Reminders(binding.applicationContext, binding.binaryMessenger)
+        soundPath = binding.flutterAssets::getAssetFilePathByName
         channel = MethodChannel(binding.binaryMessenger, "dev.hypernative/sign_in").also { it.setMethodCallHandler(this) }
         system = MethodChannel(binding.binaryMessenger, "dev.hypernative/system").also { it.setMethodCallHandler(::onSystemCall) }
     }
@@ -64,17 +78,39 @@ class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel?.setMethodCallHandler(null)
         system?.setMethodCallHandler(null)
+        sounds?.release()
+        reminders?.stop()
         waiting = null
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
+        this.binding = binding
+        locator?.let {
+            it.activity = binding.activity
+            binding.addRequestPermissionsResultListener(it)
+        }
+        reminders?.let {
+            it.activity = binding.activity
+            binding.addRequestPermissionsResultListener(it)
+            binding.addOnNewIntentListener(it)
+        }
     }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = onAttachedToActivity(binding)
 
     override fun onDetachedFromActivity() {
         activity = null
+        locator?.let {
+            it.activity = null
+            binding?.removeRequestPermissionsResultListener(it)
+        }
+        reminders?.let {
+            it.activity = null
+            binding?.removeRequestPermissionsResultListener(it)
+            binding?.removeOnNewIntentListener(it)
+        }
+        binding = null
     }
 
     override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()

@@ -52,6 +52,7 @@ void main() {
           <button id="lost" get="/lost" open="push"/>
           <button id="again" get="/item" open="replace"/>
           <button id="live" get="/live" target="this" trigger="every 5s"/>
+          <countdown id="over" seconds="0" get="/over" target="this"/>
         </screen>''')
       ..on('GET /item?from=home', '<screen title="Item"><button id="done" close="screen"/></screen>')
       ..on('GET /item', '<screen title="Item"/>')
@@ -84,6 +85,8 @@ void main() {
     expect(await told(), ['control /home copy', 'control POST /save send']);
     await app.poll(find('live'), app.visibleScreen!);
     expect(await told(), ['failure GET /live 404']);
+    await app.runDue(app.visibleScreen!);
+    expect(await told(), ['failure GET /over 404']);
     await tap('open');
     await told();
     await tap('done');

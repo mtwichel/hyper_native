@@ -98,7 +98,7 @@ export interface Control {
   open?: Open;
   target?: `#${string}` | "this";
   swap?: Swap;
-  trigger?: "tap" | "change" | "appear" | `every ${number}s`;
+  trigger?: "tap" | "change" | "appear" | `every ${number}s` | `after ${number}s`;
   /** Asks first. With a `confirm-title`, this is the smaller text under it. */
   confirm?: string;
   "confirm-title"?: string;
@@ -120,8 +120,26 @@ export interface Control {
   "share-subject"?: string;
   /** Text for the clipboard. Needs no request. */
   copy?: string;
-  /** Asks for permission to show notifications, with no request of its own. See `push` on `<app>`. */
-  ask?: "push";
+  /**
+   * `push` asks for permission to show notifications, with no request of its own. See `push` on `<app>`. `location` sends
+   * where the user is along with the control's request, to about a kilometer, and `precise-location` as exactly as
+   * the device can. The route has it as `location`. Not for a `get` that opens a screen.
+   */
+  ask?: "push" | "location" | "precise-location";
+  /**
+   * Has the device remind the user later, without the server. This is its id: another one with the same id takes its
+   * place. It needs `remind-at` and `remind-title`, and a request that opens no screen. The route has `reminder`, which
+   * says whether the user allowed it, and the device sets it if the answer is a success. Only if `device.canRemind`.
+   */
+  remind?: string;
+  /** An instant, as `date.toISOString()` gives it. */
+  "remind-at"?: string;
+  "remind-title"?: string;
+  "remind-message"?: string;
+  /** What a tap on the reminder opens, as for a notification. */
+  "remind-open"?: `/${string}`;
+  /** The id of a reminder to remove, once the request has succeeded. */
+  forget?: string;
   children?: Child;
 }
 
@@ -216,8 +234,8 @@ export namespace JSX {
     grid: Control & { "min-item-width"?: number; spacing?: number };
     /** With `collapsible`, a tap on the `header` opens and closes it. It starts closed, unless it is `expanded`. */
     section: Control & { header?: string; footer?: string; collapsible?: boolean; expanded?: boolean };
-    /** A place to fill later. It draws only what is in it. */
-    slot: { id: string; children?: Child };
+    /** A place to fill later. It draws only what is in it. It can fill itself after a time. */
+    slot: { id: string; children?: Child } | (Control & { id: string; trigger: `after ${number}s` });
     spacer: {};
     divider: {};
 
@@ -272,6 +290,18 @@ export namespace JSX {
     chip: Control & { icon?: string; tone?: Tone };
     banner: Control & { tone?: Tone; title?: string; message?: string; icon?: string };
     progress: Control & { value?: number };
+    /** The time left, which goes down by itself. At zero it sends its request, once. */
+    countdown: Omit<Control, "trigger"> & {
+      /** Left now, not an hour of the day, since the user's clock can be wrong. */
+      seconds: number;
+      /** How many seconds fill the bar. Without it, `seconds`. */
+      total?: number;
+      style?: "text" | "bar";
+      tone?: Tone;
+      /** What a screen reader says before the time, instead of "Time left". It is not shown. */
+      label?: string;
+      children?: Child;
+    };
     empty: Control & { title: string; message?: string; icon?: string };
 
     button: (Submit | (Control & { submit?: undefined })) & {

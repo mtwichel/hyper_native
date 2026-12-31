@@ -1,5 +1,6 @@
 import { OpenSections } from "./open-sections.ts";
 import type { HyperElement } from "./element.ts";
+import type { Timer } from "./timers.ts";
 
 let lastKey = 0;
 /** Unlike any from before a reload, which may be in the browser's history. */
@@ -43,6 +44,8 @@ export class Screen {
   readonly appeared = new Set<number>();
   /** Which sections the user has opened and closed. */
   readonly sections = new OpenSections();
+  /** Elements that do something when their time is up, by `uid`. */
+  readonly timers = new Map<number, Timer>();
   latestLoad = 0;
   /** Whether it was opened by its address, and so may stand in for a sheet. */
   isLinked = false;
