@@ -3,9 +3,10 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `include`.
+`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `remind`, `forget`, `include`.
 
 `ask` is `push`, or `location` or `precise-location` to send where the user is along with the request.
+`remind` with `remind-at` and `remind-title` has the device remind the user later, and `forget` removes that.
 
 `trigger` is `tap`, `change`, `appear`, `every 5s` or `after 20s`, which runs once, that long after the element arrived.
 

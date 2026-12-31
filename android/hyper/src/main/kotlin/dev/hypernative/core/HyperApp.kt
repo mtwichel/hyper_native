@@ -62,6 +62,8 @@ internal class HyperApp(
     private val device: () -> Device = { Device() },
     private val signal: (Signal) -> Unit = {},
     private val locate: suspend (isPrecise: Boolean) -> Location = { Location.Unavailable },
+    /** Null in an app that can't remind the user. */
+    private val reminders: ReminderCenter? = null,
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -186,7 +188,7 @@ internal class HyperApp(
             if (root.tag != "app") throw ProtocolException("$home did not answer with an <app>.")
             when {
                 response.status == 401 -> {
-                    cache.clear()
+                    forgetUser()
                     if (isCopy()) return replace(root, response)
                 }
                 response.status >= 400 -> cache.delete("app", home)
@@ -234,9 +236,15 @@ internal class HyperApp(
     /** Whether the first screen of a new shell is loading. That may not answer with yet another shell. */
     private var isReplaced = false
 
+    /** Nothing of theirs stays on the device. */
+    private fun forgetUser() {
+        cache.clear()
+        reminders?.removeAll()
+    }
+
     private suspend fun replace(shell: Element, response: Response) {
         // Someone else may be signed in now.
-        cache.clear()
+        forgetUser()
         build(shell, response.url, isSignedOut = response.status >= 400)
         isReplaced = true
         try {
@@ -440,14 +448,14 @@ internal class HyperApp(
     // Copies
 
     /** Everything the server may have made an answer for. A copy for another is not shown. */
-    private val reader get() = (listOf(catalogs) + device().headers("android", canPush = push != null).values).joinToString("\n")
+    private val reader get() = (listOf(catalogs) + device().headers("android", canPush = push != null, canRemind = reminders != null).values).joinToString("\n")
 
     /** What the cache has, unless the user it was for has gone. */
     private suspend fun copy(kind: String, url: URI): Found? {
         cache.keepFor(reader)
         if (!cache.contains(kind, url)) return null
         if (cache.hasToken && isTokenGone()) {
-            cache.clear()
+            forgetUser()
             return null
         }
         return cache.find(kind, url)
@@ -957,8 +965,9 @@ internal class HyperApp(
         }
 
         val opensScreen = method == "GET" && (control.open != null || (control["target"] == null && control.tag != "option"))
-        if (element.asksForLocation && (opensScreen || !element.isRunByHand)) {
-            return log("Only a control that the user runs, and that opens no screen with its request, can ask for the location.")
+        val reminds = element["remind"] != null
+        if ((element.asksForLocation || reminds) && (opensScreen || !element.isRunByHand)) {
+            return log("Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.")
         }
         if (opensScreen) {
             // A second tap while the first is still animating.
@@ -970,15 +979,21 @@ internal class HyperApp(
         if (!replacesEarlier && element.uid in screen.busy) return
         screen.busy += element.uid
         val start = changeCount
+        val shell = shellVersion
         val sent = inputsOf(screen).associate { it.key to value(it.element, screen) }
         try {
             val headers = mutableMapOf<String, String>()
             if (element.asksForLocation) {
                 val isPrecise = element.asksForPreciseLocation
                 headers["Hyper-Location"] = locate(isPrecise).header(isPrecise)
-                // Closed while the system was asking.
-                if (layerOf(screen) == null) return
             }
+            val reminder = if (reminds) Reminder.of(element, screen.url, cache.now()) else null
+            if (reminds) {
+                val permission = reminder?.let { reminders?.allow() } ?: ReminderPermission.Unavailable
+                headers["Hyper-Reminder"] = permission.name.lowercase()
+            }
+            // Closed while the system was asking.
+            if (headers.isNotEmpty() && layerOf(screen) == null) return
             fun report(fields: List<Part>, sent: Float) {
                 scope.launch { if (element.uid in screen.busy) fields.forEach { screen.progress[it.uid] = sent } }
             }
@@ -998,6 +1013,11 @@ internal class HyperApp(
             val response = send(method, url, kind = "fragment", body, extra = headers)
             if (method != "GET" && response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
             if (response.status < 400) parts.forEach { it.file?.reference = null }
+            // Not for someone who has signed out meanwhile.
+            if (response.status < 400 && shell == shellVersion) {
+                if (reminder != null && headers["Hyper-Reminder"] == "granted") reminders?.set(reminder)
+                element["forget"]?.let { reminders?.remove(it) }
+            }
             if (id != null && method != "GET" && response.status < 400) markSaved(source, sent, screen)
             apply(response, method, start, control, screen, sent.takeIf { replacesEarlier })
             if (response.headers["hyper-ask"] == "push") {
@@ -1444,7 +1464,7 @@ internal class HyperApp(
             put("Hyper-Request", kind)
             put("Hyper-Platform", "android")
             put("Hyper-Catalogs", catalogs)
-            putAll(device().headers("android", canPush = push != null))
+            putAll(device().headers("android", canPush = push != null, canRemind = reminders != null))
             pushToken?.takeIf { method != "GET" && it.all { char -> char in '!'..'~' } }?.let { put("Hyper-Push-Token", it) }
             putAll(extra)
             if (etag != null) put("If-None-Match", etag)
@@ -1469,7 +1489,7 @@ internal class HyperApp(
             // Such as a service that can't be reached to renew it.
             throw Outage(e)
         }
-        if (token == null && cache.hasToken) cache.clear()
+        if (token == null && cache.hasToken) forgetUser()
         var response = send(token)
         if (response.status == 401) {
             val new = try {

@@ -51,6 +51,7 @@ Most tags can carry a control: something that happens on a tap, a change or a ti
 | `share`, `share-url`, `share-subject`, `copy` | [Sharing and copying](../protocol.md#sharing-and-copying), without a request. |
 | `callback` | For `open="auth"`, [what to ask for when the user is back](../protocol.md#signing-in-on-a-page). |
 | `ask` | With `push`, asks for permission to [show notifications](../push.md). With `location` or `precise-location`, sends [where the user is](../location.md) along with the request. |
+| `remind`, `forget` | Has the device [remind the user](../reminders.md) later, with `remind-at`, `remind-title`, `remind-message` and `remind-open`, or removes that reminder. |
 
 [The protocol](../protocol.md#controls) has the rules.
 

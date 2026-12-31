@@ -194,6 +194,14 @@ app. Answer those with another way, such as a field for the city. It is about a 
 it in an address, a redirect or a log, and not with a `get` that opens a screen. The apps need
 [settings for it](https://github.com/mtwichel/hyper_native/blob/main/docs/location.md).
 
+## Reminders
+
+For a time that is known now, the device can remind the user without push:
+`<button label="Remind me" post="/matches/7/reminder" remind="match-7" remind-at={start.toISOString()} remind-title="Kick-off" remind-open="/matches/7" />`.
+Show it only if `device.canRemind`, which is false in a browser. The route gets `reminder`: `granted`, or `denied` or `unavailable`, which
+the screen should then say. The same id replaces it, `forget="match-7"` on another control removes it, and signing out removes all. The apps need
+[some settings](https://github.com/mtwichel/hyper_native/blob/main/docs/reminders.md).
+
 ## When something breaks
 
 `onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is

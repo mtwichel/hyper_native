@@ -126,6 +126,20 @@ export interface Control {
    * the device can. The route has it as `location`. Not for a `get` that opens a screen.
    */
   ask?: "push" | "location" | "precise-location";
+  /**
+   * Has the device remind the user later, without the server. This is its id: another one with the same id takes its
+   * place. It needs `remind-at` and `remind-title`, and a request that opens no screen. The route has `reminder`, which
+   * says whether the user allowed it, and the device sets it if the answer is a success. Only if `device.canRemind`.
+   */
+  remind?: string;
+  /** An instant, as `date.toISOString()` gives it. */
+  "remind-at"?: string;
+  "remind-title"?: string;
+  "remind-message"?: string;
+  /** What a tap on the reminder opens, as for a notification. */
+  "remind-open"?: `/${string}`;
+  /** The id of a reminder to remove, once the request has succeeded. */
+  forget?: string;
   children?: Child;
 }
 

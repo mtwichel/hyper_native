@@ -39,6 +39,11 @@ export interface Request<User = undefined> extends Credentials {
   files: UploadedFile[];
   /** Where the user is, or why not, if the control had `ask="location"`. Never put it in an address or a log. */
   location?: SentLocation;
+  /**
+   * Whether the device may show the reminder of a control with `remind`. `unavailable` also if its time has passed.
+   * Undefined if the control has none, or the app is from before it could.
+   */
+  reminder?: "granted" | "denied" | "unavailable";
 }
 
 /**
@@ -232,6 +237,7 @@ export class HyperServer<User = undefined> extends Routes<User> {
     const request: Request<User | undefined> = {
       ...credentials, user: undefined, method, path, params: {}, query, ...sentForm,
       location: parseLocation(headers),
+      reminder: (["granted", "denied", "unavailable"] as const).find((each) => each === headers["hyper-reminder"]),
     };
     let result: Reply;
     let xml: string | undefined;

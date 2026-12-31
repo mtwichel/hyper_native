@@ -188,7 +188,8 @@ debug build.
 | `include` | `form`: send every value of the [form](#forms) around this element. |
 | `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
 | `share-url` `share-subject` | An address to share with that text or alone, and a subject for it. See [below](#sharing-and-copying). |
-| `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
+| `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. `location` or `precise-location`: send [where the user is](#where-the-user-is) with the request. |
+| `remind`, `forget` | Set or remove a [reminder](#reminders) on the device, with the request. |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -1086,7 +1087,7 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | `Accept` | `application/vnd.hyper+xml` |
 | `Hyper-Request` | `app`, `screen`, `fragment`, `theme` or `upload` |
 | `Hyper-Platform` | `ios`, `macos`, `android` or `web`: the system, whichever client runs on it |
-| `Hyper-Client` | `ios; version="2.1.0"; build="45"; push`: the system again, the app's own version, and whether it can have notifications |
+| `Hyper-Client` | `ios; version="2.1.0"; build="45"; push; reminders`: the system again, the app's own version, and whether it can have notifications and [reminders](#reminders) |
 | `Hyper-Time-Zone` | `Europe/Paris` |
 | `Accept-Language` | `fr-CA, en;q=0.9`: the user's languages, best first |
 | `Hyper-Push-Token` | What the app registered for notifications, in every request but a `get` |
@@ -1185,6 +1186,29 @@ Hyper-Location: granted; latitude=52.37; longitude=4.90; accuracy=812
   No client logs or keeps it. So it can't go with a `get` that opens a screen, which has to have an address that works again: give the
   `get` a `target`, or use a `post`. The TypeScript server gives it to the route as `location`, and logs only addresses.
 - A client from before this sends the request without the header, so `location` is undefined.
+
+## Reminders
+
+A control can have the device tell the user something later, by itself: a match that starts, or a parking ticket that runs out. A
+[guide](https://github.com/mtwichel/hyper_native/blob/main/docs/reminders.md) says what each app needs for it.
+
+```xml
+<button label="Remind me" post="/matches/7/reminder" remind="match-7" remind-at="2027-05-03T18:40:00Z"
+  remind-title="Kick-off" remind-message="Reds against Blues" remind-open="/matches/7"/>
+<button label="Don't remind me" post="/matches/7/no-reminder" forget="match-7"/>
+```
+
+- `remind` is the reminder's id. Another one with the same id takes its place, and a control with `forget` removes it, also if it is
+  already on the screen of the device.
+- `remind-at` is an instant, with `Z` or an offset. A reminder needs this and `remind-title`. `remind-message` and `remind-open` can be left out.
+- A tap opens `remind-open` in the app, exactly as a [notification](#notifications) opens its `path`.
+- **Only when the user runs it**, as with [`ask="location"`](#where-the-user-is): not with `appear`, `every`, `after` or a `<countdown>`, and not
+  with a `get` that opens a screen. The first time, the system asks the user whether the app may show notifications.
+- The request then has `Hyper-Reminder: granted`, `denied` if the user refused, now or earlier, or `unavailable` if the app can't, or
+  the time has passed or can't be read. The device sets or removes the reminder once the server has answered with a success. So an answer of 400 or more leaves all as it was.
+- **Signing out removes them all**, and so does any other answer with a new `<app>`, since someone else may be signed in after it. Neither do reminders survive a 401 when the app starts.
+- An app that can do this says so with `reminders` in `Hyper-Client`, which the TypeScript server gives as `device.canRemind`. A
+  browser can't, and neither can an app from before this, which sends the request without `Hyper-Reminder`. Leave the control out for those.
 
 ## Security
 

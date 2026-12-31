@@ -1,6 +1,7 @@
 package dev.hypernative.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
@@ -99,7 +100,9 @@ private class HyperViewModel(
     copy: (String) -> Boolean,
     device: () -> Device,
     private val sounds: Sounds,
-    val locator: Locator,
+    context: Context,
+    val permissions: Permissions,
+    reminders: Boolean,
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Boolean = { false }
@@ -119,7 +122,8 @@ private class HyperViewModel(
                 signal.haptic?.let { vibrate(it) }
                 signal.sound?.let(sounds::play)
             },
-            locate = locator::locate,
+            locate = Locator(context, permissions)::locate,
+            reminders = if (reminders) SystemReminders(context, permissions) else null,
         ),
         registry,
         isDebug,
@@ -157,6 +161,8 @@ private class HyperViewModel(
  * [push] is for notifications. It returns the token that the server needs to send this device one, or null
  * without the user's permission. Only when `mayAsk` is true may it ask the user for that.
  *
+ * [reminders] lets the server have the device remind the user, for which the app's manifest needs some lines.
+ *
  * [controller] opens links from outside the app.
  *
  * Cookies need nothing. The default [transport] keeps them in `CookieJar.shared`.
@@ -172,6 +178,7 @@ fun HyperView(
     schemes: Set<String> = emptySet(),
     controller: HyperController? = null,
     push: (suspend (mayAsk: Boolean) -> String?)? = null,
+    reminders: Boolean = false,
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -182,7 +189,7 @@ fun HyperView(
         HyperViewModel(
             url, registry, sender, token, push, isDebug, cache, schemes, copier(context.applicationContext),
             Device.reader(context.applicationContext), Sounds(context.applicationContext, registry.sounds),
-            Locator(context.applicationContext), createSavedStateHandle(),
+            context.applicationContext, Permissions(context.applicationContext), reminders, createSavedStateHandle(),
         )
     }
     // The newest one, since the first may hold on to an activity that has gone.
@@ -203,8 +210,8 @@ fun HyperView(
     model.openSignIn = { openSignIn(context, it) }
     val view = LocalView.current
     model.vibrate = { view.give(it) }
-    val permissions = rememberLauncherForActivityResult(RequestMultiplePermissions()) { model.locator.answered() }
-    model.locator.ask = { permissions.launch(it) }
+    val permissions = rememberLauncherForActivityResult(RequestMultiplePermissions()) { model.permissions.answered() }
+    model.permissions.ask = { permissions.launch(it) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }

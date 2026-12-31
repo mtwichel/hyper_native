@@ -17,6 +17,7 @@ import 'screen_view.dart';
 import 'server_colors.dart';
 import 'sign_in.dart';
 import 'signals.dart';
+import 'system_reminders.dart';
 
 /// A whole app, driven by the server at [url].
 ///
@@ -36,6 +37,7 @@ class HyperView extends StatefulWidget {
     this.transport,
     this.schemes = const {},
     this.authScheme,
+    this.reminders = false,
   });
 
   final Uri url;
@@ -62,6 +64,9 @@ class HyperView extends StatefulWidget {
   /// the manifest has it.
   final String? authScheme;
 
+  /// Lets the server have the device remind the user, on Android and iOS. The app needs some settings for it.
+  final bool reminders;
+
   @override
   State<HyperView> createState() => _HyperViewState();
 }
@@ -86,8 +91,10 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     copy: _copy,
     signIn: _signIn.run,
     locate: locateUser,
+    reminders: _reminders,
     signal: (signal) => unawaited(giveSignal(signal, widget.registry.sounds)),
   );
+  late final _reminders = widget.reminders && SystemReminders.isSupported ? SystemReminders() : null;
   late final SignInPage _signIn = SignInPage(scheme: widget.authScheme, save: () => _app.save());
 
   static Future<bool> _copy(String text) async {
@@ -123,6 +130,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     if (!initialRestore) return;
     final saved = _signIn.saved ?? _saved.value;
     widget.controller?.attach(_app, isRestored: saved != null);
+    unawaited(_reminders?.listen((link) => unawaited(_app.openLink(link))));
     unawaited(_start(saved));
   }
 
@@ -157,6 +165,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void dispose() {
     widget.controller?.detach(_app);
+    _reminders?.stop();
     _lifecycle.dispose();
     _saved.dispose();
     _app.dispose();

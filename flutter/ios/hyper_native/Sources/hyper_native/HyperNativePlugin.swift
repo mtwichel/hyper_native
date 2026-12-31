@@ -1,14 +1,20 @@
 import AuthenticationServices
 import Flutter
 import UIKit
+import UserNotifications
 
 /// Opens a page for signing in, shares what has an address or a subject, and makes images smaller. Everything else is in Dart.
 public class HyperNativePlugin: NSObject, FlutterPlugin, ASWebAuthenticationPresentationContextProviding {
   private var session: ASWebAuthenticationSession?
+  private var reminders: Reminders?
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "dev.hypernative/sign_in", binaryMessenger: registrar.messenger())
-    registrar.addMethodCallDelegate(HyperNativePlugin(), channel: channel)
+    let plugin = HyperNativePlugin()
+    registrar.addMethodCallDelegate(plugin, channel: channel)
+    plugin.reminders = Reminders(messenger: registrar.messenger())
+    // For taps on reminders, if the app is the delegate of the notification center.
+    registrar.addApplicationDelegate(plugin)
     let system = FlutterMethodChannel(name: "dev.hypernative/system", binaryMessenger: registrar.messenger())
     let locator = Locator()
     system.setMethodCallHandler { call, result in
@@ -57,6 +63,25 @@ public class HyperNativePlugin: NSObject, FlutterPlugin, ASWebAuthenticationPres
     session.presentationContextProvider = self
     self.session = session
     if !session.start() { finish(failed) }
+  }
+
+  /// Flutter asks every plugin, and the one that the notification is from answers.
+  public func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler done: @escaping () -> Void
+  ) {
+    guard Reminders.owns(response.notification) else { return }
+    if response.actionIdentifier == UNNotificationDefaultActionIdentifier { reminders?.open(response.notification) }
+    done()
+  }
+
+  /// Also shows them while the app is open.
+  public func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler show: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    guard Reminders.owns(notification) else { return }
+    if #available(iOS 14, *) { show([.banner, .list, .sound]) } else { show([.alert, .sound]) }
   }
 
   public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {

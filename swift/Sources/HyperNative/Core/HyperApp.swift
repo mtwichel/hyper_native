@@ -61,6 +61,8 @@ public final class HyperApp {
   @ObservationIgnored private let copy: @MainActor (String) -> Void
   @ObservationIgnored private let signIn: @MainActor (URL) async -> SignIn.Result
   @ObservationIgnored private let signal: @MainActor (Signal) -> Void
+  /// Nil in an app that can't remind the user.
+  @ObservationIgnored private let reminders: (any ReminderCenter)?
   @ObservationIgnored private let locate: @MainActor (_ isPrecise: Bool) async -> Location
   @ObservationIgnored private var latestSignIn = 0
   @ObservationIgnored private var saved: Data?
@@ -93,7 +95,8 @@ public final class HyperApp {
     share: @escaping @MainActor (Shared) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
     signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed },
     signal: @escaping @MainActor (Signal) -> Void = { _ in },
-    locate: @escaping @MainActor (_ isPrecise: Bool) async -> Location = { _ in .unavailable }
+    locate: @escaping @MainActor (_ isPrecise: Bool) async -> Location = { _ in .unavailable },
+    reminders: (any ReminderCenter)? = nil
   ) {
     self.cache = cache
     self.patience = patience
@@ -112,6 +115,7 @@ public final class HyperApp {
     self.signIn = signIn
     self.signal = signal
     self.locate = locate
+    self.reminders = reminders
   }
 
   // MARK: What is live
@@ -186,7 +190,7 @@ public final class HyperApp {
       }
       let base = response.url ?? home
       if response.statusCode == 401 {
-        cache.clear()
+        forgetUser()
         if isCopy { return await replace(shell: root, response: response) }
       } else if response.statusCode >= 400 {
         cache.delete("app", home)
@@ -222,9 +226,15 @@ public final class HyperApp {
     return true
   }
 
+  /// Nothing of theirs stays on the device.
+  private func forgetUser() {
+    cache.clear()
+    reminders?.removeAll()
+  }
+
   private func replace(shell: Element, response: HTTPURLResponse) async {
     // Someone else may be signed in now.
-    cache.clear()
+    forgetUser()
     build(shell: shell, from: response.url ?? home, isSignedOut: response.statusCode >= 400)
     isReplaced = true
     defer { isReplaced = false }
@@ -422,7 +432,7 @@ public final class HyperApp {
 
   /// Everything the server may have made an answer for. A copy for another is not shown.
   private var reader: String {
-    let headers = device().headers(platform: Device.platform, canPush: push != nil).sorted { $0.key < $1.key }
+    let headers = device().headers(platform: Device.platform, canPush: push != nil, canRemind: reminders != nil).sorted { $0.key < $1.key }
     return ([catalogs] + headers.map(\.value)).joined(separator: "\n")
   }
 
@@ -431,7 +441,7 @@ public final class HyperApp {
     cache.keep(for: reader)
     guard cache.contains(kind, url) else { return nil }
     if cache.hasToken, await isTokenGone() {
-      cache.clear()
+      forgetUser()
       return nil
     }
     return await cache.find(kind, url)
@@ -968,8 +978,9 @@ public final class HyperApp {
     }
 
     let opensScreen = method == "GET" && (control.open != nil || (control["target"] == nil && control.tag != "option"))
-    if element.asksForLocation, opensScreen || !element.isRunByHand {
-      log.error("Only a control that the user runs, and that opens no screen with its request, can ask for the location.")
+    let reminds = element["remind"] != nil
+    if element.asksForLocation || reminds, opensScreen || !element.isRunByHand {
+      log.error("Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.")
       return
     }
     if opensScreen {
@@ -986,15 +997,21 @@ public final class HyperApp {
       for field in withFiles { screen.progress[field.element.uid] = nil }
     }
     let start = changeCount
+    let shell = shellVersion
     let sent = entered(on: screen)
     do {
       var headers: [String: String] = [:]
       if element.asksForLocation {
         let isPrecise = element.asksForPreciseLocation
         headers["Hyper-Location"] = await locate(isPrecise).header(isPrecise: isPrecise)
-        // Closed while the system was asking.
-        if Task.isCancelled || layer(of: screen) == nil { return }
       }
+      let reminder = reminds ? Reminder(element, from: screen.url, now: cache.now()) : nil
+      if reminds {
+        let permission = reminder == nil ? nil : await reminders?.allow()
+        headers["Hyper-Reminder"] = (permission ?? .unavailable).rawValue
+      }
+      // Closed while the system was asking.
+      if !headers.isEmpty, Task.isCancelled || layer(of: screen) == nil { return }
       var body = method == "GET" ? nil : RequestBody.form(values)
       var files: [PickedFile] = []
       if !withFiles.isEmpty {
@@ -1021,6 +1038,11 @@ public final class HyperApp {
         cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url)
       }
       if response.statusCode < 400 { for file in files { references[file.url] = nil } }
+      // Not for someone who has signed out meanwhile.
+      if response.statusCode < 400, shell == shellVersion {
+        if let reminder, headers["Hyper-Reminder"] == "granted" { await reminders?.set(reminder) }
+        if let id = element["forget"] { reminders?.remove(id) }
+      }
       if element["submit"] != nil, method != "GET", response.statusCode < 400 { markSaved(source, sent: sent, on: screen) }
       try Task.checkCancellation()
       try await apply(
@@ -1432,7 +1454,7 @@ public final class HyperApp {
     request.setValue(kind, forHTTPHeaderField: "Hyper-Request")
     request.setValue(Device.platform, forHTTPHeaderField: "Hyper-Platform")
     request.setValue(catalogs, forHTTPHeaderField: "Hyper-Catalogs")
-    for (name, value) in device().headers(platform: Device.platform, canPush: push != nil) { request.setValue(value, forHTTPHeaderField: name) }
+    for (name, value) in device().headers(platform: Device.platform, canPush: push != nil, canRemind: reminders != nil) { request.setValue(value, forHTTPHeaderField: name) }
     for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
     if let body {
       request.setValue(body.type, forHTTPHeaderField: "Content-Type")
@@ -1449,7 +1471,7 @@ public final class HyperApp {
       // Such as a service that can't be reached to renew it.
       throw Outage(cause: error)
     }
-    if token == nil, cache.hasToken { cache.clear() }
+    if token == nil, cache.hasToken { forgetUser() }
     sentToken = token != nil
     request.setValue(token.map { "Bearer \($0)" }, forHTTPHeaderField: "Authorization")
     var (data, response) = try await transport.send(request, onProgress: body?.onProgress)

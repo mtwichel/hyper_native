@@ -12,6 +12,7 @@ import 'location.dart';
 import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
+import 'reminder.dart';
 import 'screen_cache.dart';
 import 'server_theme.dart';
 import 'shared.dart';
@@ -54,6 +55,7 @@ class HyperApp extends ChangeNotifier {
     this.signIn,
     this.signal,
     this.locate,
+    this.reminders,
     Set<String> schemes = const {},
     this.token,
     this.push,
@@ -99,6 +101,9 @@ class HyperApp extends ChangeNotifier {
 
   /// Finds out where the user is.
   final Future<Location> Function({required bool isPrecise})? locate;
+
+  /// Null in an app that can't remind the user.
+  final ReminderCenter? reminders;
   SignIn? _signingIn;
   final Schemes _schemes;
   final BearerToken? token;
@@ -253,7 +258,7 @@ class HyperApp extends ChangeNotifier {
       }
       if (root.tag != 'app') throw ProtocolException('$home did not answer with an <app>.');
       if (response.status == 401) {
-        _cache.clear();
+        _forgetUser();
         if (isCopy()) return await _replace(root, response);
       } else if (response.status >= 400) {
         _cache.delete('app', home);
@@ -308,9 +313,15 @@ class HyperApp extends ChangeNotifier {
   /// Whether the first screen of a new shell is loading. That may not answer with yet another shell.
   bool _isReplaced = false;
 
+  /// Nothing of theirs stays on the device.
+  void _forgetUser() {
+    _cache.clear();
+    unawaited(reminders?.removeAll());
+  }
+
   Future<void> _replace(Element shell, Response response) async {
     // Someone else may be signed in now.
-    _cache.clear();
+    _forgetUser();
     _build(shell, response.url, isSignedOut: response.status >= 400);
     _isReplaced = true;
     try {
@@ -532,14 +543,17 @@ class HyperApp extends ChangeNotifier {
   // Copies
 
   /// Everything the server may have made an answer for. A copy for another is not shown.
-  String get _reader => [_catalogs, ..._device().headers(platform, canPush: push != null).values].join('\n');
+  String get _reader => [
+    _catalogs,
+    ..._device().headers(platform, canPush: push != null, canRemind: reminders != null).values,
+  ].join('\n');
 
   /// What the cache has, unless the user it was for has gone.
   Future<Found?> _copy(String kind, Uri url) async {
     _cache.keepFor(_reader);
     if (!_cache.contains(kind, url)) return null;
     if (_cache.hasToken && await _isTokenGone()) {
-      _cache.clear();
+      _forgetUser();
       return null;
     }
     return _cache.find(kind, url);
@@ -1150,9 +1164,10 @@ class HyperApp extends ChangeNotifier {
 
     final opensScreen =
         method == 'GET' && (control.open != null || (control['target'] == null && control.tag != 'option'));
-    if (element.asksForLocation && (opensScreen || !element.isRunByHand)) {
+    final reminds = element['remind'] != null;
+    if ((element.asksForLocation || reminds) && (opensScreen || !element.isRunByHand)) {
       return _log(
-        'Only a control that the user runs, and that opens no screen with its request, can ask for the location.',
+        'Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.',
       );
     }
     if (opensScreen) {
@@ -1166,6 +1181,7 @@ class HyperApp extends ChangeNotifier {
     final change = _changes[element.uid] = (_changes[element.uid] ?? 0) + 1;
     screen.update(() => screen.busy.add(element.uid));
     final start = _changeCount;
+    final shell = _shellVersion;
     final sent = {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)};
     try {
       bool isLatest() => change == _changes[element.uid];
@@ -1183,9 +1199,14 @@ class HyperApp extends ChangeNotifier {
         final isPrecise = element.asksForPreciseLocation;
         final location = await locate?.call(isPrecise: isPrecise) ?? const NoLocation.unavailable();
         headers['Hyper-Location'] = location.header(isPrecise: isPrecise);
-        // Closed while the system was asking.
-        if (!isLatest() || _layerOf(screen) == null) return;
       }
+      final reminder = reminds ? Reminder.parse(element, screen.url, _cache.now()) : null;
+      if (reminds) {
+        final permission = reminder == null ? null : await reminders?.allow();
+        headers['Hyper-Reminder'] = (permission ?? ReminderPermission.unavailable).name;
+      }
+      // Closed while the system was asking.
+      if (headers.isNotEmpty && (!isLatest() || _layerOf(screen) == null)) return;
       final parts = withFiles.isEmpty ? const <Part>[] : _parts(source, screen);
       if (parts.any((part) => part.upload != null)) {
         final answer = await _upload(parts, screen, (part, sent) => report([part], sent));
@@ -1209,6 +1230,11 @@ class HyperApp extends ChangeNotifier {
       final response = await _send(method, url, kind: 'fragment', body: body, headers: headers);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      }
+      // Not for someone who has signed out meanwhile.
+      if (response.status < 400 && shell == _shellVersion) {
+        if (reminder != null && headers['Hyper-Reminder'] == 'granted') await reminders?.set(reminder);
+        if (element['forget'] case final id?) await reminders?.remove(id);
       }
       if (response.status < 400) {
         for (final Part(:file) in parts) {
@@ -1743,7 +1769,7 @@ class HyperApp extends ChangeNotifier {
           'Hyper-Request': kind,
           'Hyper-Platform': platform,
           'Hyper-Catalogs': _catalogs,
-          ..._device().headers(platform, canPush: push != null),
+          ..._device().headers(platform, canPush: push != null, canRemind: reminders != null),
           if (_pushToken case final token? when method != 'GET' && RegExp(r'^[!-~]+$').hasMatch(token))
             'Hyper-Push-Token': token,
           ...headers,
@@ -1768,7 +1794,7 @@ class HyperApp extends ChangeNotifier {
       // Such as a service that can't be reached to renew it.
       throw _Outage(error);
     }
-    if (token == null && _cache.hasToken) _cache.clear();
+    if (token == null && _cache.hasToken) _forgetUser();
     var response = await send(token);
     if (response.status == 401) {
       final fresh = await _newToken();

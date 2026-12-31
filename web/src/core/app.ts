@@ -880,8 +880,9 @@ export class HyperApp {
 
     const opensScreen = method === "GET" && (control.open || (control.get("target") === undefined && control.tag !== "option"));
     const place = locationAsked(element);
-    if (place && (opensScreen || !isRunByHand(element))) {
-      return this.log("Only a control that the user runs, and that opens no screen with its request, can ask for the location.");
+    const reminds = element.get("remind") !== undefined;
+    if ((place || reminds) && (opensScreen || !isRunByHand(element))) {
+      return this.log("Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.");
     }
     if (opensScreen) {
       // A second tap while the first is still animating.
@@ -900,6 +901,8 @@ export class HyperApp {
     const sent = this.entered(screen);
     try {
       const headers: Record<string, string> = {};
+      // A page that is closed can't remind anyone.
+      if (reminds) headers["Hyper-Reminder"] = "unavailable";
       if (place) {
         const isPrecise = place === "precise";
         headers["Hyper-Location"] = locationHeader((await this.options.locate?.(isPrecise)) ?? "unavailable", isPrecise);
