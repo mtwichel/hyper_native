@@ -9,6 +9,7 @@
     /// What the views on the screen have done.
     @MainActor final class Record {
       var started: [String] = []
+      var heights: [String: CGFloat] = [:]
       var offsets: [String: CGFloat] = [:]
     }
 
@@ -28,6 +29,16 @@
       }
     }
 
+    private struct Words: View {
+      let node: Node
+      let record: Record
+
+      var body: some View {
+        Text(node.string("text") ?? "").font(.title2)
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { record.heights[node.string("name") ?? ""] = $0 }
+      }
+    }
+
     private let server = FakeServer()
     private let record = Record()
     private var close: () -> Void = {}
@@ -42,6 +53,7 @@
       let record = record
       var registry = Registry()
       registry.component("player") { Player(name: $0.string("name") ?? "", record: record) }
+      registry.component("words") { Words(node: $0, record: record) }
       let controller = HyperController()
       let view = HyperView(
         url: URL(string: "https://container-\(UUID().uuidString).test/")!, registry: registry, controller: controller, transport: server)
@@ -104,6 +116,31 @@
       _ = try await open("<text>Header</text><list>\(rows)</list>")
       XCTAssertGreaterThan(record.started.count, 3)
       XCTAssertLessThan(record.started.count, 100)
+    }
+
+    func testTextInARowKeepsAllItsLines() async throws {
+      server.on(
+        "GET /answer",
+        """
+        <column id='in' padding='16' spacing='12'><banner tone='success' title='Correct!' message='150 points'/>
+        <words name='swapped' text='A question that is long enough to need two lines on a phone'/></column>
+        """)
+      let long = "text='A question that is long enough to need two lines on a phone'"
+      let app = try await open(
+        """
+        <column spacing='12'>
+          <column id='in' padding='16' spacing='12'><button id='go' label='Go' get='/answer' target='#in'/></column>
+          <words name='opened' \(long)/>
+          <column><words name='one' text='A'/><words name='second' \(long)/></column>
+          <column><card><text>Card</text></card><words name='third' \(long)/></column>
+        </column>
+        <list><item title='Next'/></list>
+        """)
+      try await press("go", app)
+      let line = try XCTUnwrap(record.heights["one"])
+      for name in ["opened", "second", "third", "swapped"] {
+        XCTAssertGreaterThan(try XCTUnwrap(record.heights[name]), line * 1.5, name)
+      }
     }
   }
 #endif

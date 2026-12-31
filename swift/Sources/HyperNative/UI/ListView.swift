@@ -64,6 +64,7 @@
         // In a stack a divider lies flat.
         VStack(spacing: 0) { ElementView(element: part.element, screen: screen) }
           .bodyFont(.body)
+          .ownHeight()
           .frame(maxWidth: .infinity, minHeight: fills ? room : nil, alignment: fills ? .center : .leading)
       }
       #if os(macOS)
@@ -122,6 +123,12 @@
     }
   }
 
+  extension View {
+    /// List measures a row and then offers it that height, which can be a fraction too little. Stacks inside
+    /// stacks then take a whole line from a text, so this doesn't pass the offer on.
+    fileprivate func ownHeight() -> some View { fixedSize(horizontal: false, vertical: true) }
+  }
+
   private struct ListRow: View {
     let element: Element
     let screen: Screen
@@ -129,6 +136,7 @@
 
     var body: some View {
       ElementView(element: element, screen: screen)
+        .ownHeight()
         #if os(iOS)
           // As high as the system's, with the room it leaves above and below.
           .frame(minHeight: 22)
