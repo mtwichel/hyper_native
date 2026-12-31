@@ -47,6 +47,7 @@ code for the common cases: copy the closest one.
 
 ## Finish
 
-Add a test for what the server decides: the status, the headers and the text that matters. Run
-`npm test`. Then use the `run-and-debug` skill to see it in a real client, because the types
+Add a test for what the server decides, with the `TestClient` from `hyper-native/testing`: open a screen, `tap`, `fill`,
+and look at what is there. `server/test/` has examples, and "Tests" in
+[the server's guide](https://mtwichel.github.io/hyper_native/server/#tests) the rest. Run `npm test`. Then use the `run-and-debug` skill to see it in a real client, because the types
 can't tell you whether it looks right.

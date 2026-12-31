@@ -55,6 +55,9 @@ has the rules.
 `<app theme="/theme">` names a route that answers with a `<theme>`, whose colors replace the app's own. Give its `reply` a
 `cache` too, so that it has an `ETag`. With `auth`, add it to `app.public`.
 
+`TestClient`, from `hyper-native/testing`, uses the app as a person would, for
+[tests without a port](https://mtwichel.github.io/hyper_native/server/#tests).
+
 [The guide](https://mtwichel.github.io/hyper_native/server/) says how it answers an unknown path, another method or a `HEAD`.
 
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "hyper-native"` in `tsconfig.json`.

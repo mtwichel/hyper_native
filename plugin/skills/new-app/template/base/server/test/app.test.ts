@@ -1,41 +1,61 @@
 import assert from "node:assert/strict";
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
+import { TestClient } from "hyper-native/testing";
 import { createApp } from "../src/app.tsx";
 import { Store } from "../src/store.ts";
 
-let server: Server;
-let base: string;
-before(async () => {
-  server = await createApp(new Store()).listen(0);
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
-after(() => server.close());
-
-const send = async (method: string, path: string, form?: Record<string, string>) => {
-  const response = await fetch(base + path, { method, body: form && new URLSearchParams(form) });
-  return { status: response.status, headers: response.headers, xml: await response.text() };
+// Each `TestClient` is one person with the app open, with no device and no port.
+const openApp = async (store = new Store()) => {
+  const user = new TestClient(createApp(store));
+  await user.open();
+  return user;
 };
 
 test("every tab opens", async () => {
-  const { xml } = await send("GET", "/");
-  const tabs = [...xml.matchAll(/<tab [^>]*href="([^"]+)"/g)].map((match) => match[1]);
-  assert.ok(tabs.length > 0);
-  for (const tab of tabs) assert.equal((await send("GET", tab)).status, 200, tab);
+  const user = await openApp();
+  for (const tab of ["Items", "About"]) {
+    await user.tap(tab);
+    assert.equal(user.screen.get("title"), tab);
+  }
 });
 
 test("a new item closes the sheet and refreshes the list", async () => {
-  const { status, headers } = await send("POST", "/items", { title: "Tea & <cake>", notes: "" });
-  assert.equal(status, 204);
-  assert.equal(headers.get("nav-close"), "sheet");
-  assert.equal(headers.get("cache-group-invalidation"), '"items"');
-  assert.match((await send("GET", "/items")).xml, /Tea &amp; &lt;cake&gt;/);
+  const user = await openApp();
+  await user.tap("New item");
+  assert.deepEqual(user.places, ["/items", "sheet /items/new"]);
+  await user.fill("Title", "Tea & <cake>");
+  await user.tap("Add");
+  assert.deepEqual(user.places, ["/items"]);
+  assert.ok(user.has({ tag: "item", title: "Tea & <cake>" }));
 });
 
 test("a form with a mistake comes back filled in", async () => {
-  const { status, xml } = await send("POST", "/items", { title: " ", notes: "Keep me" });
-  assert.equal(status, 422);
-  assert.match(xml, /error="Give it a title\."/);
-  assert.match(xml, /value="Keep me"/);
+  const user = await openApp();
+  await user.tap("New item");
+  await user.fill("Title", " ");
+  await user.fill("Notes", "Keep me");
+  await user.tap("Add");
+  assert.equal(user.status, 422);
+  assert.equal(user.find("Title").get("error"), "Give it a title.");
+  assert.equal(user.value("Notes"), "Keep me");
+});
+
+test("a deleted item leaves the list, after a question", async () => {
+  const store = new Store();
+  store.add("Milk", "");
+  const user = await openApp(store);
+  await user.tap("Milk");
+  await user.tap("Delete");
+  assert.equal(user.question?.title, "Delete this item?");
+  await user.confirm();
+  assert.deepEqual(user.places, ["/items"]);
+  assert.ok(!user.has("Milk"));
+});
+
+test("an address that is gone says so, and leads somewhere", async () => {
+  const user = await openApp();
+  await user.open("/items/99");
+  assert.equal(user.status, 404);
+  await user.tap("Back to the start");
+  assert.deepEqual(user.places, ["/items"]);
 });

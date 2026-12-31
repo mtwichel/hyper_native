@@ -68,7 +68,7 @@ app.public.get("/sign-in", () => <views.SignInScreen />);       // doesn't
 
 ## 3. Check
 
-Write server tests: no session gets a 401 with the `<app>`, a wrong password a 422, and one user
+Write server tests, where each `TestClient` has its own cookies and so is one person: no session gets a 401 with the `<app>`, a wrong password a 422, and one user
 gets a 404 for another's things. Then, with `run-and-debug`, in **every** client:
 
 1. Sign in, then close the app completely and open it. You are still signed in.

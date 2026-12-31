@@ -114,6 +114,44 @@ uses all of these for a bag that is there before signing in.
 An error in a middleware is one in a route: `onError` answers it, and `user` is undefined if the route had not run yet.
 An `onError` must not count on what that middleware does.
 
+## Tests
+
+A `TestClient` uses the app as a person would, with no device and no port. It follows [the protocol's](protocol.md#where-a-response-goes) rules for
+what an answer does, so a test reads like someone using the app:
+
+```ts
+import { TestClient } from "hyper-native/testing";
+
+test("a new item is on the list", async () => {
+  const user = new TestClient(createApp(new Store()));
+  await user.open();
+  await user.tap("New item");
+  assert.deepEqual(user.places, ["/items", "sheet /items/new"]);
+  await user.fill("Title", "Tea");
+  await user.tap("Add");
+  assert.deepEqual(user.places, ["/items"]);
+  assert.ok(user.has("Tea"));
+});
+```
+
+| | |
+| --- | --- |
+| `open()`, `open("/items/7")` | Opens the app, or an address as a link does. `open()` again is a new launch. |
+| `find`, `findAll`, `has` | Look on the visible screen for `"#id"`, a label (a `label`, `title`, `name`, `placeholder` or its words), or attributes such as `{ tag: "item", title: "Tea" }`. `find` wants exactly one. An element has `get("badge")`, `text`, `children`, and `find` for what is in it. |
+| `tap`, `back` | Run a control or a tab, and go back. `run` is for a control that has a `trigger`. |
+| `fill`, `value`, `submit` | Enter a text, a number, `true`, a choice, several, or a `File`, read what an input holds, and send a form |
+| `question`, `confirm`, `cancel` | What a `confirm` or a form's `guard` asks, and the answer |
+| `screen`, `places`, `tab`, `find("#tab-orders")` | What is open |
+| `status`, `message`, `cookies` | The latest status and `Nav-Message`, and the cookies that it keeps. **Two clients are two people.** |
+| `outside`, `comeBack` | What went to the browser, the share sheet or the clipboard, and the way back from a [page for signing in](auth/browser.md) |
+
+- What a user would only see as "Something went wrong" is an error in the test: a `target` that is not on the screen, a 500 or 404 without markup,
+  a screen that is not XML, or a tap on something that is no control.
+- The options have `headers`, such as a token or another `Hyper-Client`, `cookies`, and `origin`, which is `https://app.test`. Name inputs of your own
+  with what they hold at first: `{ inputs: { "cup-size": "m" } }`.
+- It keeps no copies of screens, never asks for the theme, and sends no token for notifications. A file for a storage service goes nowhere.
+  It can't say how something looks: for that, run a client.
+
 ## Inside another server
 
 `app.listen(4100)` is one way in. The other is `app.fetch`, which takes a standard `Request` and returns a `Response`, with no
