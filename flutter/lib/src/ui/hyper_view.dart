@@ -16,6 +16,7 @@ import 'registry.dart';
 import 'screen_view.dart';
 import 'server_colors.dart';
 import 'sign_in.dart';
+import 'tab_shell.dart';
 
 /// A whole app, driven by the server at [url].
 ///
@@ -32,6 +33,7 @@ class HyperView extends StatefulWidget {
     this.pickFile,
     this.push,
     this.controller,
+    this.onEvent,
     this.transport,
     this.schemes = const {},
     this.authScheme,
@@ -52,6 +54,10 @@ class HyperView extends StatefulWidget {
 
   /// Opens links from outside the app.
   final HyperController? controller;
+
+  /// Told when a screen shows, a control is used and a request fails, for the app's own analytics. Values of
+  /// forms are never in it.
+  final OnEvent? onEvent;
   final Transport? transport;
 
   /// What `open="browser"` may open besides `http` and `https`, such as `{'mailto', 'webcal'}`.
@@ -73,6 +79,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     transport: widget.transport ?? HttpTransport(),
     token: (isRejected) => widget.token?.call(isRejected),
     push: widget.push == null ? null : (mayAsk) => widget.push?.call(mayAsk),
+    onEvent: (event) => widget.onEvent?.call(event),
     cache: ScreenCache.shared(widget.url),
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,
@@ -230,42 +237,22 @@ class _Shell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final HyperScope(:app, :registry) = HyperScope.of(context);
+    final app = HyperScope.of(context).app;
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
-        if (app.single case final layer?) return _LayerView(layer);
+        if (app.single case final layer?) {
+          return app.accessory == null ? _LayerView(layer) : TabShell(app: app, content: _LayerView(layer));
+        }
         final selected = app.tabs.indexWhere((tab) => tab.id == app.selectedTab);
         if (selected < 0) return const Loading();
-        return Scaffold(
-          backgroundColor: Colors.transparent,
+        return TabShell(
+          app: app,
           // Every tab keeps its scroll positions.
-          body: IndexedStack(
+          content: IndexedStack(
             index: selected,
             children: [for (final tab in app.tabs) _LayerView(tab.layer, key: ObjectKey(tab))],
           ),
-          // Material has no bar for one tab.
-          bottomNavigationBar: app.tabs.length < 2
-              ? null
-              : NavigationBar(
-                  selectedIndex: selected,
-                  onDestinationSelected: (index) {
-                    final tab = app.tabs[index];
-                    // Tapping the current tab goes back to its start.
-                    unawaited(index == selected ? app.setPath(const [], tab.layer) : app.select(tab.id));
-                  },
-                  destinations: [
-                    for (final tab in app.tabs)
-                      NavigationDestination(
-                        icon: Badge(
-                          isLabelVisible: tab.element['badge'] != null,
-                          label: Text(tab.element['badge'] ?? ''),
-                          child: Icon(registry.iconNamed(tab.element['icon'] ?? '')),
-                        ),
-                        label: tab.element['title'] ?? '',
-                      ),
-                  ],
-                ),
         );
       },
     );

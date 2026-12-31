@@ -5,7 +5,7 @@ import 'files.dart';
 
 /// Where a screen's content came from.
 class ScreenOrigin {
-  ScreenOrigin({this.groups = const {}, DateTime? madeAt, this.etag, this.isCopy = false})
+  ScreenOrigin({this.groups = const {}, DateTime? madeAt, this.etag, this.isCopy = false, this.status})
     : madeAt = madeAt ?? DateTime(0);
 
   /// The cache groups the server put the screen in.
@@ -15,6 +15,9 @@ class ScreenOrigin {
 
   /// Whether it is a copy that the server has not confirmed.
   final bool isCopy;
+
+  /// Of the answer, unless it is a copy.
+  final int? status;
 }
 
 enum Phase { idle, loading, loaded, failed }

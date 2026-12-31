@@ -56,9 +56,42 @@ shown. For an app with no tabs, use `<app href="/home"/>`.
 Every tab needs an `id` of its own and an `href` on this server. Any other is left out, and of two with the same
 `id` only the first is shown.
 
+The tabs are at the bottom of a phone and at the side of a large window: in a sidebar on an iPad, a Mac and a page of
+800 px or wider, and in a navigation rail on Android and in Flutter, from 600 dp wide and 480 dp high. Folding, turning or resizing
+the window keeps the tab, the stacks and what the user has typed. `title`, `icon` and `badge` show in both places.
+
 The first tab is the one that shows. To begin somewhere else, such as with a welcome after signing in, name
 the screen: `<app start="/welcome">`. It opens as [an address](#opening-an-address) does. It is left out when
 there is something better to show: an address that was opened, or the place that the user returns to.
+
+### Something that stays
+
+An `<app>` can have one place beside its tabs for something that stays while the user moves around, such as a player
+or an order on its way. It works as [a place for later](#a-place-for-later): it draws only what is in it, and takes no room while it is empty.
+
+```xml
+<app>
+  <tab id="menu" title="Menu" icon="cup" href="/menu"/>
+  <accessory id="now"/>
+</app>
+
+<update target="#now" swap="inner"><player song="Blue in Green" get="/playing" open="sheet"/></update>
+<update target="#now" swap="inner"/>              <!-- empty again -->
+```
+
+It is above the tabs on a phone, and at the bottom of the screen beside them in a large window. An app without tabs has it
+at the bottom. Each element is as wide as that, with no margins around it, so one that needs them goes in a `<column padding="16">`.
+
+- **It keeps its state** through pushes, other tabs and other window sizes, since it is in none of the screens. A component of the app's own
+  is a good fit. Give it an `id`, and an `<update>` that changes it keeps its state too.
+- **Its controls work as if they were on the visible screen**: that is where a `push` goes, what `close` closes, and where a question or an
+  error shows. A `target` finds what is in the accessory itself. Addresses are relative to the `<app>`.
+- It is not in sheets and covers, which lie over it.
+- **An `<app>` that replaces the shell replaces it too**, so signing in or out clears it. Whatever belongs in it from the start, the
+  `<app>` says: `<accessory id="now">…</accessory>`. That is also how it returns when the app opens again.
+- Fill it with `inner`, `append` or `prepend`. Only the first `<accessory>` counts.
+
+A client from before this leaves it out, so there should be another way to what is in it.
 
 ### The theme
 
@@ -141,8 +174,8 @@ Closing the window or quitting asks nothing about unsaved changes.
   fills them with color. The toolbar takes the place of the tab bar for as long as the screen shows.
 - **On a Mac** there is a bar below the content, with buttons of their own size at its end.
 - **Android** and **Flutter** draw one lone `style="primary"` button as a floating one in the corner. Otherwise there
-  is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tab
-  bar stays below it.
+  is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tabs
+  stay below it, or beside both.
 - **The web** has a bar as wide as the screen, in which a `style="primary"` button takes all the room that is
   left. The tabs stay too.
 

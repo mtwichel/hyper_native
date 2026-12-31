@@ -25,7 +25,7 @@ export default defineConfig({
           label: "Components",
           items: [
             "components",
-            group("Structure", "components", ["app", "screen", "toolbar", "search"]),
+            group("Structure", "components", ["app", "accessory", "screen", "toolbar", "search"]),
             group("Layout", "components", ["column", "row", "card", "list", "section", "slot", "spacer"]),
             group("Content", "components", [
               "text", "icon", "image", "code-image", "video", "avatar", "item", "badge", "chip", "banner", "progress", "empty",
@@ -38,7 +38,7 @@ export default defineConfig({
         },
         {
           label: "Guides",
-          items: [{ label: "Signing in", items: ["auth", "auth/cookies", "auth/visitors", "auth/browser", "auth/firebase", "auth/supabase", "auth/tokens"] }, "links", "push", "map", "payments", "server"],
+          items: [{ label: "Signing in", items: ["auth", "auth/cookies", "auth/visitors", "auth/browser", "auth/firebase", "auth/supabase", "auth/tokens"] }, "links", "push", "events", "map", "payments", "server"],
         },
         { label: "Reference", items: ["protocol"] },
       ],

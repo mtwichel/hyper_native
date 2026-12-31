@@ -39,6 +39,7 @@
         #else
           .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         #endif
+        .modifier(AccessoryRoom(screen: screen))
         .modifier(Search(element: child("search"), screen: screen))
         .alert(
           screen.confirming?.question?.title ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming

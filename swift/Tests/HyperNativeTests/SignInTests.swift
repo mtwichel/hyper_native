@@ -47,6 +47,8 @@ struct SignInTests {
     browser.result = .returned(URL(string: "com.example.app:/sign-in?code=c&state=s1#_")!)
     let app = await start(browser)
     try await tap(id, app)
+    // The last of four requests can take longer than `tap` waits.
+    for _ in 0..<200 where app.visibleScreen?.title != "Home" { try await Task.sleep(for: .milliseconds(10)) }
     #expect(browser.opened == [Self.page])
     #expect(server.requests.suffix(2) == ["GET /callback?code=c&state=s1", "GET /home"])
     #expect(app.visibleScreen?.title == "Home")

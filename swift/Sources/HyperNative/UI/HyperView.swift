@@ -24,12 +24,15 @@
     /// `push` is for notifications: it returns the device's token, and may ask for permission only when `mayAsk` is true.
     /// `controller` opens links from outside the app.
     ///
+    /// `onEvent` is told when a screen shows, a control is used and a request fails, for the app's own analytics.
+    /// Values of forms are never in it.
+    ///
     /// `schemes` is what `open="browser"` may open besides `http` and `https`, such as `["mailto", "webcal"]`.
     ///
     /// `authScheme` is where a page that `open="auth"` opened comes back to, by default the app's bundle ID.
     public init(
       url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil, push: PushToken? = nil,
-      controller: HyperController? = nil,
+      controller: HyperController? = nil, onEvent: OnEvent? = nil,
       transport: any Transport = HTTPTransport(), schemes: Set<String> = [],
       authScheme: String = Bundle.main.bundleIdentifier ?? ""
     ) {
@@ -42,7 +45,7 @@
       _app = State(
         initialValue: HyperApp(
           home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
-          device: { .current }, token: token, push: push, cache: .shared(for: url), schemes: schemes,
+          device: { .current }, token: token, push: push, onEvent: onEvent, cache: .shared(for: url), schemes: schemes,
           openExternally: { await Outside.open($0) },
           share: Outside.share, copy: Outside.copy,
           signIn: session.run))
@@ -68,6 +71,7 @@
           ProgressView()
         }
       }
+      .modifier(AccessoryOverlay(app: app))
       .modifier(MessageTimer(app: app))
       .pageBackground(registry.theme.background)
       .tinted(registry.theme.accent)
@@ -190,12 +194,16 @@
     func body(content: Content) -> some View {
       #if os(iOS)
         content
-          .sheet(item: presented { $0 == .sheet }) { LayerView(layer: $0).modifier(GuardedSheet(layer: $0)) }
-          .fullScreenCover(item: presented { $0 == .cover }) { LayerView(layer: $0) }
+          .sheet(item: presented { $0 == .sheet }) { sheet($0).modifier(GuardedSheet(layer: $0)) }
+          .fullScreenCover(item: presented { $0 == .cover }) { sheet($0) }
       #else
         // Nothing covers a whole window on the Mac.
-        content.sheet(item: presented { _ in true }) { LayerView(layer: $0).sheetSize() }
+        content.sheet(item: presented { _ in true }) { sheet($0).sheetSize() }
       #endif
+    }
+
+    private func sheet(_ layer: Layer) -> some View {
+      LayerView(layer: layer).environment(\.accessoryPlace, nil)
     }
 
     private func presented(_ matches: @escaping (Layer.Style) -> Bool) -> Binding<Layer?> {

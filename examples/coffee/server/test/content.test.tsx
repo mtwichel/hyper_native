@@ -57,3 +57,7 @@ test("a theme has colors for light and dark", () => {
   assert.equal(markup.xml, '<theme><color name="accent" value="#7b4f2e" dark="#f0bd95"/><color name="row" value="#ffffff"/></theme>');
   assert.equal((<app href="/home" theme="/theme" />).xml, '<app href="/home" theme="/theme"/>');
 });
+
+test("an app has a place for something that stays", () => {
+  assert.equal((<app href="/home"><accessory id="now" /></app>).xml, '<app href="/home"><accessory id="now"/></app>');
+});

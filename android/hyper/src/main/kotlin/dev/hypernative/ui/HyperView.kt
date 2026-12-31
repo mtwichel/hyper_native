@@ -16,22 +16,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,6 +64,7 @@ import dev.hypernative.core.CookieJar
 import dev.hypernative.core.Device
 import dev.hypernative.core.HttpTransport
 import dev.hypernative.core.HyperApp
+import dev.hypernative.core.HyperEvent
 import dev.hypernative.core.Layer
 import dev.hypernative.core.ScreenCache
 import dev.hypernative.core.Shared
@@ -145,6 +138,9 @@ private class HyperViewModel(
  *
  * [controller] opens links from outside the app.
  *
+ * [onEvent] is told when a screen shows, a control is used and a request fails, for the app's own analytics.
+ * Values of forms are never in it.
+ *
  * Cookies need nothing. The default [transport] keeps them in `CookieJar.shared`.
  *
  * [schemes] is what `open="browser"` may open besides `http` and `https`, such as `setOf("mailto", "webcal")`.
@@ -158,6 +154,7 @@ fun HyperView(
     schemes: Set<String> = emptySet(),
     controller: HyperController? = null,
     push: (suspend (mayAsk: Boolean) -> String?)? = null,
+    onEvent: ((HyperEvent) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -173,6 +170,7 @@ fun HyperView(
     // The newest one, since the first may hold on to an activity that has gone.
     model.session.app.token = token
     model.session.app.push = push
+    model.session.app.onEvent = onEvent
     model.openExternally = {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))
@@ -201,7 +199,7 @@ fun HyperView(
                 val single = app.single
                 val error = app.shellError
                 when {
-                    single != null -> LayerView(single)
+                    single != null -> TabShell(app) { LayerView(single) }
                     app.tabs.isNotEmpty() -> Tabs(app)
                     error != null -> LoadFailure(error) { model.start() }
                     else -> Loading()
@@ -219,29 +217,12 @@ private fun Tabs(app: HyperApp) {
 
     // Keeps scroll positions in the tabs that are not showing.
     val saved = rememberSaveableStateHolder()
-    Column {
-        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-            saved.SaveableStateProvider(tab.id) { key(tab.id) { LayerView(tab.layer) } }
-        }
-        NavigationBar {
-            for (each in app.tabs) {
-                val title = each.element["title"].orEmpty()
-                NavigationBarItem(
-                    selected = each === tab,
-                    onClick = {
-                        // Tapping the current tab goes back to its start.
-                        if (each === tab) app.setPath(emptyList(), each.layer) else app.select(each.id)
-                    },
-                    icon = {
-                        val icons = LocalSession.current.registry.icons
-                        BadgedBox(badge = { each.element["badge"]?.let { Badge { Text(it) } } }) {
-                            Icon(icons[each.element["icon"]] ?: icons.getValue("question"), contentDescription = null)
-                        }
-                    },
-                    label = { Text(title) },
-                )
-            }
-        }
+    TabShell(
+        app, tab,
+        // Tapping the current tab goes back to its start.
+        choose = { if (it === tab) app.setPath(emptyList(), it.layer) else app.select(it.id) },
+    ) {
+        saved.SaveableStateProvider(tab.id) { key(tab.id) { LayerView(tab.layer) } }
     }
 }
 

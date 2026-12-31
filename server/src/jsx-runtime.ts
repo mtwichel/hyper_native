@@ -195,6 +195,8 @@ export namespace JSX {
     theme: { children?: Child };
     /** `dark` is for dark mode, where `value` counts without it. Both are like `#7b4f2e`. */
     color: { name: ThemeColor; value: `#${string}`; dark?: `#${string}` };
+    /** In an `app`: a place beside the tabs for something that stays, such as a player. Fill it with an `update`. */
+    accessory: { id: string; children?: Child };
     tab: { id: string; title: string; icon: string; href: string; badge?: string | number };
     /** `tab` is the id of the tab that the screen belongs to, when it is opened by its address. */
     screen: { title?: string; "title-display"?: "large" | "inline"; tab?: string; children?: Child };

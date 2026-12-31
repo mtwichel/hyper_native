@@ -4,7 +4,8 @@ library;
 export 'src/core/cookie_jar.dart' show CookieJar, CookieStorage, PreferencesCookieStorage;
 export 'src/core/element.dart' show Element;
 export 'src/core/files.dart' show FileSource, PickFile, PickedFile;
-export 'src/core/hyper_app.dart' show BearerToken, PushToken;
+export 'src/core/hyper_app.dart' show BearerToken, OnEvent, PushToken;
+export 'src/core/hyper_event.dart' show HyperEvent, HyperEventKind;
 export 'src/core/transport.dart'
     show HttpTransport, RedirectException, Request, Response, Transport, UnreachableException;
 export 'src/core/sent_requests.dart' show SentRequests;

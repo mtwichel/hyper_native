@@ -39,6 +39,8 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
         val madeAt: Long = 0,
         val etag: String? = null,
         val isCopy: Boolean = false,
+        /** Of the answer, unless it is a copy. */
+        val status: Int? = null,
     )
     var origin = Origin()
 
