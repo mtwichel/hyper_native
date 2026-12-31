@@ -1,5 +1,6 @@
 package dev.hypernative.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,8 +41,8 @@ internal fun ToolbarButton(element: Element, screen: Screen, closes: Boolean = f
     val isEnabled = !node.isDisabled && !node.isBusy
     when {
         element.tag == "menu" -> OverflowMenu(label, icon ?: session.registry.icons.getValue("more"), element.children, screen, !node.isDisabled)
-        element.tag != "button" -> ElementView(element, screen)
-        icon == null -> TextButton(onClick = node::perform, enabled = isEnabled) { Text(label) }
+        element.tag != "button" -> OnBar { ElementView(element, screen) }
+        icon == null -> TextButton(onClick = node::perform, enabled = isEnabled, colors = barButtonColors()) { Text(label) }
         else -> IconButton(onClick = node::perform, enabled = isEnabled) {
             BadgedBox(badge = { node.string("badge")?.let { Badge { Text(it) } } }) {
                 Icon(icon, contentDescription = label)
@@ -92,10 +94,15 @@ internal fun ButtonView(node: Node) {
     }
     when (node.string("style")) {
         "primary" -> Button(
-            onClick = node::perform, if (LocalIsCompact.current) Modifier else Modifier.fillMaxWidth(), isEnabled,
+            onClick = node::perform, if (LocalIsCompact.current) Modifier else Modifier.fillMaxWidth(), isEnabled, buttonShape,
             colors = if (isDestructive) ButtonDefaults.buttonColors(scheme.error, scheme.onError) else ButtonDefaults.buttonColors(),
         ) { label() }
-        "secondary" -> FilledTonalButton(onClick = node::perform, enabled = isEnabled) { label() }
+        "secondary" -> FilledTonalButton(onClick = node::perform, enabled = isEnabled, shape = buttonShape) { label() }
+        "outlined" -> OutlinedButton(
+            onClick = node::perform, enabled = isEnabled, shape = buttonShape,
+            colors = if (isDestructive) ButtonDefaults.outlinedButtonColors(contentColor = scheme.error) else ButtonDefaults.outlinedButtonColors(),
+            border = ButtonDefaults.outlinedButtonBorder(isEnabled).let { if (isDestructive && isEnabled) BorderStroke(it.width, scheme.error) else it },
+        ) { label() }
         else -> TextButton(
             onClick = node::perform, enabled = isEnabled,
             colors = if (isDestructive) ButtonDefaults.textButtonColors(contentColor = scheme.error) else ButtonDefaults.textButtonColors(),

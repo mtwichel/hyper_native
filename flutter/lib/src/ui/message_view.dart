@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/message.dart';
+import 'bars.dart';
 import 'server_colors.dart';
 
 /// Flutter reads it aloud.

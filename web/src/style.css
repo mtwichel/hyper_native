@@ -13,17 +13,53 @@
   --hyper-radius: 14px;
   --hyper-width: 720px;
   --hyper-font: system-ui, sans-serif;
+  /* The styles of "text". In rem, a size follows the text size of the browser. */
+  --hyper-title-size: 24px;
+  --hyper-title-weight: 600;
+  --hyper-headline-size: 17px;
+  --hyper-headline-weight: 600;
+  --hyper-body-size: 16px;
+  --hyper-body-weight: 400;
+  --hyper-subheadline-size: 14px;
+  --hyper-subheadline-weight: 400;
+  --hyper-caption-size: 12px;
+  --hyper-caption-weight: 400;
+  /*
+   * These have no value here. Without them, each button has corners of its own, and the bars look like the page.
+   * --hyper-button-radius: 99px;
+   * --hyper-bar: light-dark(#7b4f2e, #2b1a0e);
+   * --hyper-on-bar: #fff;
+   */
 }
 
 @layer hyper {
   :root { color-scheme: light dark; }
   /* Safari colors its own bars after the page. */
-  body { margin: 0; background: var(--hyper-background); }
+  body { margin: 0; background: var(--hyper-bar, var(--hyper-background)); }
+
+  /*
+   * The bars. Without --hyper-bar, each of these has no value, and whatever uses one falls back to something else.
+   * What is on a bar is black or white, whichever is easier to read: 0.179 is as far from the one as from the other.
+   */
+  :root {
+    --h-white: clamp(0, (.179 - (.2126 * r + .7152 * g + .0722 * b)) * 9999, 1);
+    --h-on-bar: var(--hyper-on-bar, color(from var(--hyper-bar) srgb-linear var(--h-white) var(--h-white) var(--h-white)));
+  }
+  .h-bar, .h-large-title, .h-search-bar { background: var(--hyper-bar); color: var(--h-on-bar, inherit); }
+  :is(.h-bar, .h-search-bar, .h-bottom) :is(.h-input, .h-select) { color: var(--hyper-text); }
+  .h-bottom { color: var(--h-on-bar, inherit); }
+  /* As wide as the window, also where the content is not. */
+  .h-large-title, .h-search-bar { border-image: linear-gradient(var(--hyper-bar) 0 0) fill 0 / 0 / 0 100vw; }
+  .h-bar, .h-bottom {
+    --h-ink: var(--h-on-bar);
+    --h-fill: color-mix(in srgb, var(--h-on-bar) 100%, var(--hyper-bar)); --h-on-fill: var(--hyper-bar);
+  }
+  .h-app :is(.h-button, .h-tab):is(.h-bar *, .h-bottom *, .h-tabs *):focus-visible { outline-color: var(--h-on-bar, var(--hyper-accent)); }
 
   .h-app, .h-app * { box-sizing: border-box; }
   .h-app {
     position: fixed; inset: 0; display: flex; flex-direction: column-reverse;
-    font: 16px/1.45 var(--hyper-font); color: var(--hyper-text); background: var(--hyper-background);
+    font: var(--hyper-body-weight) var(--hyper-body-size)/1.45 var(--hyper-font); color: var(--hyper-text); background: var(--hyper-background);
     -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
     /* What the edges of the device take from whatever touches them. */
     --h-top: env(safe-area-inset-top, 0px); --h-right: env(safe-area-inset-right, 0px);
@@ -53,15 +89,15 @@
   .h-status:empty { display: none; }
   .h-status { display: grid; place-items: center; flex: 1; }
   .h-tabs {
-    display: flex; background: var(--hyper-surface); border-top: 1px solid var(--hyper-line);
+    display: flex; background: var(--hyper-bar, var(--hyper-surface)); border-top: 1px solid var(--hyper-bar, var(--hyper-line));
     padding: 0 var(--h-right) var(--h-bottom) var(--h-left);
   }
   .h-tab {
     flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px;
-    font-size: 12px; font-weight: 500; text-decoration: none; color: var(--hyper-muted);
+    font-size: 12px; font-weight: 500; text-decoration: none; color: var(--h-on-bar, var(--hyper-muted));
   }
   .h-app .h-tab:focus-visible { outline-offset: -3px; }
-  .h-tab[aria-current] { color: var(--hyper-accent); }
+  .h-tab[aria-current] { color: var(--h-on-bar, var(--hyper-accent)); box-shadow: inset 0 3px var(--h-on-bar); }
   .h-tab-icon { position: relative; }
   .h-count {
     min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 18px; font-weight: 600; text-align: center;
@@ -72,10 +108,10 @@
   @media (min-width: 800px) {
     .h-app { flex-direction: row; }
     .h-tabs:not([hidden]) + .h-pane { --h-bottom: env(safe-area-inset-bottom, 0px); --h-left: 0px; }
-    .h-tabs { flex-direction: column; gap: 4px; width: calc(208px + var(--h-left)); padding: calc(16px + var(--h-top)) 12px 16px calc(12px + var(--h-left)); border-top: 0; border-right: 1px solid var(--hyper-line); }
+    .h-tabs { flex-direction: column; gap: 4px; width: calc(208px + var(--h-left)); padding: calc(16px + var(--h-top)) 12px 16px calc(12px + var(--h-left)); border-top: 0; border-right: 1px solid var(--hyper-bar, var(--hyper-line)); }
     .h-tab { flex: none; flex-direction: row; gap: 14px; padding: 10px 14px; border-radius: 10px; font-size: 15px; }
-    @media (hover: hover) { .h-tab:hover { background: color-mix(in srgb, var(--hyper-text) 5%, transparent); } }
-    .h-tab[aria-current] { background: color-mix(in srgb, var(--hyper-accent) 12%, transparent); }
+    @media (hover: hover) { .h-tab:hover { background: color-mix(in srgb, var(--h-on-bar, var(--hyper-text)) 5%, transparent); } }
+    .h-tab[aria-current] { background: color-mix(in srgb, var(--h-on-bar, var(--hyper-accent)) 12%, transparent); box-shadow: none; }
   }
 
   /* Screens. Hidden ones keep their size, and so their scroll position. */
@@ -98,8 +134,8 @@
   .h-large-title { padding: 0 20px 10px; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
   .h-scroller { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 0 var(--h-right) 0 var(--h-left); }
   .h-scroller > * { flex-shrink: 0; width: 100%; max-width: var(--hyper-width); margin-inline: auto; }
-  .h-scrolled .h-bar, .h-screen:not(.h-large) .h-bar { border-bottom: 1px solid var(--hyper-line); }
-  .h-search-bar { position: sticky; top: 0; z-index: 1; padding: 6px 16px 10px; background: var(--hyper-background); }
+  .h-scrolled .h-bar, .h-screen:not(.h-large) .h-bar { border-bottom: 1px solid var(--hyper-bar, var(--hyper-line)); }
+  .h-search-bar { position: sticky; top: 0; z-index: 1; padding: 6px 16px 10px; background: var(--hyper-bar, var(--hyper-background)); }
   .h-search { position: relative; }
   .h-search .h-icon { position: absolute; left: 12px; top: 10px; color: var(--hyper-muted); pointer-events: none; }
   .h-app .h-search .h-input { padding-left: 44px; border-radius: 22px; }
@@ -109,7 +145,7 @@
   .h-body { padding-bottom: calc(24px + var(--h-bottom)); }
   .h-scroller:has(+ .h-bottom:not([hidden])) .h-body { padding-bottom: 24px; }
   .h-bottom {
-    display: flex; gap: 8px; align-items: center; flex: none; border-top: 1px solid var(--hyper-line); background: var(--hyper-surface);
+    display: flex; gap: 8px; align-items: center; flex: none; border-top: 1px solid var(--hyper-bar, var(--hyper-line)); background: var(--hyper-bar, var(--hyper-surface));
     --h-side: max(16px, (100% - var(--h-left) - var(--h-right) - var(--hyper-width)) / 2 + 16px);
     padding: 10px calc(var(--h-side) + var(--h-right)) max(10px, var(--h-bottom)) calc(var(--h-side) + var(--h-left));
   }
@@ -237,10 +273,11 @@
   .h-text .h-tap { display: inline; }
   .h-app .h-text .h-tap:focus-visible { outline-offset: 2px; border-radius: 3px; }
   .h-link { color: var(--hyper-accent); text-decoration: underline; text-underline-offset: .15em; }
-  .h-app .h-text-title { font-size: 24px; line-height: 1.25; font-weight: 600; }
-  .h-app .h-text-headline { font-size: 17px; font-weight: 600; }
-  .h-app .h-text-subheadline { font-size: 14px; }
-  .h-app .h-text-caption { font-size: 12px; }
+  .h-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--h-lines); overflow: hidden; }
+  .h-app .h-text-title { font-size: var(--hyper-title-size); line-height: 1.25; font-weight: var(--hyper-title-weight); }
+  .h-app .h-text-headline { font-size: var(--hyper-headline-size); font-weight: var(--hyper-headline-weight); }
+  .h-app .h-text-subheadline { font-size: var(--hyper-subheadline-size); font-weight: var(--hyper-subheadline-weight); }
+  .h-app .h-text-caption { font-size: var(--hyper-caption-size); font-weight: var(--hyper-caption-weight); }
   .h-app .h-text-quote { position: relative; margin: 0; padding-inline-start: 14px; }
   .h-text-quote:not([class*="h-tone-"]) { color: var(--hyper-muted); }
   .h-text-quote::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: currentColor; opacity: .5; }
@@ -329,7 +366,7 @@
   .h-item > .h-icon { color: var(--hyper-accent); }
   .h-quiet > :is(.h-item-text, .h-icon) { color: var(--hyper-muted); }
   .h-item-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .h-item-text .h-muted { font-size: 14px; }
+  .h-item-text .h-muted { font-size: var(--hyper-subheadline-size); font-weight: var(--hyper-subheadline-weight); }
   .h-detail { text-align: end; }
   .h-edge { display: flex; align-items: center; justify-content: center; gap: 8px; flex: none; max-width: 50%; }
   .h-leading { min-width: 24px; }
@@ -392,8 +429,8 @@
 
   /* Actions */
   .h-button {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 10px;
-    font-weight: 600; cursor: pointer; background: none; color: var(--hyper-accent); position: relative;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: var(--hyper-button-radius, 10px);
+    font-weight: 600; cursor: pointer; background: none; color: var(--h-ink, var(--hyper-accent)); position: relative;
   }
   /* On a touch screen, :hover stays behind after a tap. */
   @media (hover: hover) {
@@ -403,7 +440,7 @@
   /* Lines up the words, and not the space around them, with what is above or beside. */
   .h-flush, .h-banner-text > .h-line > .h-plain:first-child { margin-inline-start: -14px; }
   .h-trailing > .h-plain:last-child { margin-inline-end: -14px; }
-  .h-button.h-destructive { color: var(--hyper-danger); }
+  .h-button.h-destructive { color: var(--h-ink, var(--hyper-danger)); }
   .h-button:disabled { opacity: .45; cursor: default; }
   .h-button[aria-busy] { opacity: .6; cursor: progress; }
   .h-button.h-secondary { background: color-mix(in srgb, currentColor 12%, transparent); }
@@ -411,17 +448,19 @@
     .h-button.h-secondary:hover:not(:disabled) { background: color-mix(in srgb, currentColor 18%, transparent); }
   }
   .h-button.h-secondary:active:not(:disabled) { background: color-mix(in srgb, currentColor 18%, transparent); }
-  .h-button.h-primary { min-height: 48px; padding-inline: 24px; border-radius: 12px; color: var(--hyper-on-accent); background: var(--hyper-accent); }
-  .h-button.h-primary.h-destructive { background: var(--hyper-danger); }
+  .h-button.h-outlined { box-shadow: inset 0 0 0 1px currentColor; }
+  .h-button.h-primary { min-height: 48px; padding-inline: 24px; border-radius: var(--hyper-button-radius, 12px); color: var(--h-on-fill, var(--hyper-on-accent)); background: var(--h-fill, var(--hyper-accent)); }
+  .h-button.h-primary.h-destructive { color: var(--hyper-on-accent); background: var(--hyper-danger); }
   @media (hover: hover) {
-    .h-button.h-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--hyper-accent) 90%, var(--hyper-text)); }
+    .h-button.h-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--h-fill, var(--hyper-accent)) 90%, var(--hyper-text)); }
     .h-button.h-primary.h-destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--hyper-danger) 90%, var(--hyper-text)); }
   }
-  .h-button.h-primary:active:not(:disabled) { background: color-mix(in srgb, var(--hyper-accent) 90%, var(--hyper-text)); }
+  .h-button.h-primary:active:not(:disabled) { background: color-mix(in srgb, var(--h-fill, var(--hyper-accent)) 90%, var(--hyper-text)); }
   .h-button.h-primary.h-destructive:active:not(:disabled) { background: color-mix(in srgb, var(--hyper-danger) 90%, var(--hyper-text)); }
   .h-column > .h-primary { align-self: stretch; }
   .h-row > .h-row-button { align-self: stretch; justify-content: start; padding-inline: 16px; border-radius: 0; }
-  .h-row > .h-row-button.h-primary { justify-content: center; margin: 12px 16px; border-radius: 12px; }
+  .h-row > .h-row-button.h-primary { justify-content: center; margin: 12px 16px; border-radius: var(--hyper-button-radius, 12px); }
+  .h-row > .h-row-button.h-outlined { flex: none; align-self: center; margin: 8px 16px; padding-inline: 14px; border-radius: var(--hyper-button-radius, 10px); }
   .h-bar .h-has-icon .h-label, .h-menu-button .h-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .h-bar .h-has-icon, .h-menu-button { padding: 8px; min-width: 40px; }
   .h-bar .h-has-icon .h-count { position: absolute; top: 0; right: -2px; }

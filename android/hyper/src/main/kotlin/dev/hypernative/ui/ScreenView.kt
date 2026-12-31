@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.BottomAppBarDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -34,6 +35,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -69,12 +71,13 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
     val isLarge = content?.get("title-display") == "large"
     val scrolling =
         if (isLarge) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
-    val colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+    val bar = LocalHyperTheme.current
+    val colors = topBarColors()
     val insets = if (layer.style == Layer.Style.Sheet) WindowInsets(0) else TopAppBarDefaults.windowInsets
 
     val title: @Composable () -> Unit = {
         val custom = placed("title")
-        if (custom.isEmpty()) Text(screen.title) else Elements(custom, screen)
+        if (custom.isEmpty()) Text(screen.title) else OnBar { Elements(custom, screen) }
     }
     val navigation: @Composable () -> Unit = {
         val leading = placed("cancel", "leading")
@@ -115,7 +118,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         // Opaque, since the back gesture shows two screens at once.
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         topBar = {
-            Column {
+            Column(Modifier.background(bar.bar ?: Color.Transparent)) {
                 if (isLarge) {
                     LargeTopAppBar(title, Modifier, navigation, actions, windowInsets = insets, colors = colors, scrollBehavior = scrolling)
                 } else {
@@ -126,7 +129,10 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         },
         bottomBar = {
             if (bottom.isNotEmpty() && floating == null) {
-                BottomAppBar { bottom.forEach { ToolbarButton(it, screen) } }
+                val container = bar.bar ?: BottomAppBarDefaults.containerColor
+                BottomAppBar(containerColor = container, contentColor = bar.barContent ?: contentColorFor(container)) {
+                    bottom.forEach { ToolbarButton(it, screen) }
+                }
             }
         },
         floatingActionButton = {

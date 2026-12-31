@@ -7,10 +7,11 @@ import 'registry.dart';
 
 /// The words of a `text`, with its `b`, `i`, `s`, `code` and `link`. Any other tag shows only its words.
 class InlineText extends StatefulWidget {
-  const InlineText(this.node, {super.key, this.align, this.style});
+  const InlineText(this.node, {super.key, this.align, this.style, this.maxLines});
   final Node node;
   final TextAlign? align;
   final TextStyle? style;
+  final int? maxLines;
 
   @override
   State<InlineText> createState() => _InlineTextState();
@@ -35,9 +36,12 @@ class _InlineTextState extends State<InlineText> {
 
   @override
   Widget build(BuildContext context) {
-    final InlineText(:node, :align, :style) = widget;
+    final InlineText(:node, :align, :style, :maxLines) = widget;
     _forget();
-    if (node.element.children.isEmpty) return Text(node.text, textAlign: align, style: style);
+    final overflow = maxLines == null ? null : TextOverflow.ellipsis;
+    if (node.element.children.isEmpty) {
+      return Text(node.text, textAlign: align, style: style, maxLines: maxLines, overflow: overflow);
+    }
 
     final color = Theme.of(context).colorScheme.primary;
     final links = <VoidCallback>[];
@@ -81,7 +85,13 @@ class _InlineTextState extends State<InlineText> {
       );
     }
 
-    Widget child = Text.rich(span(node.element), textAlign: align, style: style);
+    Widget child = Text.rich(
+      span(node.element),
+      textAlign: align,
+      style: style,
+      maxLines: maxLines,
+      overflow: overflow,
+    );
     if (links.isEmpty) return child;
     // Words can't have the keyboard's focus in Flutter, so each link has something around the text that can.
     for (final (index, perform) in links.indexed) {

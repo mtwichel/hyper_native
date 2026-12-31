@@ -8,6 +8,7 @@ import '../core/message.dart';
 import '../core/list_part.dart';
 import '../core/navigation.dart';
 import '../core/slot.dart';
+import 'bars.dart';
 import 'buttons.dart';
 import 'due_controls.dart';
 import 'element_view.dart';
@@ -132,7 +133,7 @@ class _ScreenViewState extends State<ScreenView> {
     Node node(Element element) => Node(element, _screen, scope);
 
     final custom = placed({'title'});
-    final title = custom.isEmpty ? Text(_screen.title) : ElementView(custom.first, _screen);
+    final title = custom.isEmpty ? Text(_screen.title) : OnBar(child: ElementView(custom.first, _screen));
 
     final leading = placed({'cancel', 'leading'});
     final isApple = Theme.of(context).platform == TargetPlatform.iOS;
@@ -191,6 +192,7 @@ class _ScreenViewState extends State<ScreenView> {
       ],
     );
     final background = Theme.of(context).colorScheme.surfaceContainerLow;
+    final bars = BarColors.of(context);
     final isLarge = content?['title-display'] == 'large';
 
     return Scaffold(
@@ -199,7 +201,8 @@ class _ScreenViewState extends State<ScreenView> {
           ? null
           : AppBar(
               automaticallyImplyLeading: false,
-              backgroundColor: background,
+              backgroundColor: bars?.bar ?? background,
+              foregroundColor: bars?.onBar,
               leading: navigation,
               leadingWidth: leadingWidth,
               title: title,
@@ -213,7 +216,8 @@ class _ScreenViewState extends State<ScreenView> {
               headerSliverBuilder: (context, isScrolled) => [
                 SliverAppBar.large(
                   automaticallyImplyLeading: false,
-                  backgroundColor: background,
+                  backgroundColor: bars?.bar ?? background,
+                  foregroundColor: bars?.onBar,
                   forceElevated: isScrolled,
                   leading: navigation,
                   leadingWidth: leadingWidth,
@@ -241,7 +245,10 @@ class _ScreenViewState extends State<ScreenView> {
             ),
       bottomNavigationBar: bottom.isEmpty || floating != null
           ? null
-          : BottomAppBar(child: Row(children: [for (final item in bottom) ToolbarButton(node(item))])),
+          : BottomAppBar(
+              color: Theme.of(context).bottomAppBarTheme.color ?? bars?.bar,
+              child: Row(children: [for (final item in bottom) ToolbarButton(node(item))]),
+            ),
     );
   }
 }

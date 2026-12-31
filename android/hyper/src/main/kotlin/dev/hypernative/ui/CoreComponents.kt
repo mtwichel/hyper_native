@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.isCollapsible
@@ -154,7 +155,7 @@ internal fun Registry.registerCore() {
     // Actions
     component("button", handlesTaps = true) { node ->
         // In a list, a button is a row like any other.
-        Box(if (LocalIsRow.current && node.string("style") == "primary") Modifier.padding(16.dp) else Modifier) { ButtonView(node) }
+        Box(if (LocalIsRow.current && node.string("style") in setOf("primary", "outlined")) Modifier.padding(16.dp) else Modifier) { ButtonView(node) }
     }
     component("menu", handlesTaps = true) { node ->
         OverflowMenu(node.string("label").orEmpty(), node.icon("icon") ?: icons.getValue("more"), node.element.children, node.screen, !node.isDisabled)
@@ -205,6 +206,8 @@ private fun TextView(node: Node) {
             else -> null
         },
         textAlign = LocalTextAlign.current,
+        maxLines = node.int("max-lines")?.takeIf { it > 0 } ?: Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 

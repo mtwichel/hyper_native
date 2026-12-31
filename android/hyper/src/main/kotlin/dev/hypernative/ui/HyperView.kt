@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -146,6 +147,7 @@ private class HyperViewModel(
  * A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it.
  * The page is `surfaceContainerLow`. A row is `surfaceContainerLowest`, or `surfaceContainerHigh` when
  * `surface` is dark. The accent is `primary`. The server can replace some of these colors.
+ * [theme] has what a `MaterialTheme` lacks.
  *
  * [token] is for signing in with a library such as Firebase or Supabase. It returns the token
  * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true
@@ -176,6 +178,7 @@ fun HyperView(
     push: (suspend (mayAsk: Boolean) -> String?)? = null,
     onEvent: ((HyperEvent) -> Unit)? = null,
     reminders: Boolean = false,
+    theme: HyperTheme = HyperTheme(),
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -220,7 +223,8 @@ fun HyperView(
         onDispose { controller?.detach(app) }
     }
     CompositionLocalProvider(LocalSession provides model.session) {
-        ServerColors(app.theme) {
+        ServerColors(app.theme, theme) {
+            StatusBar(LocalHyperTheme.current.bar)
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 val single = app.single
                 val error = app.shellError
@@ -299,12 +303,13 @@ private fun Presented(layer: Layer) {
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
                 val background = MaterialTheme.colorScheme.surfaceContainerLow
+                val bar = LocalHyperTheme.current.bar
                 // A dialog has a window of its own, which knows nothing of the activity's bars.
                 val view = LocalView.current
                 SideEffect {
                     val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
                     WindowCompat.getInsetsController(window, view).run {
-                        isAppearanceLightStatusBars = background.luminance() > 0.5f
+                        isAppearanceLightStatusBars = if (bar != null) bar.readable == Color.Black else background.luminance() > 0.5f
                         isAppearanceLightNavigationBars = background.luminance() > 0.5f
                     }
                 }
@@ -343,6 +348,6 @@ internal fun LoadFailure(message: String, retry: () -> Unit) {
     ) {
         Text("Couldn't load this", style = MaterialTheme.typography.titleLarge)
         Text(message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = retry) { Text("Try again") }
+        Button(onClick = retry, shape = buttonShape) { Text("Try again") }
     }
 }

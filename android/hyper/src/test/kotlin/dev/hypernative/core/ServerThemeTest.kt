@@ -3,6 +3,7 @@ package dev.hypernative.core
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import dev.hypernative.ui.HyperTheme
 import dev.hypernative.ui.merge
 import java.net.URI
 import kotlinx.coroutines.CoroutineScope
@@ -119,6 +120,21 @@ class ServerThemeTest {
             ),
         )
         assertEquals(mapOf("success" to ServerTheme.Pair(color(0x00FF00), color(0x00FF00))), theme.colors)
+    }
+
+    @Test fun theBarsColorsComeAsAPair() {
+        fun merged(colors: String, isDark: Boolean = false) =
+            HyperTheme(bar = Color.Blue, onBar = Color.Cyan).merge(ServerTheme.of(parse("<theme>$colors</theme>")), isDark)
+        val bar = """<color name="bar" value="#ffff00" dark="#000080"/>"""
+        val onBar = """<color name="on-bar" value="#ff0000"/>"""
+        assertEquals(Color.Cyan, merged("").barContent)
+        // The app's own goes with its own bar.
+        assertEquals(Color.Yellow to Color.Black, merged(bar).run { this.bar to barContent })
+        assertEquals(Color.White, merged(bar, isDark = true).barContent)
+        assertEquals(Color.Yellow to Color.Red, merged(bar + onBar).run { this.bar to barContent })
+        assertEquals(Color.Blue to Color.Red, merged(onBar).run { this.bar to barContent })
+        assertNull(HyperTheme().barContent)
+        assertEquals(Color.Black, HyperTheme(bar = Color.White).barContent)
     }
 
     @Test fun whatTheServerLeavesOutStaysAsTheAppHasIt() {

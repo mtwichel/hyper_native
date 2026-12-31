@@ -199,8 +199,8 @@ interface PictureSource {
 }
 
 type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
-/** What a `<theme>` can color: behind a screen, behind a row, and what `tone` names. */
-export type ThemeColor = "background" | "row" | Tone;
+/** What a `<theme>` can color: behind a screen, behind a row, the bars, what is on them, and what `tone` names. */
+export type ThemeColor = "background" | "row" | "bar" | "on-bar" | Tone;
 export type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
 
 export namespace JSX {
@@ -255,6 +255,8 @@ export namespace JSX {
       style?: "title" | "headline" | "body" | "subheadline" | "caption" | "quote";
       weight?: "regular" | "semibold" | "bold";
       tone?: Tone;
+      /** What doesn't fit ends in "…". */
+      "max-lines"?: number;
     };
     /** These only work inside `text`. */
     b: { children?: Child };
@@ -320,7 +322,7 @@ export namespace JSX {
       label: string;
       icon?: string;
       badge?: string | number;
-      style?: "primary" | "secondary" | "plain";
+      style?: "primary" | "secondary" | "outlined" | "plain";
       role?: "destructive";
       placement?: Placement;
     };

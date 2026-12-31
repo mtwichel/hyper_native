@@ -10,8 +10,7 @@
     var body: some View {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .pageBackground(registry?.theme.background)
-        .titleFont(registry?.theme.titleFont)
+        .bars(registry?.theme ?? Theme(), page: page)
         .safeAreaInset(edge: .top, spacing: 0) {
           if let date = screen.outdatedSince { OutdatedNotice(date: date) }
         }
@@ -57,6 +56,20 @@
         }
     }
 
+    private var page: Color? {
+      let theme = registry?.theme
+      #if os(iOS)
+        // With a colored bar a list doesn't draw its own.
+        let hasOwnGrid = registry?.hasOwnGrid ?? false
+        if theme?.background == nil, theme?.bar != nil,
+          screen.content?.children.contains(where: { $0.holdsList(hasOwnGrid: hasOwnGrid) }) == true
+        {
+          return Color(.systemGroupedBackground)
+        }
+      #endif
+      return theme?.background
+    }
+
     private var asksToGoBack: Bool { isPushed && app.guardQuestion(closing: [screen]) != nil }
 
     @ViewBuilder private var content: some View {
@@ -86,8 +99,9 @@
 
   #if os(iOS)
     private var titleDisplay: NavigationBarItem.TitleDisplayMode {
-      // Most pushed screens turn out to be inline, so guess that until one arrives.
-      switch screen.content == nil && isPushed ? "inline" : screen.content?["title-display"] {
+      // Most pushed screens turn out to be inline, so guess that until one arrives. A colored bar can't become
+      // lower later, so there every screen starts that way.
+      switch screen.content == nil && (isPushed || registry?.theme.bar != nil) ? "inline" : screen.content?["title-display"] {
       case "large": .large
       case "inline": .inline
       default: .automatic
@@ -175,6 +189,7 @@
         ToolbarItemGroup(placement: placement) {
           Elements(elements: items, screen: screen)
             .environment(\.isInToolbar, true)
+            .tinted(name == "bottom" ? nil : registry?.theme.barContent)
         }
       }
     }

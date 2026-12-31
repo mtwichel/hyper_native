@@ -69,6 +69,15 @@ test("a new theme replaces the last one whole", async () => {
   assert.deepEqual([shown("accent"), shown("on-accent"), shown("surface")], ["", "", "light-dark(#010203, #010203)"]);
 });
 
+test("the bars get a color that can be read on them, unless there is one", async () => {
+  server.on("GET /theme", '<theme><color name="bar" value="#ffff00" dark="#000080"/></theme>');
+  await start();
+  assert.deepEqual([shown("bar"), shown("on-bar")], ["light-dark(#ffff00, #000080)", "light-dark(#000, #fff)"]);
+  server.on("GET /theme", '<theme><color name="on-bar" value="#ff0000"/><color name="bar" value="#ffff00"/></theme>');
+  await start();
+  assert.equal(shown("on-bar"), "light-dark(#ff0000, #ff0000)");
+});
+
 test("a bad answer changes nothing", async () => {
   await start();
   for (const [xml, status] of [["", 500], ['<app href="/sign-in"/>', 401], ["<screen/>", 200], ["<theme>", 200]] as const) {

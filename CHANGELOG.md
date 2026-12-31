@@ -13,6 +13,7 @@ that it may not know.
 
 - **Theme from the server:** `<app theme="/theme">` names a route whose `<theme>` replaces the app's colors, with no new build (#49)
 - **Video:** `<video>` plays a film or a silent, looping clip in all four clients
+- **Looks:** a theme can set text sizes, the text on the accent, the shape of buttons (#77) and the colors of the bars (#72). `button` has `style="outlined"`, and `text` has `max-lines`. A SwiftUI `Theme` can be a plain constant (#53)
 - **Disabled:** `disabled` on every control and input (#68)
 - **Selected:** `selected` on `chip`, `card` and `item` (#69), and `select` with `group`, which shows the choice at the tap (#71)
 - **Chips and cards:** `style="chips"` and `style="cards"` on `picker` and `multi-picker`, whose options can have a `detail`, `icon` and `image` (#70)
@@ -51,6 +52,9 @@ that it may not know.
 - **Compose and Flutter have the tabs at the side in a window of at least 600 by 480 dp** (#65). *What to do:* look at your screens on a tablet.
 - **An Android app that adds the map package needs a change in `settings.gradle.kts`** (#87). *What to do:* use `includeGroup` in place
   of `includeModule` there. Other apps need nothing.
+- **Flutter uses `appBarTheme.backgroundColor`** (#72), which had no effect before. *What to do:* look at your bars if your theme has it.
+- **A `picker` without a `value` starts with the first option that is not disabled** (#68). *What to do:* nothing, unless your own
+  component has an option with `disabled`.
 - **The server's log has no query** (#52). *What to do:* if you need it, give the server a `log` of your own, and keep secrets out.
 - **`onError` also gets errors from middleware** (#54). Its request may have no user yet. *What to do:* handle that.
 - **Middleware that changes `headers.cookie` no longer changes `cookies`,** which are read first. *What to do:* use `request.values`.

@@ -2,6 +2,7 @@ import type { ServerTheme, ThemeColor } from "../core/theme.ts";
 
 const variables: Record<string, string> = {
   accent: "--hyper-accent", background: "--hyper-background", row: "--hyper-surface", secondary: "--hyper-muted",
+  bar: "--hyper-bar", "on-bar": "--hyper-on-bar",
   success: "--hyper-success", warning: "--hyper-warning", danger: "--hyper-danger",
 };
 
@@ -25,7 +26,9 @@ export class PageColors {
     this.shown = theme;
     for (const [name, color] of theme) {
       if (Object.hasOwn(variables, name)) this.set(variables[name], color);
-      if (name === "accent") this.set("--hyper-on-accent", { light: readableOn(color.light), dark: readableOn(color.dark) });
+      const on = { light: readableOn(color.light), dark: readableOn(color.dark) };
+      if (name === "accent") this.set("--hyper-on-accent", on);
+      if (name === "bar" && !theme.has("on-bar")) this.set("--hyper-on-bar", on);
     }
   }
 

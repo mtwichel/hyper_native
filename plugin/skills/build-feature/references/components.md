@@ -21,7 +21,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | --- | --- |
 | `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. `start` is a screen to begin with, such as a welcome. `push` is where the app posts its token for notifications. `theme` is where it gets its `theme`. |
 | `theme` | Holds `color`s that replace the app's own. What is left out stays. See the protocol. |
-| `color` | `name` (`accent`, `background`, `row`, `secondary`, `success`, `warning`, `danger`), `value`, `dark`. Both are `#rrggbb`. |
+| `color` | `name` (`accent`, `background`, `row`, `secondary`, `success`, `warning`, `danger`, `bar`, `on-bar`), `value`, `dark`. Both are `#rrggbb`. |
 | `tab` | `id`, `title`, `icon`, `href`, `badge`. Use two to five. |
 | `accessory` | `id`. In an `app`, a place beside the tabs for one thing that stays through pushes and other tabs, such as a player. Fill and empty it with `<update swap="inner">`, as a `slot`. Not in sheets. A new `<app>` replaces it, so signing in or out clears it. |
 | `screen` | `title`, `title-display` (`large`, `inline`), `tab` (the id of its tab, for when it is opened by its address) |
@@ -47,7 +47,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 
 | Tag | Attributes |
 | --- | --- |
-| `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`, `quote`), `weight` (`regular`, `semibold`, `bold`), `tone` |
+| `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`, `quote`), `weight` (`regular`, `semibold`, `bold`), `tone`, `max-lines`. Sizes are in the theme of each client. |
 | `b`, `i`, `s`, `code`, `link` * | Only inside `text`, around some of its words: `<text>Read the <link get="/terms">Terms</link>.</text>`. In JSX, a line break before or after a tag drops the space there, so write `{" "}`. |
 | `icon` * | `name`, `size` (`small`, `medium`, `large`), `tone` |
 | `image` * | `src`, `asset` (a picture that the app has registered, which comes before `src`), `fallback-asset` and `fallback-icon` (what shows when it can't be loaded), `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). A `badge` inside is on top of it, in its `corner` (`top-leading`, `top-trailing`, `bottom-leading`, `bottom-trailing`), and a `progress` with a `value` along its lower edge, such as how much of a video was watched. |
@@ -75,7 +75,7 @@ keeps the choice.
 
 | Tag | Attributes |
 | --- | --- |
-| `button` * | `label` (always, since it is read aloud), `icon`, `badge`, `style` (`primary`, `secondary`, `plain`), `role="destructive"`, `placement`, `submit`, `disabled` |
+| `button` * | `label` (always, since it is read aloud), `icon`, `badge`, `style` (`primary`, `secondary`, `outlined`, `plain`), `role="destructive"`, `placement`, `submit`, `disabled` |
 | `menu` * | `label`, `icon`, `placement`. Holds `button`s. |
 | `swipe-actions` | `edge` (`leading`, `trailing`). Holds `button`s. Works in any row of a list, also your own components. |
 

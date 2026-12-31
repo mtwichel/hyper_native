@@ -115,6 +115,8 @@ does with a style sheet. The shell says where they are:
 | `background` | What is behind every screen |
 | `row` | What is behind a row of a list |
 | `secondary` `success` `warning` `danger` | The `tone` of that name |
+| `bar` | What is behind the title and buttons at the top, and behind the tabs |
+| `on-bar` | The title, buttons and tabs in those bars |
 
 `value` and `dark` are `#rrggbb`, and `dark` is for dark mode. Without it, `value` counts in both.
 
@@ -129,6 +131,7 @@ does with a style sheet. The shell says where they are:
   someone who is not signed in ask for it.
 - If the answer is an error or not a `<theme>`, the last theme stays.
 - The address must be on this server.
+- With a `bar` but no `on-bar`, what is on the bar is black or white, whichever is easier to read. An `on-bar` that was built into the app doesn't count then.
 
 Text on a `background` or `row` keeps the system's color, black or white by the mode, so choose ones it can be read on.
 Compose and Flutter also derive what Material pairs with `accent` and `danger`, such as the text on a filled button. Fonts
@@ -1128,6 +1131,10 @@ A `column` or an `item` in a `column` or `card` is as wide as that is. A `chip`,
 
 The `style` of a `text` is `title`, `headline`, `body` (the default), `subheadline`, `caption` or `quote`. A `quote` is a
 paragraph with a bar in front, in the color of its `tone`, or a quiet one. A client that doesn't know a style draws `body`.
+`max-lines` is how many lines it may have, and what doesn't fit ends in "…". An older client shows all of them.
+
+The `style` of a `button` is `primary` (filled), `secondary`, `outlined` or `plain` (the default). A client that doesn't know
+one draws `plain`. How large the text is, and what shape the buttons have, is up to the theme that is built into the app.
 
 A `text` can have `b`, `i`, `s` (struck through), `code` and `link` in it, also inside each other. A `link` is a control like any other, except
 that only a tap triggers it. Space is dropped at both ends of the `text`, and kept between its parts. Any other tag in

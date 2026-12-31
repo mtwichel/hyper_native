@@ -20,6 +20,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailDefaults
@@ -62,12 +63,12 @@ internal fun TabShell(app: HyperApp, selected: AppTab? = null, choose: (AppTab) 
 
     Row {
         if (hasRail) {
-            NavigationRail {
+            NavigationRail(containerColor = LocalHyperTheme.current.bar ?: NavigationRailDefaults.ContainerColor) {
                 Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
                     for (tab in tabs) {
                         NavigationRailItem(
                             selected = tab === selected, onClick = { choose(tab) },
-                            icon = { TabIcon(tab) }, label = { Text(tab.element["title"].orEmpty()) },
+                            icon = { TabIcon(tab) }, label = { Text(tab.element["title"].orEmpty()) }, colors = railColors(),
                         )
                     }
                 }
@@ -83,11 +84,11 @@ internal fun TabShell(app: HyperApp, selected: AppTab? = null, choose: (AppTab) 
             Column(Modifier.onSizeChanged { below = it.height }) {
                 app.accessory?.let { key(it.key) { Accessory(it, isLast = !hasBar) } }
                 if (hasBar) {
-                    NavigationBar {
+                    NavigationBar(containerColor = LocalHyperTheme.current.bar ?: NavigationBarDefaults.containerColor) {
                         for (tab in tabs) {
                             NavigationBarItem(
                                 selected = tab === selected, onClick = { choose(tab) },
-                                icon = { TabIcon(tab) }, label = { Text(tab.element["title"].orEmpty()) },
+                                icon = { TabIcon(tab) }, label = { Text(tab.element["title"].orEmpty()) }, colors = tabColors(),
                             )
                         }
                     }
