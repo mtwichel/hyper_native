@@ -12,16 +12,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -158,5 +161,50 @@ class LayoutViewTest {
         compose.waitForIdle()
         assertEquals(listOf("GET /more"), server.requests)
         assertTrue("8" in drawn)
+    }
+
+    private val row = "<probe name='Row'/>"
+
+    @Test fun `a tap opens and closes a section, with no request`() {
+        val section = "<section collapsible='true' header='HEAD' footer='Foot'>$row</section>"
+        show("<list>${section.replace("HEAD", "In a list")}</list>")
+        val header = compose.onNodeWithText("In a list")
+        header.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
+        compose.onNodeWithText("Row").assertDoesNotExist()
+        header.performClick()
+        compose.onNodeWithText("Row").assertIsDisplayed()
+        compose.onNodeWithText("Foot").assertIsDisplayed()
+        header.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse))
+        header.performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Row").assertDoesNotExist()
+        compose.onNodeWithText("Foot").assertDoesNotExist()
+        assertEquals(emptyList<String>(), server.requests)
+    }
+
+    @Test fun `a section after a closed one keeps its header`() {
+        show("<list><section collapsible='true' header='More'>$row</section><section header='Next'><item title='Shown'/></section></list>")
+        compose.onNodeWithText("Next").assertIsDisplayed()
+        compose.onNodeWithText("Shown").assertIsDisplayed()
+    }
+
+    @Test fun `a section in a column opens too`() {
+        show("<column><section collapsible='true' header='More'>$row</section></column>")
+        compose.onNodeWithText("Row").assertDoesNotExist()
+        compose.onNodeWithText("More").performClick()
+        compose.onNodeWithText("Row").assertIsDisplayed()
+    }
+
+    @Test fun `what the user opened stays open, and an error opens a section`() {
+        fun list(error: String) = Element.parse(
+            "<screen><list><section collapsible='true' header='A'>$row</section><section collapsible='true' header='B'><text-field name='b' $error/></section></list></screen>".toByteArray(),
+        )
+        show("")
+        screen.content = list("")
+        compose.onNodeWithText("A").performClick()
+        compose.onNodeWithText("Row").assertIsDisplayed()
+        screen.content = list("error='Too short'")
+        compose.onNodeWithText("Row").assertIsDisplayed()
+        compose.onNodeWithText("Too short").assertIsDisplayed()
     }
 }

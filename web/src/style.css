@@ -161,6 +161,11 @@
   .h-grid > :is(.h-tap, .h-split) { display: grid; }
   .h-grid:not(.h-body > *, .h-form > *) { align-self: stretch; padding: 0; }
   .h-app .h-group-header { padding: 0 14px 8px; font-size: 14px; font-weight: 600; color: var(--hyper-muted); }
+  .h-section:has(> h2 > .h-collapse) { align-self: stretch; }
+  .h-collapse { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 28px; text-align: start; }
+  .h-collapse .h-icon { flex: none; transition: transform 0.15s; }
+  .h-collapse:dir(rtl) .h-icon { transform: scaleX(-1); }
+  .h-collapse[aria-expanded="true"] .h-icon { transform: rotate(90deg); }
   .h-app .h-group-footer { padding: 8px 14px 0; font-size: 13px; color: var(--hyper-muted); }
   .h-rows { list-style: none; border-radius: var(--hyper-radius); overflow: hidden; background: var(--hyper-surface); }
   .h-row { display: flex; align-items: stretch; min-height: 52px; background: var(--hyper-surface); position: relative; }

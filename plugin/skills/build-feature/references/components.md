@@ -33,7 +33,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `carousel` * | Any elements in a row that scrolls sideways. `item-width` (without it, each is as wide as it needs to be, up to 280), `spacing`, `padding` (at its two ends, for one that goes up to the edges of the screen), `label` (read aloud). It can be long, and can be anywhere. |
 | `list` * | Each child is a row, or a `section`. Put it directly in the `screen`, or in a `form` or `slot` there, not in a `column`. What is before and after it scrolls along, such as a header, and needs no padding. |
 | `grid` * | Cards in as many columns as fit, such as products. `min-item-width` (160), `spacing` (12). Put it where a `list` can be, not in a `column`. For the next page, make the last card `<card trigger="appear" get="/products?page=2" target="this"><progress/></card>`. |
-| `section` * | `header`, `footer` |
+| `section` * | `header`, `footer`. With `collapsible="true"`, a tap on the header opens and closes it, with no request. It starts closed, unless it has `expanded="true"`. Its inputs are sent either way, and it opens for an input with an `error`. Give it an `id` if another has the same header. |
 | `slot` | `id`. Draws only what is in it, so nothing while empty. Fill and empty it with `swap="inner"`, since the default swap replaces the slot itself. |
 | `spacer`, `divider` | |
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/control.dart';
 import '../core/element.dart';
+import '../core/open_sections.dart';
 import '../core/slot.dart';
 import 'registry.dart';
 
@@ -10,6 +11,7 @@ bool isControl(Element element, {required bool handlesTaps}) => switch (element.
   // It handles them only if it has something to do.
   'chip' => element.isTappable,
   'image' => element.isTappable || handlesTaps || element['zoom'] == 'true',
+  'section' => element.isTappable || handlesTaps || isCollapsible(element),
   _ => element.isTappable || handlesTaps,
 };
 

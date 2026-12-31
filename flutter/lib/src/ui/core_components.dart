@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/open_sections.dart';
 import '../core/slot.dart';
 import 'avatar_view.dart';
 import 'buttons.dart';
@@ -17,6 +18,7 @@ import 'item.dart';
 import 'list_view.dart';
 import 'multi_picker.dart';
 import 'registry.dart';
+import 'section_header.dart';
 import 'server_colors.dart';
 
 const rowPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 10);
@@ -90,9 +92,14 @@ void registerCore(Registry registry) {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          if (node.string('header') case final header?) Text(header, style: text.titleSmall),
-          for (final child in node.children) TextAlignScope(TextAlign.start, key: child.key, child: child),
-          if (node.string('footer') case final footer?) Text(footer, style: text.bodySmall),
+          if (isCollapsible(node.element))
+            SectionHeader(node.element, node.screen, style: text.titleSmall)
+          else if (node.string('header') case final header?)
+            Text(header, style: text.titleSmall),
+          if (node.screen.sections.isOpen(node.element)) ...[
+            for (final child in node.children) TextAlignScope(TextAlign.start, key: child.key, child: child),
+            if (node.string('footer') case final footer?) Text(footer, style: text.bodySmall),
+          ],
         ],
       );
     })

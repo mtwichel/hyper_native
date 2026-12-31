@@ -9,6 +9,7 @@ import { registerInputs } from "./inputs.ts";
 import { item } from "./item.ts";
 import { menuButton } from "./menu.ts";
 import type { Component, Node, Registry } from "./registry.ts";
+import { section, SectionHeader } from "./section.ts";
 import { drawn, keyed, type Keyed } from "./slot.ts";
 
 const sides: Record<string, string> = { top: "start", leading: "start", center: "center", bottom: "end", trailing: "end" };
@@ -39,7 +40,7 @@ const stack = (className: string, align: string) =>
 /** Rows in groups. Those outside a section form groups of their own. */
 const list: Component = (node) => {
   const element = h("div", { class: "h-list" });
-  const groups = new Map<string, { group: HTMLElement; header: HTMLElement; rows: HTMLElement; footer: HTMLElement }>();
+  const groups = new Map<string, { group: HTMLElement; header: SectionHeader; rows: HTMLElement; footer: HTMLElement }>();
   const update = () => {
     const wanted: { key: string; rows: Keyed[]; section?: HyperElement }[] = [];
     for (const [key, child] of keyed(node.element.children)) {
@@ -58,37 +59,24 @@ const list: Component = (node) => {
     for (const [index, { key, rows, section }] of wanted.entries()) {
       let parts = groups.get(key);
       if (!parts) {
-        const header = h("h2", { class: "h-group-header" });
+        const header = new SectionHeader(node, () => update());
         const footer = h("p", { class: "h-group-footer" });
         const body = h("ul", { class: "h-rows", role: "list" });
-        parts = { group: h("section", { class: "h-group" }, header, body, footer), header, rows: body, footer };
+        parts = { group: h("section", { class: "h-group" }, header.element, body, footer), header, rows: body, footer };
         groups.set(key, parts);
       }
-      for (const [part, text] of [[parts.header, section?.get("header")], [parts.footer, section?.get("footer")]] as const) {
-        setText(part, text ?? "");
-        part.hidden = !text;
-      }
-      node.fillKeyedRows(parts.rows, rows, `${key}/`);
+      const isOpen = parts.header.update(section);
+      const footer = isOpen && section?.get("footer");
+      setText(parts.footer, footer || "");
+      parts.footer.hidden = !footer;
+      parts.rows.hidden = !isOpen;
+      // What is in a closed one still belongs to its form, which sends it.
+      node.fillKeyedRows(parts.rows, isOpen ? rows : [], `${key}/`);
       if (element.children[index] !== parts.group) element.insertBefore(parts.group, element.children[index] ?? null);
     }
   };
   update();
   return { element, update };
-};
-
-const section: Component = (node) => {
-  const header = h("h2", { class: "h-group-header" });
-  const body = h("div", { class: "h-column" });
-  const footer = h("p", { class: "h-group-footer" });
-  const update = () => {
-    for (const [part, name] of [[header, "header"], [footer, "footer"]] as const) {
-      setText(part, node.string(name) ?? "");
-      part.hidden = !node.string(name);
-    }
-    node.fill(body);
-  };
-  update();
-  return { element: h("section", { class: "h-section" }, header, body, footer), update };
 };
 
 const text: Component = (node) => {

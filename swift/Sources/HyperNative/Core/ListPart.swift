@@ -3,8 +3,8 @@ struct ListPart {
   enum Kind {
     /// Elements beside a list, which are not rows.
     case content
-    /// Rows that belong together. Those outside a section form groups of their own.
-    case rows(header: String?, footer: String?)
+    /// Rows that belong together. Those outside a `section` form groups of their own.
+    case rows(section: Element?)
     /// The cards of a grid, which are not rows either.
     case cards(Grid)
   }
@@ -65,12 +65,12 @@ extension Element {
       let key = prefix + key
       if element.tag == "section" {
         let rows = element.children.keyed.map { (key: "\(key)/\($0.key)", element: $0.element) }
-        parts.append(ListPart(key: key, kind: .rows(header: element["header"], footer: element["footer"]), elements: rows))
+        parts.append(ListPart(key: key, kind: .rows(section: element), elements: rows))
       } else if isLoose {
         parts[parts.count - 1].elements.append((key, element))
       } else {
         looseCount += 1
-        parts.append(ListPart(key: "\(prefix)loose/\(looseCount)", kind: .rows(header: nil, footer: nil), elements: [(key, element)]))
+        parts.append(ListPart(key: "\(prefix)loose/\(looseCount)", kind: .rows(section: nil), elements: [(key, element)]))
       }
       isLoose = element.tag != "section"
     }

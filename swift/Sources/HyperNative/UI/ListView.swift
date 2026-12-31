@@ -13,7 +13,7 @@
         ForEach(elements.listParts, id: \.key) { part in
           switch part.kind {
           case .content:
-            group(part, header: nil, footer: nil) {
+            group(part, section: nil) {
               ContentBesideList(part: part, screen: screen)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -23,13 +23,14 @@
               .listSectionSpacing(12)
             #endif
           case .cards(let grid):
-            group(part, header: nil, footer: nil) { GridLines(grid: grid, cards: part.elements, screen: screen) }
+            group(part, section: nil) { GridLines(grid: grid, cards: part.elements, screen: screen) }
               #if os(iOS)
                 .listSectionSpacing(12)
               #endif
-          case .rows(let header, let footer):
-            group(part, header: header, footer: footer) {
-              ForEach(part.elements, id: \.key) { ListRow(element: $0.element, screen: screen) }
+          case .rows(let section):
+            group(part, section: section) {
+              // What is in a closed one still belongs to its form, which sends it.
+              ForEach(isOpen(section) ? part.elements : [], id: \.key) { ListRow(element: $0.element, screen: screen) }
             }
           }
         }
@@ -47,14 +48,18 @@
       }
     }
 
+    private func isOpen(_ section: Element?) -> Bool { section.map(screen.sections.isOpen) ?? true }
+
     @ViewBuilder private func group(
-      _ part: ListPart, header: String?, footer: String?, @ViewBuilder rows: () -> some View
+      _ part: ListPart, section element: Element?, @ViewBuilder rows: () -> some View
     ) -> some View {
+      let header = element?["header"].map { SectionHeader(text: $0, section: element, screen: screen) }
+      let footer = isOpen(element) ? element?["footer"] : nil
       #if os(macOS)
         // In a sheet, the Mac leaves room above the first section's rows, so that one isn't a section.
         if part.key == elements.listParts.first?.key {
           if let header {
-            Text(header).textFont(.subheadline, weight: .semibold).foregroundStyle(.secondary)
+            header.textFont(.subheadline, weight: .semibold).foregroundStyle(.secondary)
               .accessibilityAddTraits(.isHeader)
           }
           rows()
@@ -69,9 +74,9 @@
       #endif
     }
 
-    private func section(header: String?, footer: String?, @ViewBuilder rows: () -> some View) -> some View {
+    private func section(header: SectionHeader?, footer: String?, @ViewBuilder rows: () -> some View) -> some View {
       Section(content: rows) {
-        if let header { Text(header).bodyFont(.headline) }
+        if let header { header.bodyFont(.headline) }
       } footer: {
         if let footer { Text(footer).bodyFont(.footnote) }
       }
@@ -132,22 +137,30 @@
       let _ = warn(Element.misplacedList)
       VStack(alignment: .leading, spacing: 20) {
         ForEach([node.element].listParts, id: \.key) { part in
-          if case .rows(let header, let footer) = part.kind {
+          if case .rows(let section) = part.kind {
+            let isOpen = section.map(node.screen.sections.isOpen) ?? true
             VStack(alignment: .leading, spacing: 8) {
-              if let header { Text(header).textFont(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16) }
-              VStack(alignment: .leading, spacing: 0) {
-                ForEach(part.elements, id: \.key) { row in
-                  if row.key != part.elements.first?.key { Divider().padding(.leading, 16) }
-                  ElementView(element: row.element, screen: node.screen)
-                    .environment(\.isRow, true)
-                    .environment(\.isWholeRow, row.element.tag == "button")
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 11)
+              if let header = section?["header"] {
+                SectionHeader(text: header, section: section, screen: node.screen)
+                  .textFont(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+              }
+              if isOpen {
+                VStack(alignment: .leading, spacing: 0) {
+                  ForEach(part.elements, id: \.key) { row in
+                    if row.key != part.elements.first?.key { Divider().padding(.leading, 16) }
+                    ElementView(element: row.element, screen: node.screen)
+                      .environment(\.isRow, true)
+                      .environment(\.isWholeRow, row.element.tag == "button")
+                      .padding(.horizontal, 16)
+                      .padding(.vertical, 11)
+                  }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(node.theme.row ?? .groupedRow, in: .rect(cornerRadius: 10))
+                if let footer = section?["footer"] {
+                  Text(footer).textFont(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                 }
               }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .background(node.theme.row ?? .groupedRow, in: .rect(cornerRadius: 10))
-              if let footer { Text(footer).textFont(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16) }
             }
           }
         }

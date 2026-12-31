@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import '../core/element.dart';
 import '../core/list_part.dart';
 import '../core/navigation.dart';
+import '../core/open_sections.dart';
 import '../core/slot.dart';
 import 'buttons.dart';
 import 'element_view.dart';
 import 'grid_view.dart';
 import 'registry.dart';
 import 'screen_view.dart';
+import 'section_header.dart';
 import 'warning.dart';
 
 sealed class _Line {
@@ -27,6 +29,11 @@ class _Label extends _Line {
   const _Label(super.key, this.text, {required this.isHeader});
   final String text;
   final bool isHeader;
+}
+
+class _Header extends _Line {
+  const _Header(super.key, this.section);
+  final Element section;
 }
 
 class _Row extends _Line {
@@ -61,10 +68,11 @@ Color rowColor(BuildContext context) {
 }
 
 /// [width] is what a grid has.
-List<_Line> _linesOf(BuildContext context, List<Element> elements, {double width = 0}) {
+List<_Line> _linesOf(BuildContext context, List<Element> elements, Screen screen, {double width = 0}) {
   final lines = <_Line>[];
   for (final part in listParts(elements)) {
-    final followsRows = lines.isNotEmpty && (lines.last is _Row || lines.last is _Label);
+    final followsRows =
+        lines.isNotEmpty && (lines.last is _Row || lines.last is _Label || lines.last is _Header);
     switch (part) {
       case ContentPart(:final key, :final element):
         lines.add(_Content(key, element, followsRows: followsRows));
@@ -85,8 +93,12 @@ List<_Line> _linesOf(BuildContext context, List<Element> elements, {double width
         }
       case GroupPart(:final key, :final section, :final rows):
         final header = section?['header'];
-        // Without a header, an empty one keeps the groups apart.
-        if (header != null || followsRows) {
+        if (section != null && isCollapsible(section)) {
+          lines.add(_Header('$key/header', section));
+          // What is in a closed one still belongs to its form, which sends it.
+          if (!screen.sections.isOpen(section)) continue;
+        } else if (header != null || followsRows) {
+          // Without a header, an empty one keeps the groups apart.
           lines.add(_Label('$key/header', header ?? '', isHeader: header != null));
         }
         for (final (index, (key, element)) in rows.indexed) {
@@ -115,7 +127,7 @@ class ScreenList extends StatelessWidget {
     final padding =
         EdgeInsets.fromLTRB(16, 4, 16, BottomSpace.of(context)) +
         MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0);
-    final lines = _linesOf(context, elements, width: width - padding.horizontal);
+    final lines = _linesOf(context, elements, screen, width: width - padding.horizontal);
     final indexes = {for (final (index, line) in lines.indexed) line.key: index};
     final Widget list = ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -139,7 +151,7 @@ class MisplacedList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final line in _linesOf(context, [node.element]))
+        for (final line in _linesOf(context, [node.element], node.screen))
           _LineView(line, node.screen, key: ValueKey(line.key)),
       ],
     );
@@ -159,6 +171,14 @@ class _LineView extends StatelessWidget {
       child: RowScope(isRow: false, child: ElementView(content.element, screen)),
     ),
     final _Label label => _label(context, label),
+    final _Header header => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SectionHeader(
+        header.section,
+        screen,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
+      ),
+    ),
     final _Row row => _row(context, row),
     final _Cards line => Padding(
       padding: EdgeInsets.only(top: line.followsRows ? 12 : 0, bottom: line.isLast ? 12 : line.spacing),

@@ -70,6 +70,9 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
     /** Inputs that the user has changed since the form was last saved, by field key. */
     var edited by mutableStateOf<Set<String>>(emptySet())
 
+    /** Which sections the user has opened and closed. */
+    val sections = OpenSections()
+
     /** What a form held when it was last sent with success since the screen loaded, by field key. */
     var savedInput by mutableStateOf<Map<String, String>>(emptyMap())
 

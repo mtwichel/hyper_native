@@ -143,5 +143,44 @@
       try await open("<grid id='g'>\(probes(10..<400))\(last)</grid>")
       XCTAssertEqual(server.requests.filter { $0 == "GET /more" }.count, 1)
     }
+
+    // MARK: Collapsible sections
+
+    private func click(at point: CGPoint) async throws {
+      let window = try XCTUnwrap(window)
+      let height = window.frame.height
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = NSEvent.mouseEvent(
+          with: type, location: NSPoint(x: point.x, y: height - point.y), modifierFlags: [], timestamp: 0,
+          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        window.sendEvent(try XCTUnwrap(event))
+        turn(0.05)
+      }
+      await settle()
+    }
+
+    func testATapOnItsHeaderOpensASection() async throws {
+      let section = "<section collapsible='true' header='More'><probe name='row'/></section>"
+      for (before, after) in [("<list><section><probe name='top'/></section>", "</list>"), ("<probe name='top'/><list>", "</list>"), ("<column><probe name='top'/>", "</column>")] {
+        try await open(before + section + after)
+        XCTAssertFalse(log.drawn.contains("row"), before)
+        let requests = server.requests
+        let top = try XCTUnwrap(log.frames["top"])
+        // The header is somewhere below what is above it.
+        for y in stride(from: top.maxY + 6, to: top.maxY + 80, by: 12) where !log.drawn.contains("row") {
+          try await click(at: CGPoint(x: top.minX + 24, y: y))
+        }
+        XCTAssertTrue(log.drawn.contains("row"), before)
+        XCTAssertEqual(server.requests, requests)
+        window?.close()
+        controller = HyperController()
+        log.drawn = []
+      }
+    }
+
+    func testAnErrorOpensASection() async throws {
+      try await open("<list><section collapsible='true' header='A'><probe name='a'/></section><section collapsible='true' header='B'><probe name='b' error='No'/></section></list>")
+      XCTAssertEqual(log.drawn, ["b"])
+    }
   }
 #endif

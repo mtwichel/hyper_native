@@ -1,4 +1,5 @@
 import type { HyperElement } from "../core/element.ts";
+import { isCollapsible } from "../core/open-sections.ts";
 import type { Registry } from "./registry.ts";
 import { parts } from "./slot.ts";
 
@@ -8,7 +9,7 @@ export function holdsControl(element: HyperElement, registry: Registry): boolean
     if (child.tag === "fallback") return !registry.lookUp(element.tag) && holdsControl(child, registry);
     if (parts.has(child.tag)) return false;
     const opens = child.tag === "image" && child.get("zoom") === "true";
-    return child.isTappable || opens || registry.lookUp(child.tag)?.handlesTaps || holdsControl(child, registry);
+    return child.isTappable || opens || isCollapsible(child) || registry.lookUp(child.tag)?.handlesTaps || holdsControl(child, registry);
   });
 }
 

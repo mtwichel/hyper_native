@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'element.dart';
 import 'files.dart';
+import 'open_sections.dart';
 
 /// Where a screen's content came from.
 class ScreenOrigin {
@@ -42,6 +43,9 @@ class Screen extends ChangeNotifier {
 
   /// When the content was made, if the server can't be reached for anything newer.
   DateTime? outdatedSince;
+
+  /// Which sections the user has opened and closed.
+  final OpenSections sections = OpenSections();
 
   /// What the user entered, by the input's `uid`.
   Map<int, String> drafts = {};

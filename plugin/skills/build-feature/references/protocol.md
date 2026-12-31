@@ -192,6 +192,25 @@ grows with the user's text size, so large text gets fewer and wider columns. In 
 More cards come as in a list: with a last card that is replaced once it appears, as here, or with `target="#products"`
 and `swap="append"` on it. A client from before this shows only its `<fallback>`, which can be a list.
 
+#### Collapsible sections
+
+With `collapsible="true"`, a tap on the `header` of a `<section>` opens and closes it, with no request. It starts closed, or open with
+`expanded="true"`. Without a header, it is always open.
+
+```xml
+<section id="extra" header="More options" collapsible="true">
+  <text-field name="note" label="Note"/>
+</section>
+```
+
+What the user opened or closed stays so when a swap or refresh brings the same section, which is one with the same `id`, or without
+an `id` the same `header`. So give sections with the same header an `id`. It lasts as long as the screen, but not when
+the app is closed.
+
+A form also sends the inputs in a closed section. A section opens when an input in it gets an `error`, so
+the user sees it. A closed one draws nothing of what is in it, so a `trigger="appear"` in there waits until it is opened.
+A client from before this always shows the section open.
+
 ## Controls
 
 | Attribute | Meaning |

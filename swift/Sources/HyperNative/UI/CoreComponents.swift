@@ -22,9 +22,13 @@
       component("grid") { MisplacedGrid(node: $0) }
       component("section") { node in
         VStack(alignment: .leading, spacing: 8) {
-          if let header = node.string("header") { Text(header).textFont(.headline) }
-          node.children
-          if let footer = node.string("footer") { Text(footer).textFont(.footnote).foregroundStyle(.secondary) }
+          if let header = node.string("header") {
+            SectionHeader(text: header, section: node.element, screen: node.screen).textFont(.headline)
+          }
+          if node.screen.sections.isOpen(node.element) {
+            node.children
+            if let footer = node.string("footer") { Text(footer).textFont(.footnote).foregroundStyle(.secondary) }
+          }
         }
         .environment(\.textAlignment, .leading)
       }

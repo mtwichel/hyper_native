@@ -40,6 +40,7 @@ import dev.hypernative.core.ListPart
 import dev.hypernative.core.MISPLACED_LIST
 import dev.hypernative.core.Screen
 import dev.hypernative.core.drawn
+import dev.hypernative.core.isCollapsible
 import dev.hypernative.core.listParts
 import dev.hypernative.core.takenApart
 import kotlinx.coroutines.launch
@@ -55,6 +56,7 @@ private sealed interface Line {
 
     class Content(override val key: String, val element: Element, val followsRows: Boolean) : Line
     class Label(override val key: String, val text: String, val isHeader: Boolean) : Line
+    class Header(override val key: String, val section: Element) : Line
     class Row(override val key: String, val element: Element, val isFirst: Boolean, val isLast: Boolean) : Line
     class Cards(
         override val key: String, val cards: List<Pair<String, Element>>, val columns: Int, val spacing: Float,
@@ -82,7 +84,7 @@ internal fun ListView(elements: List<Element>, screen: Screen) {
     }
     // Around every list, so that nothing is drawn anew when a grid comes or goes.
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val lines = lines(elements, maxWidth - 32.dp, LocalDensity.current.fontScale)
+        val lines = lines(elements, screen, maxWidth - 32.dp, LocalDensity.current.fontScale)
         LazyColumn(
             Modifier.fillMaxSize(),
             state,
@@ -101,15 +103,15 @@ internal fun ListView(elements: List<Element>, screen: Screen) {
 @Composable
 internal fun MisplacedList(node: Node) {
     node.session.warn(MISPLACED_LIST)
-    Column { for (line in lines(listOf(node.element), width = 0.dp, textScale = 1f)) key(line.key) { LineView(line, node.screen) } }
+    Column { for (line in lines(listOf(node.element), node.screen, width = 0.dp, textScale = 1f)) key(line.key) { LineView(line, node.screen) } }
 }
 
 private class Changed(var isHandled: Boolean = false)
 
 /** [width] is what a grid has. */
-private fun lines(elements: List<Element>, width: Dp, textScale: Float): List<Line> = buildList {
+private fun lines(elements: List<Element>, screen: Screen, width: Dp, textScale: Float): List<Line> = buildList {
     for (part in listParts(elements)) {
-        val followsRows = isNotEmpty() && last().let { it is Line.Row || it is Line.Label }
+        val followsRows = isNotEmpty() && last().let { it is Line.Row || it is Line.Label || it is Line.Header }
         when (part) {
             is ListPart.Content -> add(Line.Content(part.key, part.element, followsRows))
             is ListPart.Cards -> {
@@ -122,6 +124,11 @@ private fun lines(elements: List<Element>, width: Dp, textScale: Float): List<Li
             }
             is ListPart.Group -> {
                 val header = part.section?.get("header")
+                if (part.section?.isCollapsible == true) {
+                    add(Line.Header("${part.key}/header", part.section))
+                    // What is in a closed one still belongs to its form, which sends it.
+                    if (!screen.sections.isOpen(part.section)) continue
+                } else
                 // Without a header, an empty one keeps the groups apart.
                 if (header != null || followsRows) {
                     add(Line.Label("${part.key}/header", header.orEmpty(), isHeader = header != null))
@@ -145,6 +152,9 @@ private fun LineView(line: Line, screen: Screen) = when (line) {
         Modifier.padding(start = 12.dp, end = 12.dp, top = if (line.isHeader) 16.dp else 8.dp, bottom = 8.dp),
         style = if (line.isHeader) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
         color = if (line.isHeader) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    is Line.Header -> SectionHeader(
+        line.section, screen, MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.primary, Modifier.padding(top = 8.dp),
     )
     is Line.Row -> Row(line, screen)
     is Line.Cards -> Box(Modifier.padding(top = if (line.followsRows) 12.dp else 0.dp, bottom = if (line.isLast) 12.dp else line.spacing.dp)) {
