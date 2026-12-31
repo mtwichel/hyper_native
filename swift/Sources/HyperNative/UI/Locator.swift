@@ -5,12 +5,14 @@
   /// Asks the system where the user is, and the user whether it may.
   @MainActor
   final class Locator: NSObject, CLLocationManagerDelegate {
+    private let info: [String: Any]
     private var manager: CLLocationManager?
     private var deciding: [CheckedContinuation<Void, Never>] = []
     private var locating: [CheckedContinuation<Location, Never>] = []
 
+    init(info: [String: Any] = Bundle.main.infoDictionary ?? [:]) { self.info = info }
+
     func locate(isPrecise: Bool) async -> Location {
-      let info = Bundle.main.infoDictionary ?? [:]
       guard info["NSLocationWhenInUseUsageDescription"] != nil || info["NSLocationUsageDescription"] != nil else {
         Logger(subsystem: "HyperNative", category: "location")
           .error("The app needs NSLocationWhenInUseUsageDescription in its Info.plist.")

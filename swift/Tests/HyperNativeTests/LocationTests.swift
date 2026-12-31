@@ -86,6 +86,7 @@ final class LocationTests {
   }
 
   @Test func anAppWithoutTheTextForTheQuestionCantTell() async {
-    #expect(await Locator().locate(isPrecise: false) == .unavailable)
+    // The test runner has one of its own, and would ask.
+    #expect(await Locator(info: [:]).locate(isPrecise: false) == .unavailable)
   }
 }

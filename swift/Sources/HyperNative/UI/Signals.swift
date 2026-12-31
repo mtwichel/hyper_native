@@ -6,7 +6,7 @@
   @MainActor
   final class Signals {
     private let sounds: [String: URL]
-    private var ids: [String: SystemSoundID] = [:]
+    private var ids: [URL: SystemSoundID] = [:]
     #if os(iOS)
       private let generator = UINotificationFeedbackGenerator()
     #endif
@@ -23,16 +23,21 @@
         }
       #endif
       // As the system's own sounds: silent when the phone is, and on top of any music.
-      if let id = signal.sound.flatMap(id) { AudioServicesPlaySystemSound(id) }
+      if let url = signal.sound.flatMap({ sounds[$0] }) { play(url) }
     }
 
-    /// Nil for a sound that this version of the app lacks.
-    private func id(_ name: String) -> SystemSoundID? {
-      if let id = ids[name] { return id }
-      var id = SystemSoundID()
-      guard let url = sounds[name], AudioServicesCreateSystemSoundID(url as CFURL, &id) == noErr else { return nil }
-      ids[name] = id
-      return id
+    private func play(_ url: URL) {
+      if let id = ids[url] { return AudioServicesPlaySystemSound(id) }
+      Task {
+        // The first one takes long enough to be seen.
+        let id = await Task.detached {
+          var id = SystemSoundID()
+          return AudioServicesCreateSystemSoundID(url as CFURL, &id) == noErr ? id : nil
+        }.value
+        guard let id else { return }
+        ids[url] = id
+        AudioServicesPlaySystemSound(id)
+      }
     }
   }
 #endif
