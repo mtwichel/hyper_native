@@ -868,13 +868,19 @@ export class HyperApp {
       return this.open(url, control.open ?? "push", screen, element.get("loading-title"));
     }
 
-    if (!replacesEarlier && screen.busy.has(element.uid)) return;
+    // One that selects itself is never busy, so that the last of several taps counts.
+    const guess = element.selectsItself && !replacesEarlier ? screen.guesses.start(screen.content?.first(({ uid }) => uid === element.uid) ?? element) : undefined;
+    if (!guess && !replacesEarlier && screen.busy.has(element.uid)) return;
     // A replaced request is ignored when its answer arrives.
     const change = (this.changes.get(element.uid) ?? 0) + 1;
-    const isLatest = () => change === this.changes.get(element.uid);
-    this.changes.set(element.uid, change);
-    screen.busy.add(element.uid);
+    const isLatest = (isSuccess = true) => (guess ? screen.guesses.counts(guess, isSuccess) : change === this.changes.get(element.uid));
+    if (!guess) {
+      this.changes.set(element.uid, change);
+      screen.busy.add(element.uid);
+    }
     this.changed();
+    // The server gets one change after the other, so that it ends with the last too.
+    if (guess && method !== "GET") await guess.turn;
     const start = this.changeCount;
     const sent = this.entered(screen);
     try {
@@ -897,7 +903,11 @@ export class HyperApp {
       });
       if (response.status < 400) for (const file of files) this.references.delete(file);
       if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
-      if (!isLatest()) return;
+      if (!isLatest(response.status < 400)) return;
+      if (guess) {
+        if (response.status < 400 && screen.content) screen.content = screen.guesses.confirm(guess, screen.content);
+        screen.guesses.end(guess);
+      }
       await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
       if (response.headers.get("hyper-ask") === "push" && this.visibleScreen) {
         await this.askForPush(HyperElement.parse("<button/>"), this.visibleScreen);
@@ -905,9 +915,10 @@ export class HyperApp {
     } catch (error) {
       const message = this.describe(error);
       // A failed poll will try again by itself, and suggestions only help.
-      if (isLatest() && typeof control.trigger !== "number" && !fetchesSuggestions(control)) screen.errorMessage = message;
+      if (isLatest(false) && typeof control.trigger !== "number" && !fetchesSuggestions(control)) screen.errorMessage = message;
     } finally {
-      if (isLatest()) {
+      if (guess) screen.guesses.end(guess);
+      else if (isLatest()) {
         this.changes.delete(element.uid);
         screen.busy.delete(element.uid);
       }

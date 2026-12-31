@@ -5,7 +5,7 @@ import 'registry.dart';
 
 extension Selectable on Node {
   /// For the control that a screen reader finds. Null if it can't be chosen.
-  bool? get selection => element['selected'] == null ? null : isSelected;
+  bool? get selection => element['selected'] == null && !element.selectsItself ? null : isSelected;
 }
 
 /// Shows that something is chosen without a color. Read aloud only where no control says so already.

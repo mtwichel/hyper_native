@@ -1032,7 +1032,8 @@ them. Each can be a control, and then all of it reacts to a tap.
 
 A `chip`, a `card` or an `item` with `selected="true"` looks chosen: it gets the accent color, and a check for those who
 can't tell the colors apart. A screen reader says that it is selected. Use `selected="false"` on the others, so that it
-says that they are not. An `<update>` can change it. A client from before this shows the element as it was.
+says that they are not. An `<update>` can change it, or
+[the tap itself](#selected-at-the-tap). A client from before this shows the element as it was.
 
 ```xml
 <row wrap="true">
@@ -1084,6 +1085,33 @@ Icons are names such as `bag`, which each client maps to its platform's own.
 
 A registered component gets attributes, children and one function that runs its control. It
 must not make requests itself, and only presents: what is on the menu stays on the server.
+
+### Selected at the tap
+
+With `select="true"`, a control that has a request shows its choice at the tap, before the server has answered. With a
+`group` too, one of all those on the screen with the same `group` is selected, so the last one no longer is. Without a
+`group`, each tap turns it on or off.
+
+```xml
+<row wrap="true">
+  <chip id="s" group="size" select="true" selected="true" put="/size?value=s">Small</chip>
+  <chip id="m" group="size" select="true" selected="false" put="/size?value=m">Medium</chip>
+</row>
+<chip id="fav" select="true" selected="false" put="/favorites/7">Favorite</chip>
+```
+
+- It is a guess, and the server's answer always wins. What the answer says about `selected` is what is shown, also if it is
+  something else. With a 204, or an answer that says nothing about it, the choice stays.
+- After an error, what was selected before is back, and the user is told as after any other request.
+- With several quick taps, the last one counts. The server gets the changes one after the other, in the order of the taps.
+  A `GET`, such as one that filters a list, does not wait, and an answer that comes after that of a later tap is ignored.
+- Meanwhile the control does not look busy, and it can be tapped again.
+- The client knows an element by its `id`, or by the address of its request if it has none. So give it an `id` if the
+  answer may change that address, or if another one in the group has the same.
+- It does nothing for a `GET` that opens a screen, or for a button that only sends a form with `submit`. For a choice in a
+  form, use a [`picker`](#options-with-more-to-them).
+- A client from before this changes nothing until the server answers. So answer with the new `selected` of each element if
+  such clients are in use, or with the new screen.
 
 ### Unknown components
 

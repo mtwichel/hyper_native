@@ -136,6 +136,11 @@ export class HyperElement {
     return this.attributes.selected === "true";
   }
 
+  /** Whether it shows that it is selected before the server has answered. */
+  get selectsItself() {
+    return this.attributes.select === "true" && this.request !== undefined;
+  }
+
   /** What to ask before this control runs. */
   get question(): { title: string; message?: string; button: string } | undefined {
     const { confirm, "confirm-title": title, "confirm-label": button = this.attributes.label ?? "OK" } = this.attributes;

@@ -949,11 +949,22 @@ internal class HyperApp(
             return
         }
 
-        if (!replacesEarlier && element.uid in screen.busy) return
-        screen.busy += element.uid
-        val start = changeCount
+        // One that selects itself is never busy, so that the last of several taps counts.
+        val guess = if (element.selectsItself && !replacesEarlier) {
+            screen.guesses.start(screen.content?.first { it.uid == element.uid } ?: element)
+        } else null
+        if (guess == null) {
+            if (!replacesEarlier && element.uid in screen.busy) return
+            screen.busy += element.uid
+        }
+        var start = changeCount
         val sent = inputsOf(screen).associate { it.key to value(it.element, screen) }
         try {
+            // The server gets one change after the other, so that it ends with the last too.
+            if (guess != null && method != "GET") {
+                guess.turn()
+                start = changeCount
+            }
             fun report(fields: List<Part>, sent: Float) {
                 scope.launch { if (element.uid in screen.busy) fields.forEach { screen.progress[it.uid] = sent } }
             }
@@ -974,6 +985,11 @@ internal class HyperApp(
             if (method != "GET" && response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
             if (response.status < 400) parts.forEach { it.file?.reference = null }
             if (id != null && method != "GET" && response.status < 400) markSaved(source, sent, screen)
+            if (guess != null) {
+                if (!screen.guesses.counts(guess, isSuccess = response.status < 400)) return
+                if (response.status < 400) screen.content?.let { change(screen, screen.guesses.confirm(guess, it)) }
+                screen.guesses.end(guess)
+            }
             apply(response, method, start, control, screen, sent.takeIf { replacesEarlier })
             if (response.headers["hyper-ask"] == "push") {
                 visibleScreen?.let { askForPush(Element("button", emptyMap(), emptyList(), ""), it) }
@@ -983,9 +999,10 @@ internal class HyperApp(
         } catch (e: Exception) {
             val message = describe(e)
             // A failed poll will try again by itself, and suggestions only help.
-            if (control.trigger !is Trigger.Every && !control.fetchesSuggestions) screen.errorMessage = message
+            val isQuiet = control.trigger is Trigger.Every || control.fetchesSuggestions
+            if (!isQuiet && (guess == null || screen.guesses.counts(guess, isSuccess = false))) screen.errorMessage = message
         } finally {
-            screen.busy -= element.uid
+            if (guess != null) screen.guesses.end(guess) else screen.busy -= element.uid
             withFiles.forEach { screen.progress.remove(it.element.uid) }
         }
     }

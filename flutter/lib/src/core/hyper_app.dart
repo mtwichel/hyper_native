@@ -1129,14 +1129,24 @@ class HyperApp extends ChangeNotifier {
       return _open(url, control.open ?? OpenStyle.push, screen, title: element['loading-title']);
     }
 
-    if (!replacesEarlier && screen.busy.contains(element.uid)) return;
+    // One that selects itself is never busy, so that the last of several taps counts.
+    final guess = element.selectsItself && !replacesEarlier
+        ? screen.guesses.start(screen.content?.first((each) => each.uid == element.uid) ?? element)
+        : null;
+    if (guess == null && !replacesEarlier && screen.busy.contains(element.uid)) return;
     // Requests can't be called back, so a replaced one is ignored when it arrives.
-    final change = _changes[element.uid] = (_changes[element.uid] ?? 0) + 1;
-    screen.update(() => screen.busy.add(element.uid));
+    final change = (_changes[element.uid] ?? 0) + 1;
+    if (guess == null) _changes[element.uid] = change;
+    screen.update(() {
+      if (guess == null) screen.busy.add(element.uid);
+    });
+    bool isLatest({bool isSuccess = true}) =>
+        guess == null ? change == _changes[element.uid] : screen.guesses.counts(guess, isSuccess: isSuccess);
+    // The server gets one change after the other, so that it ends with the last too.
+    if (guess != null && method != 'GET') await guess.turn;
     final start = _changeCount;
     final sent = {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)};
     try {
-      bool isLatest() => change == _changes[element.uid];
       void report(Iterable<Part> parts, double sent) {
         if (!isLatest()) return;
         screen.update(() {
@@ -1178,7 +1188,13 @@ class HyperApp extends ChangeNotifier {
       if (element['submit'] != null && method != 'GET' && response.status < 400) {
         _markSaved(source, sent, screen);
       }
-      if (change != _changes[element.uid]) return;
+      if (!isLatest(isSuccess: response.status < 400)) return;
+      if (guess != null) {
+        if ((response.status < 400, screen.content) case (true, final content?)) {
+          _change(screen, screen.guesses.confirm(guess, content));
+        }
+        screen.update(() => screen.guesses.end(guess));
+      }
       await _apply(response, method, start, control, screen, replacesEarlier ? sent : null);
       if ((response.headers['hyper-ask'], visibleScreen) case ('push', final screen?)) {
         await _askForPush(Element.parse(utf8.encode('<button/>')), screen);
@@ -1187,11 +1203,13 @@ class HyperApp extends ChangeNotifier {
       final message = _describe(error);
       // A failed poll will try again by itself, and suggestions only help.
       final isQuiet = control.trigger is EveryTrigger || control.fetchesSuggestions;
-      if (change == _changes[element.uid] && !isQuiet) {
+      if (isLatest(isSuccess: false) && !isQuiet) {
         screen.update(() => screen.errorMessage = message);
       }
     } finally {
-      if (change == _changes[element.uid]) {
+      if (guess != null) {
+        screen.update(() => screen.guesses.end(guess));
+      } else if (isLatest()) {
         _changes.remove(element.uid);
         screen.update(() {
           screen.busy.remove(element.uid);

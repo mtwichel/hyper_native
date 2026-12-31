@@ -953,12 +953,19 @@ public final class HyperApp {
       return
     }
 
-    if !replacesEarlier, screen.busy.contains(element.uid) { return }
-    screen.busy.insert(element.uid)
+    // One that selects itself is never busy, so that the last of several taps counts.
+    let guess = element.selectsItself && !replacesEarlier
+      ? screen.guesses.start(screen.content?.first { $0.uid == element.uid } ?? element) : nil
+    if guess == nil {
+      if !replacesEarlier, screen.busy.contains(element.uid) { return }
+      screen.busy.insert(element.uid)
+    }
     defer {
-      screen.busy.remove(element.uid)
+      if let guess { screen.guesses.end(guess) } else { screen.busy.remove(element.uid) }
       for field in withFiles { screen.progress[field.element.uid] = nil }
     }
+    // The server gets one change after the other, so that it ends with the last too.
+    if method != "GET" { await guess?.turn() }
     let start = changeCount
     let sent = entered(on: screen)
     do {
@@ -990,6 +997,15 @@ public final class HyperApp {
       if response.statusCode < 400 { for file in files { references[file.url] = nil } }
       if element["submit"] != nil, method != "GET", response.statusCode < 400 { markSaved(source, sent: sent, on: screen) }
       try Task.checkCancellation()
+      if let guess {
+        guard screen.guesses.counts(guess, isSuccess: response.statusCode < 400) else { return }
+        if response.statusCode < 400, var content = screen.content {
+          screen.guesses.confirm(guess, in: &content)
+          screen.content = content
+          screen.isUntouched = false
+        }
+        screen.guesses.end(guess)
+      }
       try await apply(
         data, response, method: method, sentAt: start, from: control, on: screen, sent: replacesEarlier ? sent : nil)
       if response.value(forHTTPHeaderField: "Hyper-Ask") == "push", let screen = visibleScreen {
@@ -1001,6 +1017,7 @@ public final class HyperApp {
       // A failed poll will try again by itself, and suggestions only help.
       if case .every = control.trigger { return }
       if control.fetchesSuggestions { return }
+      if let guess, !screen.guesses.counts(guess, isSuccess: false) { return }
       screen.errorMessage = describe(error)
     }
   }

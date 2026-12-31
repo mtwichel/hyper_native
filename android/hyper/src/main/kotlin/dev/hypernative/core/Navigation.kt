@@ -79,6 +79,9 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
     /** Controls with a request running, by `uid`. */
     val busy = mutableStateListOf<Int>()
 
+    /** What controls with `select` show until they are answered. */
+    val guesses = Guesses()
+
     /** Elements whose `appear` has already fired, by `uid`. */
     val appeared = mutableSetOf<Int>()
     var latestLoad = 0

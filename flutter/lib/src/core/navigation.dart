@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'element.dart';
+import 'guesses.dart';
 import 'files.dart';
 
 /// Where a screen's content came from.
@@ -72,6 +73,9 @@ class Screen extends ChangeNotifier {
 
   /// Controls with a request running, by `uid`.
   final Set<int> busy = {};
+
+  /// What controls with `select` show until they are answered.
+  final guesses = Guesses();
 
   /// Elements whose `appear` has already fired, by `uid`.
   final Set<int> appeared = {};

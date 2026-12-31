@@ -30,15 +30,16 @@ It is as wide as it can be, so put it in a [`column`](column.mdx) with `padding`
 ## Selected
 
 <Preview code={`
-  <card selected="true" put="/plan/yearly">
+  <card group="plan" select="true" selected="true" put="/plan/yearly">
     <text style="headline">Yearly</text>
     <text tone="secondary">€96, two months free</text>
   </card>
-  <card selected="false" put="/plan/monthly">
+  <card group="plan" select="true" selected="false" put="/plan/monthly">
     <text style="headline">Monthly</text>
     <text tone="secondary">€9.60 a month</text>
   </card>
 `} />
 
 It has an outline and a check, and a screen reader says that it is selected. Change it with
-`<update target="#yearly" selected="false"/>`.
+`<update target="#yearly" selected="false"/>`, or let the card
+[select itself at the tap](chip.mdx#selected-at-the-tap), as here.

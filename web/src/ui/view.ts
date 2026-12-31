@@ -83,6 +83,7 @@ class View {
   private children: Children;
   private actions?: { bar: HTMLElement; children: Children };
   private wasBusy = false;
+  private wasSelected = false;
   private oldValue?: string;
   private oldFile?: File;
   private oldProgress?: number;
@@ -110,7 +111,7 @@ class View {
   }
 
   set(element: HyperElement) {
-    const isSame = element === this.element && this.node.isBusy === this.wasBusy && this.value === this.oldValue
+    const isSame = element === this.element && this.node.isBusy === this.wasBusy && this.node.isSelected === this.wasSelected && this.value === this.oldValue
       && this.node.file === this.oldFile && this.node.progress === this.oldProgress;
     if (isSame) {
       this.children.refresh();
@@ -156,6 +157,7 @@ class View {
   }
   private remember() {
     this.wasBusy = this.node.isBusy;
+    this.wasSelected = this.node.isSelected;
     this.oldValue = this.value;
     this.oldFile = this.node.file;
     this.oldProgress = this.node.progress;

@@ -74,6 +74,9 @@ extension Control on Element {
   /// Whether the server says that it is chosen.
   bool get isSelected => this['selected'] == 'true';
 
+  /// Whether it shows that it is selected before the server has answered.
+  bool get selectsItself => this['select'] == 'true' && request != null;
+
   /// Whether a tap on this element does something.
   bool get isTappable =>
       (trigger == null || trigger is TapTrigger) &&

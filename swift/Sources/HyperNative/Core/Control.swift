@@ -56,6 +56,9 @@ extension Element {
   /// Whether the server says that it is chosen.
   var isSelected: Bool { attributes["selected"] == "true" }
 
+  /// Whether it shows that it is selected before the server has answered.
+  var selectsItself: Bool { attributes["select"] == "true" && request != nil }
+
   /// Whether a tap on this element does something.
   var isTappable: Bool {
     guard trigger == nil || trigger == .tap else { return false }

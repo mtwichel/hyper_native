@@ -131,6 +131,10 @@ export interface Control {
 interface Selectable {
   /** `"false"` tells a screen reader that it could be, but is not. The boolean `false` is not sent. */
   selected?: "true" | "false" | boolean;
+  /** Shows it as selected from the tap on, or as not selected if it was, while its request runs. */
+  select?: boolean;
+  /** With `select`: of all on this screen with the same name, one is selected. */
+  group?: string;
 }
 
 type Request = "get" | "post" | "put" | "patch" | "delete";

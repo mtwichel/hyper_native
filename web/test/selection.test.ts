@@ -51,3 +51,108 @@ test("what is selected says so without a control too, and a component of the app
   assert.deepEqual([...host.querySelectorAll(".h-mark")].map((each) => each.getAttribute("aria-label")), ["Selected", null]);
   assert.equal(host.querySelector("a.h-tap")!.getAttribute("aria-current"), "true");
 });
+
+/** Holds the next answer to a request back until it is let go. */
+function hold(request: string) {
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  server.during.set(request, () => held);
+  return async () => (letGo(), await wait(20));
+}
+const sizes = `<chip id="a" put="/size/a" select="true" group="size" selected="true">A</chip>
+      <chip id="b" put="/size/b" select="true" group="size">B</chip><chip id="c" put="/size/c" select="true" group="size">C</chip>
+      <chip id="d" put="/size/d" select="true">D</chip><chip id="n" put="/size/n" selected="false">N</chip>
+      <chip id="f" get="/list/f" target="#list" select="true" group="list">F</chip>
+      <chip id="g" get="/list/g" target="#list" select="true" group="list">G</chip><text id="list">All</text>`;
+/** Those that look selected. */
+const selected = () => [...host.querySelectorAll(".h-chip.h-selected")].map((each) => each.textContent).join("");
+const press = async (label: string) => {
+  const chip = [...host.querySelectorAll<HTMLElement>(".h-chip")].find((each) => each.textContent === label)!;
+  chip.closest<HTMLElement>(".h-tap")!.click();
+  await wait(1);
+};
+
+test("a control that selects itself does so at the tap, and the last one of its group no longer is", async () => {
+  for (const each of ["b", "d", "n"]) server.on(`PUT /size/${each}`, "", { status: 204 });
+  await show(sizes);
+  const letGo = ["b", "d", "n"].map((each) => hold(`PUT /size/${each}`));
+  await press("B");
+  assert.equal(selected(), "B");
+  await press("D");
+  await press("N");
+  assert.equal(selected(), "BD");
+  for (const each of letGo) await each();
+  assert.equal(selected(), "BD");
+  await press("D");
+  assert.equal(selected(), "B");
+});
+
+test("a failure brings back what was selected, and says so", async () => {
+  server.on("PUT /size/b", "", { status: 500 });
+  await show(sizes);
+  const letGo = hold("PUT /size/b");
+  await press("B");
+  assert.equal(selected(), "B");
+  await letGo();
+  assert.equal(selected(), "A");
+  assert.match(host.textContent!, /Something went wrong/);
+});
+
+test("what the server answers wins", async () => {
+  server.on("PUT /size/b", '<response><update target="#b" selected="false"/><update target="#c" selected="true"/></response>');
+  await show(sizes);
+  await press("B");
+  await wait(20);
+  assert.equal(selected(), "C");
+});
+
+test("the last of several quick taps counts, for the server too", async () => {
+  server.on("PUT /size/b", '<response><update target="#a" selected="false"/><update target="#b" selected="true"/></response>')
+    .on("PUT /size/c", "", { status: 204 });
+  await show(sizes);
+  const [first, last] = [hold("PUT /size/b"), hold("PUT /size/c")];
+  await press("B");
+  await press("C");
+  assert.equal(selected(), "C");
+  assert.deepEqual(server.requests.slice(2), ["PUT /size/b"]);
+  await first();
+  assert.equal(selected(), "C");
+  assert.deepEqual(server.requests.slice(2), ["PUT /size/b", "PUT /size/c"]);
+  await last();
+  assert.equal(selected(), "C");
+});
+
+test("when the last of several quick taps fails, the one before stays", async () => {
+  server.on("PUT /size/b", "", { status: 204 }).on("PUT /size/c", "", { status: 500 });
+  await show(sizes);
+  await press("B");
+  await press("C");
+  await wait(20);
+  assert.equal(selected(), "B");
+  assert.match(host.textContent!, /Something went wrong/);
+});
+
+test("a failure before the last of several quick taps does not matter", async () => {
+  server.on("PUT /size/b", "", { status: 204 }).on("PUT /size/c", "", { status: 500 });
+  await show(sizes);
+  const letGo = hold("PUT /size/c");
+  await press("C");
+  await press("B");
+  await letGo();
+  assert.equal(selected(), "B");
+  assert.doesNotMatch(host.textContent!, /Something went wrong/);
+});
+
+test("an answer that comes after that of a later tap is ignored", async () => {
+  server.on("GET /list/f", '<text id="list">Only F</text>').on("GET /list/g", '<text id="list">Only G</text>');
+  await show(sizes);
+  const letGo = hold("GET /list/f");
+  await press("F");
+  await press("G");
+  await wait(20);
+  assert.equal(selected(), "AG");
+  assert.match(host.textContent!, /Only G/);
+  await letGo();
+  assert.equal(selected(), "AG");
+  assert.match(host.textContent!, /Only G/);
+});

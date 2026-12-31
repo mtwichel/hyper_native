@@ -56,7 +56,9 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 `tone` is `accent`, `secondary`, `success`, `warning` or `danger`.
 
 `selected` on a `chip`, `card` or `item` makes it look chosen. Set it to `"false"` on the others, for screen readers. JSX
-leaves out `false`, so write `selected={isChosen ? "true" : "false"}`.
+leaves out `false`, so write `selected={isChosen ? "true" : "false"}`. Add `select` to show the choice at the tap, before
+the answer, and a `group` if only one of them can be selected. An error takes it back. What you answer wins, and a 204
+keeps the choice.
 
 ## Actions
 

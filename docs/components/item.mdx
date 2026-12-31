@@ -47,7 +47,9 @@ row as [a component of your own](../own-components.md).
 
 <Preview code={`
   <list>
-    <item title="Lisbon" subtitle="Portugal" selected="true" put="/city/lisbon"/>
-    <item title="Kyoto" subtitle="Japan" selected="false" put="/city/kyoto"/>
+    <item title="Lisbon" subtitle="Portugal" group="city" select="true" selected="true" put="/city/lisbon"/>
+    <item title="Kyoto" subtitle="Japan" group="city" select="true" selected="false" put="/city/kyoto"/>
   </list>
 `} />
+
+Here, each [selects itself at the tap](chip.mdx#selected-at-the-tap).

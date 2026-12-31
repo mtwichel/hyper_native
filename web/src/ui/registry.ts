@@ -131,14 +131,14 @@ export class Node {
     return this.element.isDisabled;
   }
 
-  /** Whether this element is chosen. */
+  /** Whether this element is chosen, also if only the user has said so and the server has yet to answer. */
   get isSelected() {
-    return this.element.isSelected;
+    return this.screen.guesses.isSelected(this.element);
   }
 
   /** Whether it says so either way. */
   get isSelectable() {
-    return this.element.get("selected") !== undefined;
+    return this.element.get("selected") !== undefined || this.element.selectsItself;
   }
 
   /** Runs what the server gave this element to do. */

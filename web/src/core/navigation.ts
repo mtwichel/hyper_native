@@ -1,3 +1,4 @@
+import { Guesses } from "./guesses.ts";
 import type { HyperElement } from "./element.ts";
 
 let lastKey = 0;
@@ -36,6 +37,8 @@ export class Screen {
   leaving?: { uid: number; go: () => void };
   /** Controls with a request running, by `uid`. */
   readonly busy = new Set<number>();
+  /** What controls with `select` show until they are answered. */
+  readonly guesses = new Guesses();
   /** Elements whose `appear` has already fired, by `uid`. */
   readonly appeared = new Set<number>();
   latestLoad = 0;
