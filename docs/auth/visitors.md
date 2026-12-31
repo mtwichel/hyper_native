@@ -75,7 +75,8 @@ export const visits = (sessions: Sessions): Middleware => async (request, next) 
   a client can send any header.
 - **Only the first request of an app starts a session, or a change.** An app that shows its copies asks for the shell and a screen
   at the same time. If both answers set a cookie, the last one would win, and what the other session has would be lost. Any other `get`
-  without a session sees an empty bag, and sets no cookie.
+  without a session sees an empty bag, and sets no cookie. Two changes at once would still start two sessions, but an app has
+  normally heard from the server before anyone can tap.
 - **An id that the server doesn't know is never used.** The visitor gets a new one, so nobody can choose it for them.
 - `withCookies` leaves a cookie alone that the route has set, such as the new one after signing in.
 - The cookie has a `maxAge`, so the visitor keeps it after closing the app.
