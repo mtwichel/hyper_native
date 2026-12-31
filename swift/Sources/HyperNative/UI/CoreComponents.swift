@@ -85,7 +85,7 @@
           }
         ) { InputLabel(node: node) }
       }
-      input("picker", default: { $0.children.first { $0.tag == "option" }?["value"] ?? "" }) { PickerView(node: $0) }
+      input("picker", default: { $0.children.first { $0.tag == "option" && !$0.isDisabled }?["value"] ?? "" }) { PickerView(node: $0) }
       input("multi-picker") { MultiPickerView(node: $0) }
       input("stepper", default: { $0["min"] ?? "0" }) { StepperView(node: $0) }
     }
@@ -461,7 +461,14 @@
         }
       }
       let error = ErrorText(node: node)
-      switch node.string("style") {
+      switch node.ownStyle ?? node.string("style") {
+      case "menu" where node.ownStyle != nil:
+        VStack(alignment: .leading, spacing: 4) {
+          OptionMenu(node: node)
+          error.accessibilityHidden(true)
+        }
+      case let style? where node.ownStyle != nil:
+        ChoicesView(node: node, style: style)
       case "segmented":
         VStack(alignment: .leading, spacing: 6) {
           picker.pickerStyle(.segmented)

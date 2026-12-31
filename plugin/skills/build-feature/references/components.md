@@ -88,8 +88,8 @@ out other fields.
 | `date-field` * | `kind` (`date`, `time`, `datetime`), `min`, `max`, `placeholder`, `clearable`. Values are local, such as `2027-01-10T18:00`: the server applies the time zone. |
 | `file-field` * | `accept` (such as `image/*,.pdf`), `max-size` in bytes, `max-pixels` for the longest side of an image, which is made smaller before it is sent, `placeholder`. The handler gets `files`, each with `field`, `name`, `type` and `content`. Raise the server's limit of 1 MB with `new HyperServer({ maxBodyBytes })`. Not kept when the app closes. With `upload="/uploads"`, the file goes straight to a storage service: that route answers with `<upload url={signedUrl} ref={key}><header name="Content-Type" value={type} /></upload>`, and the form then has `ref` as its value. A Flutter app must pass a `pickFile` function to its `HyperView`. |
 | `toggle` * | |
-| `picker` * | `style` (`menu`, `segmented`, `inline`). Holds `option`s with a `value` and `label`. |
-| `multi-picker` * | `search`, `custom`, `max`, `placeholder`, `marker`. Holds `option`s. `value` is a list. Read what is sent with `form.getAll(name)`; it is empty when nothing is chosen. With `marker="extra-sent"`, `form.has("extra-sent")` tells that from a request without the picker. |
+| `picker` * | `style` (`menu`, `segmented`, `inline`, `chips`, `cards`). Holds `option`s with a `value` and `label`, and if needed a `detail`, an `icon` or `image`, and `disabled`. For a plan, a size or a time slot, `cards` and `chips` show all of that. |
+| `multi-picker` * | `style` (`chips`, `cards`, for all options at once), `search`, `custom`, `max`, `placeholder`, `marker`. Holds `option`s. `value` is a list. Read what is sent with `form.getAll(name)`; it is empty when nothing is chosen. With `marker="extra-sent"`, `form.has("extra-sent")` tells that from a request without the picker. |
 | `stepper` * | `min`, `max` |
 
 ## Icons

@@ -301,9 +301,11 @@ export namespace JSX {
     /** A header that the storage service needs. The app leaves out `Cookie` and `Authorization`. */
     header: { name: string; value: string };
     toggle: Field & { value?: boolean };
-    picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
+    picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" | "chips" | "cards" };
     /** `value` is a list, or has one value on each line. */
     "multi-picker": Field & {
+      /** Shows every option, instead of a button that opens them. */
+      style?: "chips" | "cards";
       value?: string | string[];
       search?: boolean;
       custom?: boolean;
@@ -313,7 +315,15 @@ export namespace JSX {
       placeholder?: string;
     };
     /** Under a `text-field` it can have a request, which is sent when the user chooses it. */
-    option: Pick<Control, Request | Destination | "id" | "include"> & { value: string; label: string };
+    option: Pick<Control, Request | Destination | "id" | "include" | "disabled"> & {
+      value: string;
+      label: string;
+      /** A few more words, such as a price. */
+      detail?: string;
+      icon?: string;
+      /** The address of a picture, which comes before an icon. */
+      image?: string;
+    };
     stepper: Field & { value?: number; min?: number; max?: number };
   }
 }

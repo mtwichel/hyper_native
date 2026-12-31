@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import '../core/options.dart';
 import 'core_components.dart';
 import 'input_error.dart';
+import 'choices.dart';
 import 'item.dart';
 import 'nested.dart';
 import 'registry.dart';
@@ -131,11 +132,10 @@ class PickerView extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData(:textTheme) = Theme.of(context);
     final label = node.string('label') ?? '';
-    final options = [
-      for (final option in node.element.children)
-        if (option.tag == 'option') (option['value'] ?? '', option['label'] ?? ''),
-    ];
+    final options = node.options;
     switch (node.string('style')) {
+      case 'chips' || 'cards':
+        return ChoicesView(node);
       case 'segmented':
         return Padding(
           padding: rowPadding,
@@ -146,7 +146,12 @@ class PickerView extends StatelessWidget {
               children: [
                 SegmentedButton<String>(
                   segments: [
-                    for (final (value, text) in options) ButtonSegment(value: value, label: Text(text)),
+                    for (final option in options)
+                      ButtonSegment(
+                        value: option.optionValue,
+                        label: Text(option.optionLabel),
+                        enabled: !option.isDisabled,
+                      ),
                   ],
                   selected: {node.value},
                   showSelectedIcon: false,
@@ -172,14 +177,20 @@ class PickerView extends StatelessWidget {
                     child: Text(label, style: textTheme.titleSmall),
                   ),
                 ),
-              for (final (value, text) in options)
-                RadioListTile<String>(value: value, enabled: !node.isDisabled, title: Text(text)),
+              for (final option in options)
+                RadioListTile<String>(
+                  value: option.optionValue,
+                  enabled: node.allows(option.optionValue),
+                  title: Text(option.optionLabel),
+                  subtitle: option.detail,
+                  secondary: option.picture(context),
+                ),
               if (ErrorText.of(node) case final error?) Padding(padding: rowPadding, child: error),
             ],
           ),
         );
       default:
-        final current = options.where((option) => option.$1 == node.value).firstOrNull?.$2 ?? '';
+        final current = options.where(node.isChosen).firstOrNull?.optionLabel ?? '';
         return PopupMenuButton<String>(
           tooltip: '',
           enabled: !node.isDisabled,
@@ -189,7 +200,21 @@ class PickerView extends StatelessWidget {
           position: PopupMenuPosition.under,
           onSelected: (value) => node.value = value,
           itemBuilder: (_) => [
-            for (final (value, text) in options) PopupMenuItem(value: value, child: Text(text)),
+            for (final option in options)
+              PopupMenuItem(
+                value: option.optionValue,
+                enabled: !option.isDisabled,
+                child: option.icon('icon') == null && option.detail == null
+                    ? Text(option.optionLabel)
+                    : Row(
+                        spacing: 12,
+                        children: [
+                          if (option.icon('icon') case final icon?) Icon(icon),
+                          Expanded(child: Text(option.optionLabel)),
+                          ?option.detail,
+                        ],
+                      ),
+              ),
           ],
           child: isCompact(context)
               ? Padding(

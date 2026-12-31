@@ -588,6 +588,38 @@ const extras = form.has("extra-sent") ? form.getAll("extra") : undefined;   // [
 
 A client from before this never sends the marker. While there are any, also count a request with an `extra` in it.
 
+### Options with more to them
+
+An `option` of a `picker` or a `multi-picker` has a `value` and a `label`. It can also have a `detail`, which is a few more
+words, an `icon` or an `image`, and `disabled="true"`. With `style="chips"` or `style="cards"`, all options show at once:
+
+```xml
+<picker name="plan" label="Plan" value="year" style="cards">
+  <option value="year" label="Yearly" detail="€96, two months free" icon="heart"/>
+  <option value="month" label="Monthly" detail="€9.60 a month"/>
+  <option value="team" label="Team" detail="Coming soon" disabled="true"/>
+</picker>
+```
+
+- They are inputs like any other: the value is sent with the form, `trigger="change"` works, and one with its own `put`
+  saves itself.
+- In a `picker` one is chosen, and in a `multi-picker` any number up to `max`. For the keyboard and a screen reader they
+  are one group of radio buttons or checkboxes.
+- A `multi-picker` with these styles has no `search`, no `custom` and no button to open it.
+- A disabled option can't be chosen, and can't be taken back if it is. Without a `value`, a `picker` starts with the first
+  option that is not disabled. With `value=""`, chips and cards start with none.
+
+The other styles show what they can:
+
+| | `detail` | `icon` | `image` | `disabled` |
+| --- | --- | --- | --- | --- |
+| `chips`, `cards`, `inline`, the list of a `multi-picker` | yes | yes | yes, in place of the icon | yes |
+| `menu` | yes | not on the web | no | yes |
+| `segmented` | no | no | no | yes, but SwiftUI draws chips then |
+
+A client from before this draws `chips` and `cards` as a menu, or as a `multi-picker` with a button, without the extras.
+There a disabled option can be chosen, so check it on the server.
+
 ### Dates and times
 
 ```xml

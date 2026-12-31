@@ -34,9 +34,35 @@ import Preview from "../src/components/Preview.astro";
   </list>
 `} />
 
+<Preview code={`
+  <picker name="where" label="Where to eat" value="here" style="chips">
+    <option value="here" label="Here" icon="home"/>
+    <option value="away" label="Take away" icon="bag" detail="+€0.20"/>
+    <option value="post" label="By post" disabled="true"/>
+  </picker>
+`} />
+
+<Preview code={`
+  <picker name="plan" label="Plan" value="year" style="cards">
+    <option value="year" label="Yearly" detail="€96, two months free" icon="heart"/>
+    <option value="month" label="Monthly" detail="€9.60 a month" icon="receipt"/>
+    <option value="team" label="Team" detail="Coming soon" icon="person" disabled="true"/>
+  </picker>
+`} />
+
 | Attribute | |
 | --- | --- |
 | `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). Without a `value`, the first option is chosen. |
-| `style` | `menu` (the default), `segmented` or `inline`. |
+| `style` | `menu` (the default), `segmented`, `inline`, `chips` or `cards`. |
 
-Each `option` has a `value`, which is sent, and a `label`, which is shown.
+## option
+
+| Attribute | |
+| --- | --- |
+| `value` | What is sent. |
+| `label` | What is shown. |
+| `detail` | A few more words, such as a price. |
+| `icon`, `image` | [An icon](icon.mdx#names), or the address of a picture, which goes first. |
+| `disabled` | Can't be chosen. |
+
+`segmented` shows only the labels, and `menu` no pictures. [What each style shows](../protocol.md#options-with-more-to-them)

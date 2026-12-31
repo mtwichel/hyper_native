@@ -117,11 +117,12 @@ class View {
       this.actions?.children.refresh();
       return;
     }
+    const isSameStyle = element.get("style") === this.element.get("style");
     this.node.element = element;
     this.remember();
     for (const part of this.turnedOff) part.disabled = false;
     const { update } = this.drawn;
-    if (update && this.neededWrapper === this.wrapperKind) {
+    if (update && isSameStyle && this.neededWrapper === this.wrapperKind) {
       this.children.pass(() => update(this.node));
       this.updateWrapper();
       this.updateDisabled();

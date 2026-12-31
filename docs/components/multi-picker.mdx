@@ -18,14 +18,28 @@ What is chosen shows as chips, each with a way to remove it.
   </column>
 `} />
 
+With `style="chips"` or `style="cards"`, every option shows at once.
+
+<Preview code={`
+  <multi-picker name="extra" label="Extras, up to two" value="oat" max="2" style="chips">
+    <option value="oat" label="Oat milk" detail="+€0.50"/>
+    <option value="soy" label="Soy milk"/>
+    <option value="shot" label="Extra shot"/>
+    <option value="cream" label="Cream" disabled="true"/>
+  </multi-picker>
+`} />
+
 | Attribute | |
 | --- | --- |
 | `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). `value` has one choice on each line, and can be a list in JSX. |
+| `style` | `chips` or `cards`. They have no `search`, `custom` and `placeholder`. |
 | `search` | Adds a search field. |
 | `custom` | Lets the user add a value of their own. |
 | `max` | The most that can be chosen. |
 | `placeholder` | On the button that opens the options. |
 | `marker` | The name of a field that is sent as `true` with the choices, also when there are none. |
+
+Each [`option`](picker.mdx#option) can have a `detail`, an `icon` or an `image`, and be `disabled`.
 
 Each choice is sent as a field of its own: `extra=oat&extra=cinnamon`.
 

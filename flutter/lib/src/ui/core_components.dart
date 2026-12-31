@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/control.dart';
 import '../core/slot.dart';
 import 'avatar_view.dart';
 import 'buttons.dart';
@@ -163,7 +164,10 @@ void registerCore(Registry registry) {
     ..input(
       'picker',
       initial: (picker) =>
-          picker.children.where((child) => child.tag == 'option').firstOrNull?['value'] ?? '',
+          picker.children
+              .where((child) => child.tag == 'option' && !child.isDisabled)
+              .firstOrNull?['value'] ??
+          '',
       (context, node) => PickerView(node),
     )
     ..input('multi-picker', (context, node) => MultiPickerView(node))

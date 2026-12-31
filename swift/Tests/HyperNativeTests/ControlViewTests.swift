@@ -45,9 +45,10 @@
       func ask<Value>(_ name: String) -> Value? {
         object.responds(to: Selector((name))) ? object.value(forKey: name) as? Value : nil
       }
-      var label: String? { ask("accessibilityLabel") }
+      var label: String? { ask("accessibilityLabel") ?? (ask("accessibilityTitle") as NSAttributedString?)?.string }
       var isEnabled: Bool { ask("isAccessibilityEnabled") ?? true }
       var isSelected: Bool { ask("isAccessibilitySelected") ?? false }
+      func press() { _ = object.perform(Selector(("accessibilityPerformPress"))) }
       var children: [Reachable] { (ask("accessibilityChildren") ?? [NSObject]()).map(Reachable.init) }
       var all: [Reachable] { [self] + children.flatMap(\.all) }
     }
@@ -92,6 +93,41 @@
       await app.tap(try XCTUnwrap(screen.content?.first { $0.id == "flip" }), on: screen)
       for _ in 0..<5 { try await turn() }
       XCTAssertEqual(try selected(), [false, true, false, false, false, false])
+    }
+
+    func testChipsAndCardsSaySoWhatIsChosen() async throws {
+      let app = try await show(
+        """
+        <form id="f" post="/do"><picker name="milk" style="chips"><option value="no" label="None" disabled="true"/><option value="oat" label="Oat"/>
+        <option value="soy" label="Soy"/></picker><multi-picker id="m" name="extra" style="cards" max="2" value="gone"><option value="a" label="A" detail="+1" icon="add"/>
+        <option value="b" label="B"/><option value="c" label="C"/><option value="gone" label="Gone" disabled="true"/></multi-picker>
+        <button id="go" submit="true"/></form>
+        """)
+      let labels = ["None", "Oat", "Soy", "A, +1", "B", "C", "Gone"]
+      func each<Value>(_ value: (Reachable) -> Value) throws -> [Value] { try labels.map { try value(reachable($0)) } }
+      XCTAssertEqual(try each(\.isSelected), [false, true, false, false, false, false, true])
+      XCTAssertEqual(try each(\.isEnabled), [false, true, true, true, true, true, false])
+      for label in ["Soy", "None", "A, +1"] { try reachable(label).press() }
+      for _ in 0..<5 { try await turn() }
+      XCTAssertEqual(try each(\.isSelected), [false, false, true, true, false, false, true])
+      XCTAssertEqual(try each(\.isEnabled), [false, true, true, true, false, false, false])
+      let screen = try XCTUnwrap(app.visibleScreen)
+      server.on("POST /do", "", status: 204)
+      await app.tap(try XCTUnwrap(screen.content?.first { $0.id == "go" }), on: screen)
+      XCTAssertEqual(server.requests.last, "POST /do milk=soy&extra=gone&extra=a")
+    }
+
+    func testTheOtherStylesShowWhatTheyCanOfAnOption() async throws {
+      let extras = #"<option value="s" label="Small" detail="8 oz" icon="bag"/><option value="m" label="Medium" disabled="true"/>"#
+      _ = try await show(
+        """
+        <column><picker name="b" label="B" style="segmented">\(extras)</picker><picker name="c" label="C" style="inline">\(extras)</picker>
+        <picker name="a" label="Menu">\(extras)</picker></column>
+        """)
+      let options = reachable().filter { $0.label?.hasPrefix("Small") == true || $0.label?.hasPrefix("Medium") == true }
+      XCTAssertEqual(options.map(\.label), ["Small, 8 oz", "Medium", "Small, 8 oz", "Medium"])
+      XCTAssertEqual(options.map(\.isEnabled), [true, false, true, false])
+      XCTAssertNoThrow(try reachable("Menu"))
     }
   }
 #endif

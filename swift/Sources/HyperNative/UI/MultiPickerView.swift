@@ -6,7 +6,7 @@
     fileprivate var isFull: Bool { int("max").map { chosen.count >= $0 } ?? false }
 
     fileprivate func choose(_ option: String, _ isOn: Bool) {
-      if isOn, isFull { return }
+      if !allows(option) { return }
       let values = chosen.filter { $0 != option } + (isOn ? [option] : [])
       value(delay: Node.typingDelay).wrappedValue = values.joined(separator: "\n")
     }
@@ -18,6 +18,14 @@
     @State private var isOpen = false
 
     var body: some View {
+      if let style = node.string("style"), ["chips", "cards"].contains(style) {
+        ChoicesView(node: node, style: style)
+      } else {
+        picker
+      }
+    }
+
+    private var picker: some View {
       VStack(alignment: .leading, spacing: 8) {
         if let label = node.string("label") { Text(label) }
         if !node.chosen.isEmpty {
@@ -49,6 +57,7 @@
       }
       .buttonStyle(.borderless)
       .foregroundStyle(.primary)
+      .disabled(!node.allows(value))
       .accessibilityLabel("Remove \(label)")
     }
   }
@@ -90,26 +99,22 @@
 
     private var list: some View {
       let chosen = node.chosen
-      let options = node.element.options.filter { !node.bool("search") || $0.contains(text) }
+      let options = zip(node.options, node.element.options).filter { !node.bool("search") || $1.contains(text) }
       return List {
         Group {
           if let custom = node.element.customValue(text, chosen: chosen) {
             Button("Add “\(custom)”", systemImage: "plus", action: add).disabled(node.isFull)
           }
           ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-            let isOn = chosen.contains(option.value)
+            let value = option.1.value
+            let isOn = chosen.contains(value)
             Button {
-              node.choose(option.value, !isOn)
+              node.choose(value, !isOn)
             } label: {
-              HStack {
-                Text(option.label).foregroundStyle(isOn || !node.isFull ? .primary : .secondary)
-                Spacer()
-                if isOn { Image(systemName: "checkmark").foregroundStyle(node.theme.accent ?? .accentColor) }
-              }
-              .contentShape(.rect)
+              OptionRow(option: option.0, isChosen: isOn).foregroundStyle(node.allows(value) ? .primary : .secondary)
             }
             .buttonStyle(.plain)
-            .disabled(!isOn && node.isFull)
+            .disabled(!node.allows(value))
             .accessibilityAddTraits(isOn ? .isSelected : [])
           }
         }

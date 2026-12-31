@@ -13,11 +13,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.isDisabled
 import dev.hypernative.core.keyed
 import dev.hypernative.core.limited
 import dev.hypernative.core.suggestions
@@ -167,7 +168,7 @@ internal fun Registry.registerCore() {
     input("date-field") { DateFieldView(it) }
     input("file-field") { FileFieldView(it) }
     input("toggle", default = { "false" }) { ToggleView(it) }
-    input("picker", default = { picker -> picker.children.find { it.tag == "option" }?.get("value").orEmpty() }) { PickerView(it) }
+    input("picker", default = { picker -> picker.children.find { it.tag == "option" && !it.isDisabled }?.get("value").orEmpty() }) { PickerView(it) }
     input("multi-picker") { MultiPickerView(it) }
     input("stepper", default = { it["min"] ?: "0" }) { StepperView(it) }
 }
@@ -277,36 +278,40 @@ private fun ToggleView(node: Node) {
 
 @Composable
 private fun PickerView(node: Node) {
-    val options = node.element.children.filter { it.tag == "option" }
-        .map { it["value"].orEmpty() to it["label"].orEmpty() }
+    val options = node.options
     val label = node.string("label").orEmpty()
     when (node.string("style")) {
+        "chips", "cards" -> ChoicesView(node)
         "segmented" -> Column(Modifier.fillMaxWidth().then(rowPadding)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, (value, text) ->
+                options.forEachIndexed { index, option ->
                     SegmentedButton(
-                        selected = node.value == value, onClick = { node.value = value },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size), enabled = !node.isDisabled,
-                    ) { Text(text) }
+                        selected = node.isChosen(option), onClick = { node.toggle(option) },
+                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                        enabled = node.allows(option.optionValue),
+                    ) { Text(option.optionLabel) }
                 }
             }
             ErrorText(node)
         }
         "inline" -> Column {
             if (label.isNotEmpty()) Text(label, rowPadding.dimmed(node.isDisabled), style = MaterialTheme.typography.titleSmall)
-            for ((value, text) in options) {
+            for (option in options) {
+                val isEnabled = node.allows(option.optionValue)
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = !node.isDisabled, role = Role.RadioButton) { node.value = value }.then(rowPadding),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().selectable(node.isChosen(option), enabled = isEnabled, role = Role.RadioButton) { node.toggle(option) }
+                        .then(rowPadding),
+                    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = node.value == value, onClick = null, enabled = !node.isDisabled)
-                    Text(text, Modifier.dimmed(node.isDisabled).padding(start = 16.dp))
+                    RadioButton(selected = node.isChosen(option), onClick = null, enabled = isEnabled)
+                    OptionPicture(option, MaterialTheme.colorScheme.primary)
+                    OptionText(option, Modifier.dimmed(!isEnabled))
                 }
             }
             ErrorText(node, rowPadding)
         }
         else -> {
-            if (LocalIsCompact.current) return CompactPicker(node, options)
+            if (LocalIsCompact.current) return CompactPicker(node)
             var isOpen by remember { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth().clickable(enabled = !node.isDisabled, role = Role.DropdownList) { isOpen = true }
@@ -315,14 +320,9 @@ private fun PickerView(node: Node) {
             ) {
                 InputLabel(node, Modifier.weight(1f))
                 Box(Modifier.dimmed(node.isDisabled)) {
-                    Text(options.find { it.first == node.value }?.second.orEmpty(), color = MaterialTheme.colorScheme.primary)
+                    Text(options.find(node::isChosen)?.optionLabel.orEmpty(), color = MaterialTheme.colorScheme.primary)
                     DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-                        for ((value, text) in options) {
-                            DropdownMenuItem(text = { Text(text) }, onClick = {
-                                node.value = value
-                                isOpen = false
-                            })
-                        }
+                        OptionMenuItems(node) { isOpen = false }
                     }
                 }
             }
