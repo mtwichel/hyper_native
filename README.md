@@ -138,6 +138,12 @@ The libraries know nothing about any one service. [The guides](https://mtwichel.
 [Supabase](https://mtwichel.github.io/hyper_native/auth/supabase/) and [other services](https://mtwichel.github.io/hyper_native/auth/tokens/). The plugin's `add-auth`
 skill follows the same ones. The rules are in [the protocol](https://mtwichel.github.io/hyper_native/protocol/#signing-in).
 
+## Taking payments
+
+Register a component that opens a payment service's own sheet, so cards never reach your server.
+[The guide](https://mtwichel.github.io/hyper_native/payments/) does it with Stripe, Apple Pay and Google Pay, and says when the
+app stores want their own payments instead. [Its example](examples/payments) has a server and an iPhone app.
+
 ## Run the example
 
 Needs Node 22 or later. The iOS app needs Xcode 26 or later, and the Android app needs JDK 21
