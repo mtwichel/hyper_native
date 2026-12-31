@@ -7,6 +7,7 @@ import '../core/navigation.dart';
 import '../core/options.dart';
 import 'core_components.dart';
 import 'element_view.dart';
+import 'icons.dart';
 
 typedef ComponentBuilder = Widget Function(BuildContext context, Node node);
 
@@ -21,28 +22,7 @@ class Registry {
   final List<String> catalogs;
   final Map<String, ({bool handlesTaps, ComponentBuilder build})> _components = {};
   final Map<String, String Function(Element)> inputs = {'search': (_) => '', 'hidden': (_) => ''};
-  final Map<String, IconData> _icons = {
-    'add': Icons.add,
-    'back': Icons.arrow_back,
-    'bag': Icons.shopping_bag_outlined,
-    'card': Icons.credit_card,
-    'check': Icons.check,
-    'close': Icons.close,
-    'edit': Icons.edit_outlined,
-    'filter': Icons.filter_list,
-    'heart': Icons.favorite_border,
-    'heart-filled': Icons.favorite,
-    'home': Icons.home_outlined,
-    'info': Icons.info_outline,
-    'more': Icons.adaptive.more,
-    'person': Icons.person_outline,
-    'question': Icons.help_outline,
-    'receipt': Icons.receipt_long_outlined,
-    'search': Icons.search,
-    'settings': Icons.settings_outlined,
-    'share': Icons.share,
-    'trash': Icons.delete_outline,
-  };
+  final Map<String, IconData> _icons = {...coreIcons};
 
   /// Draws a tag with a widget of yours.
   ///

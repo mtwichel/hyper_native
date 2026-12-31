@@ -52,7 +52,7 @@ registry.component("trip-card") { node in
 registry.input("star-rating", default: { _ in "0" }) { node in
   StarRating(value: node.value)          // a Binding<String>
 }
-registry.icon("plane", systemName: "airplane")
+registry.icon("sailboat", systemName: "sailboat")
 ```
 
 **Compose**, in the `Registry` block in `MainActivity.kt`.
@@ -64,7 +64,7 @@ component("trip-card") { node ->
 input("star-rating", default = { "0" }) { node ->
     StarRating(node.value, onSelect = { node.value = it })
 }
-icon("plane", pathIcon("plane", "M21,16v-2l-8,-5V3.5…"))   // 24 by 24 path data
+icon("sailboat", pathIcon("sailboat", "M11,13.5V2L3,13.5H11z…"))   // 24 by 24 path data
 ```
 
 **Flutter**, on `_registry` in `flutter/lib/main.dart`, with `..`.
@@ -74,7 +74,7 @@ icon("plane", pathIcon("plane", "M21,16v-2l-8,-5V3.5…"))   // 24 by 24 path da
     TripCard(name: node.string('name') ?? '', isFavorite: node.boolean('favorite')))
 ..input('star-rating', initial: (_) => '0', (context, node) =>
     StarRating(value: node.value, onSelect: (value) => node.value = value))
-..icon('plane', Icons.flight)
+..icon('sailboat', Icons.sailing)
 ```
 
 **Web**, on `registry` in `web/main.ts`. A component returns an HTML element, and its styles go in
@@ -84,7 +84,7 @@ icon("plane", pathIcon("plane", "M21,16v-2l-8,-5V3.5…"))   // 24 by 24 path da
 registry.component("trip-card", (node) =>
   h("div", { class: "trip-card" }, node.string("name"), node.boolean("favorite") && "★"));
 registry.input("star-rating", starRating, () => "0");   // node.value, and node.value = "3"
-registry.icon("plane", "M21,16v-2l-8,-5V3.5…");          // 24 by 24 path data
+registry.icon("sailboat", "M11,13.5V2L3,13.5H11z…");          // 24 by 24 path data
 ```
 
 An image or font of the app's own goes in `web/`, with nothing to set up: `import logo from "./logo.png"`
@@ -110,7 +110,7 @@ All also have `text` and `isBusy`, and `children`, which on the web is `node.fil
 | | SwiftUI | Compose | Flutter | Web |
 | --- | --- | --- | --- | --- |
 | Icon that attribute `icon` names | `icon("icon")`, an `Image` | `icon("icon")`, an `ImageVector` | `icon('icon')`, an `IconData` | `icon("icon")`, an `SVGElement` |
-| Registered icon of your choice | `iconNamed("plane")` | `iconNamed("plane")` | `iconNamed('plane')` | `iconNamed("plane")` |
+| Registered icon of your choice | `iconNamed("sailboat")` | `iconNamed("sailboat")` | `iconNamed('sailboat')` | `iconNamed("sailboat")` |
 | Address in `src`, from the screen's own | `url("src")` | `url("src")` | `url('src')` | `url("src")` |
 | Image from it | `RemoteImage(url: node.url("src")) { $0.resizable() } placeholder: { hasFailed in … }` | `RemoteImage(node.url("src"), label, modifier)` | `RemoteImage(node.url('src'), placeholder: (context, {required hasFailed}) => …)` | `h("img", { src: url.href })` |
 | Wait while the user types | `value(delay: Node.typingDelay)`, a `Binding` | `enter(text, Node.typingDelay)` | `enter(text, delay: Node.typingDelay)` | `enter(text, Node.typingDelay)` |

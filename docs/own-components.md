@@ -79,11 +79,11 @@ registry.input("star-rating", default: { _ in "0" }) { node in
 Each client maps a name to a symbol of its platform:
 
 ```swift
-registry.icon("plane", systemName: "airplane")
+registry.icon("sailboat", systemName: "sailboat")
 ```
 
 ```dart
-registry.icon('plane', Icons.flight);
+registry.icon('sailboat', Icons.sailing);
 ```
 
 On Android and the web, an icon is the path data of a 24 by 24 drawing.
