@@ -864,12 +864,17 @@ A `column` aligns what is in it, and also the lines of each `text` in it, to its
 (the default), `center` or `trailing`. The nearest `column`, `section`, `card` or `banner` counts, and all but the first are always leading.
 A `column` or an `item` in a `column` or `card` is as wide as that is. A `chip`, a `text`, or a `button` that is not `primary` keeps its own width.
 
-A `text` can have `b`, `i` and `link` in it, also inside each other. A `link` is a control like any other, except
+The `style` of a `text` is `title`, `headline`, `body` (the default), `subheadline`, `caption` or `quote`. A `quote` is a
+paragraph with a bar in front, in the color of its `tone`, or a quiet one. A client that doesn't know a style draws `body`.
+
+A `text` can have `b`, `i`, `s` (struck through), `code` and `link` in it, also inside each other. A `link` is a control like any other, except
 that only a tap triggers it. Space is dropped at both ends of the `text`, and kept between its parts. Any other tag in
 there shows only its words. To change a part, replace the whole `text`.
 
 ```xml
 <text>By continuing you <b>accept</b> the <link get="/terms" open="sheet">Terms</link>.</text>
+<text>Use <code>npm test</code>, <s>not <code>make</code></s>.</text>
+<text style="quote">Simple is better than complex.</text>
 ```
 
 An `image` is as wide as it can be, and `ratio` is its width divided by its height, 1 by default.

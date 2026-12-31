@@ -29,6 +29,23 @@
       }
     }
 
+    @Test func theBodyFontHasTheSizesOfTheSystem() throws {
+      let theme = Theme(bodyFont: PlatformFont(name: "Georgia", size: 99))
+      func size(_ style: Font.TextStyle, at size: DynamicTypeSize = .large) throws -> CGFloat {
+        let font = try #require(theme.bodyFont(style, at: size))
+        #expect(font.familyName == "Georgia")
+        return font.pointSize
+      }
+      #expect(try size(.body) == PlatformFont.preferredFont(forTextStyle: .body).pointSize)
+      #expect(try size(.caption) < size(.body))
+      #expect(try size(.body) < size(.title2))
+      #if os(iOS)
+        #expect(try size(.body, at: .accessibility3) > size(.body, at: .xxxLarge))
+        #expect(try size(.caption, at: .small) < size(.caption, at: .xxLarge))
+      #endif
+      #expect(Theme().bodyFont(.body, at: .large) == nil)
+    }
+
     @Test func aColorFollowsDarkMode() {
     #if os(iOS)
       let color = UIColor(Color(light: .white, dark: .black))

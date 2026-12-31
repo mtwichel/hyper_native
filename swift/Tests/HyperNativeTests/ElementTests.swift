@@ -21,6 +21,23 @@ private func outline(_ element: Element) -> String {
     #expect(text.children.first { $0.tag == "link" }?.isTappable == true)
   }
 
+  #if os(iOS) || os(macOS)
+    @MainActor @Test func marksInTextCombineAndAnUnknownOneShowsItsWords() throws {
+      let xml = #"<text>Use <code>a <b>b</b></code>, <s>not <link get="/c">c<code>d</code></link></s><link get="/e"><s>e</s></link> <nope>f</nope></text>"#
+      let (words, links) = InlineText.words(of: try Element.parse(Data(xml.utf8)), code: .body)
+      #expect(String(words.characters) == "Use a b, not cde f")
+      #expect(links.map { $0["get"] } == ["/c", "/e"])
+      func parts(_ matches: (AttributedString.Runs.Run) -> Bool) -> String {
+        words.runs.filter(matches).map { String(words[$0.range].characters) }.joined(separator: "|")
+      }
+      #expect(parts { $0.inlinePresentationIntent?.contains(.code) == true } == "a |b|d")
+      #expect(parts { $0.font != nil } == "a |b|d")
+      #expect(parts { $0.inlinePresentationIntent == [.code, .stronglyEmphasized] } == "b")
+      #expect(parts { $0.inlinePresentationIntent?.contains(.strikethrough) == true } == "not |c|d|e")
+      #expect(parts { $0.inlinePresentationIntent?.contains(.strikethrough) == true && $0.link != nil } == "c|d|e")
+    }
+  #endif
+
   @Test func anythingElseIsTrimmedAsBefore() throws {
     let text = try Element.parse(Data("<text> a  b\n</text>".utf8))
     #expect(text.text == "a  b" && text.children.isEmpty)

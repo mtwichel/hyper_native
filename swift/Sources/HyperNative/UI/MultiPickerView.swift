@@ -92,26 +92,31 @@
       let chosen = node.chosen
       let options = node.element.options.filter { !node.bool("search") || $0.contains(text) }
       return List {
-        if let custom = node.element.customValue(text, chosen: chosen) {
-          Button("Add “\(custom)”", systemImage: "plus", action: add).disabled(node.isFull)
-        }
-        ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-          let isOn = chosen.contains(option.value)
-          Button {
-            node.choose(option.value, !isOn)
-          } label: {
-            HStack {
-              Text(option.label).foregroundStyle(isOn || !node.isFull ? .primary : .secondary)
-              Spacer()
-              if isOn { Image(systemName: "checkmark").foregroundStyle(node.theme.accent ?? .accentColor) }
-            }
-            .contentShape(.rect)
+        Group {
+          if let custom = node.element.customValue(text, chosen: chosen) {
+            Button("Add “\(custom)”", systemImage: "plus", action: add).disabled(node.isFull)
           }
-          .buttonStyle(.plain)
-          .disabled(!isOn && node.isFull)
-          .accessibilityAddTraits(isOn ? .isSelected : [])
+          ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+            let isOn = chosen.contains(option.value)
+            Button {
+              node.choose(option.value, !isOn)
+            } label: {
+              HStack {
+                Text(option.label).foregroundStyle(isOn || !node.isFull ? .primary : .secondary)
+                Spacer()
+                if isOn { Image(systemName: "checkmark").foregroundStyle(node.theme.accent ?? .accentColor) }
+              }
+              .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(!isOn && node.isFull)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+          }
         }
+        .bodyFont(.body)
       }
+      // As in a screen, not around the list, which is opened from a row that has it.
+      .font(nil)
     }
 
     private func add() {

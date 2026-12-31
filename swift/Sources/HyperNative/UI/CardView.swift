@@ -40,7 +40,7 @@
         node.icon("icon")?.imageScale(.small).accessibilityHidden(true)
         Text(node.text)
       }
-      .font(.subheadline)
+      .textFont(.subheadline)
       .foregroundStyle(node.tone ?? .primary)
       .padding(.horizontal, 12)
       .padding(.vertical, 6)
@@ -59,8 +59,8 @@
         HStack(alignment: .firstTextBaseline, spacing: 10) {
           node.icon("icon")?.foregroundStyle(tone).accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 2) {
-            if let title = node.string("title") { Text(title).font(.headline) }
-            if let message = node.string("message") { Text(message).font(.subheadline) }
+            if let title = node.string("title") { Text(title).textFont(.headline) }
+            if let message = node.string("message") { Text(message).textFont(.subheadline) }
           }
           .accessibilityElement(children: .combine)
         }

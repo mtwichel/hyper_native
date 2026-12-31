@@ -63,6 +63,55 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('marks in text combine, and an unknown one shows its words', (tester) async {
+    await show(
+      tester,
+      '<text>Use <code>a <b>b</b></code>, <s>not <link get="/c">c<code>d</code></link></s><link get="/e"><s>e</s></link> <nope>f</nope></text>',
+    );
+    final text = tester.widget<RichText>(find.textContaining('Use a b', findRichText: true)).text;
+    expect(text.toPlainText(), 'Use a b, not cde f');
+    final styles = <String, TextStyle>{};
+    void collect(InlineSpan span, TextStyle around) {
+      final style = around.merge(span.style);
+      if (span case TextSpan(:final text?)) styles[text] = style;
+      if (span case TextSpan(:final children?)) {
+        for (final child in children) {
+          collect(child, style);
+        }
+      }
+    }
+
+    collect(text, const TextStyle());
+    expect(
+      [
+        for (final MapEntry(:key, :value) in styles.entries)
+          if (value.fontFamily == 'monospace') key,
+      ],
+      ['a ', 'b', 'd'],
+    );
+    expect(styles['b']!.fontWeight, FontWeight.bold);
+    expect(styles['not ']!.decoration, TextDecoration.lineThrough);
+    final both = TextDecoration.combine([TextDecoration.lineThrough, TextDecoration.underline]);
+    expect(
+      [
+        for (final part in ['c', 'd', 'e']) styles[part]!.decoration,
+      ],
+      [both, both, both],
+    );
+  });
+
+  testWidgets('a quotation has a bar in front', (tester) async {
+    await show(tester, '<text style="quote">Simple <b>is</b> better.</text><text style="new">Plain</text>');
+    bool hasBar(Widget widget) =>
+        widget is Container && (widget.decoration as BoxDecoration?)?.border is BorderDirectional;
+    Finder bar(String text) => find.ancestor(
+      of: find.textContaining(text, findRichText: true),
+      matching: find.byWidgetPredicate(hasBar),
+    );
+    expect(bar('Simple is better.'), findsOneWidget);
+    expect(bar('Plain'), findsNothing);
+  });
+
   testWidgets('links in text can be reached with a keyboard, in order', (tester) async {
     server.on('POST /no', '', status: 204);
     server.on('GET /terms', '', status: 204);

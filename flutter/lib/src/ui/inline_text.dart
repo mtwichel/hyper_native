@@ -5,7 +5,7 @@ import '../core/control.dart';
 import '../core/element.dart';
 import 'registry.dart';
 
-/// The words of a `text`, with its `b`, `i` and `link`. Any other tag shows only its words.
+/// The words of a `text`, with its `b`, `i`, `s`, `code` and `link`. Any other tag shows only its words.
 class InlineText extends StatefulWidget {
   const InlineText(this.node, {super.key, this.align, this.style});
   final Node node;
@@ -41,19 +41,26 @@ class _InlineTextState extends State<InlineText> {
 
     final color = Theme.of(context).colorScheme.primary;
     final links = <VoidCallback>[];
-    InlineSpan span(Element element, {GestureRecognizer? link}) {
+    InlineSpan span(Element element, {GestureRecognizer? link, List<TextDecoration> lines = const []}) {
       TextStyle? style;
+      // A line replaces the one around it, so each part gets all of its own.
+      TextDecoration withLine(TextDecoration line) => TextDecoration.combine(lines = [...lines, line]);
       switch (element.tag) {
         case 'b':
           style = const TextStyle(fontWeight: FontWeight.bold);
         case 'i':
           style = const TextStyle(fontStyle: FontStyle.italic);
+        case 's':
+          style = TextStyle(decoration: withLine(TextDecoration.lineThrough));
+        case 'code':
+          // Apple's systems have no font of the first name.
+          style = const TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Menlo', 'Consolas']);
         case 'link' when element.isTappable:
           final perform = node.at(element).perform;
           _recognizers.add(link = TapGestureRecognizer()..onTap = perform);
           style = TextStyle(
             color: color,
-            decoration: TextDecoration.underline,
+            decoration: withLine(TextDecoration.underline),
             decorationColor: color,
             backgroundColor: _focused == links.length ? color.withValues(alpha: 0.2) : null,
           );
@@ -66,7 +73,9 @@ class _InlineTextState extends State<InlineText> {
         recognizer: isLeaf ? link : null,
         mouseCursor: isLeaf && link != null ? SystemMouseCursors.click : null,
         style: style,
-        children: isLeaf ? null : [for (final child in element.children) span(child, link: link)],
+        children: isLeaf
+            ? null
+            : [for (final child in element.children) span(child, link: link, lines: lines)],
       );
     }
 

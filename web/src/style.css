@@ -212,6 +212,12 @@
   .h-app .h-text-headline { font-size: 17px; font-weight: 600; }
   .h-app .h-text-subheadline { font-size: 14px; }
   .h-app .h-text-caption { font-size: 12px; }
+  .h-app .h-text-quote { position: relative; margin: 0; padding-inline-start: 14px; }
+  .h-text-quote:not([class*="h-tone-"]) { color: var(--hyper-muted); }
+  .h-text-quote::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: currentColor; opacity: .5; }
+  .h-app .h-text-quote.h-pad { padding-inline-start: 30px; }
+  .h-text-quote.h-pad::before { inset-block: 10px; inset-inline-start: 16px; }
+  .h-text code { font-family: ui-monospace, monospace; font-size: .95em; }
   .h-app .h-weight-regular { font-weight: 400; }
   .h-app .h-weight-semibold { font-weight: 600; }
   .h-app .h-weight-bold { font-weight: 700; }

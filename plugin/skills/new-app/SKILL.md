@@ -68,7 +68,8 @@ HyperView(
   url: url, registry: .app,
   theme: Theme(
     accent: Color(light: .brown, dark: .orange), background: Color("Page"), row: Color("Row"),
-    success: .mint, titleFont: UIFont(name: "Georgia-Bold", size: 17)))
+    success: .mint, titleFont: UIFont(name: "Georgia-Bold", size: 17),
+    bodyFont: UIFont(name: "Georgia", size: 17)))
 ```
 
 Leave out what should look as the system has it. Which value colors what:
@@ -82,6 +83,7 @@ Leave out what should look as the system has it. Which value colors what:
 | `tone="success"`, `warning` | `success`, `warning` | Fixed | `--hyper-success`, `--hyper-warning` |
 | `tone="danger"` | `danger` | `error` | `--hyper-danger` |
 | Titles of screens | `titleFont`, whose size is ignored. A Mac has its own. | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font`, for all text |
+| Other text | `bodyFont`, whose size is ignored. Bars and menus keep the system's, and so do filled buttons on a Mac. | The rest of the `typography` or `textTheme` | `--hyper-font` |
 
 On Android and Flutter also set `onPrimary`, `primaryContainer`, `onSurface` and the other `surface…`
 colors, since bars, menus and inputs use them.

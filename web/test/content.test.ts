@@ -56,6 +56,21 @@ test("a sentence can have bold words and links in it", async () => {
   assert.equal(find(".h-text").textContent, "Yes it is");
 });
 
+test("marks in text combine, and an unknown one shows its words", async () => {
+  await show('<text>Use <code>a <b>b</b></code>, <s>not <link get="/c">c<code>d</code></link></s><link get="/e"><s>e</s></link> <nope>f</nope></text>');
+  const text = find(".h-text");
+  assert.equal(text.textContent, "Use a b, not cde f");
+  assert.deepEqual([...text.querySelectorAll("code")].map((part) => part.textContent), ["a b", "d"]);
+  assert.deepEqual([...text.querySelectorAll("s")].map((part) => part.textContent), ["not cd", "e"]);
+  assert.equal(text.querySelectorAll("code b, s .h-link code, .h-link s").length, 3);
+});
+
+test("a quotation has a bar in front", async () => {
+  await show('<text style="quote">Simple <b>is</b> better.</text><text style="new">Plain</text>');
+  assert.equal(find("blockquote.h-text-quote").textContent, "Simple is better.");
+  assert.equal(find("p.h-text-body").textContent, "Plain");
+});
+
 test("a link in text opens a screen", async () => {
   server.on("GET /terms", '<screen title="Terms"/>');
   await show('<text>The <link get="/terms">Terms</link></text>');

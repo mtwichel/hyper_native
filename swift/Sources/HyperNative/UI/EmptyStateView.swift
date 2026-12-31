@@ -24,9 +24,9 @@
             .padding(.bottom, 8)
             .accessibilityHidden(true)
         }
-        Text(node.string("title") ?? "").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+        Text(node.string("title") ?? "").textFont(.title2, weight: .bold).accessibilityAddTraits(.isHeader)
         if let message = node.string("message") {
-          Text(message).font(.subheadline).foregroundStyle(node.theme.secondary ?? .secondary)
+          Text(message).textFont(.subheadline).foregroundStyle(node.theme.secondary ?? .secondary)
         }
         if !actions.isEmpty {
           VStack(spacing: 8) { Elements(elements: actions, screen: node.screen) }

@@ -22,6 +22,27 @@
     }
   #endif
 
+  extension PlatformFont {
+    /// How large the system's font is. On the Mac the user's setting does not count.
+    static func systemSize(of style: Font.TextStyle, at size: DynamicTypeSize) -> CGFloat {
+      let style: PlatformFont.TextStyle =
+        switch style {
+        case .title2: .title2
+        case .headline: .headline
+        case .subheadline: .subheadline
+        case .footnote: .footnote
+        case .caption: .caption1
+        default: .body
+        }
+      #if os(iOS)
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+        return preferredFont(forTextStyle: style, compatibleWith: traits).pointSize
+      #else
+        return preferredFont(forTextStyle: style).pointSize
+      #endif
+    }
+  }
+
   extension View {
     /// The Mac has only one kind of title.
     func inlineTitle() -> some View {

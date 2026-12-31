@@ -193,13 +193,16 @@ export namespace JSX {
     divider: {};
 
     text: Control & {
-      style?: "title" | "headline" | "body" | "subheadline" | "caption";
+      style?: "title" | "headline" | "body" | "subheadline" | "caption" | "quote";
       weight?: "regular" | "semibold" | "bold";
       tone?: Tone;
     };
-    /** These three only work inside `text`. */
+    /** These only work inside `text`. */
     b: { children?: Child };
     i: { children?: Child };
+    /** Struck through. */
+    s: { children?: Child };
+    code: { children?: Child };
     link: Control & { trigger?: "tap" };
     icon: Control & { name: string; size?: "small" | "medium" | "large"; tone?: Tone };
     image: Control & {
