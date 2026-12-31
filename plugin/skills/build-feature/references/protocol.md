@@ -141,6 +141,7 @@ debug build.
 | `guard` | `screen`, `sheet` or `root`: ask about [unsaved changes](#unsaved-changes) before the request, whose answer may close that. |
 | `include` | `form`: send every value of the [form](#forms) around this element. |
 | `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
+| `share-url` `share-subject` | An address to share with that text or alone, and a subject for it. See [below](#sharing-and-copying). |
 | `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
@@ -220,6 +221,15 @@ page in a browser can't know that, so there the message says "If nothing opened,
 Both work on anything that can be tapped, menu entries too, and `confirm` still asks first. If `share` is one whole
 `http` or `https` address, it is shared as a link. It is given to other apps as it is, so an address has to be
 absolute. Where a browser can't share, the text is copied instead.
+
+```xml
+<button label="Invite" share="Come to lunch on Friday" share-url="/join/K7" share-subject="Lunch"/>
+```
+
+`share-url` is shared as a link next to the text, or alone without `share`. It is like any other address, so a relative one is on the same
+server, but it can be on any `http` or `https` one. On Android, and where a browser copies it, it is a line after the text.
+`share-subject` is for apps that have one, such as mail. A client from before these two shares only `share`, and does
+nothing without it.
 
 After copying, the user briefly sees "Copied". On Android 13 and later the system shows that itself. An old client
 does nothing on such a control, so put what matters on the screen too.

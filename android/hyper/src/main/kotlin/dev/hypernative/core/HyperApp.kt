@@ -53,7 +53,7 @@ internal class HyperApp(
     /** Makes an image fit a number of pixels, or returns null to leave it as it is. */
     private val shrink: suspend (PickedFile, Int) -> PickedFile? = ::shrink,
     schemes: Set<String> = emptySet(),
-    private val share: (String) -> Unit = {},
+    private val share: (Shared) -> Unit = {},
     /** False if the system has told the user already. */
     private val copy: (String) -> Boolean = { true },
     /** Opens a page for signing in. Without an address, waits for the one that [save] told about. */
@@ -831,7 +831,12 @@ internal class HyperApp(
             val closing = if (element.question == null) closedBy(it, screen) else emptyList()
             return askToLeave(closing) { close(it, screen) }.join()
         }
-        element.share?.let { return share(it) }
+        if (element.isShared) {
+            val shared = Shared.of(element, screen.url)
+            if (element["share-url"] != null && shared?.url == null) log("Not an address to share: ${element["share-url"]}")
+            shared?.let(share)
+            return
+        }
         element.copy?.let {
             if (copy(it)) say(Message("Copied"))
             return

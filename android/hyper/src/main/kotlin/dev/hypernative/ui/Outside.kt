@@ -5,10 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import dev.hypernative.core.Shared
 
 /** Opens the system's share sheet. */
-internal fun shareText(context: Context, text: String) {
-    val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+internal fun share(context: Context, shared: Shared) {
+    val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shared.fullText)
+    shared.subject?.let { intent.putExtra(Intent.EXTRA_SUBJECT, it) }
     context.startActivity(Intent.createChooser(intent, null))
 }
 

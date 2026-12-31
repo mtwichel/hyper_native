@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/files.dart';
 import '../core/message.dart';
+import '../core/shared.dart';
 
 /// Opens an address outside the app. Returns what to tell the user if that didn't work.
 Future<Message?> openOutside(Uri url) async {
@@ -40,10 +41,24 @@ Future<PickedFile?> shrinkImage(PickedFile file, int pixels) async {
 }
 
 /// Opens the system's share sheet. False if there is none.
-Future<bool> shareOutside(String text) async {
+Future<bool> shareOutside(Shared shared) async {
+  final Shared(:text, :url, :subject) = shared;
+  try {
+    if (url != null || subject != null) {
+      await _system.invokeMethod<void>('share', {'text': text, 'url': url, 'subject': subject});
+      return true;
+    }
+  } on MissingPluginException {
+    // Such as on a desktop.
+  } on PlatformException {
+    return false;
+  }
   try {
     // Flutter's own, which its text fields use. SystemChannels.platform wouldn't say that it is missing.
-    await const MethodChannel('flutter/platform', JSONMethodCodec()).invokeMethod<void>('Share.invoke', text);
+    await const MethodChannel(
+      'flutter/platform',
+      JSONMethodCodec(),
+    ).invokeMethod<void>('Share.invoke', shared.fullText);
     return true;
   } on MissingPluginException {
     return false;

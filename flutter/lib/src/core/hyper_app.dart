@@ -12,6 +12,7 @@ import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
 import 'screen_cache.dart';
+import 'shared.dart';
 import 'sign_in.dart';
 import 'swap.dart';
 import 'transport.dart';
@@ -79,7 +80,7 @@ class HyperApp extends ChangeNotifier {
   final Future<Message?> Function(Uri)? openExternally;
 
   /// False if there is no share sheet here.
-  final Future<bool> Function(String text)? share;
+  final Future<bool> Function(Shared shared)? share;
 
   /// False if it didn't work.
   final Future<bool> Function(String text)? copy;
@@ -1015,9 +1016,8 @@ class HyperApp extends ChangeNotifier {
       final closing = element.question == null ? _closedBy(scope, screen) : const <Screen>[];
       return _askToLeave(closing, () => _close(scope, screen));
     }
-    if (element.share ?? element.copy case final text?) {
-      return _handOver(text, isShared: element.share != null);
-    }
+    if (element.isShared) return _share(element, screen);
+    if (element.copy case final text?) return _copyText(text);
     if (element.asksForPush) return _askForPush(element, screen);
 
     var control = element;
@@ -1382,8 +1382,17 @@ class HyperApp extends ChangeNotifier {
 
   // Navigation
 
-  Future<void> _handOver(String text, {required bool isShared}) async {
-    if (isShared && (await share?.call(text) ?? false)) return;
+  Future<void> _share(Element element, Screen screen) async {
+    final shared = Shared(element, screen.url);
+    if (element['share-url'] case final address? when shared.url == null) {
+      _log('Not an address to share: $address');
+      if (shared.text == null) return;
+    }
+    if (await share?.call(shared) ?? false) return;
+    await _copyText(shared.fullText);
+  }
+
+  Future<void> _copyText(String text) async {
     final isCopied = await copy?.call(text) ?? false;
     _say(Message(isCopied ? 'Copied' : "Couldn't copy this."));
   }

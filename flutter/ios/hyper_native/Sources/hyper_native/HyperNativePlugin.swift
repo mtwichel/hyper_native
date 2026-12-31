@@ -2,7 +2,7 @@ import AuthenticationServices
 import Flutter
 import UIKit
 
-/// Opens a page for signing in, and makes images smaller. Everything else is in Dart.
+/// Opens a page for signing in, shares what has an address or a subject, and makes images smaller. Everything else is in Dart.
 public class HyperNativePlugin: NSObject, FlutterPlugin, ASWebAuthenticationPresentationContextProviding {
   private var session: ASWebAuthenticationSession?
 
@@ -11,6 +11,9 @@ public class HyperNativePlugin: NSObject, FlutterPlugin, ASWebAuthenticationPres
     registrar.addMethodCallDelegate(HyperNativePlugin(), channel: channel)
     let system = FlutterMethodChannel(name: "dev.hypernative/system", binaryMessenger: registrar.messenger())
     system.setMethodCallHandler { call, result in
+      if call.method == "share", let arguments = call.arguments as? [String: Any] {
+        return result(share(arguments) ? nil : FlutterError(code: "failed", message: nil, details: nil))
+      }
       guard call.method == "shrink", let arguments = call.arguments as? [String: Any],
         let bytes = (arguments["bytes"] as? FlutterStandardTypedData)?.data, let type = arguments["type"] as? String,
         let pixels = arguments["pixels"] as? Int

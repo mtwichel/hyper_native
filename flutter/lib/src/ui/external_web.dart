@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import '../core/files.dart';
 import '../core/message.dart';
+import '../core/shared.dart';
 
 @JS('window')
 external _Window get _window;
@@ -26,12 +27,14 @@ extension type _Location(JSObject _) implements JSObject {
 extension type _Navigator(JSObject _) implements JSObject {
   @JS('share')
   external JSAny? get sharing;
-  external JSPromise<JSAny?> share(_Shared shared);
+  external JSPromise<JSAny?> share(_Data data);
 }
 
-extension type _Shared._(JSObject _) implements JSObject {
-  external factory _Shared.text({String text});
-  external factory _Shared.url({String url});
+extension type _Data._(JSObject _) implements JSObject {
+  _Data() : this._(JSObject());
+  external set title(String title);
+  external set text(String text);
+  external set url(String url);
 }
 
 extension type _Document(JSObject _) implements JSObject {
@@ -148,12 +151,17 @@ Future<Message?> openOutside(Uri url) async {
 }
 
 /// Opens the system's share sheet. False if this browser has none, or refuses it.
-Future<bool> shareOutside(String text) async {
+Future<bool> shareOutside(Shared shared) async {
   final navigator = _window.navigator;
   if (navigator.sharing == null) return false;
-  final isUrl = RegExp(r'^https?://\S+$').hasMatch(text);
+  final Shared(:text, :url, :subject) = shared;
+  final isUrl = url == null && RegExp(r'^https?://\S+$').hasMatch(text ?? '');
+  final data = _Data();
+  if (subject != null) data.title = subject;
+  if (text != null && !isUrl) data.text = text;
+  if (isUrl ? text : url case final url?) data.url = url;
   try {
-    await navigator.share(isUrl ? _Shared.url(url: text) : _Shared.text(text: text)).toDart;
+    await navigator.share(data).toDart;
     return true;
   } on Object catch (error) {
     // The user changed their mind.

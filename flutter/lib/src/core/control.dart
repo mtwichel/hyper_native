@@ -60,8 +60,10 @@ extension Control on Element {
       ? CloseScope.values.asNameMap()[this['guard']]
       : null;
 
-  /// Text for the system's share sheet or the clipboard, with no request.
-  String? get share => this['share'];
+  /// Whether it has something for the system's share sheet, with no request.
+  bool get isShared => this['share'] != null || this['share-url'] != null;
+
+  /// Text for the clipboard, with no request.
   String? get copy => this['copy'];
   bool get asksForPush => this['ask'] == 'push';
   Trigger? get trigger => Trigger.parse(this['trigger']);
@@ -70,10 +72,5 @@ extension Control on Element {
   bool get isTappable =>
       (trigger == null || trigger is TapTrigger) &&
       tag != 'form' &&
-      (request != null ||
-          close != null ||
-          share != null ||
-          copy != null ||
-          asksForPush ||
-          this['submit'] != null);
+      (request != null || close != null || isShared || copy != null || asksForPush || this['submit'] != null);
 }

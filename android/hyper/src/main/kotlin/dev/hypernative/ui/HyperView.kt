@@ -74,6 +74,7 @@ import dev.hypernative.core.HttpTransport
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.Layer
 import dev.hypernative.core.ScreenCache
+import dev.hypernative.core.Shared
 import dev.hypernative.core.Transport
 import java.net.URI
 import kotlin.time.Duration.Companion.milliseconds
@@ -97,7 +98,7 @@ private class HyperViewModel(
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Boolean = { false }
-    var share: (String) -> Unit = {}
+    var share: (Shared) -> Unit = {}
     var openSignIn: (URI) -> Unit = {}
     private var leftAt: Long? = null
 
@@ -183,7 +184,7 @@ fun HyperView(
             false
         }
     }
-    model.share = { shareText(context, it) }
+    model.share = { share(context, it) }
     model.openSignIn = { openSignIn(context, it) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
