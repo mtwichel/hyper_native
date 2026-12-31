@@ -187,7 +187,7 @@ iOS or Android app, follow [this guide](https://github.com/mtwichel/hyper_native
 ## When something breaks
 
 `onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is
-down. Without it, the app can only say that something went wrong. The error is logged either way.
+down. Without it, the app can only say that something went wrong.
 
 ```tsx
 const app = new HyperServer({
@@ -201,12 +201,22 @@ const app = new HyperServer({
 ```
 
 Only answer with a `<screen>` when `hyper-request` is `screen`. For a tap it would replace the screen, with what
-the user typed, and the shell needs an `<app>`. Keep a status of 500 or more: a screen with `cache` then
-shows its copy instead. A mistake in a form is not an error: answer it with 422.
+the user typed, and the shell needs an `<app>`. For a failure keep a status of 500 or more: it is logged, and a screen
+with `cache` then shows its copy instead. A mistake in a form is not an error: answer it with 422.
+
+It can also answer an ordinary refusal that is thrown deep inside, such as "You can't leave a trip you run". With
+a status below 500 the log stays clean. To log it anyway, call `console.error(error)` first:
+
+```tsx
+onError: (error) => {
+  if (error instanceof Refusal) return reply(undefined, { status: 409, message: { text: error.message, tone: "danger" } });
+},
+```
 
 ## A component that loads its own data
 
-A component may be `async`. Use it like any other, anywhere in the markup:
+A component may be `async`. Use it like any other, anywhere in the markup. Never name a prop `key`, async or not:
+JSX keeps that name for itself, so the component wouldn't get it, and using it is a type error.
 
 ```tsx
 const Weather = async ({ place }: { place: string }) => {

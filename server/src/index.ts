@@ -145,7 +145,8 @@ export interface Auth<User> {
 
 /**
  * Answers a request whose route, or `auth.user`, threw something. The status is 500 unless the
- * answer has one. Undefined gives an empty 500, as without this. The error is logged either way.
+ * answer has one. Undefined gives an empty 500, as without this. The error is logged unless the
+ * answer's status is below 500: that is a refusal, such as a 409, and not a failure.
  * `user` is undefined if the error came before it was known.
  */
 export type OnError<User> = (error: unknown, request: Request<User | undefined>) => Awaitable<Markup | Reply | undefined>;
@@ -199,8 +200,11 @@ export class HyperServer<User = undefined> extends Routes<User> {
     try {
       const answer = asReply((await this.onError?.(error, request)) ?? {});
       const xml = await answer.markup?.render();
-      return { result: { ...answer, status: answer.status ?? 500 }, xml };
+      const status = answer.status ?? 500;
+      if (status >= 500) console.error(error);
+      return { result: { ...answer, status }, xml };
     } catch (another) {
+      console.error(error);
       console.error(another);
       return { result: { status: 500 } };
     }
@@ -242,7 +246,6 @@ export class HyperServer<User = undefined> extends Routes<User> {
       }
       xml = await result.markup?.render();
     } catch (error) {
-      console.error(error);
       ({ result, xml } = await this.failed(error, request));
     }
 

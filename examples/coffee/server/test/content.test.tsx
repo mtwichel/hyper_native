@@ -26,3 +26,19 @@ test("pictures, people, cards and notices", () => {
   assert.match(markup.xml, /^<card get="\/trip" padding="12"><image src="\/map.png" shape="rounded" fit="contain" zoom="true"\/>/);
   assert.match(markup.xml, /<row wrap="true"><chip icon="check" tone="success">Paid<\/chip><\/row>/);
 });
+
+test("a component can't have a prop named key, which JSX keeps for itself", () => {
+  const Named = (props: { key: string; label: string }) => <text>{props.key ?? "nothing"} {props.label}</text>;
+  const Maybe = async (props: { key?: number }) => <text>{props.key ?? "nothing"}</text>;
+  const Fine = ({ label }: { label?: string } | { label: string; id: string }) => <text>{label}</text>;
+  const Loose = (props: any) => <text>{props.label}</text>;
+  // @ts-expect-error
+  assert.equal((<Named key="a" label="b" />).xml, "<text>nothing b</text>");
+  // @ts-expect-error
+  <Maybe key={1} />;
+  // @ts-expect-error
+  <Maybe />;
+  // @ts-expect-error
+  <Fine key="a" label="b" />;
+  assert.equal((<><Fine label="b" /><Fine label="b" id="c" /><Loose label="b" /></>).xml, "<text>b</text>".repeat(3));
+});

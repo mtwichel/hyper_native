@@ -73,3 +73,13 @@ test("onError may leave an error alone, and may fail itself", async (t) => {
   assert.deepEqual([(await send("/trips/7")).status, (await send("/me", "down")).status], [500, 500]);
   assert.deepEqual(messages(), ["no trips", "no accounts", "worse"]);
 });
+
+test("an answer below 500 is a refusal, which isn't logged", async (t) => {
+  const { send, messages } = await start(t, (_, { method }) => {
+    return reply(undefined, { status: method === "POST" ? 409 : 503 });
+  });
+  assert.equal((await send("/trips", "zoe", "POST")).status, 409);
+  assert.deepEqual(messages(), []);
+  assert.equal((await send("/trips/7")).status, 503);
+  assert.deepEqual(messages(), ["no trips"]);
+});

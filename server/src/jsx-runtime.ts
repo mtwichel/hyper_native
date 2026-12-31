@@ -162,6 +162,9 @@ export namespace JSX {
   export interface ElementChildrenAttribute {
     children: {};
   }
+  /** JSX keeps `key` for itself, so a component would never get it. This makes using one an error. */
+  export type LibraryManagedAttributes<_, Props> =
+    Props extends { key?: infer Key } ? (unknown extends Key ? Props : Omit<Props, "key"> & { key: never }) : Props;
 
   /** The core catalog. Add your own components by merging into this interface. */
   export interface IntrinsicElements {
