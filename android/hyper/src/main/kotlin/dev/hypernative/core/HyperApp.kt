@@ -75,6 +75,10 @@ internal class HyperApp(
     var message by mutableStateOf<Message?>(null)
         private set
 
+    /** What the server has changed about the app's own theme. */
+    var theme by mutableStateOf(ServerTheme())
+        private set
+
     private val schemes = Schemes(schemes)
     /** An address to open, until the server has answered it with something else than a way to sign in. */
     private class Link(val url: URI, val isRefused: Boolean = false)
@@ -110,6 +114,11 @@ internal class HyperApp(
     private var pushUrl: URI? = null
     private var pushToken: String? = null
 
+    /** Where this shell has its theme, the last one that arrived, and how many were asked for. */
+    private var themeUrl: URI? = null
+    private var savedTheme: SavedTheme? = null
+    private var themeCount = 0
+
     // What is live
 
     private val baseLayers get() = single?.let(::listOf) ?: tabs.map { it.layer }
@@ -134,6 +143,7 @@ internal class HyperApp(
     suspend fun start() = coroutineScope {
         shellError = null
         if (link == null) link = saved?.let(::readSaved)?.get("link")?.let(::address)?.let { Link(it) }
+        if (themeCount == 0) cache.theme()?.let { if (themeCount == 0) show(it) }
         cache.open(reader)
         val found = copy("app", home)
         val use = found?.copy?.use(cache.now())
@@ -257,6 +267,7 @@ internal class HyperApp(
         pushUrl = shell["push"]?.let { resolve(it, base) }
         pushToken = null
         refreshPush()
+        findTheme(shell["theme"]?.let { resolve(it, base) })
         SignIn.restored(waiting?.get("callback")?.let { resolve(it, home) }, waiting?.get("state"))?.let { signIn(it) }
     }
 
@@ -295,7 +306,54 @@ internal class HyperApp(
             pushToken = null
             refreshPush()
         }
+        val theme = shell["theme"]?.let { resolve(it, base) }
+        if (theme != themeUrl) findTheme(theme)
         settle()
+    }
+
+    // The theme
+
+    /** Fetches the theme at [url] behind what shows. Null goes back to the app's own. */
+    private fun findTheme(url: URI?) {
+        themeUrl = url
+        val count = ++themeCount
+        if (url == null) {
+            savedTheme = null
+            theme = ServerTheme()
+            cache.keepTheme(null)
+            return
+        }
+        scope.launch {
+            try {
+                loadTheme(url, count)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("No new theme: $e")
+            }
+        }
+    }
+
+    /** If anything is wrong with the answer, the last theme stays. */
+    private suspend fun loadTheme(url: URI, count: Int) {
+        val response = send("GET", url, kind = "theme", etag = savedTheme?.takeIf { it.url == url }?.etag)
+        // Another shell may have come in the meantime, for another user.
+        if (count != themeCount || response.status == 304) return
+        if (response.status != 200) throw IOException("Status ${response.status}")
+        if (document(response).tag != "theme") throw ProtocolException("$url did not answer with a <theme>.")
+        val new = SavedTheme(url, response.headers["etag"], response.body)
+        show(new)
+        cache.keepTheme(new)
+    }
+
+    private fun show(saved: SavedTheme) {
+        val root = try {
+            Element.parse(saved.markup).takeIf { it.tag == "theme" }
+        } catch (_: ProtocolException) {
+            null
+        } ?: return
+        savedTheme = saved
+        theme = ServerTheme.of(root)
     }
 
     // Links

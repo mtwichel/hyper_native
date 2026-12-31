@@ -25,6 +25,9 @@ public final class HyperApp {
   /// The latest thing to tell the user briefly.
   private(set) var message: Message?
 
+  /// What the server has changed about the app's own theme.
+  private(set) var theme = ServerTheme()
+
   @ObservationIgnored let home: URL
   @ObservationIgnored let inputs: [String: @Sendable (Element) -> String]
   @ObservationIgnored private let catalogs: String
@@ -35,6 +38,10 @@ public final class HyperApp {
   /// Where this shell takes the token for notifications, and the one it has.
   @ObservationIgnored private var pushURL: URL?
   @ObservationIgnored private var pushToken: String?
+  /// Where this shell has its theme, the last one that arrived, and how many were asked for.
+  @ObservationIgnored private var themeURL: URL?
+  @ObservationIgnored private var savedTheme: SavedTheme?
+  @ObservationIgnored private var themeCount = 0
   @ObservationIgnored private let cache: ScreenCache
   /// How long to wait for the server before a copy is shown instead.
   @ObservationIgnored private let patience: Duration
@@ -126,6 +133,7 @@ public final class HyperApp {
     if let data { saved = data }
     if link == nil, let url = readSaved()?.link.flatMap(address) { link = (url, false) }
     shellError = nil
+    if themeCount == 0, let saved = await cache.theme(), themeCount == 0 { show(saved) }
     await cache.open(for: reader)
     let found = await copy("app", home)
     let use = found?.copy.use(at: cache.now())
@@ -237,6 +245,7 @@ public final class HyperApp {
     pushURL = shell["push"].flatMap { resolve($0, from: base) }
     pushToken = nil
     refreshPush()
+    findTheme(shell["theme"].flatMap { resolve($0, from: base) })
   }
 
   private func tabs(in shell: Element, from base: URL) -> [(String, Element, URL)] {
@@ -276,7 +285,48 @@ public final class HyperApp {
       pushToken = nil
       refreshPush()
     }
+    let theme = shell["theme"].flatMap { resolve($0, from: base) }
+    if theme != themeURL { findTheme(theme) }
     await settle()
+  }
+
+  // MARK: The theme
+
+  /// Fetches the theme at `url` behind what shows. Nil goes back to the app's own.
+  private func findTheme(_ url: URL?) {
+    themeURL = url
+    themeCount += 1
+    guard let url else {
+      savedTheme = nil
+      theme = ServerTheme()
+      return cache.keep(nil)
+    }
+    let count = themeCount
+    Task {
+      do { try await loadTheme(url, count) } catch { log.error("No new theme: \(error, privacy: .public)") }
+    }
+  }
+
+  /// If anything is wrong with the answer, the last theme stays.
+  private func loadTheme(_ url: URL, _ count: Int) async throws {
+    let etag = savedTheme?.url == url ? savedTheme?.etag : nil
+    let (data, response) = try await send("GET", url, kind: "theme", etag: etag)
+    // Another shell may have come in the meantime, for another user.
+    guard count == themeCount, response.statusCode != 304 else { return }
+    guard response.statusCode == 200 else { throw URLError(.badServerResponse) }
+    guard try document(data, response).tag == "theme" else {
+      throw Element.ParseError(message: "\(url) did not answer with a <theme>.")
+    }
+    let new = SavedTheme(url: url, etag: response.value(forHTTPHeaderField: "ETag"), markup: data)
+    show(new)
+    cache.keep(new)
+  }
+
+  private func show(_ saved: SavedTheme) {
+    guard let root = try? Element.parse(saved.markup), root.tag == "theme" else { return }
+    savedTheme = saved
+    let new = ServerTheme(root)
+    if new != theme { theme = new }
   }
 
   // MARK: Links

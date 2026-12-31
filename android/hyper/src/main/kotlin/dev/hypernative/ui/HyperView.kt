@@ -134,7 +134,7 @@ private class HyperViewModel(
 /**
  * A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it.
  * The page is `surfaceContainerLow`. A row is `surfaceContainerLowest`, or `surfaceContainerHigh` when
- * `surface` is dark. The accent is `primary`.
+ * `surface` is dark. The accent is `primary`. The server can replace some of these colors.
  *
  * [token] is for signing in with a library such as Firebase or Supabase. It returns the token
  * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true
@@ -196,14 +196,16 @@ fun HyperView(
         onDispose { controller?.detach(app) }
     }
     CompositionLocalProvider(LocalSession provides model.session) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            val single = app.single
-            val error = app.shellError
-            when {
-                single != null -> LayerView(single)
-                app.tabs.isNotEmpty() -> Tabs(app)
-                error != null -> LoadFailure(error) { model.start() }
-                else -> Loading()
+        ServerColors(app.theme) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                val single = app.single
+                val error = app.shellError
+                when {
+                    single != null -> LayerView(single)
+                    app.tabs.isNotEmpty() -> Tabs(app)
+                    error != null -> LoadFailure(error) { model.start() }
+                    else -> Loading()
+                }
             }
         }
     }

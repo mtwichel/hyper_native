@@ -1,0 +1,196 @@
+---
+title: Theming
+description: Give the app the colors and fonts of your brand, in each client or from the server.
+---
+
+import Preview from "./src/components/Preview.astro";
+
+An app gets its look in two layers:
+
+1. **The built-in theme** is part of each client: colors and fonts, for light and dark. Changing it takes a new build.
+2. **The server's theme** is optional. It replaces some of those colors, in apps that are already installed.
+
+Build your brand into the clients even if the server sends it too, since a first launch shows the built-in theme until the
+server's arrives.
+
+## The built-in theme
+
+Each client takes its colors and fonts from one place. Leave out what should look as the system has it.
+
+**SwiftUI**: the `theme` of `HyperView`. The size of a font is ignored, since each text keeps the size the system gives it.
+
+```swift
+HyperView(
+  url: url, registry: .app,
+  theme: Theme(
+    accent: .brown, background: Color(light: .white, dark: .black),
+    titleFont: UIFont(name: "Georgia-Bold", size: 17), bodyFont: UIFont(name: "Georgia", size: 17)))
+```
+
+**Compose**: the `MaterialTheme` around `HyperView`.
+
+```kotlin
+val light = lightColorScheme(primary = Color(0xFF7B4F2E), surfaceContainerLow = Color(0xFFF7F2EE))
+val dark = darkColorScheme(primary = Color(0xFFF0BD95), surfaceContainerLow = Color(0xFF171310))
+
+MaterialTheme(if (isSystemInDarkTheme()) dark else light) {
+    HyperView(url, registry)
+}
+```
+
+**Flutter**: the `theme` and `darkTheme` of `MaterialApp`.
+
+```dart
+ThemeData theme(Brightness brightness) => ThemeData(
+  colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF7B4F2E), brightness: brightness),
+);
+
+MaterialApp(
+  theme: theme(Brightness.light),
+  darkTheme: theme(Brightness.dark),
+  home: HyperView(url: url, registry: registry),
+);
+```
+
+**Web**: `--hyper-…` variables in CSS. All of them are at the top of the library's `style.css`.
+
+```css
+:root {
+  --hyper-accent: light-dark(#7b4f2e, #f0bd95);
+  --hyper-on-accent: light-dark(#fff, #48290d);
+  --hyper-background: light-dark(#f7f2ee, #171310);
+}
+```
+
+## Colors from the server
+
+The shell names an address, as a web page names its style sheet, and that address answers with a `<theme>`:
+
+<Preview height={420} code={`
+  <app href="/home" theme="/theme"/>
+`} answers={{
+  "GET /theme": `<theme>
+  <color name="accent" value="#0f766e" dark="#5eead4"/>
+  <color name="background" value="#ecfdf5" dark="#0b1f1c"/>
+  <color name="success" value="#4d7c0f" dark="#bef264"/>
+</theme>`,
+  "GET /home": `<screen title="Trips" title-display="large">
+  <list>
+    <item title="Lisbon" subtitle="May 3 to 9" icon="heart" get="/trips/7" open="push"/>
+    <item title="Kyoto" subtitle="October" icon="heart" get="/trips/8" open="push"/>
+  </list>
+  <column padding="16" spacing="12">
+    <text tone="success">Both are paid.</text>
+    <button label="Plan a trip" style="primary" get="/trips/new" open="sheet"/>
+  </column>
+</screen>`,
+}} />
+
+With the TypeScript server:
+
+```tsx
+app.get("/", () => <app href="/home" theme="/theme" />);
+
+app.get("/theme", () =>
+  reply(
+    <theme>
+      <color name="accent" value="#0f766e" dark="#5eead4" />
+      <color name="background" value="#ecfdf5" dark="#0b1f1c" />
+    </theme>,
+    // Adds an ETag, so an app that has this theme already gets an empty 304.
+    { cache: { staleIfError: 604800 } },
+  ));
+```
+
+`value` and `dark` are written `#rrggbb`. `dark` is for dark mode, and without it `value` counts in both.
+
+| `name` | Colors |
+| --- | --- |
+| `accent` | Buttons, links and `tone="accent"` |
+| `background` | What is behind every screen |
+| `row` | What is behind a row of a list |
+| `secondary`, `success`, `warning`, `danger` | The `tone` of that name |
+
+Fonts can't be sent. They stay in the app.
+
+### Sending only some colors
+
+Whatever the theme leaves out stays as the app was built. That goes for a color that can't be read too, so one mistake
+doesn't cost the others.
+
+A new theme is merged with the built-in one, never with the server's last one. If yesterday's theme had an `accent` and
+today's has only a `background`, the app has its built-in accent back.
+
+### When it changes
+
+The app asks for the theme at every launch, and when signing in or out replaces the shell. It never waits for the answer:
+
+| | The app shows |
+| --- | --- |
+| The first launch | The built-in theme, until the server's arrives |
+| Every later one | The saved theme at once, and then a newer one if there is one |
+| No connection, or an error | The saved theme |
+| An `<app>` without `theme` | The built-in theme. The saved one is deleted. |
+
+A change therefore reaches an app that is open the next time it launches. A Flutter app in a browser doesn't save the theme, so
+there every visit is like the first launch.
+
+### With signing in
+
+Name the theme in every `<app>`, also the one that leads to signing in, or signing out brings the built-in colors back.
+With `auth`, the route has to be public:
+
+```tsx
+const app = new HyperServer<User>({
+  auth: { user: findUser, signedOut: () => <app href="/sign-in" theme="/theme" /> },
+});
+app.public.get("/theme", () => <Theme />);
+```
+
+A public route still knows who is asking, so each customer can have a brand of their own:
+
+```tsx
+app.public.get("/theme", ({ user }) => (
+  <theme>
+    <color name="accent" value={user?.team.color ?? "#0f766e"} />
+  </theme>
+));
+```
+
+### Colors that can be read
+
+Text on a `background` or a `row` keeps the color it has in the app, which is dark in light mode and light in dark mode. Choose
+backgrounds that suit it, and give a `dark` for each: a pale `value` alone would also be behind the light text of dark mode.
+
+For the text on an `accent` that the server sent, Compose, Flutter and the web choose black or white, whichever is easier to
+read. SwiftUI leaves that to the system.
+
+## Which value colors what
+
+| | From the server | iOS | Android and Flutter | Web |
+| --- | --- | --- | --- | --- |
+| Page | `background` | `background` | `surfaceContainerLow` | `--hyper-background` |
+| Row of a list | `row` | `row` | `surfaceContainerLowest`, in dark mode `surfaceContainerHigh` | `--hyper-surface` |
+| Accent | `accent` | `accent` | `primary` | `--hyper-accent` |
+| `tone="secondary"` | `secondary` | `secondary` | `onSurfaceVariant` | `--hyper-muted` |
+| `tone="success"`, `warning` | `success`, `warning` | `success`, `warning` | Fixed, unless the server sends them | `--hyper-success`, `--hyper-warning` |
+| `tone="danger"` | `danger` | `danger` | `error` | `--hyper-danger` |
+| Titles of screens | | `titleFont` | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font` |
+| Other text | | `bodyFont` | The rest of the `typography` or `textTheme` | `--hyper-font` |
+
+On Android and Flutter also set `onPrimary`, `primaryContainer`, `onSurface` and the other `surface…` colors in the built-in
+theme, since bars, menus and inputs use them. When the server sends an `accent` or a `danger`, the client works out the colors that Material
+pairs with it.
+
+## In your own components
+
+A component of yours follows both layers if it takes its colors from the theme rather than naming them:
+
+| Client | The accent |
+| --- | --- |
+| SwiftUI | `.tint`. Not `Color.accentColor`, which is only ever the asset catalog's. |
+| Compose | `MaterialTheme.colorScheme.primary` |
+| Flutter | `Theme.of(context).colorScheme.primary` |
+| Web | `var(--hyper-accent)` |
+
+[The rules in the protocol](protocol.md#the-theme)

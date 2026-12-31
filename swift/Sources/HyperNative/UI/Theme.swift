@@ -41,6 +41,22 @@
     /// For an item that matters less. The system's own secondary color is too light to read as a title.
     var quiet: Color { secondary ?? Color(light: .black.opacity(0.62), dark: .white.opacity(0.62)) }
 
+    /// This theme, with the colors that the server has sent in place of its own.
+    func merging(_ server: ServerTheme) -> Theme {
+      func color(_ name: String) -> Color? {
+        server.colors[name].map { Color(light: Color(rgb: $0.light), dark: Color(rgb: $0.dark)) }
+      }
+      var theme = self
+      theme.accent = color("accent") ?? accent
+      theme.background = color("background") ?? background
+      theme.row = color("row") ?? row
+      theme.secondary = color("secondary") ?? secondary
+      theme.success = color("success") ?? success
+      theme.warning = color("warning") ?? warning
+      theme.danger = color("danger") ?? danger
+      return theme
+    }
+
     func tone(_ name: String?) -> Color? {
       switch name {
       case "accent": accent ?? .accentColor
@@ -77,6 +93,11 @@
   }
 
   extension Color {
+    fileprivate init(rgb: UInt32) {
+      func part(_ shift: UInt32) -> Double { Double(rgb >> shift & 0xFF) / 255 }
+      self.init(.sRGB, red: part(16), green: part(8), blue: part(0))
+    }
+
     /// A color that follows dark mode.
     public init(light: Color, dark: Color) {
       #if os(iOS)

@@ -42,3 +42,9 @@ test("a component can't have a prop named key, which JSX keeps for itself", () =
   <Fine key="a" label="b" />;
   assert.equal((<><Fine label="b" /><Fine label="b" id="c" /><Loose label="b" /></>).xml, "<text>b</text>".repeat(3));
 });
+
+test("a theme has colors for light and dark", () => {
+  const markup = <theme><color name="accent" value="#7b4f2e" dark="#f0bd95" /><color name="row" value="#ffffff" /></theme>;
+  assert.equal(markup.xml, '<theme><color name="accent" value="#7b4f2e" dark="#f0bd95"/><color name="row" value="#ffffff"/></theme>');
+  assert.equal((<app href="/home" theme="/theme" />).xml, '<app href="/home" theme="/theme"/>');
+});

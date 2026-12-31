@@ -12,6 +12,7 @@ import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
 import 'screen_cache.dart';
+import 'server_theme.dart';
 import 'shared.dart';
 import 'sign_in.dart';
 import 'swap.dart';
@@ -114,6 +115,14 @@ class HyperApp extends ChangeNotifier {
   Uri? _pushUrl;
   String? _pushToken;
 
+  /// What the server has changed about the app's own theme.
+  ServerTheme theme = const ServerTheme();
+
+  /// Where this shell has its theme, the last one that arrived, and how many were asked for.
+  Uri? _themeUrl;
+  SavedTheme? _savedTheme;
+  int _themeCount = 0;
+
   List<AppTab> tabs = const [];
 
   /// Set instead of [tabs] by an app that has none.
@@ -190,6 +199,10 @@ class HyperApp extends ChangeNotifier {
       }
     }
     _navigate(() => shellError = null);
+    if (_themeCount == 0) {
+      final saved = await _cache.theme();
+      if (saved != null && _themeCount == 0) _showTheme(saved);
+    }
     await _cache.open(_reader);
     final found = await _copy('app', home);
     final use = found?.copy.use(_cache.now());
@@ -324,6 +337,7 @@ class HyperApp extends ChangeNotifier {
     _pushUrl = _resolve(shell['push'], base);
     _pushToken = null;
     refreshPush();
+    _findTheme(_resolve(shell['theme'], base));
     final signIn = SignIn.restored(_resolve(waiting?['callback'] as String?, home), waiting?['state']);
     if (signIn != null) unawaited(_signIn(signIn));
   }
@@ -369,7 +383,48 @@ class HyperApp extends ChangeNotifier {
       _pushToken = null;
       refreshPush();
     }
+    final theme = _resolve(shell['theme'], base);
+    if (theme != _themeUrl) _findTheme(theme);
     await _settle();
+  }
+
+  // The theme
+
+  /// Fetches the theme at [url] behind what shows. Null goes back to the app's own.
+  void _findTheme(Uri? url) {
+    _themeUrl = url;
+    final count = ++_themeCount;
+    if (url == null) {
+      _savedTheme = null;
+      _cache.keepTheme(null);
+      if (theme.colors.isNotEmpty) _navigate(() => theme = const ServerTheme());
+      return;
+    }
+    unawaited(_loadTheme(url, count).onError<Exception>((error, _) => _log('No new theme: $error')));
+  }
+
+  /// If anything is wrong with the answer, the last theme stays.
+  Future<void> _loadTheme(Uri url, int count) async {
+    final etag = _savedTheme?.url == url ? _savedTheme?.etag : null;
+    final response = await _send('GET', url, kind: 'theme', etag: etag);
+    // Another shell may have come in the meantime, for another user.
+    if (count != _themeCount || response.status == 304) return;
+    if (response.status != 200) throw _HttpException('Status ${response.status}');
+    if (_document(response).tag != 'theme') throw ProtocolException('$url did not answer with a <theme>.');
+    final saved = SavedTheme(url, response.headers['etag'], response.body);
+    _showTheme(saved);
+    _cache.keepTheme(saved);
+  }
+
+  void _showTheme(SavedTheme saved) {
+    try {
+      final root = Element.parse(saved.markup);
+      if (root.tag != 'theme') return;
+      _savedTheme = saved;
+      _navigate(() => theme = ServerTheme.of(root));
+    } on ProtocolException catch (error) {
+      _log('$error');
+    }
   }
 
   // Links
@@ -970,9 +1025,8 @@ class HyperApp extends ChangeNotifier {
       go();
       return _settle();
     }
-    final button = Element.parse(
-      utf8.encode('<button/>'),
-    ).copyWith(attributes: {'label': 'Discard', 'role': 'destructive', 'confirm': question});
+    final button = Element.parse(utf8.encode('<button/>'))
+        .copyWith(attributes: {'label': 'Discard', 'role': 'destructive', 'confirm': question});
     screen.leaving = (uid: button.uid, go: go);
     screen.update(() => screen.confirming = button);
   }

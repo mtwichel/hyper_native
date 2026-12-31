@@ -160,6 +160,8 @@ interface TextHints {
 }
 
 type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
+/** What a `<theme>` can color: behind a screen, behind a row, and what `tone` names. */
+export type ThemeColor = "background" | "row" | Tone;
 export type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
 
 export namespace JSX {
@@ -175,8 +177,15 @@ export namespace JSX {
 
   /** The core catalog. Add your own components by merging into this interface. */
   export interface IntrinsicElements {
-    /** `push` is where the app posts its token for notifications. */
-    app: { href?: string; start?: string; push?: string; children?: Child };
+    /**
+     * `push` is where the app posts its token for notifications. `theme` is where it gets a `<theme>`, which
+     * it saves. Without one it looks as it was built, so name it in every `<app>`.
+     */
+    app: { href?: string; start?: string; push?: string; theme?: string; children?: Child };
+    /** Colors that replace the app's own. What is left out stays as the app was built. */
+    theme: { children?: Child };
+    /** `dark` is for dark mode, where `value` counts without it. Both are like `#7b4f2e`. */
+    color: { name: ThemeColor; value: `#${string}`; dark?: `#${string}` };
     tab: { id: string; title: string; icon: string; href: string; badge?: string | number };
     /** `tab` is the id of the tab that the screen belongs to, when it is opened by its address. */
     screen: { title?: string; "title-display"?: "large" | "inline"; tab?: string; children?: Child };

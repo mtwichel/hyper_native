@@ -97,6 +97,13 @@ Compose and Flutter, and CSS variables on the web.
 HyperView(url: url, registry: .app, theme: Theme(accent: .brown, background: Color(light: .white, dark: .black)))
 ```
 
+The server can change the colors later, without a new build: `<app theme="/theme">` names a `<theme>`, which the app
+saves and puts over its own. [How that works](https://mtwichel.github.io/hyper_native/looks/#colors-from-the-server).
+
+```tsx
+app.get("/theme", () => reply(<theme><color name="accent" value="#7b4f2e" dark="#f0bd95" /></theme>, { cache: { staleIfError: 604800 } }));
+```
+
 [Which value colors what](https://mtwichel.github.io/hyper_native/looks/#which-value-colors-what), such as `surfaceContainerLow` for
 the page on Android.
 

@@ -6,11 +6,18 @@ import {
 type WithStore = { store: Store };
 
 export const Shell = ({ store }: WithStore) => (
-  <app>
+  <app theme="/theme">
     <tab id="menu" title="Menu" icon="cup" href="/menu" />
     <tab id="orders" title="Orders" icon="receipt" href="/orders" badge={store.activeCount || undefined} />
     <tab id="account" title="Account" icon="person" href="/account" />
   </app>
+);
+
+/** Change it, and the apps have the new colors the next time they open. */
+export const Theme = () => (
+  <theme>
+    <color name="accent" value="#7b4f2e" dark="#f0bd95" />
+  </theme>
 );
 
 export const NotFound = () => (

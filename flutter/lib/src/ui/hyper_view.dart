@@ -14,12 +14,15 @@ import 'external.dart';
 import 'hyper_controller.dart';
 import 'registry.dart';
 import 'screen_view.dart';
+import 'server_colors.dart';
 import 'sign_in.dart';
 
 /// A whole app, driven by the server at [url].
 ///
 /// Use it as the `home` of a `MaterialApp`, and give that a `restorationScopeId` so that the
 /// user returns to the same place after the system ends the app.
+///
+/// Its look is the `theme` and `darkTheme` of that `MaterialApp`, of which the server can replace some colors.
 class HyperView extends StatefulWidget {
   const HyperView({
     super.key,
@@ -168,13 +171,18 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) unawaited(_app.back());
         },
-        child: Material(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          child: switch (_app) {
-            HyperApp(baseLayer: final base?) => _Layers(_app, base),
-            HyperApp(shellError: final error?) => LoadFailure(error, retry: _app.start),
-            _ => const Loading(),
-          },
+        child: Theme(
+          data: mergeTheme(Theme.of(context), _app.theme),
+          child: Builder(
+            builder: (context) => Material(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              child: switch (_app) {
+                HyperApp(baseLayer: final base?) => _Layers(_app, base),
+                HyperApp(shellError: final error?) => LoadFailure(error, retry: _app.start),
+                _ => const Loading(),
+              },
+            ),
+          ),
         ),
       ),
     ),

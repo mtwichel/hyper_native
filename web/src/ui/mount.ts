@@ -12,6 +12,7 @@ import { failureView, loadingView, ScreenView } from "./screen.ts";
 import { copy, share } from "./share.ts";
 import { shrink } from "./shrink.ts";
 import { SignInRedirect } from "./sign-in.ts";
+import { PageColors } from "./theme.ts";
 import { Toast } from "./toast.ts";
 
 export interface MountOptions {
@@ -44,9 +45,27 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const isDebug = options.isDebug ?? /^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$/.test(location.hostname);
   const home = new URL(options.url ?? "/", location.href);
   const storageKey = `hyper ${home}`;
+  const themeKey = `hyper theme ${home}`;
+  // Storage can be full, or turned off.
+  const themeStorage = {
+    read: () => {
+      try {
+        return localStorage.getItem(themeKey);
+      } catch {
+        return null;
+      }
+    },
+    write: (markup: string | undefined) => {
+      try {
+        if (markup === undefined) localStorage.removeItem(themeKey);
+        else localStorage.setItem(themeKey, markup);
+      } catch {}
+    },
+  };
+  const colors = new PageColors();
   let isScheduled = false;
   const app = new HyperApp({
-    home, transport, token, push: options.push, isDebug, version: options.version, build: options.build,
+    home, transport, token, push: options.push, themeStorage, isDebug, version: options.version, build: options.build,
     inputs: registry.inputs, catalogs: registry.catalogs,
     schemes: options.schemes, openExternally, share, copy, shrink, signIn: (url) => redirect.run(url, save),
     onChange: () => {
@@ -56,6 +75,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
       queueMicrotask(() => {
         isScheduled = false;
         if (isStopped) return;
+        colors.update(app.theme);
         view.update();
         browser.sync();
       });
@@ -99,6 +119,8 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const link = new URL(location.href);
   link.hash = "";
   void app.start(isReturning || redirect.hasReturned ? { restoring: load() } : { link });
+  // Before the first frame, so that the page doesn't flash the app's own colors.
+  colors.update(app.theme);
   options.controller?.attach(app);
 
   return () => {
@@ -110,6 +132,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
     browser.stop();
     app.stop();
     view.remove();
+    colors.remove();
   };
 }
 

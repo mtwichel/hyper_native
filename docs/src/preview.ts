@@ -11,6 +11,8 @@ interface Example {
 const base = document.body.dataset.base!;
 const example: Example = JSON.parse(window.name || '{"code":"<text>Nothing to preview</text>","answers":{}}');
 
+// Every preview has the same address, so one would begin with the colors of another.
+localStorage.removeItem(`hyper theme ${new URL(`${base}/preview/`, location.href)}`);
 keepHistory();
 followTheme();
 // A form with changes would keep the reader from leaving the documentation.

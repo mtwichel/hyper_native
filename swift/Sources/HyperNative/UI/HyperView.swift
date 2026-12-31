@@ -7,7 +7,7 @@
 
   /// A whole app, driven by the server at a URL.
   public struct HyperView: View {
-    private let registry: Registry
+    private let ownRegistry: Registry
     private let controller: HyperController?
     @State private var app: HyperApp
     /// Outlives the process, so the user returns to the same place after iOS ends the app.
@@ -19,7 +19,7 @@
     #endif
     @State private var leftAt: ContinuousClock.Instant?
 
-    /// `theme` sets colors and fonts. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
+    /// `theme` sets colors and fonts. The server can replace its colors. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
     ///
     /// `push` is for notifications: it returns the device's token, and may ask for permission only when `mayAsk` is true.
     /// `controller` opens links from outside the app.
@@ -35,7 +35,7 @@
     ) {
       var registry = registry
       registry.theme = theme
-      self.registry = registry
+      ownRegistry = registry
       self.controller = controller
       _saved = SceneStorage("HyperNative \(url.absoluteString)")
       let session = SignInSession(scheme: authScheme)
@@ -48,7 +48,15 @@
           signIn: session.run))
     }
 
+    /// With the server's colors in its theme.
+    private var registry: Registry {
+      var registry = ownRegistry
+      registry.theme = registry.theme.merging(app.theme)
+      return registry
+    }
+
     public var body: some View {
+      let registry = registry
       Group {
         if let layer = app.single {
           LayerView(layer: layer)

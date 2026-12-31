@@ -36,11 +36,12 @@ internal fun AppMessage(app: HyperApp, screen: Screen, snackbar: SnackbarHostSta
 @Composable
 internal fun MessageView(data: SnackbarData) {
     val scheme = MaterialTheme.colorScheme
+    val tones = LocalServerTones.current
     val (color, content) = when ((data.visuals as? MessageVisuals)?.about?.tone) {
         Message.Tone.Accent -> scheme.primary to scheme.onPrimary
         Message.Tone.Secondary -> scheme.surfaceContainerHighest to scheme.onSurface
-        Message.Tone.Success -> Color(0xFF2E7D32) to Color.White
-        Message.Tone.Warning -> Color(0xFF8F4E00) to Color.White
+        Message.Tone.Success -> tones.success?.let { it to it.readable } ?: (Color(0xFF2E7D32) to Color.White)
+        Message.Tone.Warning -> tones.warning?.let { it to it.readable } ?: (Color(0xFF8F4E00) to Color.White)
         Message.Tone.Danger -> scheme.error to scheme.onError
         null -> SnackbarDefaults.color to SnackbarDefaults.contentColor
     }
