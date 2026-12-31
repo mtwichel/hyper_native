@@ -1,8 +1,11 @@
 package dev.hypernative.core
 
-/** A piece of a screen that has a list, all of which scrolls as one. */
+/** A piece of a screen, all of which scrolls as one. */
 internal sealed interface ListPart {
-    /** An element beside a list, which is not a row. */
+    /**
+     * An element beside a list, which is not a row. Each is a part by itself, whether there is a list or not,
+     * so that a swap which adds or removes one leaves the others alone.
+     */
     class Content(val key: String, val element: Element) : ListPart
 
     /** Rows that belong together. Those outside a [section] form groups of their own. */
@@ -38,7 +41,7 @@ internal fun listParts(elements: List<Element>): List<ListPart> = buildList {
         for ((key, element) in elements.keyed()) {
             when {
                 element.tag == "list" -> rows("$prefix$key/", element)
-                element.holdsList -> collect("$prefix$key/", element.children)
+                element.tag == "form" -> collect("$prefix$key/", element.children)
                 else -> add(ListPart.Content(prefix + key, element))
             }
         }
@@ -47,5 +50,15 @@ internal fun listParts(elements: List<Element>): List<ListPart> = buildList {
 }
 
 /** The lists and forms that [listParts] takes apart, which may still have a trigger. */
-internal fun takenApart(elements: List<Element>): List<Element> = elements.drawn().filter { it.holdsList }
+internal fun takenApart(elements: List<Element>): List<Element> = elements.drawn().filter { it.tag == "list" || it.tag == "form" }
     .flatMap { listOf(it) + if (it.tag == "form") takenApart(it.children) else emptyList() }
+
+/**
+ * What asks the server again and again, except in a list. A list draws only what is in view, and that is no
+ * reason for the rest to stop.
+ */
+internal fun polling(parts: List<ListPart>): List<Element> {
+    fun find(element: Element): List<Element> =
+        listOf(element).filter { it.trigger is Trigger.Every } + element.children.drawn().flatMap(::find)
+    return parts.filterIsInstance<ListPart.Content>().flatMap { find(it.element) }
+}

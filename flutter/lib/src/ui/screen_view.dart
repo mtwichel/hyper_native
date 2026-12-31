@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import '../core/element.dart';
 import '../core/hyper_app.dart';
 import '../core/message.dart';
-import '../core/list_part.dart';
 import '../core/navigation.dart';
 import '../core/slot.dart';
 import 'buttons.dart';
@@ -269,24 +268,8 @@ class _Body extends StatelessWidget {
   final bool hasFloatingButton;
 
   @override
-  Widget build(BuildContext context) {
-    final bottom = hasFloatingButton ? 88.0 : 16.0;
-    if (content.children.any(holdsList)) {
-      return BottomSpace(bottom, child: ScreenList(content.children, screen));
-    }
-    if (content.children.any(fillsScreen)) {
-      return BottomSpace(bottom, child: FillingColumn(content.children, screen));
-    }
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(bottom: bottom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: buildElements(content.children, screen),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      BottomSpace(hasFloatingButton ? 88 : 16, child: ScreenList(content.children, screen));
 }
 
 /// Room at the end of a list, so that a floating button never covers the last row.

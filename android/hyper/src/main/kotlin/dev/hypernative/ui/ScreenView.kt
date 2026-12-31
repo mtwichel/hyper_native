@@ -3,8 +3,6 @@ package dev.hypernative.ui
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,11 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,14 +42,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.Element
 import dev.hypernative.core.Layer
 import dev.hypernative.core.Screen
 import dev.hypernative.core.question
 import dev.hypernative.core.drawn
-import dev.hypernative.core.holdsList
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,7 +138,9 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
                 content != null -> PullToRefreshBox(
                     isRefreshing = screen.isRefreshing, onRefresh = { app.refresh(screen) }, Modifier.fillMaxSize(),
                 ) {
-                    ScreenBody(content, screen, bottomSpace = if (floating != null) 88.dp else 16.dp)
+                    CompositionLocalProvider(LocalBottomSpace provides if (floating != null) 88.dp else 16.dp) {
+                        ListView(content.children, screen)
+                    }
                 }
                 phase is Screen.Phase.Failed -> LoadFailure(phase.message) { app.refresh(screen) }
                 else -> Loading()
@@ -182,30 +178,6 @@ private fun OutdatedNotice(since: Long) {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
     )
-}
-
-@Composable
-private fun ScreenBody(content: Element, screen: Screen, bottomSpace: Dp) {
-    val body = content.children
-    val drawn = body.drawn()
-    // An empty state is centered.
-    fun fills(element: Element): Boolean =
-        element.tag == "empty" || (element.tag in setOf("form", "slot") && element.children.any(::fills))
-
-    CompositionLocalProvider(LocalBottomSpace provides bottomSpace) {
-        if (body.any { it.holdsList }) {
-            ListView(body, screen)
-        } else if (drawn.size == 1 && fills(drawn[0])) {
-            Box(Modifier.fillMaxSize()) { Elements(body, screen) }
-        } else {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottomSpace)
-                    // As beside a list, which an empty state often stands in for.
-                    .padding(horizontal = if (drawn.any(::fills)) 16.dp else 0.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) { Elements(body, screen) }
-        }
-    }
 }
 
 @Composable

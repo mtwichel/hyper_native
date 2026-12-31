@@ -22,7 +22,7 @@ struct ListPartTests {
         <text/></screen>
       """)
     #expect(summary(screen) == [
-      "content #header text/2", "rows list/3/item/0 list/3/item/1", "rows list/3/#a/item/0", "rows list/3/item/3",
+      "content #header", "content text/2", "rows list/3/item/0 list/3/item/1", "rows list/3/#a/item/0", "rows list/3/item/3",
       "content text/4",
     ])
   }
@@ -30,8 +30,23 @@ struct ListPartTests {
   @Test func aFormOrSlotAroundAListIsTakenApart() throws {
     let screen = try parse(
       "<screen><form id='f' get='/a' trigger='every 5s'><text/><slot id='s'><list id='l'><item/></list></slot></form><form><text/></form></screen>")
-    #expect(summary(screen) == ["content #f/text/0", "rows #f/#l/item/0", "content form/1"])
-    #expect(screen.children.takenApart.map(\.id) == ["f", "l"])
+    #expect(summary(screen) == ["content #f/text/0", "rows #f/#l/item/0", "content form/1/text/0"])
+    #expect(screen.children.takenApart.map(\.id) == ["f", "l", nil])
+  }
+
+  @Test func whatIsBesideAListIsTheSameWithoutOne() throws {
+    func keys(_ quiz: String) throws -> [String] {
+      summary(try parse("<screen><form><text/>\(quiz)<text/></form><text/></screen>")).filter { $0.hasPrefix("content") && !$0.hasSuffix("#quiz") }
+    }
+    let list = try keys("<list id='quiz'><item/></list>")
+    #expect(list == ["content form/0/text/0", "content form/0/text/2", "content text/1"])
+    #expect(try keys("<text id='quiz'/>") == list)
+  }
+
+  @Test func whatPollsBesideAListIsFoundAtAnyDepth() throws {
+    let screen = try parse(
+      "<screen><column id='a' get='/a' trigger='every 5s'><text id='b' get='/b' trigger='every 5s'/></column><list><item id='c' get='/c' trigger='every 5s'/></list></screen>")
+    #expect(screen.children.listParts.polling.map(\.id) == ["a", "b"])
   }
 
   @Test func aListInAColumnDoesNotCount() throws {

@@ -1,27 +1,30 @@
 #if os(iOS) || os(macOS)
   import SwiftUI
 
-  /// A screen with a list: its rows, and what is before and after them. Sections and rows are given to
-  /// List directly, which cannot see through type-erased views.
+  /// What a screen holds: the rows of its lists, and what is before and after them. It is the same List for a
+  /// screen without a list, or a swap that adds the first one would draw the whole screen anew. Sections and
+  /// rows are given to List directly, which cannot see through type-erased views.
   struct ListView: View {
     let elements: [Element]
     let screen: Screen
     @Environment(HyperApp.self) private var app
+    @Environment(\.registry) private var registry
+    /// How high the list is.
+    @State private var room: CGFloat = 0
 
     var body: some View {
+      let parts = elements.listParts
+      let hasRows = elements.contains(where: \.holdsList)
+      let hasEmpty = parts.contains { $0.elements.contains { $0.element.tag == "empty" } }
+      let fills = hasEmpty && parts.count == 1
+      // Without a list, there are margins only beside an empty state, as it often stands in for one.
+      let hasMargins = hasRows || (hasEmpty && !fills)
+      let polling = parts.polling
       List {
-        ForEach(elements.listParts, id: \.key) { part in
+        ForEach(parts, id: \.key) { part in
           switch part.kind {
           case .content:
-            group(part, header: nil, footer: nil) {
-              ContentBesideList(part: part, screen: screen)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            }
-            #if os(iOS)
-              .listSectionSpacing(12)
-            #endif
+            content(part, fills: fills, hasMargins: hasMargins)
           case .rows(let header, let footer):
             group(part, header: header, footer: footer) {
               ForEach(part.elements, id: \.key) { ListRow(element: $0.element, screen: screen) }
@@ -34,12 +37,58 @@
       #else
         .listStyle(.inset)
       #endif
+      .contentMargins(.horizontal, hasMargins ? nil : 0, for: .scrollContent)
+      .contentMargins(.top, hasRows ? nil : 0, for: .scrollContent)
+      #if os(iOS)
+        // Rows have their own least height.
+        .environment(\.defaultMinListRowHeight, 0)
+        // The list's own background doesn't always come back after it was hidden.
+        .scrollContentBackground(.hidden)
+        .background { if hasRows, registry?.theme.background == nil { Color.groupedPage.ignoresSafeArea() } }
+      #else
+        .scrollContentBackground(hasRows && registry?.theme.background == nil ? .automatic : .hidden)
+      #endif
+      .environment(\.polledByScreen, Set(polling.map(\.uid)))
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+      // SwiftUI cancels a refresh when its view changes, which the refresh itself causes.
       .refreshable { await Task { await app.load(screen) }.value }
       .background {
-        ForEach(elements.takenApart, id: \.uid) {
+        ForEach(elements.takenApart + polling, id: \.uid) {
           Color.clear.modifier(Triggers(element: $0, screen: screen))
         }
       }
+    }
+
+    private func content(_ part: ListPart, fills: Bool, hasMargins: Bool) -> some View {
+      let row = ForEach(part.elements, id: \.key) { part in
+        // In a stack a divider lies flat.
+        VStack(spacing: 0) { ElementView(element: part.element, screen: screen) }
+          .bodyFont(.body)
+          .frame(maxWidth: .infinity, minHeight: fills ? room : nil, alignment: fills ? .center : .leading)
+      }
+      #if os(macOS)
+        // Its sections are too far apart.
+        return row
+          .padding(.bottom, fills ? 0 : 12)
+          .padding(.horizontal, hasMargins ? 0 : -16)
+          .listRowInsets(EdgeInsets())
+          .listRowBackground(Color.clear)
+          .listRowSeparator(.hidden)
+      #else
+        // iOS cuts off the corners of the first and last row in a section.
+        let edge = Color.clear.frame(height: 0).accessibilityHidden(true)
+        return Section {
+          Group {
+            edge
+            row
+            edge
+          }
+          .listRowInsets(EdgeInsets())
+          .listRowBackground(Color.clear)
+          .listRowSeparator(.hidden)
+        }
+        .listSectionSpacing(12)
+      #endif
     }
 
     @ViewBuilder private func group(
@@ -73,19 +122,6 @@
     }
   }
 
-  private struct ContentBesideList: View {
-    let part: ListPart
-    let screen: Screen
-
-    var body: some View {
-      VStack(alignment: .leading, spacing: 12) {
-        ForEach(part.elements, id: \.key) { ElementView(element: $0.element, screen: screen) }
-      }
-      .bodyFont(.body)
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-  }
-
   private struct ListRow: View {
     let element: Element
     let screen: Screen
@@ -93,6 +129,10 @@
 
     var body: some View {
       ElementView(element: element, screen: screen)
+        #if os(iOS)
+          // As high as the system's, with the room it leaves above and below.
+          .frame(minHeight: 22)
+        #endif
         // Not around the list, or the Mac's leaves it out here too.
         .bodyFont(.body)
         .environment(\.isRow, true)

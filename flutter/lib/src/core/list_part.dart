@@ -1,7 +1,8 @@
 import 'element.dart';
 import 'slot.dart';
 
-/// A piece of a screen that has a list, all of which scrolls as one.
+/// A piece of a screen, all of which scrolls as one. Each element beside a list is one by itself, whether
+/// there is a list or not, so that a swap which adds or removes one leaves the others alone.
 sealed class ListPart {
   const ListPart(this.key);
   final String key;
@@ -55,7 +56,7 @@ List<ListPart> listParts(List<Element> elements) {
     for (final (key, element) in keyed(elements)) {
       if (element.tag == 'list') {
         addRows('$prefix$key/', element);
-      } else if (holdsList(element)) {
+      } else if (element.tag == 'form') {
         collect('$prefix$key/', element.children);
       } else {
         parts.add(ContentPart('$prefix$key', element));
@@ -70,5 +71,10 @@ List<ListPart> listParts(List<Element> elements) {
 /// The lists and forms that [listParts] takes apart, which may still have a trigger.
 List<Element> takenApart(List<Element> elements) => [
   for (final element in drawn(elements))
-    if (holdsList(element)) ...[element, if (element.tag == 'form') ...takenApart(element.children)],
+    if (element.tag == 'list')
+      element
+    else if (element.tag == 'form') ...[
+      element,
+      ...takenApart(element.children),
+    ],
 ];

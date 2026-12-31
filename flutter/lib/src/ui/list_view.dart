@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
@@ -17,9 +19,12 @@ sealed class _Line {
 }
 
 class _Content extends _Line {
-  const _Content(super.key, this.element, {required this.followsRows});
+  const _Content(super.key, this.element, {required this.followsRows, required this.isAtEnd});
   final Element element;
   final bool followsRows;
+
+  /// Whether it is the last thing in a screen without a list.
+  final bool isAtEnd;
 }
 
 class _Label extends _Line {
@@ -43,13 +48,18 @@ Color rowColor(BuildContext context) {
       : colorScheme.surfaceContainerLowest;
 }
 
-List<_Line> _linesOf(List<Element> elements) {
-  final lines = <_Line>[];
-  for (final part in listParts(elements)) {
-    final followsRows = lines.isNotEmpty && lines.last is! _Content;
+/// The lines of each part, with its key.
+List<(String, List<_Line>)> _linesOf(List<Element> elements) {
+  final groups = <(String, List<_Line>)>[];
+  final parts = listParts(elements);
+  final hasRows = elements.any(holdsList);
+  for (final part in parts) {
+    final followsRows = groups.isNotEmpty && groups.last.$2.last is! _Content;
+    final lines = <_Line>[];
     switch (part) {
       case ContentPart(:final key, :final element):
-        lines.add(_Content(key, element, followsRows: followsRows));
+        final isAtEnd = !hasRows && part == parts.last;
+        lines.add(_Content(key, element, followsRows: followsRows, isAtEnd: isAtEnd));
       case GroupPart(:final key, :final section, :final rows):
         final header = section?['header'];
         // Without a header, an empty one keeps the groups apart.
@@ -63,11 +73,13 @@ List<_Line> _linesOf(List<Element> elements) {
           lines.add(_Label('$key/footer', footer, isHeader: false));
         }
     }
+    if (lines.isNotEmpty) groups.add((part.key, lines));
   }
-  return lines;
+  return groups;
 }
 
-/// A screen with a list: its rows, and what is before and after them.
+/// What a screen holds, all in one scroll view. Rows are built when they come into view, and what is
+/// beside them always is.
 class ScreenList extends StatelessWidget {
   const ScreenList(this.elements, this.screen, {super.key});
   final List<Element> elements;
@@ -75,18 +87,70 @@ class ScreenList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lines = _linesOf(elements);
-    final indexes = {for (final (index, line) in lines.indexed) line.key: index};
-    final Widget list = ListView.builder(
+    final groups = _linesOf(elements);
+    final hasRows = elements.any(holdsList);
+    final hasMargins = hasRows || elements.any(fillsScreen);
+    final isFilled = switch (groups.lastOrNull?.$2.last) {
+      final _Content line => line.isAtEnd && fillsScreen(line.element),
+      _ => false,
+    };
+    // An empty state has room of its own.
+    final bottom = BottomSpace.of(context) - (isFilled ? 16 : 0);
+    final margins = hasMargins
+        ? const EdgeInsets.symmetric(horizontal: 16) +
+              MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0)
+        : EdgeInsets.zero;
+    return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding:
-          EdgeInsets.fromLTRB(16, 4, 16, BottomSpace.of(context)) +
-          MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0),
+      slivers: [
+        SliverPadding(
+          key: const ValueKey('top'),
+          padding: EdgeInsets.only(top: hasRows ? 4 : 0),
+        ),
+        for (final (key, lines) in groups)
+          SliverPadding(
+            key: ValueKey(key),
+            padding: margins,
+            sliver: switch (lines.first) {
+              final _Content line => _content(line, bottom),
+              _ => _rows(lines),
+            },
+          ),
+        SliverPadding(
+          key: const ValueKey('bottom'),
+          padding: EdgeInsets.only(bottom: bottom),
+        ),
+        for (final element in takenApart(elements))
+          SliverToBoxAdapter(
+            key: ValueKey(element.uid),
+            child: withTriggers(element, screen, const SizedBox.shrink()),
+          ),
+      ],
+    );
+  }
+
+  Widget _content(_Content line, double bottom) => SliverLayoutBuilder(
+    builder: (context, constraints) {
+      // An empty state takes the room that is left.
+      final room = line.isAtEnd && fillsScreen(line.element)
+          ? constraints.viewportMainAxisExtent - constraints.precedingScrollExtent - bottom
+          : 0.0;
+      return SliverToBoxAdapter(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: max(0, room)),
+          child: _LineView(line, screen),
+        ),
+      );
+    },
+  );
+
+  Widget _rows(List<_Line> lines) {
+    final indexes = {for (final (index, line) in lines.indexed) line.key: index};
+    return SliverList.builder(
       itemCount: lines.length,
       findChildIndexCallback: (key) => indexes[(key as ValueKey<String>).value],
       itemBuilder: (context, index) => _LineView(lines[index], screen, key: ValueKey(lines[index].key)),
     );
-    return takenApart(elements).fold(list, (child, element) => withTriggers(element, screen, child));
   }
 }
 
@@ -101,7 +165,8 @@ class MisplacedList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final line in _linesOf([node.element])) _LineView(line, node.screen, key: ValueKey(line.key)),
+        for (final (_, lines) in _linesOf([node.element]))
+          for (final line in lines) _LineView(line, node.screen, key: ValueKey(line.key)),
       ],
     );
   }
@@ -116,7 +181,7 @@ class _LineView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (line) {
     final _Content content => Padding(
-      padding: EdgeInsets.only(top: content.followsRows ? 12 : 0, bottom: 12),
+      padding: EdgeInsets.only(top: content.followsRows ? 12 : 0, bottom: content.isAtEnd ? 0 : 12),
       child: RowScope(isRow: false, child: ElementView(content.element, screen)),
     ),
     final _Label label => _label(context, label),

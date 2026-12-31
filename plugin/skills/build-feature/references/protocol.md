@@ -172,6 +172,10 @@ The native clients then draw only the rows in view, however many there are. Anyw
 `<column>`, they draw every row at once and without swipe actions on iOS, and all clients warn in the log of a
 debug build.
 
+A swap that adds the first list of a screen, or takes away the last one, leaves the rest of the screen alone: a video
+beside it plays on, and the scroll position stays. In SwiftUI and Compose, what is below the screen's edge is drawn
+when it first comes into view, with or without a list, and stays from then on.
+
 ## Controls
 
 | Attribute | Meaning |

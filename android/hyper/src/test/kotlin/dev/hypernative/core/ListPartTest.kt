@@ -35,8 +35,23 @@ class ListPartTest {
     @Test
     fun `a form or slot around a list is taken apart`() {
         val screen = parse("<screen><form id='f' get='/a' trigger='every 5s'><text/><slot id='s'><list id='l'><item/></list></slot></form><form><text/></form></screen>")
-        assertEquals(listOf("content #f/text/0", "rows #f/#l/item/0", "content form/1"), summary(screen))
-        assertEquals(listOf("f", "l"), takenApart(screen.children).map { it.id })
+        assertEquals(listOf("content #f/text/0", "rows #f/#l/item/0", "content form/1/text/0"), summary(screen))
+        assertEquals(listOf("f", "l", null), takenApart(screen.children).map { it.id })
+    }
+
+    @Test
+    fun `what is beside a list is the same without one`() {
+        fun keys(quiz: String) = summary(parse("<screen><form><text/>$quiz<text/></form><text/></screen>"))
+            .filter { it.startsWith("content") && !it.endsWith("#quiz") }
+        val list = keys("<list id='quiz'><item/></list>")
+        assertEquals(listOf("content form/0/text/0", "content form/0/text/2", "content text/1"), list)
+        assertEquals(list, keys("<text id='quiz'/>"))
+    }
+
+    @Test
+    fun `what polls beside a list is found at any depth`() {
+        val screen = parse("<screen><column id='a' get='/a' trigger='every 5s'><text id='b' get='/b' trigger='every 5s'/></column><list><item id='c' get='/c' trigger='every 5s'/></list></screen>")
+        assertEquals(listOf("a", "b"), polling(listParts(screen.children)).map { it.id })
     }
 
     @Test

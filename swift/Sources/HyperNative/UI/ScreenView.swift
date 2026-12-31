@@ -59,22 +59,7 @@
 
     @ViewBuilder private var content: some View {
       if let content = screen.content {
-        let body = content.children
-        let drawn = body.drawn
-        if body.contains(where: \.holdsList) {
-          ListView(elements: body, screen: screen)
-        } else if drawn.count == 1, drawn[0].fillsScreen {
-          Elements(elements: body, screen: screen).bodyFont(.body)
-        } else {
-          ScrollView {
-            VStack(alignment: .leading, spacing: 12) { Elements(elements: body, screen: screen) }
-              .bodyFont(.body)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              // As beside a list, which an empty state often stands in for.
-              .scenePadding(drawn.contains(where: \.fillsScreen) ? .horizontal : [])
-          }
-          .refreshable { await reload() }
-        }
+        ListView(elements: content.children, screen: screen)
       } else if case .failed(let message) = screen.phase {
         LoadFailure(message: message) { await app.load(screen) }
       } else {
@@ -131,11 +116,6 @@
       } set: {
         if !$0 { screen[keyPath: path] = nil }
       }
-    }
-
-    // SwiftUI cancels a refresh when its view changes, which the refresh itself causes.
-    private func reload() async {
-      await Task { await app.load(screen) }.value
     }
 
     // MARK: Toolbar
@@ -217,13 +197,6 @@
       } else {
         content
       }
-    }
-  }
-
-  extension Element {
-    /// An empty state is centered.
-    fileprivate var fillsScreen: Bool {
-      tag == "empty" || (["form", "slot"].contains(tag) && children.contains(where: \.fillsScreen))
     }
   }
 #endif
