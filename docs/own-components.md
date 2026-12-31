@@ -64,6 +64,9 @@ declare module "hyper-native/jsx-runtime" {
 }
 ```
 
+A component that opens another library's screen registers with `handlesTaps` and calls `node.perform()` when that is done.
+[Taking payments](payments.md) is a complete example.
+
 ## Inputs
 
 An input has a value that is sent with the form it is in. Register it with `input`, and use `node.value`:

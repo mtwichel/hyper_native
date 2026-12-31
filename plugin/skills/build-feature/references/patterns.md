@@ -184,6 +184,12 @@ iOS or Android app, follow [this guide](https://github.com/mtwichel/hyper_native
 `device.canPush`. When someone signs out, forget `device.pushToken`. The apps need a push library: follow
 [this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/push.md).
 
+## Payments
+
+Never build card fields out of `text-field`. Register a component that opens the payment service's own sheet, let the server decide
+the amount, and accept an order only after asking the service. Digital goods may need the app store's own payments. Follow
+[this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/payments.md).
+
 ## When something breaks
 
 `onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is
