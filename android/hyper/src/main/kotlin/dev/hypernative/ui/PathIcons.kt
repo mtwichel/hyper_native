@@ -4,7 +4,7 @@ package dev.hypernative.ui
  * The path data of the built-in icons that the material icons library lacks, 24 by 24. The web client has the same.
  * From Material Icons by Google, under the Apache License 2.0.
  */
-internal val iconPaths = mapOf(
+internal val pathIcons = mapOf(
     "play" to "M8,5v14l11,-7z",
     "pause" to "M6,19h4V5H6v14zm8,-14v14h4V5h-4z",
     "stop" to "M6,6h12v12H6z",

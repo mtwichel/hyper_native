@@ -13,6 +13,8 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 26 }
     publishing { singleVariant("release") { withSourcesJar() } }
+    // Some tests draw the real views.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
 dependencies {
@@ -29,6 +31,10 @@ dependencies {
     testImplementation(libs.json)
     // Reads back the codes that are drawn.
     testImplementation(libs.zxing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test)
+    // The activity that those views are in. Not in what is published.
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 publishing {

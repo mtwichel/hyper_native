@@ -15,6 +15,9 @@ media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", versio
 junit = { module = "junit:junit", version = "4.13.2" }
 json = { module = "org.json:json", version = "20250517" }
 zxing = { module = "com.google.zxing:core", version = "3.5.3" }
+robolectric = { module = "org.robolectric:robolectric", version = "4.18.1" }
+compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4", version = "1.13.0-alpha03" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version = "1.13.0-alpha03" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

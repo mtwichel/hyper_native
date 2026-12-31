@@ -286,7 +286,12 @@ export namespace JSX {
     };
     /** Sent with its form, and not shown. Users can still read and change it. */
     hidden: { id?: string; name: string; value: string | number };
-    "text-field": Field & TextHints & { kind?: "text" | "email" | "number" | "password" | "code" | "url" | "username" };
+    "text-field": Field & TextHints & {
+      /** A `phone` number is sent as `+12125550123`. The handler still has to check that it is complete. */
+      kind?: "text" | "email" | "number" | "password" | "code" | "url" | "username" | "phone";
+      /** For `phone`: the country of a number without a prefix, such as `US`. */
+      country?: string;
+    };
     "text-area": Field & TextHints & { "min-lines"?: number; "max-lines"?: number };
     /** Values are local, such as `2027-01-10`, `18:00` or `2027-01-10T18:00`. The time zone is up to the server. */
     "date-field": Field & {

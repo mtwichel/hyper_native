@@ -11,6 +11,7 @@ import 'links.dart';
 import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
+import 'phone.dart';
 import 'screen_cache.dart';
 import 'server_theme.dart';
 import 'shared.dart';
@@ -58,8 +59,12 @@ class HyperApp extends ChangeNotifier {
     this.uploader = uploadFile,
     this.shrink,
     this._device = _noDevice,
+    this.isPreview = false,
   }) : _catalogs = catalogs.join(', '),
        _schemes = Schemes(schemes);
+
+  /// Whether there is no server. Then nothing is asked, and no screen opens.
+  final bool isPreview;
 
   /// Sends files to a storage service.
   final Uploader uploader;
@@ -697,6 +702,15 @@ class HyperApp extends ChangeNotifier {
     etag: response.headers['etag'],
   );
 
+  /// Shows markup that came from no server, which is a `<screen>` or what one can hold.
+  void preview(String markup) {
+    final root = Element.parse(utf8.encode('<screen>$markup</screen>'));
+    final screen = Screen(home);
+    single = Layer(screen);
+    final only = root.children.firstOrNull;
+    _display(only?.tag == 'screen' ? only! : root, screen, ScreenOrigin(), _changeCount, isLoad: true);
+  }
+
   /// [start] is the [_changeCount] when the request was sent.
   void _arrived(Screen screen, ScreenOrigin origin, int start) {
     screen.origin = origin;
@@ -833,7 +847,7 @@ class HyperApp extends ChangeNotifier {
   /// Runs a control, asking its question first.
   Future<void> tap(Element element, Screen screen) async {
     final control = _guarded(element, screen);
-    if (control.question != null) {
+    if (control.question != null && !isPreview) {
       screen.update(() => screen.confirming = control);
     } else {
       await perform(element, screen);
@@ -1458,6 +1472,10 @@ class HyperApp extends ChangeNotifier {
   }
 
   Future<void> _open(Uri url, OpenStyle style, Screen from, {String? title}) async {
+    if (isPreview) {
+      await _send('GET', url, kind: 'screen');
+      return;
+    }
     if (_place(style, from, url, title: title) case final destination?) await load(destination);
   }
 
@@ -1533,9 +1551,11 @@ class HyperApp extends ChangeNotifier {
   // Forms
 
   /// What an input shows: the user's draft, or else the server's value.
-  String value(Element element, Screen screen) => screen.drafts[element.uid] ?? _initialValue(element);
+  String value(Element element, Screen screen) =>
+      element.normalized(screen.drafts[element.uid] ?? _initialValue(element));
 
-  String _initialValue(Element element) => element['value'] ?? inputs[element.tag]?.call(element) ?? '';
+  String _initialValue(Element element) =>
+      element.normalized(element['value'] ?? inputs[element.tag]?.call(element) ?? '');
 
   /// Every input, with a key that is the same after the server sends the form again.
   Iterable<({Element element, String name, String key})> _fields(Element root, [String form = '']) sync* {

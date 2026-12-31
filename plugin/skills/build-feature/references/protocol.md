@@ -489,7 +489,8 @@ server does so by itself.
 ### Help with typing
 
 A `text-field` has a `kind`, which brings up the right keyboard and tells the system what it can fill in:
-`text`, `email`, `number`, `password`, `code` (a one-time code of digits), `url` or `username`. A client treats a
+`text`, `email`, `number`, `password`, `code` (a one-time code of digits), `url`, `username` or
+[`phone`](#phone-numbers). A client treats a
 kind it doesn't know as `text`. A `text-area` has no kind, but takes the rest of these:
 
 | Attribute | Meaning |
@@ -498,6 +499,30 @@ kind it doesn't know as `text`. A `text-area` has no kind, but takes the rest of
 | `autofocus="true"` | The field has the focus when it first appears. Use it once on a screen. |
 | `autocapitalize` | `none`, `sentences`, `words` or `characters`. `sentences` for `text`, and `none` for every other kind. |
 | `autocorrect` | `on` or `off`. `on` for `text`, and `off` for every other kind. |
+
+### Phone numbers
+
+```xml
+<text-field name="phone" label="Phone" kind="phone" country="US"/>
+```
+
+The number is formatted while it is typed: `(212) 555-0123`. The formatting only adds characters between the digits. It
+never drops or moves a digit, also when there are too many. `country` is a code of two letters (ISO 3166) for numbers that are
+typed without a prefix. Numbers from everywhere can be typed with a `+`, or with what comes before a number abroad, such as
+`00` or `011`.
+
+The server gets the number in E.164: `+`, the country's code and the number, without spaces or the `0` that some countries
+write in front of it. All of these are sent as `+442079460958` with `country="GB"`: `020 7946 0958`, `+44 (0)20 7946 0958` and
+`0044 20 7946 0958`. A `value` in any of these forms is shown as people in the country write it, and also sent in E.164.
+
+- Nothing checks that a number is complete or exists. The server gets what there is, such as `+1212`, and has to check it.
+- Clients know these countries: US, CA, MX, BR, GB, IE, FR, DE, AT, CH, ES, PT, IT, NL, BE, SE, NO, DK, FI, PL, CZ, TR, IL,
+  AE, ZA, IN, SG, HK, CN, JP, KR, AU and NZ.
+- Numbers of other countries are shown in groups of three: `+998 901 234 567`. With a `+` they are sent in E.164 too.
+- Without a `country`, or with one that isn't in the list, a number without a `+` is sent as only its digits.
+- There is no place for an extension. Its digits would be part of the number.
+- `max-length` does nothing here.
+- A client from before this shows a field for `text`, and sends what was typed as it is.
 
 ### Suggestions
 

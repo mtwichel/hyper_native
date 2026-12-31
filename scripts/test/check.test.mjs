@@ -69,26 +69,26 @@ test("an icon in the markup has to be built in or registered", (t) => {
   const views = `
 interface Place { icon: string; name: string }
 const places: Place[] = [{ icon: "tent", name: "not-an-icon" }];
-const kinds = { car: "car", train: "train" } as const;
+const kinds = { raft: "raft", sled: "sled" } as const;
 const Row = ({ symbol = "boat" }: { symbol?: string }) => <item title="x" icon={symbol} />;
-export const View = ({ on, kind }: { on: string; kind: "car" | "train" }) => (
+export const View = ({ on, kind }: { on: string; kind: "raft" | "sled" }) => (
   <list>
     <icon name="plane" />
-    <button label="x" icon={on === "yes" ? "heart" : "bus"} />
+    <button label="x" icon={on === "yes" ? "heart" : "canoe"} />
     <item title="x" icon={kinds[kind]} />
     {places.map((place) => <chip icon={place.icon}>{place.name}</chip>)}
     <Row symbol="bike" />
   </list>
 );`;
-  const folder = app(t, { views, ...ios('registry.icon("plane", systemName: "airplane")\nnode.icon("bus")'), ...web('.icon("plane", "M0").icon("bus", bus)') });
+  const folder = app(t, { views, ...ios('registry.icon("plane", systemName: "airplane")\nnode.icon("canoe")'), ...web('.icon("plane", "M0").icon("canoe", canoe)') });
   const lacking = checkApp(folder).map((line) => /"(.+)" \(.+:\d+\) .+ in (.+)\./.exec(line).slice(1).join(" "));
-  assert.deepEqual(lacking.sort(), ["bike ios, web", "boat ios, web", "bus ios", "car ios, web", "tent ios, web", "train ios, web"]);
+  assert.deepEqual(lacking.sort(), ["bike ios, web", "boat ios, web", "canoe ios", "raft ios, web", "sled ios, web", "tent ios, web"]);
 });
 
 test("names that are registered in a loop count when the client has them", (t) => {
-  const views = 'export const View = () => <list><icon name="plane" /><icon name="car" /></list>;';
+  const views = 'export const View = () => <list><icon name="plane" /><icon name="raft" /></list>;';
   const loop = 'for (name, symbol) in ["plane": "airplane"] { registry.icon(name, systemName: symbol) }';
-  assert.deepEqual(checkApp(app(t, { views, ...ios(loop) })), ['The icon "car" (server/src/views.tsx:1) is not registered in ios.']);
+  assert.deepEqual(checkApp(app(t, { views, ...ios(loop) })), ['The icon "raft" (server/src/views.tsx:1) is not registered in ios.']);
 });
 
 test("the library's clients have the same components and icons, and a gap is found", () => {

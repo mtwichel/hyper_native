@@ -90,6 +90,12 @@ To add a package to a project you have, take the version from the latest
 | `plugin/` | The Claude Code plugin, with the templates for new apps. |
 | `examples/coffee/` | A coffee shop: one server, and an iPhone, iPad and Mac app, an Android, a Flutter and a web app that are each only a URL and four components. |
 
+## Your own components
+
+Register a native view, and the server can use it by name. `HyperPreview` draws it from a piece of markup without a server, in an
+Xcode or Compose preview, and in a test that taps it and reads what would have been sent.
+[How that works](https://mtwichel.github.io/hyper_native/own-components/).
+
 ## Looks
 
 Each client takes its colors and fonts from one place: a `Theme` in SwiftUI, a `MaterialTheme` in

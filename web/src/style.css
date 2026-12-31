@@ -29,6 +29,9 @@
     --h-top: env(safe-area-inset-top, 0px); --h-right: env(safe-area-inset-right, 0px);
     --h-bottom: env(safe-area-inset-bottom, 0px); --h-left: env(safe-area-inset-left, 0px);
   }
+  /* On its own among other things of the page. */
+  .h-app.h-preview { position: relative; inset: auto; display: block; }
+  .h-app.h-preview:has(> .h-screen) { height: 100%; min-height: 480px; }
   .h-app.h-clear { --h-right: 0px; --h-left: 0px; }
   .h-app [hidden] { display: none !important; }
   :where(.h-app) :where(h1, h2, h3, p, ul) { margin: 0; padding: 0; font: inherit; }

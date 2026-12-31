@@ -13,6 +13,11 @@ that it may not know.
 
 - **Theme from the server:** `<app theme="/theme">` names a route whose `<theme>` replaces the app's colors, with no new build (#49)
 - **Video:** `<video>` plays a film or a silent, looping clip in all four clients
+- **Icons:** 75 more built-in ones, in every client (#60)
+- **Images:** a `badge` or `progress` on top of one (#59), `asset` for a picture built into the app, and `fallback-asset` or `fallback-icon` for one that can't be loaded (#79)
+- **Codes:** `<code-image>` draws a QR code or a barcode on the device (#86)
+- **Phone numbers:** `kind="phone"` on a `text-field` (#78)
+- **Previews and tests:** `HyperPreview`, or `preview` on the web, draws markup with your components and no server, and `SentRequests` has what its controls would send (#89)
 - **Payments:** a guide with an example for Stripe (#88)
 - **Server without a port:** `app.fetch(request)` answers a standard `Request`, such as inside a Hono app (#54)
 - **Not found:** `notFound` answers an address without a route, and a route can return `notFound()` (#82)

@@ -55,6 +55,9 @@ If the server gives a component something to do, all of it becomes a link or a b
 
 `h(tag, attributes, ...children)` makes an HTML element. Text is always only text.
 
+`preview(host, markup, { registry, sent })` draws a piece of markup without a server, for tests and tools such as Storybook.
+[More about previews and tests](../docs/own-components.md#see-it-while-you-write-it)
+
 ## Links to other apps
 
 `mount(document.body, { registry, schemes: ["mailto", "webcal"] })` lets the server's `open="browser"` use

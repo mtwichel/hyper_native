@@ -226,10 +226,12 @@ private fun TextInput(node: Node, isArea: Boolean, onType: () -> Unit) {
     val kind = if (isArea) null else node.string("kind")
     val isPassword = kind == "password"
     val minLines = if (isArea) maxOf(1, node.int("min-lines") ?: 3) else 1
+    val phone = if (kind == "phone") rememberPhone(node) else null
     OutlinedTextField(
-        value = node.value,
+        value = phone?.digits ?: node.value,
         onValueChange = {
             onType()
+            if (phone != null) return@OutlinedTextField phone.enter(it)
             node.enter(it.limited(node.int("max-length"), old = node.value), delay = Node.typingDelay)
         },
         modifier = Modifier.fillMaxWidth()
@@ -242,7 +244,7 @@ private fun TextInput(node: Node, isArea: Boolean, onType: () -> Unit) {
         singleLine = !isArea,
         minLines = minLines,
         maxLines = if (isArea) maxOf(minLines, node.int("max-lines") ?: 8) else 1,
-        visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = phone ?: if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = keyboardFor(node, kind),
     )
 }

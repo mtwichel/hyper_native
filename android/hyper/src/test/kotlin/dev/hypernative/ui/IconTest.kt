@@ -9,9 +9,9 @@ import org.junit.Test
 class IconTest {
     @Test fun everyBuiltInIconCanBeMade() {
         val icons = Registry().icons
-        for (name in coreIcons.keys + iconPaths.keys) assertNotNull(name, icons[name])
+        for (name in coreIcons.keys + pathIcons.keys) assertNotNull(name, icons[name])
         assertSame(icons["play"], icons["play"])
-        assertEquals(emptySet<String>(), coreIcons.keys intersect iconPaths.keys)
+        assertEquals(emptySet<String>(), coreIcons.keys intersect pathIcons.keys)
     }
 
     @Test fun anIconOfTheAppWins() {

@@ -157,6 +157,10 @@ from `…/1` to `…/2` in every client, and read the `Hyper-Catalogs` header on
 from before 0.4.0 needs `&& hyper-native check` at the end of its `check` script. It reads the source and can't tell whether
 the view works, so then:
 
+See it without a server, in an Xcode or Compose preview, a Flutter widget or a page, and test what a tap sends:
+`HyperPreview("<trip-card name=\"Lisbon\"/>", registry, …)`, or on the web `preview(host, markup, { registry })`. Pass a
+`SentRequests` as `sent`, and read its `requests`, such as `POST /bag size=large`.
+
 Build **every** client, not only the one you looked at: `run-and-debug` has the commands. Open the screen in each with the
 `run-and-debug` skill. "Unknown component <trip-card>" in a debug build means that client's
 registry lacks it, or the tags are spelled differently.

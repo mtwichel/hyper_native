@@ -41,7 +41,7 @@ export class ClientSource {
   /** The keys of every map whose variable has a name like `variable`. */
   keys(variable: RegExp): Set<string> {
     const names = new Set<string>();
-    const start = new RegExp(`\\b_?${variable.source}\\b[^=\\n]*=\\s*(?:\\w+(?:<(?:->|[^<>])*>)?)?[[({]`, "g");
+    const start = new RegExp(`\\b_?${variable.source}\\b[^=\\n]*=>?\\s*(?:\\w+(?:<(?:->|[^<>])*>)?)?[[({]`, "g");
     for (const match of this.code.matchAll(start)) {
       const entry = /(?:["']([^"'\n]+)["']|([\w$]+))\s*(?::|to\b)/y;
       const token = new RegExp(`${strings.source}|[^\\s]`, "y");
