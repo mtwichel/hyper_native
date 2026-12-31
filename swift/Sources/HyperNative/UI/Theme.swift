@@ -10,6 +10,10 @@
     public var background: Color?
     /// Behind the rows of a list.
     public var row: Color?
+    /// Behind the title and buttons at the top of a screen, and behind the tabs.
+    public var bar: Color?
+    /// The title, buttons and tabs in those bars. Without one it is black or white, whichever is easier to read on `bar`.
+    public var onBar: Color?
     /// The other tones that the server can name.
     public var secondary: Color?
     public var success: Color?
@@ -47,7 +51,7 @@
       accent: Color? = nil, background: Color? = nil, row: Color? = nil, secondary: Color? = nil,
       success: Color? = nil, warning: Color? = nil, danger: Color? = nil, titleFont: PlatformFont? = nil,
       bodyFont: PlatformFont? = nil, text: [TextStyle: TextLook] = [:], onAccent: Color? = nil,
-      buttonShape: ButtonBorderShape? = nil
+      buttonShape: ButtonBorderShape? = nil, bar: Color? = nil, onBar: Color? = nil
     ) {
       self.accent = accent
       self.background = background
@@ -61,10 +65,15 @@
       self.text = text
       self.onAccent = onAccent
       self.buttonShape = buttonShape
+      self.bar = bar
+      self.onBar = onBar
     }
 
     /// For an item that matters less. The system's own secondary color is too light to read as a title.
     var quiet: Color { secondary ?? Color(light: .black.opacity(0.62), dark: .white.opacity(0.62)) }
+
+    /// What is on a bar, or nil if the system decides that.
+    var barContent: Color? { onBar ?? bar?.readable }
 
     /// This theme, with the colors that the server has sent in place of its own.
     func merging(_ server: ServerTheme) -> Theme {
@@ -72,11 +81,16 @@
         server.colors[name].map { Color(light: Color(rgb: $0.light), dark: Color(rgb: $0.dark)) }
       }
       var theme = self
-      if let sent = server.colors["accent"] {
-        theme.accent = color("accent")
+      if let accent = color("accent") {
+        theme.accent = accent
         // The app's own goes with its own accent.
-        if onAccent != nil { theme.onAccent = Color(light: Color(rgb: sent.light).readable, dark: Color(rgb: sent.dark).readable) }
+        if onAccent != nil { theme.onAccent = accent.readable }
       }
+      if let bar = color("bar") {
+        theme.bar = bar
+        theme.onBar = nil
+      }
+      theme.onBar = color("on-bar") ?? theme.onBar
       theme.background = color("background") ?? background
       theme.row = color("row") ?? row
       theme.secondary = color("secondary") ?? secondary
@@ -147,10 +161,17 @@
   }
 
   extension Color {
+    /// Whether white is easier to read on this than black.
+    func isDark(in scheme: ColorScheme) -> Bool {
+      var environment = EnvironmentValues()
+      environment.colorScheme = scheme
+      let color = resolve(in: environment)
+      return 0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue <= 0.179
+    }
+
     /// Black or white, whichever is easier to read on this.
     var readable: Color {
-      let color = resolve(in: EnvironmentValues())
-      return 0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue > 0.179 ? .black : .white
+      Color(light: isDark(in: .light) ? .white : .black, dark: isDark(in: .dark) ? .white : .black)
     }
 
     fileprivate init(rgb: UInt32) {
@@ -200,62 +221,5 @@
       scrollContentBackground(color == nil ? .automatic : .hidden)
         .background { color?.ignoresSafeArea() }
     }
-
-    @ViewBuilder func titleFont(_ font: PlatformFont?) -> some View {
-      #if os(iOS)
-        if let font { background { TitleFont(font: font).accessibilityHidden(true) } } else { self }
-      #else
-        self
-      #endif
-    }
   }
-
-#if os(iOS)
-  /// SwiftUI can't set the font of a large title. This sets it on the navigation bar that the screen
-  /// is in, and not on `UINavigationBar.appearance()`, which would change the rest of the app.
-  private struct TitleFont: UIViewControllerRepresentable {
-    let font: UIFont
-
-    func makeUIViewController(context: Context) -> Finder { Finder() }
-
-    // Runs again when the user changes the text size, since that is part of the environment.
-    func updateUIViewController(_ finder: Finder, context: Context) {
-      _ = context.environment.dynamicTypeSize
-      finder.font = font
-      finder.apply()
-    }
-
-    final class Finder: UIViewController {
-      var font: PlatformFont?
-
-      override func didMove(toParent parent: UIViewController?) {
-        super.didMove(toParent: parent)
-        apply()
-      }
-
-      override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        apply()
-      }
-
-      func apply() {
-        guard let font, let bar = navigationController?.navigationBar else { return }
-        bar.titleTextAttributes = attributes(font, as: .headline)
-        bar.largeTitleTextAttributes = attributes(font, as: .largeTitle)
-      }
-
-      private func attributes(_ font: UIFont, as style: UIFont.TextStyle) -> [NSAttributedString.Key: Any] {
-        // The size before the user's setting, which the metrics then apply.
-        let size = UIFont.preferredFont(
-          forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
-        ).pointSize
-        // iOS stops enlarging the small title, which has a bar of fixed height.
-        let largest = style == .headline ? size * 1.25 : .greatestFiniteMagnitude
-        return [
-          .font: UIFontMetrics(forTextStyle: style).scaledFont(for: font.withSize(size), maximumPointSize: largest)
-        ]
-      }
-    }
-  }
-#endif
 #endif

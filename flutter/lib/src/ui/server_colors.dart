@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/server_theme.dart';
+import 'bars.dart';
 
 /// The server's colors for tones that a [ColorScheme] has no place for.
 class ServerTones extends ThemeExtension<ServerTones> {
@@ -27,12 +28,9 @@ class ServerTones extends ThemeExtension<ServerTones> {
   int get hashCode => Object.hash(success, warning);
 }
 
-/// Black or white, whichever is easier to read on [color].
-Color readableOn(Color color) => color.computeLuminance() > 0.179 ? Colors.black : Colors.white;
-
 /// The app's [own] theme, with the colors that the [server] has sent in place of its own.
 ThemeData mergeTheme(ThemeData own, ServerTheme server) {
-  if (server.colors.isEmpty) return own;
+  if (server.colors.isEmpty) return mergeBars(own);
   final scheme = own.colorScheme;
   final isDark = own.brightness == Brightness.dark;
   Color? pick(String name) => switch (server.colors[name]) {
@@ -46,7 +44,7 @@ ThemeData mergeTheme(ThemeData own, ServerTheme server) {
   final accent = pick('accent');
   final danger = pick('danger');
   final row = pick('row');
-  return own.copyWith(
+  final merged = own.copyWith(
     // The accent and danger bring the colors that Material pairs with them, or the old ones would show
     // next to them.
     colorScheme: scheme.copyWith(
@@ -75,4 +73,5 @@ ThemeData mergeTheme(ThemeData own, ServerTheme server) {
       ServerTones(success: pick('success'), warning: pick('warning')),
     ],
   );
+  return mergeBars(merged, bar: pick('bar'), onBar: pick('on-bar'));
 }

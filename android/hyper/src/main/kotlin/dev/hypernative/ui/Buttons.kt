@@ -41,8 +41,8 @@ internal fun ToolbarButton(element: Element, screen: Screen, closes: Boolean = f
     val isEnabled = !node.bool("disabled") && !node.isBusy
     when {
         element.tag == "menu" -> OverflowMenu(label, icon ?: session.registry.icons.getValue("more"), element.children, screen)
-        element.tag != "button" -> ElementView(element, screen)
-        icon == null -> TextButton(onClick = node::perform, enabled = isEnabled) { Text(label) }
+        element.tag != "button" -> OnBar { ElementView(element, screen) }
+        icon == null -> TextButton(onClick = node::perform, enabled = isEnabled, colors = barButtonColors()) { Text(label) }
         else -> IconButton(onClick = node::perform, enabled = isEnabled) {
             BadgedBox(badge = { node.string("badge")?.let { Badge { Text(it) } } }) {
                 Icon(icon, contentDescription = label)

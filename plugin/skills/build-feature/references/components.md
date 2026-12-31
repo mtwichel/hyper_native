@@ -16,7 +16,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | --- | --- |
 | `app` | Holds `tab`s. For an app without tabs, `href` is its first screen. `start` is a screen to begin with, such as a welcome. `push` is where the app posts its token for notifications. `theme` is where it gets its `theme`. |
 | `theme` | Holds `color`s that replace the app's own. What is left out stays. See the protocol. |
-| `color` | `name` (`accent`, `background`, `row`, `secondary`, `success`, `warning`, `danger`), `value`, `dark`. Both are `#rrggbb`. |
+| `color` | `name` (`accent`, `background`, `row`, `secondary`, `success`, `warning`, `danger`, `bar`, `on-bar`), `value`, `dark`. Both are `#rrggbb`. |
 | `tab` | `id`, `title`, `icon`, `href`, `badge`. Use two to five. |
 | `screen` | `title`, `title-display` (`large`, `inline`), `tab` (the id of its tab, for when it is opened by its address) |
 | `toolbar` | Holds `button`s and `menu`s with a `placement` |

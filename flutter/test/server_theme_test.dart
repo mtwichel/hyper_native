@@ -1,10 +1,12 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
 import 'package:hyper_native/src/core/hyper_app.dart';
 import 'package:hyper_native/src/core/screen_cache.dart';
 import 'package:hyper_native/src/core/server_theme.dart';
+import 'package:hyper_native/src/ui/bars.dart';
 import 'package:hyper_native/src/ui/server_colors.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
@@ -141,6 +143,95 @@ void main() {
     final dark = mergeTheme(ThemeData(brightness: Brightness.dark), server).colorScheme;
     expect(dark.surfaceContainerHigh, const Color(0xFF010203));
     expect(mergeTheme(light, const ServerTheme()), same(light));
+  });
+
+  testWidgets('bars can be read in the color of the server and that of the app', (tester) async {
+    server.on(
+      'GET /',
+      '<app theme="/theme"><tab id="a" title="A" href="/home"/><tab id="b" title="B" href="/other"/></app>',
+    );
+    server.on('GET /home', '''
+      <screen title="Large" title-display="large"><toolbar><button label="Edit" get="/a"/>
+        <button icon="add" label="Add" get="/a"/><text placement="leading">Hi</text></toolbar>
+        <button label="Go" get="/other"/></screen>''');
+    server.on(
+      'GET /other',
+      '<screen title="Small"><toolbar><button label="Save" get="/a"/></toolbar></screen>',
+    );
+    Color? drawn(String text) => tester
+        .widget<RichText>(find.descendant(of: find.text(text), matching: find.byType(RichText)).first)
+        .text
+        .style
+        ?.color;
+
+    Future<void> show(String colors, ThemeData theme) async {
+      server.on('GET /theme', '<theme>$colors</theme>');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: HyperView(
+            key: UniqueKey(),
+            url: Uri.parse('http://shop.test/'),
+            registry: Registry(),
+            transport: server,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> check(Color bar, Color onBar) async {
+      expect(tester.widget<SliverAppBar>(find.byType(SliverAppBar)).backgroundColor, bar);
+      for (final text in ['Large', 'Edit', 'Hi']) {
+        expect(drawn(text), onBar, reason: text);
+      }
+      expect(IconTheme.of(tester.element(find.byIcon(Icons.add))).color, onBar);
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+      final small = find.widgetWithText(AppBar, 'Small');
+      expect(tester.widget<AppBar>(small).backgroundColor, bar);
+      expect([drawn('Small'), drawn('Save')], [onBar, onBar]);
+      expect(
+        tester
+            .widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+              find.descendant(of: small, matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>)),
+            )
+            .value
+            .statusBarBrightness,
+        readableOn(bar) == Colors.white ? Brightness.dark : Brightness.light,
+      );
+    }
+
+    const teal = Color(0xFF003322);
+    const yellow = Color(0xFFFFFF00);
+    final own = ThemeData(
+      appBarTheme: const AppBarTheme(
+        backgroundColor: yellow,
+        foregroundColor: Colors.purple,
+        titleTextStyle: TextStyle(color: Colors.purple, fontSize: 21),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(backgroundColor: teal),
+    );
+    await show('<color name="bar" value="#003322"/>', own);
+    expect([drawn('A'), drawn('B')], [Colors.white, Colors.white]);
+    await check(teal, Colors.white);
+    await show('<color name="bar" value="#003322"/><color name="on-bar" value="#ffff00"/>', ThemeData());
+    expect(
+      tester
+          .widget<Material>(
+            find.descendant(of: find.byType(NavigationBar), matching: find.byType(Material)).first,
+          )
+          .color,
+      teal,
+    );
+    expect(drawn('B'), yellow);
+    await check(teal, yellow);
+    // Without the server's, the app has its own.
+    await show('', own);
+    expect(drawn('B'), Colors.white);
+    await check(yellow, Colors.purple);
+    await show('', ThemeData(appBarTheme: const AppBarTheme(backgroundColor: yellow)));
+    await check(yellow, Colors.black);
   });
 
   testWidgets('text and buttons are drawn as the theme of the app has them', (tester) async {

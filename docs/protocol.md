@@ -82,6 +82,8 @@ does with a style sheet. The shell says where they are:
 | `background` | What is behind every screen |
 | `row` | What is behind a row of a list |
 | `secondary` `success` `warning` `danger` | The `tone` of that name |
+| `bar` | What is behind the title and buttons at the top, and behind the tabs |
+| `on-bar` | The title, buttons and tabs in those bars |
 
 `value` and `dark` are `#rrggbb`, and `dark` is for dark mode. Without it, `value` counts in both.
 
@@ -96,6 +98,7 @@ does with a style sheet. The shell says where they are:
   someone who is not signed in ask for it.
 - If the answer is an error or not a `<theme>`, the last theme stays.
 - The address must be on this server.
+- With a `bar` but no `on-bar`, what is on the bar is black or white, whichever is easier to read. An `on-bar` that was built into the app doesn't count then.
 
 Text on a `background` or `row` keeps the system's color, black or white by the mode, so choose ones it can be read on.
 Compose and Flutter also derive what Material pairs with `accent` and `danger`, such as the text on a filled button. Fonts

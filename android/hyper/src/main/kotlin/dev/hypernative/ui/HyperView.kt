@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -49,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -197,8 +199,9 @@ fun HyperView(
         controller?.attach(app)
         onDispose { controller?.detach(app) }
     }
-    CompositionLocalProvider(LocalSession provides model.session, LocalHyperTheme provides theme) {
-        ServerColors(app.theme) {
+    CompositionLocalProvider(LocalSession provides model.session) {
+        ServerColors(app.theme, theme) {
+            StatusBar(LocalHyperTheme.current.bar)
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 val single = app.single
                 val error = app.shellError
@@ -225,7 +228,7 @@ private fun Tabs(app: HyperApp) {
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
             saved.SaveableStateProvider(tab.id) { key(tab.id) { LayerView(tab.layer) } }
         }
-        NavigationBar {
+        NavigationBar(containerColor = LocalHyperTheme.current.bar ?: NavigationBarDefaults.containerColor) {
             for (each in app.tabs) {
                 val title = each.element["title"].orEmpty()
                 NavigationBarItem(
@@ -241,6 +244,7 @@ private fun Tabs(app: HyperApp) {
                         }
                     },
                     label = { Text(title) },
+                    colors = tabColors(),
                 )
             }
         }
@@ -294,12 +298,13 @@ private fun Presented(layer: Layer) {
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
                 val background = MaterialTheme.colorScheme.surfaceContainerLow
+                val bar = LocalHyperTheme.current.bar
                 // A dialog has a window of its own, which knows nothing of the activity's bars.
                 val view = LocalView.current
                 SideEffect {
                     val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
                     WindowCompat.getInsetsController(window, view).run {
-                        isAppearanceLightStatusBars = background.luminance() > 0.5f
+                        isAppearanceLightStatusBars = if (bar != null) bar.readable == Color.Black else background.luminance() > 0.5f
                         isAppearanceLightNavigationBars = background.luminance() > 0.5f
                     }
                 }

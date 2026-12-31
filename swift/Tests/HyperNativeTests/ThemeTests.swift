@@ -49,7 +49,8 @@
       #expect(try size(.body) == PlatformFont.preferredFont(forTextStyle: .body).pointSize)
       #expect(try size(.caption) < size(.body))
       #expect(try size(.body) < size(.title2))
-      #if os(iOS)
+      // Text doesn't scale on a Mac.
+      #if os(iOS) && !targetEnvironment(macCatalyst)
         #expect(try size(.body, at: .accessibility3) > size(.body, at: .xxxLarge))
         #expect(try size(.caption, at: .small) < size(.caption, at: .xxLarge))
       #endif
@@ -63,7 +64,8 @@
       #expect(theme.size(of: .body, at: .large) == Theme().size(of: .body, at: .large))
       // Not one that the server can name.
       #expect(theme.look(of: .footnote) == .init())
-      #if os(iOS)
+      // Text doesn't scale on a Mac.
+      #if os(iOS) && !targetEnvironment(macCatalyst)
         #expect(theme.size(of: .title2, at: .accessibility3) > 40)
         #expect(theme.size(of: .title2, at: .small) < 40)
       #endif
@@ -77,7 +79,21 @@
     }
 
     @Test func textOnAColorCanBeRead() {
-      #expect([Color.black, .white, Color(red: 0.48, green: 0.31, blue: 0.18)].map(\.readable) == [.white, .black, .white])
+      let colors = [Color.black, .white, Color(red: 0.48, green: 0.31, blue: 0.18)]
+      #expect(colors.map { $0.isDark(in: .light) } == [true, false, true])
+    }
+
+    @Test func whatIsOnABarCanBeRead() throws {
+      func white(_ theme: Theme, _ scheme: ColorScheme) throws -> Float {
+        var environment = EnvironmentValues()
+        environment.colorScheme = scheme
+        return try #require(theme.barContent).resolve(in: environment).red
+      }
+      let theme = Theme(bar: Color(light: .white, dark: .black))
+      #expect(try white(theme, .light) < 0.01)
+      #expect(try white(theme, .dark) > 0.99)
+      #expect(Theme(bar: .white, onBar: .mint).barContent == .mint)
+      #expect(Theme().barContent == nil)
     }
 
     @Test func aColorFollowsDarkMode() {

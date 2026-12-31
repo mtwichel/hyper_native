@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/slot.dart';
+import 'bars.dart';
 import 'element_view.dart';
 import 'item.dart';
 import 'registry.dart';
@@ -18,7 +19,9 @@ class ToolbarButton extends StatelessWidget {
   final bool closes;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => BarButton(child: _build(context));
+
+  Widget _build(BuildContext context) {
     final icon = node.icon('icon') ?? (closes ? Icons.close : null);
     final onPressed = node.isEnabled ? node.perform : null;
     if (node.element.tag == 'menu') {
@@ -26,7 +29,7 @@ class ToolbarButton extends StatelessWidget {
         for (final item in drawn(node.element.children)) node.at(item),
       ]);
     }
-    if (node.element.tag != 'button') return ElementView(node.element, node.screen);
+    if (node.element.tag != 'button') return OnBar(child: ElementView(node.element, node.screen));
     if (icon == null) {
       return TextButton(onPressed: onPressed, child: Text(node.label, maxLines: 1, softWrap: false));
     }

@@ -125,6 +125,21 @@ final class ServerThemeTests {
       #expect(theme.onAccent == nil)
     }
 
+    @Test func theBarsColorsComeAsAPair() throws {
+      func merged(_ colors: String) throws -> Theme {
+        Theme(bar: .brown, onBar: .mint).merging(ServerTheme(try Element.parse(Data("<theme>\(colors)</theme>".utf8))))
+      }
+      let bar = "<color name=\"bar\" value=\"#ffff00\"/>"
+      let onBar = "<color name=\"on-bar\" value=\"#ff0000\"/>"
+      #expect(try merged("").onBar == .mint)
+      // The app's own goes with its own bar.
+      #expect(try #require(merged(bar).barContent).resolve(in: .init()).red < 0.01)
+      let both = try merged(bar + onBar)
+      #expect(try #require(both.barContent).resolve(in: .init()).red > 0.99)
+      #expect(try #require(both.bar).resolve(in: .init()).green > 0.99)
+      #expect(try merged(onBar).bar == .brown)
+    }
+
     @Test func textOnTheServersAccentCanBeRead() throws {
       let xml = "<theme><color name=\"accent\" value=\"#ffff00\" dark=\"#000080\"/></theme>"
       let theme = Theme(accent: .brown, onAccent: .mint).merging(ServerTheme(try Element.parse(Data(xml.utf8))))

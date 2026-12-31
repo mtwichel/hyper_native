@@ -134,6 +134,67 @@ A `weight` in the markup wins over the one of the theme.
 
 On iOS the shape counts outside of bars, and the color on the accent too: there the system has its own.
 
+## Bars
+
+By default a bar has the color of the page or the system. It can have one of its own, for the title and buttons at the
+top of a screen and for the tabs. Titles in it keep the font of the theme, large or small:
+
+<Preview height={420} code={`
+  <app theme="/theme">
+    <tab id="trips" title="Trips" icon="map" href="/trips"/>
+    <tab id="me" title="Me" icon="person" href="/me"/>
+  </app>
+`} answers={{
+  "GET /theme": `<theme>
+  <color name="bar" value="#1a4d40" dark="#0f2e27"/>
+</theme>`,
+  "GET /trips": `<screen title="Trips" title-display="large">
+  <toolbar>
+    <button icon="add" label="Plan a trip" get="/trips/new" open="sheet"/>
+  </toolbar>
+  <list>
+    <item title="Lisbon" subtitle="May 3 to 9" get="/trips/7" open="push"/>
+    <item title="Kyoto" subtitle="October" get="/trips/8" open="push"/>
+  </list>
+</screen>`,
+  "GET /me": `<screen title="Me"><text>Ana</text></screen>`,
+}} />
+
+**SwiftUI**: `bar` and `onBar`, which is the color of the title and buttons.
+
+```swift
+Theme(bar: Color(light: .green, dark: .black), onBar: .white, titleFont: .init(name: "Georgia-Bold", size: 17))
+```
+
+**Compose**: the same two in the `HyperTheme`.
+
+```kotlin
+HyperView(url, registry, theme = HyperTheme(bar = green, onBar = Color.White))
+```
+
+**Flutter**: the themes that Material has for bars.
+
+```dart
+ThemeData(
+  appBarTheme: const AppBarTheme(backgroundColor: green, foregroundColor: Colors.white),
+  navigationBarTheme: const NavigationBarThemeData(backgroundColor: green),
+  bottomAppBarTheme: const BottomAppBarThemeData(color: green),
+)
+```
+
+**Web**: two more variables.
+
+```css
+:root {
+  --hyper-bar: light-dark(#1a4d40, #0f2e27);
+  --hyper-on-bar: #fff;
+}
+```
+
+With only the color of the bar, what is on it is black or white, whichever is easier to read. The clock and battery at the top
+of a phone follow the bar as well. Buttons at the bottom of a screen have the color too, but not on iOS, where they float on glass
+of the system. The tabs of an iPhone are black or white too, whatever `onBar` is, and those of an iPad keep the system's look.
+
 ## Colors from the server
 
 The shell names an address, as a web page names its style sheet, and that address answers with a `<theme>`:
@@ -182,6 +243,8 @@ app.get("/theme", () =>
 | `background` | What is behind every screen |
 | `row` | What is behind a row of a list |
 | `secondary`, `success`, `warning`, `danger` | The `tone` of that name |
+| `bar` | What is behind the title and buttons at the top, and behind the tabs |
+| `on-bar` | The title, buttons and tabs in those [bars](#bars) |
 
 Fonts can't be sent. They stay in the app.
 
@@ -237,6 +300,8 @@ backgrounds that suit it, and give a `dark` for each: a pale `value` alone would
 For the text on an `accent` that the server sent, Compose, Flutter and the web choose black or white, whichever is easier to
 read. SwiftUI does so if the app's own theme has an `onAccent`, and else leaves it to the system.
 
+An `on-bar` works the same way, in all four clients: a server that sends only `bar` replaces both, and what is on it is black or white.
+
 ## Which value colors what
 
 | | From the server | iOS | Android and Flutter | Web |
@@ -244,6 +309,8 @@ read. SwiftUI does so if the app's own theme has an `onAccent`, and else leaves 
 | Page | `background` | `background` | `surfaceContainerLow` | `--hyper-background` |
 | Row of a list | `row` | `row` | `surfaceContainerLowest`, in dark mode `surfaceContainerHigh` | `--hyper-surface` |
 | Accent | `accent` | `accent` | `primary` | `--hyper-accent` |
+| Bars | `bar` | `bar` | `HyperTheme`, or `appBarTheme` and `navigationBarTheme` in Flutter | `--hyper-bar` |
+| Title and buttons in bars | `on-bar` | `onBar` | The same | `--hyper-on-bar` |
 | `tone="secondary"` | `secondary` | `secondary` | `onSurfaceVariant` | `--hyper-muted` |
 | `tone="success"`, `warning` | `success`, `warning` | `success`, `warning` | Fixed, unless the server sends them | `--hyper-success`, `--hyper-warning` |
 | `tone="danger"` | `danger` | `danger` | `error` | `--hyper-danger` |

@@ -91,6 +91,7 @@ Leave out what should look as the system has it. Which value colors what:
 | Titles of screens | `titleFont`, whose size is ignored. A Mac has its own. | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font`, for all text |
 | Other text | `bodyFont`, whose size is ignored. Bars and menus keep the system's, and so do filled buttons on a Mac. | The rest of the `typography` or `textTheme` | `--hyper-font` |
 | Size and weight of each `style` of `text` | `text: [.title: .init(size: 28, weight: .heavy)]` | `headlineSmall` (title), `titleMedium` (headline), `bodyLarge` (body), `bodyMedium` (subheadline), `bodySmall` (caption) | `--hyper-title-size` in `rem`, `--hyper-title-weight` and so on |
+| Bars, and what is on them | `bar`, `onBar` | `HyperView(theme = HyperTheme(bar = …, onBar = …))`, or `appBarTheme` and `navigationBarTheme` in Flutter | `--hyper-bar`, `--hyper-on-bar` |
 | Text on the accent | `onAccent` | `onPrimary` | `--hyper-on-accent` |
 | Shape of buttons | `buttonShape` | `HyperView(theme = HyperTheme(buttonShape = …))`, or `filledButtonTheme` and `outlinedButtonTheme` in Flutter | `--hyper-button-radius` |
 
