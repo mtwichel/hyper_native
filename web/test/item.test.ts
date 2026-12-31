@@ -50,6 +50,11 @@ test("a control at the edge works by itself, and stays when the row changes", as
   assert.equal(location.pathname, "/zoe");
 });
 
+test("an item has a row's padding only in a list", async () => {
+  await open('<item title="A"/><card><item title="B" get="/zoe"/></card><list><item title="C"/><card><item title="D"/></card></list>');
+  assert.deepEqual(all(".h-item.h-pad").map((item) => item.textContent), ["C"]);
+});
+
 test("other children are ignored, with one warning in a debug build", async () => {
   const content = '<item title="Zoe"><stray/><swipe-actions/></item><item title="Bo"><stray/></item>';
   await open(content, false);

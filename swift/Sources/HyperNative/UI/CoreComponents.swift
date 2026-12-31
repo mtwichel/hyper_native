@@ -237,6 +237,16 @@
             .accessibilityHidden(true)
         }
       }
+      .frame(minHeight: leastHeight)
+    }
+
+    /// Outside a list, nothing else makes it tall enough for a finger.
+    private var leastHeight: CGFloat? {
+      #if os(iOS)
+        node.element.isTappable && !node.isRow ? 44 : nil
+      #else
+        nil
+      #endif
     }
   }
 

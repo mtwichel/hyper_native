@@ -11,7 +11,7 @@ export const item: Component = (node) => {
   const subtitle = h("div", { class: "h-muted" });
   const text = h("div", { class: "h-item-text" }, title, subtitle);
   const trailing = h("div", { class: "h-edge" });
-  const element = h("div", { class: "h-item h-pad" }, leading, text, trailing);
+  const element = h("div", { class: `h-item${node.isRow ? " h-pad" : ""}` }, leading, text, trailing);
   let icon: Element | undefined;
   let detail: Element | undefined;
 

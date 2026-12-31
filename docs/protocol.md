@@ -887,6 +887,9 @@ front, and `<trailing>`, at the end. Any element can be in them, also a register
 </item>
 ```
 
+In a `list`, an `item` has the padding of a row. Anywhere else it has none at its sides: the `card`, `column` or
+screen it is in gives it that, so it lines up with what is above and below.
+
 A slot takes only the room it needs. An `image` in one is 40 wide, and the label of a `toggle`, `picker` or
 `stepper` is only read aloud, since the row says what it is for. Titles line up with those of rows with an
 `icon` as long as `<leading>` is no wider than one. Other children of an `item` are ignored, with a warning

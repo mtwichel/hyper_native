@@ -37,7 +37,8 @@ class ItemComponent extends StatelessWidget {
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: rowPadding.left),
+        // Outside a list, what it is in has the padding at the sides.
+        padding: EdgeInsets.symmetric(horizontal: node.isRow ? rowPadding.left : 0),
         child: Row(
           spacing: 16,
           children: [

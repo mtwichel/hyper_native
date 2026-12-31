@@ -250,6 +250,8 @@
   .h-avatars .h-avatar { box-sizing: content-box; border: 2px solid var(--hyper-surface); }
   .h-avatars .h-avatar + .h-avatar { margin-inline-start: calc(var(--h-size) / -4); }
   .h-item { display: flex; align-items: center; gap: 14px; }
+  /* Outside a list, what it is in has the padding at the sides. */
+  .h-item:not(.h-pad) { padding-block: 10px; }
   .h-item > .h-icon { color: var(--hyper-accent); }
   .h-item-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .h-item-text .h-muted { font-size: 14px; }

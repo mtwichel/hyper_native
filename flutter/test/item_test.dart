@@ -62,6 +62,24 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets("an item has a row's padding only in a list", (tester) async {
+    double left(String text) => tester.getTopLeft(find.text(text)).dx;
+    await pump(tester, '<item title="Bare"/><text>Beside</text>');
+    expect(left('Bare'), left('Beside'));
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, '''
+      <column padding="16">
+        <card><item title="Default" get="/zoe"/><text>Text</text></card>
+        <card padding="0"><item title="None"/></card>
+      </column>''');
+    expect(left('Default'), left('Text'));
+    expect(left('Default'), 32);
+    expect(left('None'), 16);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, '<text>Beside</text><list><item title="Row"/></list>');
+    expect(left('Row'), left('Beside') + 16);
+  });
+
   testWidgets('any element fits', (tester) async {
     const elements = {
       'image': '<image src="/a.png"/>',

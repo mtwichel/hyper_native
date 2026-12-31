@@ -33,7 +33,8 @@ internal fun ItemView(node: Node) {
     val trailing = edge("trailing")
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp)
+        // Outside a list, what it is in has the padding at the sides.
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = if (node.isRow) 16.dp else 0.dp)
             // One that can be tapped is read as a whole already. Either way, controls in it are read by themselves.
             .then(if (node.element.isTappable) Modifier else Modifier.semantics(mergeDescendants = true) {}),
         verticalAlignment = Alignment.CenterVertically,
