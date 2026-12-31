@@ -58,6 +58,7 @@
       component("progress") { node in
         if let value = node.double("value") { ProgressView(value: min(max(value, 0), 1)) } else { ProgressView() }
       }
+      component("countdown") { CountdownView(node: $0) }
       component("empty") { EmptyStateView(node: $0) }
 
       // Actions

@@ -820,6 +820,9 @@ internal class HyperApp(
         if (screen.appeared.add(element.uid)) scope.launch { perform(element, screen) }
     }
 
+    /** The time that [ScreenTimer.at] counts in. */
+    fun now() = cache.now()
+
     private fun track(screen: Screen) = screen.timers.track(screen.content, cache.now(), components)
 
     /** How long until something on a screen is due. Null if nothing is, or if the user doesn't see the screen. */

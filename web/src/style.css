@@ -295,6 +295,10 @@
   .h-banner-text > .h-line { gap: 8px; margin-top: 10px; }
   .h-progress { width: 100%; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--hyper-accent) 18%, transparent); }
   .h-progress-value { height: 100%; border-radius: inherit; background: var(--hyper-accent); }
+  .h-countdown { font-variant-numeric: tabular-nums; }
+  .h-countdown:has(> .h-progress:not([hidden])) { width: 100%; }
+  .h-countdown[class*="h-tone-"] .h-progress { background: color-mix(in srgb, currentColor 18%, transparent); }
+  .h-countdown[class*="h-tone-"] .h-progress-value { background: currentColor; }
   .h-spinner { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--hyper-line); border-top-color: var(--hyper-accent); animation: h-spin .8s linear infinite; }
   .h-status .h-spinner { width: 32px; height: 32px; }
   @keyframes h-spin { to { transform: rotate(1turn); } }

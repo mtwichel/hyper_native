@@ -965,6 +965,9 @@ class HyperApp extends ChangeNotifier {
 
   // Controls that wait for their time
 
+  /// The time that [ScreenTimer.at] is in.
+  DateTime now() => _cache.now();
+
   void _track(Screen screen) => screen.timers.track(screen.content, _cache.now(), _isKnown);
 
   /// How long until something on a screen is due. Null if nothing is, or if the user doesn't see the screen.

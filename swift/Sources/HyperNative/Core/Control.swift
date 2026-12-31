@@ -55,7 +55,7 @@ extension Element {
   /// Whether a tap on this element does something.
   var isTappable: Bool {
     guard trigger == nil || trigger == .tap else { return false }
-    return tag != "form"
+    return tag != "form" && tag != "countdown"
       && (request != nil || close != nil || isShared || copy != nil || asksForPush || attributes["submit"] != nil)
   }
 }

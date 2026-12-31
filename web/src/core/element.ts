@@ -125,7 +125,7 @@ export class HyperElement {
   /** Whether a tap on this element does something. */
   get isTappable() {
     const { trigger } = this;
-    if ((trigger !== undefined && trigger !== "tap") || this.tag === "form") return false;
+    if ((trigger !== undefined && trigger !== "tap") || this.tag === "form" || this.tag === "countdown") return false;
     return this.request !== undefined || this.close !== undefined || this.isHandedOver || this.asksForPush || this.attributes.submit !== undefined;
   }
 

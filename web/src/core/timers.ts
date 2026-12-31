@@ -7,8 +7,12 @@ export interface Timer {
   isDone: boolean;
 }
 
-/** How long after it arrived a control with `trigger="after 20s"` is due, in milliseconds. */
+/** How long after it arrived a `<countdown>`, or a control with `trigger="after 20s"`, is due, in milliseconds. */
 export function delayOf(element: HyperElement): number | undefined {
+  if (element.tag === "countdown") {
+    const text = element.get("seconds") ?? "";
+    return /^\d+(\.\d+)?$/.test(text) ? Math.round(Number(text) * 1000) : undefined;
+  }
   const seconds = Number(/^after (\d+(?:\.\d+)?)s$/.exec(element.get("trigger") ?? "")?.[1]);
   return seconds >= 0.5 ? Math.round(seconds * 1000) : undefined;
 }
@@ -42,4 +46,22 @@ export function takeDue(timers: Map<number, Timer>, now: number): number[] {
   const due = [...timers].filter(([, timer]) => !timer.isDone && timer.at <= now);
   for (const [, timer] of due) timer.isDone = true;
   return due.sort(([, a], [, b]) => a.at - b.at).map(([uid]) => uid);
+}
+
+/** Whole seconds, so that it says 1 until the end. `time` is in milliseconds. */
+export const secondsLeft = (time: number) => Math.max(0, Math.ceil(time / 1000 - 0.05));
+
+/** Such as `1:30`, `0:05` or `1:02:03`. */
+export function clockText(seconds: number) {
+  const two = (number: number) => String(number).padStart(2, "0");
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  return `${hours ? `${hours}:${two(minutes)}` : minutes}:${two(seconds % 60)}`;
+}
+
+/** The same to read aloud, such as `1 minute 30 seconds`. With hours, the seconds don't matter. */
+export function spokenTime(seconds: number) {
+  const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  const parts: [number, string][] = [[hours, "hour"], [minutes, "minute"], [hours ? 0 : seconds % 60, "second"]];
+  const words = parts.filter(([count]) => count).map(([count, unit]) => `${count} ${unit}${count === 1 ? "" : "s"}`);
+  return words.join(" ") || "0 seconds";
 }

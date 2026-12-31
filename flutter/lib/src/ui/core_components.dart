@@ -4,6 +4,7 @@ import '../core/slot.dart';
 import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
+import 'countdown_view.dart';
 import 'date_field.dart';
 import 'file_field.dart';
 import 'element_view.dart';
@@ -134,6 +135,7 @@ void registerCore(Registry registry) {
           ? const CircularProgressIndicator.adaptive()
           : LinearProgressIndicator(value: value.clamp(0, 1));
     })
+    ..component('countdown', (context, node) => CountdownView(node))
     ..component('empty', (context, node) => EmptyView(node))
     // Actions
     ..component('button', handlesTaps: true, (context, node) {

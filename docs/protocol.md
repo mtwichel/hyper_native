@@ -292,6 +292,8 @@ does nothing on such a control, so put what matters on the screen too.
 
 ### After a time
 
+This is for controls. To show the user the time that is left, use a [`<countdown>`](components/countdown.mdx), which follows the same rules.
+
 ```xml
 <slot id="help" get="/checkout/help" trigger="after 20s" target="this"/>
 ```
@@ -943,7 +945,7 @@ Built-in components and registered ones are the same thing: a tag, and a native 
 registered for it. The `core` catalog has these.
 
 - **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
-- **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
+- **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `countdown` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
 

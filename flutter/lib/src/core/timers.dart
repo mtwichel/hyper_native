@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'control.dart';
 import 'element.dart';
 
@@ -11,11 +13,18 @@ class ScreenTimer {
 }
 
 extension Delay on Element {
-  /// How long after it arrived a control with `trigger="after 20s"` is due.
-  Duration? get delay => switch (trigger) {
-    AfterTrigger(:final delay) => delay,
-    _ => null,
-  };
+  /// How long after it arrived a `<countdown>`, or a control with `trigger="after 20s"`, is due.
+  Duration? get delay {
+    if (tag == 'countdown') {
+      final seconds = double.tryParse(this['seconds'] ?? '');
+      if (seconds == null || !(seconds >= 0 && seconds <= 1e9)) return null;
+      return Duration(milliseconds: (seconds * 1000).round());
+    }
+    return switch (trigger) {
+      AfterTrigger(:final delay) => delay,
+      _ => null,
+    };
+  }
 }
 
 /// Those of one screen, by the `uid` of their elements.
@@ -62,5 +71,31 @@ class ScreenTimers {
       timer.isDone = true;
     }
     return [for (final (uid, _) in due) uid];
+  }
+}
+
+/// What a `<countdown>` shows.
+class TimeLeft {
+  TimeLeft(Duration time) : seconds = max(0, (time.inMilliseconds / 1000 - 0.05).ceil());
+
+  /// Whole ones, so that it says 1 until the end.
+  final int seconds;
+  int get _hours => seconds ~/ 3600;
+  int get _minutes => seconds ~/ 60 % 60;
+
+  /// Such as `1:30`, `0:05` or `1:02:03`.
+  String get clock {
+    String two(int number) => '$number'.padLeft(2, '0');
+    return '${_hours > 0 ? '$_hours:${two(_minutes)}' : _minutes}:${two(seconds % 60)}';
+  }
+
+  /// The same to read aloud, such as `1 minute 30 seconds`. With hours, the seconds don't matter.
+  String get spoken {
+    final parts = [(_hours, 'hour'), (_minutes, 'minute'), (_hours > 0 ? 0 : seconds % 60, 'second')];
+    final words = [
+      for (final (count, unit) in parts)
+        if (count > 0) '$count $unit${count == 1 ? '' : 's'}',
+    ];
+    return words.isEmpty ? '0 seconds' : words.join(' ');
   }
 }

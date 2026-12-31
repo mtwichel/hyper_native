@@ -65,5 +65,5 @@ internal val Element.trigger get() = Trigger.of(this["trigger"])
 
 /** Whether a tap on this element does something. */
 internal val Element.isTappable: Boolean
-    get() = (trigger == null || trigger == Trigger.Tap) && tag != "form" &&
+    get() = (trigger == null || trigger == Trigger.Tap) && tag != "form" && tag != "countdown" &&
         (request != null || close != null || isShared || copy != null || asksForPush || this["submit"] != null)

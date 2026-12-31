@@ -53,6 +53,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
 | `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
+| `countdown` | `seconds` that are left, `style` (`text`, `bar`), `total` seconds that fill the bar, `tone`, `label` for screen readers. Counts down by itself and at zero sends its request, once. The server has to check the time itself. |
 | `empty` * | `title`, `message`, `icon`. `button`s inside go below the words. An `image` or a component of yours before them takes the icon's place. |
 
 `tone` is `accent`, `secondary`, `success`, `warning` or `danger`.

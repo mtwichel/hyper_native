@@ -114,4 +114,36 @@ class TimerTest {
         assertFalse(element("after 1.5s").isTappable)
         for (odd in listOf("after", "after 20", "after 0.1s", "after -5s")) assertNull(element(odd).trigger)
     }
+
+    @Test fun aCountdownSendsItsRequestOnceAtZero() = test {
+        server.on("GET /other", """<screen><countdown id="c" seconds="90" post="/late"/></screen>""")
+        server.on("POST /more", """<update target="#c" seconds="120"/>""")
+        perform("""<button get="/other"/>""")
+        val countdown = screen.content!!.first { it.tag == "countdown" }!!
+        fun left() = TimeLeft(screen.timers[countdown.uid]!!.at - app.now()).seconds
+        assertFalse(countdown.isTappable)
+        later(60)
+        assertEquals(30, left())
+        // More time from the server.
+        perform("""<button post="/more"/>""")
+        later(119)
+        due()
+        assertEquals(listOf("POST /more"), posts)
+        // Also if the app was away far longer.
+        later(5000)
+        assertEquals(0, left())
+        due()
+        due()
+        assertEquals(listOf("POST /more", "POST /late"), posts)
+    }
+
+    @Test fun theWordsOfACountdown() {
+        val times = listOf(-3000L, 0, 400, 1000, 59_200, 90_000, 3_723_000).map(::TimeLeft)
+        assertEquals(listOf("0:00", "0:00", "0:01", "0:01", "1:00", "1:30", "1:02:03"), times.map { it.clock })
+        assertEquals(
+            listOf("0 seconds", "0 seconds", "1 second", "1 second", "1 minute", "1 minute 30 seconds", "1 hour 2 minutes"),
+            times.map { it.spoken },
+        )
+        for (odd in listOf("", "soon", "-1", "NaN")) assertNull(parse("""<countdown seconds="$odd"/>""").delay)
+    }
 }

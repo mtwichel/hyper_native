@@ -149,6 +149,7 @@ internal fun Registry.registerCore() {
         val value = node.float("value")
         if (value == null) CircularProgressIndicator() else LinearProgressIndicator({ value.coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
     }
+    component("countdown") { CountdownView(it) }
     component("empty") { EmptyView(it) }
 
     // Actions

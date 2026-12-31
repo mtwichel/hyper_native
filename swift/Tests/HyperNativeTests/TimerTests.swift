@@ -99,4 +99,37 @@ final class TimerTests {
     #expect(try !element("after 1.5s").isTappable)
     for odd in ["after", "after 20", "after 0.1s", "after -5s", "after infs"] { #expect(try element(odd).trigger == nil) }
   }
+
+  @Test func aCountdownSendsItsRequestOnceAtZero() async {
+    server.on("GET /other", "<screen><countdown id=\"c\" seconds=\"90\" post=\"/late\"/></screen>")
+    server.on("POST /more", "<update target=\"#c\" seconds=\"120\"/>")
+    await perform("<button get=\"/other\"/>")
+    let countdown = screen.content!.first { $0.tag == "countdown" }!
+    #expect(!countdown.isTappable)
+    later(60)
+    #expect(TimeLeft(screen.timers[countdown.uid]!.at.timeIntervalSince(time)).seconds == 30)
+    // More time from the server.
+    await perform("<button post=\"/more\"/>")
+    later(119)
+    await due()
+    #expect(posts == ["POST /more"])
+    // Also if the app was away far longer.
+    later(5000)
+    #expect(TimeLeft(screen.timers[countdown.uid]!.at.timeIntervalSince(time)).seconds == 0)
+    await due()
+    await due()
+    #expect(posts == ["POST /more", "POST /late"])
+  }
+
+  @Test func theWordsOfACountdown() throws {
+    let times = [-3, 0, 0.4, 1, 59.2, 90, 3723].map { TimeLeft($0) }
+    #expect(times.map(\.clock) == ["0:00", "0:00", "0:01", "0:01", "1:00", "1:30", "1:02:03"])
+    #expect(
+      times.map(\.spoken) == [
+        "0 seconds", "0 seconds", "1 second", "1 second", "1 minute", "1 minute 30 seconds", "1 hour 2 minutes",
+      ])
+    for odd in ["", "soon", "-1", "nan"] {
+      #expect(try Element.parse(Data("<countdown seconds=\"\(odd)\"/>".utf8)).delay == nil)
+    }
+  }
 }

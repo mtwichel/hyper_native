@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import { HyperApp } from "../src/core/app.ts";
 import { HyperElement } from "../src/core/element.ts";
+import { clockText, delayOf, secondsLeft, spokenTime } from "../src/core/timers.ts";
 import { mount, Registry } from "../src/index.ts";
 import { FakeServer } from "./fake-server.ts";
 
@@ -129,5 +130,66 @@ test("its screen runs it, also on a slot, and not while the page is hidden", asy
   later(100);
   await settled();
   assert.equal(posts().length, 1);
+  stop();
+});
+
+test("a countdown sends its request once at zero", async () => {
+  server.on("GET /other", '<screen><countdown id="c" seconds="90" post="/late"/></screen>')
+    .on("POST /more", '<update target="#c" seconds="120"/>');
+  await perform('<button get="/other"/>');
+  const countdown = app.visibleScreen!.content!.first((element) => element.tag === "countdown")!;
+  const left = () => secondsLeft(app.visibleScreen!.timers.get(countdown.uid)!.at - Date.now());
+  assert.equal(countdown.isTappable, false);
+  later(60);
+  assert.equal(left(), 30);
+  // More time from the server.
+  await perform('<button post="/more"/>');
+  later(119);
+  await due();
+  assert.deepEqual(posts(), ["POST /more"]);
+  // Also if the app was away far longer.
+  later(5000);
+  assert.equal(left(), 0);
+  await due();
+  await due();
+  assert.deepEqual(posts(), ["POST /more", "POST /late"]);
+});
+
+test("the words of a countdown", () => {
+  const times = [-3000, 0, 400, 1000, 59_200, 90_000, 3_723_000].map(secondsLeft);
+  assert.deepEqual(times.map(clockText), ["0:00", "0:00", "0:01", "0:01", "1:00", "1:30", "1:02:03"]);
+  assert.deepEqual(times.map(spokenTime), [
+    "0 seconds", "0 seconds", "1 second", "1 second", "1 minute", "1 minute 30 seconds", "1 hour 2 minutes",
+  ]);
+  for (const odd of ["", "soon", "-1", "NaN"]) assert.equal(delayOf(HyperElement.parse(`<countdown seconds="${odd}"/>`)), undefined);
+});
+
+test("a countdown shows the time, right again after a while away", async () => {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  const settled = async () => {
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  };
+  server.on("GET /home", '<screen title="Home"><countdown seconds="90" label="Booked for" post="/late"/><countdown seconds="30" total="60" style="bar" tone="danger"/></screen>');
+  const host = document.getElementById("app")!;
+  const stop = mount(host, { registry: new Registry(), transport: server.send });
+  await settled();
+  const [text, bar] = [...host.querySelectorAll<HTMLElement>("[role=timer]")] as [HTMLElement, HTMLElement];
+  const width = () => bar.querySelector<HTMLElement>(".h-progress-value")!.style.width;
+  assert.equal(text.textContent, "1:30");
+  assert.equal(width(), "50%");
+  later(1);
+  assert.equal(text.textContent, "1:29");
+  assert.equal(text.getAttribute("aria-label"), "Booked for: 1 minute 29 seconds");
+  assert.equal(host.querySelector("[aria-live] [role=timer]"), null);
+  // Its timers stood still, but time did not.
+  mock.timers.setTime(1_000_000 + 80_000);
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(text.textContent, "0:10");
+  assert.equal(width(), "0%");
+  later(10);
+  await settled();
+  assert.equal(text.textContent, "0:00");
+  assert.deepEqual(posts(), ["POST /late"]);
   stop();
 });

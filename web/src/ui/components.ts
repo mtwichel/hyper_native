@@ -1,6 +1,7 @@
 import type { HyperElement } from "../core/element.ts";
 import { avatar, avatarStack } from "./avatar.ts";
 import { banner, card, chip, toneClass } from "./card.ts";
+import { countdown } from "./countdown.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
@@ -195,6 +196,7 @@ export function registerCore(registry: Registry) {
     .component("chip", chip)
     .component("banner", banner)
     .component("progress", progress)
+    .component("countdown", countdown)
     .component("empty", empty)
     // Actions
     .component("button", button, { handlesTaps: true })

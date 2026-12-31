@@ -115,6 +115,10 @@ class Node {
   Node at(Element element) => Node(element, _screen, _scope);
   Screen get screen => _screen;
 
+  /// When this element is due. Null if it isn't a countdown.
+  DateTime? get end => _screen.timers[element.uid]?.at;
+  DateTime now() => _scope.app.now();
+
   /// An input's value, as the server will get it.
   String get value => _scope.app.value(element, _screen);
   set value(String value) => enter(value);

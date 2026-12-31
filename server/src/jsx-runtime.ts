@@ -237,6 +237,18 @@ export namespace JSX {
     chip: Control & { icon?: string; tone?: Tone };
     banner: Control & { tone?: Tone; title?: string; message?: string; icon?: string };
     progress: Control & { value?: number };
+    /** The time left, which goes down by itself. At zero it sends its request, once. */
+    countdown: Omit<Control, "trigger"> & {
+      /** Left now, not an hour of the day, since the user's clock can be wrong. */
+      seconds: number;
+      /** How many seconds fill the bar. Without it, `seconds`. */
+      total?: number;
+      style?: "text" | "bar";
+      tone?: Tone;
+      /** What a screen reader says before the time, instead of "Time left". It is not shown. */
+      label?: string;
+      children?: Child;
+    };
     empty: Control & { title: string; message?: string; icon?: string };
 
     button: (Submit | (Control & { submit?: undefined })) & {

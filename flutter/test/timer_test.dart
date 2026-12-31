@@ -1,13 +1,17 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart' hide Element;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hyper_native/hyper_native.dart';
 import 'package:hyper_native/src/core/control.dart';
 import 'package:hyper_native/src/core/element.dart';
 import 'package:hyper_native/src/core/hyper_app.dart';
 import 'package:hyper_native/src/core/navigation.dart';
 import 'package:hyper_native/src/core/screen_cache.dart';
+import 'package:hyper_native/src/core/timers.dart';
 import 'package:hyper_native/src/ui/due_controls.dart';
+import 'package:hyper_native/src/ui/registry.dart' show HyperScope;
+import 'package:hyper_native/src/ui/screen_view.dart';
+import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'fake_server.dart';
 
@@ -148,5 +152,90 @@ void main() {
     expect(posts(), ['POST /late']);
     await pass(100);
     expect(posts().length, 1);
+  });
+
+  test('a countdown sends its request once at zero', () async {
+    server
+      ..on('GET /other', '<screen><countdown id="c" seconds="90" post="/late"/></screen>')
+      ..on('POST /more', '<update target="#c" seconds="120"/>');
+    await perform('<button get="/other"/>');
+    final countdown = screen().content!.first((element) => element.tag == 'countdown')!;
+    int left() => TimeLeft(screen().timers[countdown.uid]!.at.difference(time)).seconds;
+    expect(countdown.isTappable, false);
+    later(60);
+    expect(left(), 30);
+    // More time from the server.
+    await perform('<button post="/more"/>');
+    later(119);
+    await due();
+    expect(posts(), ['POST /more']);
+    // Also if the app was away far longer.
+    later(5000);
+    expect(left(), 0);
+    await due();
+    await due();
+    expect(posts(), ['POST /more', 'POST /late']);
+  });
+
+  test('the words of a countdown', () {
+    final times = [
+      for (final time in [-3000, 0, 400, 1000, 59200, 90000, 3723000]) TimeLeft(Duration(milliseconds: time)),
+    ];
+    expect(
+      [for (final time in times) time.clock],
+      ['0:00', '0:00', '0:01', '0:01', '1:00', '1:30', '1:02:03'],
+    );
+    expect(
+      [for (final time in times) time.spoken],
+      [
+        ...['0 seconds', '0 seconds', '1 second', '1 second', '1 minute', '1 minute 30 seconds'],
+        '1 hour 2 minutes',
+      ],
+    );
+    for (final odd in ['', 'soon', '-1', 'NaN']) {
+      expect(parse('<countdown seconds="$odd"/>').delay, null);
+    }
+  });
+
+  testWidgets('a countdown shows the time, right again after a while away', (tester) async {
+    final semantics = tester.ensureSemantics();
+    server.on(
+      'GET /other',
+      '<screen><column><countdown seconds="90" label="Booked for" post="/late"/>'
+          '<countdown seconds="30" total="60" style="bar" tone="danger"/></column></screen>',
+    );
+    await perform('<button get="/other"/>');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HyperScope(
+          app: app,
+          registry: Registry(),
+          child: Material(child: ScreenView(screen(), app.baseLayer!)),
+        ),
+      ),
+    );
+    double? bar() => tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value;
+    expect(find.text('1:30'), findsOne);
+    expect(bar(), 0.5);
+    later(1);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('1:29'), findsOne);
+    expect(find.bySemanticsLabel('Booked for: 1 minute 29 seconds'), findsOne);
+    // Its timers stood still, but time did not.
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    later(79);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('0:10'), findsOne);
+    expect(bar(), 0);
+    later(10);
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.text('0:00'), findsOne);
+    expect(posts(), ['POST /late']);
+    semantics.dispose();
   });
 }
