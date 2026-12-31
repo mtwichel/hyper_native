@@ -43,4 +43,7 @@ has the rules.
 `<app theme="/theme">` names a route that answers with a `<theme>`, whose colors replace the app's own. Give its `reply` a
 `cache` too, so that it has an `ETag`. With `auth`, add it to `app.public`.
 
+`npx hyper-native check` names the components and icons that your server has and one of your clients lacks:
+[Find what is missing](https://mtwichel.github.io/hyper_native/own-components/#find-what-is-missing).
+
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "hyper-native"` in `tsconfig.json`.

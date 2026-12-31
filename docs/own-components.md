@@ -64,6 +64,19 @@ declare module "hyper-native/jsx-runtime" {
 }
 ```
 
+## Find what is missing
+
+`npx hyper-native check`, which `npm test` runs in a new app, compares these types with what `ios/`, `android/`, `flutter/`
+and `web/` register, and does the same for the icons in your markup. It reads the source, so nothing is built, and skips the
+clients you don't have. It can follow an icon to a constant or a list in your code, but not to a database.
+
+If a client lacks a component on purpose, say so. Without names, `@missing` means every client:
+
+```ts
+/** @missing web: it shows the fallback */
+"seat-map": Control;
+```
+
 ## Inputs
 
 An input has a value that is sent with the form it is in. Register it with `input`, and use `node.value`:

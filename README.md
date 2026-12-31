@@ -234,7 +234,8 @@ cd docs && npm install && npm run dev
 ```
 
 `npm run build` and then `node scripts/check-links.mjs` in the root find links that lead nowhere. The plugin has copies of
-the protocol and the guides to signing in: `npm run check` says when they differ.
+the protocol and the guides to signing in: `npm run check` says when they differ. It also names every component and icon that
+the server or a client has, and another client lacks.
 
 ## Release
 

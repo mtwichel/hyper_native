@@ -8,7 +8,10 @@ declare module "hyper-native/jsx-runtime" {
       "drink-hero": Control & { color: string; price: string };
       "cup-size": Control & { name: string; value: string };
       "order-progress": Control & { step: number; label: string };
-      /** Not registered in the app, to show what happens then. */
+      /**
+       * Not registered in the app, to show what happens then.
+       * @missing
+       */
       "loyalty-map": { children?: Child };
     }
   }
