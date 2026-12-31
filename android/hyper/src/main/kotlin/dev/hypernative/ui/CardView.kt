@@ -1,8 +1,10 @@
 package dev.hypernative.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -43,29 +45,46 @@ internal fun WrappingRow(node: Node) {
 }
 
 @Composable
-internal fun CardView(node: Node) = Column(
-    Modifier.fillMaxWidth().background(rowColor(), MaterialTheme.shapes.large).padding((node.float("padding") ?: 16f).dp),
-    verticalArrangement = Arrangement.spacedBy((node.float("spacing") ?: 8f).dp),
-) {
-    CompositionLocalProvider(LocalTextAlign provides TextAlign.Start) { node.Children() }
+internal fun CardView(node: Node) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.large
+    val edge = if (node.isSelected) Modifier.border(2.dp, scheme.primary, shape) else Modifier
+    Box(Modifier.fillMaxWidth().background(rowColor(), shape)) {
+        Column(
+            Modifier.fillMaxWidth().padding((node.float("padding") ?: 16f).dp),
+            verticalArrangement = Arrangement.spacedBy((node.float("spacing") ?: 8f).dp),
+        ) {
+            CompositionLocalProvider(LocalTextAlign provides TextAlign.Start) { node.Children() }
+        }
+        // On top of a picture that fills the card.
+        Box(Modifier.matchParentSize().then(edge))
+        if (node.isSelected) {
+            Checkmark(
+                node, scheme.onPrimary,
+                Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(scheme.primary, CircleShape).padding(2.dp),
+            )
+        }
+    }
 }
 
 /** Handles its own taps, so that they are as round as it is. */
 @Composable
 internal fun ChipView(node: Node) {
     val scheme = MaterialTheme.colorScheme
-    val tone = node.tone()
+    val tone = node.tone() ?: if (node.isSelected) scheme.primary else null
     val tappable = if (!node.element.isTappable) Modifier else {
-        Modifier.minimumInteractiveComponentSize().dimmed(node.isDisabled).clip(CircleShape)
+        Modifier.minimumInteractiveComponentSize().dimmed(node.isDisabled).clip(CircleShape).selectable(node)
             .clickable(enabled = !node.isBusy && !node.isDisabled, role = Role.Button, onClick = node::perform)
     }
+    val edge = if (node.isSelected) Modifier.border(1.5.dp, tone ?: scheme.primary, CircleShape) else Modifier
     Row(
-        tappable.background((tone ?: scheme.onSurfaceVariant).copy(alpha = 0.15f), CircleShape)
+        tappable.then(edge).background((tone ?: scheme.onSurfaceVariant).copy(alpha = 0.15f), CircleShape)
             .padding(horizontal = 12.dp, vertical = 6.dp).alpha(if (node.isBusy) 0.5f else 1f),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         val color = tone ?: scheme.onSurface
-        node.icon("icon")?.let { Icon(it, contentDescription = null, Modifier.size(18.dp), tint = color) }
+        if (node.isSelected) Checkmark(node, color, Modifier.size(18.dp))
+        else node.icon("icon")?.let { Icon(it, contentDescription = null, Modifier.size(18.dp), tint = color) }
         Text(node.text, color = color, style = MaterialTheme.typography.labelLarge)
     }
 }

@@ -1,6 +1,7 @@
 import { h, setAttribute, setText } from "./dom.ts";
 import { holdsControl } from "./nested.ts";
 import type { Component } from "./registry.ts";
+import { checkmark } from "./selected.ts";
 import { keyed, parts } from "./slot.ts";
 import { warn } from "./warning.ts";
 
@@ -14,6 +15,7 @@ export const item: Component = (node) => {
   const element = h("div", { class: `h-item${node.isRow ? " h-pad" : ""}` }, leading, text, trailing);
   let icon: Element | undefined;
   let detail: Element | undefined;
+  let mark: Element | undefined;
 
   const fillEdge = (edge: HTMLElement, tag: string) => {
     const inside = node.element.children.filter((child) => child.tag === tag).flatMap((child) => child.children);
@@ -22,6 +24,7 @@ export const item: Component = (node) => {
   };
   const update = () => {
     element.classList.toggle("h-quiet", node.string("tone") === "secondary");
+    element.classList.toggle("h-selected", node.isSelected);
     for (const { tag } of node.element.children) {
       if (parts.has(tag) || tag === "leading" || tag === "trailing") continue;
       warn(node.context, `<item> ignores <${tag}>. Put it in <leading> or <trailing>, or register the whole row as a component.`);
@@ -40,6 +43,9 @@ export const item: Component = (node) => {
     if (node.isBusy) detail = h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });
     else if (node.string("detail")) detail = h("div", { class: "h-detail" }, node.string("detail"));
     if (detail) trailing.before(detail);
+    mark?.remove();
+    mark = node.isSelected ? checkmark(node) : undefined;
+    if (mark) trailing.before(mark);
 
     // With something to do and a control inside, the row is a link or button of this name already.
     const isNamed = node.element.isTappable && holdsControl(node.element, node.context.registry);

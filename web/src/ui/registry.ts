@@ -131,6 +131,16 @@ export class Node {
     return this.element.isDisabled;
   }
 
+  /** Whether this element is chosen. */
+  get isSelected() {
+    return this.element.isSelected;
+  }
+
+  /** Whether it says so either way. */
+  get isSelectable() {
+    return this.element.get("selected") !== undefined;
+  }
+
   /** Runs what the server gave this element to do. */
   perform() {
     void this.context.app.tap(this.element, this.screen);

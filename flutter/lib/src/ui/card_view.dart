@@ -6,6 +6,7 @@ import 'core_components.dart';
 import 'element_view.dart';
 import 'list_view.dart';
 import 'registry.dart';
+import 'selected.dart';
 
 class WrappingRow extends StatelessWidget {
   const WrappingRow(this.node, {super.key});
@@ -38,21 +39,52 @@ class CardView extends StatelessWidget {
   final Node node;
 
   @override
-  // Ink, so that a tap shows on top of the color.
-  Widget build(BuildContext context) => Ink(
-    width: double.infinity,
-    padding: EdgeInsets.all(node.number('padding') ?? 16),
-    decoration: BoxDecoration(color: rowColor(context), borderRadius: cardRadius),
-    child: TextAlignScope(
-      TextAlign.start,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: node.number('spacing') ?? 8,
-        children: node.children,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final ThemeData(:colorScheme) = Theme.of(context);
+    return Stack(
+      children: [
+        // Ink, so that a tap shows on top of the color.
+        Ink(
+          width: double.infinity,
+          padding: EdgeInsets.all(node.number('padding') ?? 16),
+          decoration: BoxDecoration(color: rowColor(context), borderRadius: cardRadius),
+          child: TextAlignScope(
+            TextAlign.start,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: node.number('spacing') ?? 8,
+              children: node.children,
+            ),
+          ),
+        ),
+        // On top of a picture that fills the card.
+        if (node.isSelected) ...[
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: colorScheme.primary, width: 2),
+                  borderRadius: cardRadius,
+                ),
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            top: 5,
+            end: 5,
+            child: IgnorePointer(
+              child: CircleAvatar(
+                radius: 9,
+                backgroundColor: colorScheme.primary,
+                child: Checkmark(node, size: 14, color: colorScheme.onPrimary),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 /// Handles its own taps, so that they are as round as it is.
@@ -63,21 +95,25 @@ class ChipView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData(:colorScheme, :textTheme) = Theme.of(context);
-    final tone = toneOf(context, node);
+    final tone = toneOf(context, node) ?? (node.isSelected ? colorScheme.primary : null);
     final color = tone ?? colorScheme.onSurface;
     final isTappable = node.element.isTappable;
     return RawChip(
       label: Text(node.text),
+      selected: node.isSelected,
+      checkmarkColor: color,
+      selectedColor: color.withValues(alpha: 0.15),
+      // The check takes its place.
       avatar: switch (node.icon('icon')) {
-        final icon? => Icon(icon, size: 18, color: color),
-        null => null,
+        final icon? when !node.isSelected => Icon(icon, size: 18, color: color),
+        _ => null,
       },
       tapEnabled: isTappable,
       isEnabled: node.isEnabled,
       onPressed: isTappable && node.isEnabled ? node.perform : null,
       labelStyle: textTheme.labelLarge?.copyWith(color: color),
       backgroundColor: (tone ?? colorScheme.onSurfaceVariant).withValues(alpha: 0.15),
-      side: BorderSide.none,
+      side: node.isSelected ? BorderSide(color: color, width: 1.5) : BorderSide.none,
       shape: const StadiumBorder(),
       materialTapTargetSize: isTappable ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
     );

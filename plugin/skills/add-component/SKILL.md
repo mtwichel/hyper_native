@@ -103,7 +103,7 @@ current. The same works for React, Vue or Lit: render in `update`, and unmount i
 | Decimal | `double` | `float` | `number` | `number` |
 | Handle taps yourself | `handlesTaps: true` | `handlesTaps = true` | `handlesTaps: true` | `{ handlesTaps: true }` |
 
-All also have `text`, `isBusy` and `isDisabled`, and `children`, which on the web is `node.fill(container)`.
+All also have `text`, `isBusy`, `isDisabled` and `isSelected`, and `children`, which on the web is `node.fill(container)`.
 
 **Icons, addresses, typing and rows** work as in the built-in components:
 

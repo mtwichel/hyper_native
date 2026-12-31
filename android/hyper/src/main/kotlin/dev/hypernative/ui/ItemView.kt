@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.isTappable
 import dev.hypernative.core.drawn
@@ -52,7 +53,8 @@ internal fun ItemView(node: Node) {
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             Text(
                 node.string("title").orEmpty(), style = MaterialTheme.typography.bodyLarge,
-                color = if (isQuiet) scheme.onSurfaceVariant else Color.Unspecified,
+                fontWeight = if (node.isSelected) FontWeight.SemiBold else null,
+                color = if (node.isSelected) scheme.primary else if (isQuiet) scheme.onSurfaceVariant else Color.Unspecified,
             )
             node.string("subtitle")?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
@@ -65,6 +67,10 @@ internal fun ItemView(node: Node) {
         } else if (detail != null) {
             Spacer(Modifier.width(16.dp))
             Text(detail, Modifier.padding(vertical = 10.dp), color = scheme.onSurfaceVariant)
+        }
+        if (node.isSelected) {
+            Spacer(Modifier.width(16.dp))
+            Checkmark(node, scheme.primary)
         }
         if (trailing.isNotEmpty()) {
             Spacer(Modifier.width(16.dp))

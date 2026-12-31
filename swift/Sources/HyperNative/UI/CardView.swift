@@ -29,6 +29,15 @@
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(node.double("padding") ?? 16)
         .background(node.theme.row ?? .card, in: .rect(cornerRadius: 16))
+        .overlay {
+          if node.isSelected { RoundedRectangle(cornerRadius: 16).strokeBorder(node.accent, lineWidth: 2) }
+        }
+        .overlay(alignment: .topTrailing) {
+          if node.isSelected {
+            Checkmark(node: node).font(.system(size: 9)).foregroundStyle(.background)
+              .frame(width: 18, height: 18).background(node.accent, in: .circle).padding(5)
+          }
+        }
     }
   }
 
@@ -36,15 +45,21 @@
     let node: Node
 
     var body: some View {
+      let tone = node.tone ?? (node.isSelected ? node.accent : nil)
       HStack(spacing: 6) {
-        node.icon("icon")?.imageScale(.small).accessibilityHidden(true)
+        if node.isSelected {
+          Checkmark(node: node).imageScale(.small)
+        } else {
+          node.icon("icon")?.imageScale(.small).accessibilityHidden(true)
+        }
         Text(node.text)
       }
       .textFont(.subheadline)
-      .foregroundStyle(node.tone ?? .primary)
+      .foregroundStyle(tone ?? .primary)
       .padding(.horizontal, 12)
       .padding(.vertical, 6)
-      .background((node.tone ?? node.quietTone).opacity(0.15), in: .capsule)
+      .background((tone ?? node.quietTone).opacity(0.15), in: .capsule)
+      .overlay { if node.isSelected { Capsule().strokeBorder(tone ?? .primary, lineWidth: 1.5) } }
       .opacity(node.isBusy ? 0.5 : 1)
     }
   }

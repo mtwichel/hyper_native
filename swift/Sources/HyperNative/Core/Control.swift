@@ -53,6 +53,9 @@ extension Element {
   /// Whether the server has turned it off. That goes for nothing inside it.
   var isDisabled: Bool { attributes["disabled"] == "true" }
 
+  /// Whether the server says that it is chosen.
+  var isSelected: Bool { attributes["selected"] == "true" }
+
   /// Whether a tap on this element does something.
   var isTappable: Bool {
     guard trigger == nil || trigger == .tap else { return false }

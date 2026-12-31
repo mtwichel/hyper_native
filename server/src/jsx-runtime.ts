@@ -127,6 +127,12 @@ export interface Control {
   children?: Child;
 }
 
+/** What can look chosen. */
+interface Selectable {
+  /** `"false"` tells a screen reader that it could be, but is not. The boolean `false` is not sent. */
+  selected?: "true" | "false" | boolean;
+}
+
 type Request = "get" | "post" | "put" | "patch" | "delete";
 type Destination = "open" | "target" | "swap";
 /**
@@ -199,7 +205,7 @@ export namespace JSX {
 
     column: Control & { spacing?: number; align?: "leading" | "center" | "trailing"; padding?: number };
     row: Control & { spacing?: number; align?: "top" | "center" | "bottom"; wrap?: boolean };
-    card: Control & { spacing?: number; padding?: number };
+    card: Control & Selectable & { spacing?: number; padding?: number };
     list: Control;
     section: Control & { header?: string; footer?: string };
     /** A place to fill later. It draws only what is in it. */
@@ -231,12 +237,12 @@ export namespace JSX {
     avatar: Control & { name: string; src?: string; size?: "small" | "medium" | "large" };
     "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     /** With `tone="secondary"` it looks less important, such as a message that was read. */
-    item: Control & { title: string; subtitle?: string; detail?: string; icon?: string; tone?: "secondary" };
+    item: Control & Selectable & { title: string; subtitle?: string; detail?: string; icon?: string; tone?: "secondary" };
     /** What an `item` has in front, and at its end. */
     leading: { id?: string; children?: Child };
     trailing: { id?: string; children?: Child };
     badge: Control & { tone?: Tone };
-    chip: Control & { icon?: string; tone?: Tone };
+    chip: Control & Selectable & { icon?: string; tone?: Tone };
     banner: Control & { tone?: Tone; title?: string; message?: string; icon?: string };
     progress: Control & { value?: number };
     empty: Control & { title: string; message?: string; icon?: string };

@@ -12,6 +12,7 @@
     let name: String
     let isBusy: Bool
     let isDisabled: Bool
+    let traits: AccessibilityTraits
     let action: () -> Void
     @ViewBuilder let content: Content
 
@@ -25,7 +26,7 @@
           Color.clear
             .accessibilityElement()
             .accessibilityLabel(name)
-            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(traits.union(.isButton))
             .accessibilityRespondsToUserInteraction()
             .accessibilityAction { action() }
             .accessibilitySortPriority(1)

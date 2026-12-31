@@ -110,6 +110,9 @@ class Node {
   /// Whether the server has turned this element off. It then looks so, and does nothing, without any code.
   bool get isDisabled => element.isDisabled;
 
+  /// Whether this element is chosen.
+  bool get isSelected => element.isSelected;
+
   /// Runs what the server gave this element to do.
   void perform() => _scope.app.tap(element, _screen);
 

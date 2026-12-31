@@ -998,6 +998,17 @@ them. Each can be a control, and then all of it reacts to a tap.
 <row wrap="true"><chip icon="check" tone="success">Paid</chip><chip get="/trips?with=ada">Ada</chip></row>
 ```
 
+A `chip`, a `card` or an `item` with `selected="true"` looks chosen: it gets the accent color, and a check for those who
+can't tell the colors apart. A screen reader says that it is selected. Use `selected="false"` on the others, so that it
+says that they are not. An `<update>` can change it. A client from before this shows the element as it was.
+
+```xml
+<row wrap="true">
+  <chip id="s" selected="true" put="/size?value=s">Small</chip>
+  <chip id="m" selected="false" put="/size?value=m">Medium</chip>
+</row>
+```
+
 An `empty` says that there is nothing to show, in the middle of the space there is. What is inside it before the first
 `button` takes the icon's place, such as an `image` or a component of the app's own. The first `button` and
 all that follows it go below the words. With no icon and no picture, there is only text.

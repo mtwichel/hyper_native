@@ -10,6 +10,7 @@ import '../core/slot.dart';
 import 'card_view.dart';
 import 'nested.dart';
 import 'registry.dart';
+import 'selected.dart';
 
 List<Widget> buildElements(List<Element> elements, Screen screen) => [
   for (final (key, element) in keyed(elements)) ElementView(element, screen, key: ValueKey(key)),
@@ -90,6 +91,7 @@ class ElementView extends StatelessWidget {
       child = TapArea(
         onTap: node.isBusy || node.isDisabled ? null : node.perform,
         isDisabled: node.isDisabled,
+        isSelected: node.selection,
         radius: radius,
         child: child,
       );

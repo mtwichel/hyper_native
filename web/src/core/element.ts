@@ -131,6 +131,11 @@ export class HyperElement {
     return this.attributes.disabled === "true";
   }
 
+  /** Whether the server says that it is chosen. */
+  get isSelected() {
+    return this.attributes.selected === "true";
+  }
+
   /** What to ask before this control runs. */
   get question(): { title: string; message?: string; button: string } | undefined {
     const { confirm, "confirm-title": title, "confirm-label": button = this.attributes.label ?? "OK" } = this.attributes;

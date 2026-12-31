@@ -71,6 +71,9 @@ extension Control on Element {
   /// Whether the server has turned it off. That goes for nothing inside it.
   bool get isDisabled => this['disabled'] == 'true';
 
+  /// Whether the server says that it is chosen.
+  bool get isSelected => this['selected'] == 'true';
+
   /// Whether a tap on this element does something.
   bool get isTappable =>
       (trigger == null || trigger is TapTrigger) &&

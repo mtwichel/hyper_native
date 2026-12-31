@@ -95,6 +95,9 @@
     /// Whether the server has turned this element off. It then looks so, and does nothing, without any code.
     public var isDisabled: Bool { element.isDisabled }
 
+    /// Whether this element is chosen.
+    public var isSelected: Bool { element.isSelected }
+
     /// Runs what the server gave this element to do.
     public func perform() {
       Task { await app.tap(element, on: screen) }

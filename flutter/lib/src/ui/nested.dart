@@ -26,9 +26,19 @@ bool holdsControl(BuildContext context, Element element) {
 
 /// Makes the whole of a component a control, in which others keep their own taps.
 class TapArea extends StatelessWidget {
-  const TapArea({super.key, required this.onTap, this.isDisabled = false, this.radius, required this.child});
+  const TapArea({
+    super.key,
+    required this.onTap,
+    this.isDisabled = false,
+    this.isSelected,
+    this.radius,
+    required this.child,
+  });
   final VoidCallback? onTap;
   final bool isDisabled;
+
+  /// Null if it can't be chosen.
+  final bool? isSelected;
 
   /// The corners of what a tap lights up.
   final BorderRadius? radius;
@@ -38,6 +48,7 @@ class TapArea extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     container: true,
     enabled: isDisabled ? false : null,
+    selected: isSelected,
     child: InkWell(
       onTap: onTap,
       borderRadius: radius,

@@ -29,7 +29,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | --- | --- |
 | `column` * | `spacing`, `align` (`leading`, `center`, `trailing`; also for the lines of `text` in it), `padding` |
 | `row` * | `spacing`, `align` (`top`, `center`, `bottom`), `wrap` (goes on below when it is full; a `spacer` then does nothing). Not for a `text-field`, which takes the full width. |
-| `card` * | `spacing`, `padding` (16 by default). Holds anything. As wide as it can be, so put it in a `column` with `padding`. |
+| `card` * | `spacing`, `padding` (16 by default), `selected`. Holds anything. As wide as it can be, so put it in a `column` with `padding`. |
 | `list` * | Each child is a row, or a `section`. Put it directly in the `screen`, or in a `form` or `slot` there, not in a `column`. What is before and after it scrolls along, such as a header, and needs no padding. |
 | `section` * | `header`, `footer` |
 | `slot` | `id`. Draws only what is in it, so nothing while empty. Fill and empty it with `swap="inner"`, since the default swap replaces the slot itself. |
@@ -45,15 +45,18 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `image` * | `src`, `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). |
 | `avatar` * | `name` (its initials show without a picture, and it is read aloud), `src`, `size` (`small`, `medium`, `large`) |
 | `avatar-stack` * | Holds `avatar`s. `max` (5 by default; the rest become "+3"), `size` for all of them |
-| `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`, `tone="secondary"` (its only one, for a row that matters less, such as a message that was read). Other children are ignored, except `leading`, `trailing` and `swipe-actions`. For more, register the whole row as a component. |
+| `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`, `tone="secondary"` (its only one, for a row that matters less, such as a message that was read), `selected`. Other children are ignored, except `leading`, `trailing` and `swipe-actions`. For more, register the whole row as a component. |
 | `leading`, `trailing` | In an `item`: any elements in front of it, or at its end, such as an avatar, a `badge` or a `button` with its own request |
 | `badge` * | Text inside, `tone` |
-| `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
+| `chip` * | Text inside, `icon`, `tone`, `selected`. Larger than a `badge`, and fit to tap. |
 | `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
 | `empty` * | `title`, `message`, `icon`. `button`s inside go below the words. An `image` or a component of yours before them takes the icon's place. |
 
 `tone` is `accent`, `secondary`, `success`, `warning` or `danger`.
+
+`selected` on a `chip`, `card` or `item` makes it look chosen. Set it to `"false"` on the others, for screen readers. JSX
+leaves out `false`, so write `selected={isChosen ? "true" : "false"}`.
 
 ## Actions
 

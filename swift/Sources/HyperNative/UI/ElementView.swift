@@ -48,7 +48,10 @@
     @ViewBuilder private func control(_ component: Registry.Component, _ node: Node) -> some View {
       let handlesTaps = { registry?.components[$0]?.handlesTaps }
       if element.isTappable, !component.handlesTaps, element.holdsControl(handlesTaps) {
-        TapArea(name: element.spokenName(handlesTaps), isBusy: node.isBusy, isDisabled: node.isDisabled, action: node.perform) {
+        TapArea(
+          name: element.spokenName(handlesTaps), isBusy: node.isBusy, isDisabled: node.isDisabled,
+          traits: node.selectedTrait, action: node.perform
+        ) {
           component.view(node)
         }
       } else if element.isTappable, !component.handlesTaps {
@@ -56,6 +59,7 @@
           component.view(node).contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(node.selectedTrait)
         .disabled(node.isDisabled)
       } else {
         // The system dims its buttons, but not the text of its fields.

@@ -237,6 +237,9 @@ class View {
     if (!this.tap) return;
     setAttribute(this.tap, "href", this.link?.href);
     setAttribute(this.tap, "aria-busy", this.node.isBusy && "true");
+    const { isSelected, isSelectable } = this.node;
+    if (this.tap.localName === "a") setAttribute(this.tap, "aria-current", isSelected && "true");
+    else setAttribute(this.tap, "aria-pressed", isSelectable && String(isSelected));
     if (this.tap !== this.wrapper) setAttribute(this.tap, "aria-label", nameOf(this.element, this.drawn.element));
   }
 

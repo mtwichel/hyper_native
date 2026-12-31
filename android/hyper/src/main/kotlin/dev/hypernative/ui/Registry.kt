@@ -10,6 +10,7 @@ import dev.hypernative.core.HyperApp
 import dev.hypernative.core.PickedFile
 import dev.hypernative.core.Screen
 import dev.hypernative.core.isDisabled
+import dev.hypernative.core.isSelected
 import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -91,6 +92,12 @@ class Node internal constructor(
 
     /** Whether the server has turned this element off. It then looks so, and does nothing, without any code. */
     val isDisabled: Boolean get() = element.isDisabled
+
+    /** Whether this element is chosen. */
+    val isSelected: Boolean get() = element.isSelected
+
+    /** Whether it says so either way. */
+    internal val isSelectable: Boolean get() = element["selected"] != null
 
     /** Runs what the server gave this element to do. */
     fun perform() {

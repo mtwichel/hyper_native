@@ -33,9 +33,9 @@ internal fun Element.isControl(handlesTaps: Boolean): Boolean = when (tag) {
 
 /** Makes the whole of a component a control, in which others keep their own taps. [shape] is what a tap lights up. */
 @Composable
-internal fun TapArea(isReady: Boolean, isDisabled: Boolean, shape: Shape?, onTap: () -> Unit, content: @Composable () -> Unit) = OwnTaps {
-    val area = Modifier.dimmed(isDisabled).then(if (shape == null) Modifier else Modifier.clip(shape))
-    Box(area.clickable(enabled = isReady && !isDisabled, onClick = onTap)) {
+internal fun TapArea(node: Node, shape: Shape?, content: @Composable () -> Unit) = OwnTaps {
+    val area = Modifier.dimmed(node.isDisabled).selectable(node).then(if (shape == null) Modifier else Modifier.clip(shape))
+    Box(area.clickable(enabled = !node.isBusy && !node.isDisabled, onClick = node::perform)) {
         CompositionLocalProvider(LocalIsInControl provides true, content)
     }
 }

@@ -18,5 +18,23 @@ import Preview from "../src/components/Preview.astro";
 | --- | --- |
 | `icon` | [An icon](icon.mdx#names) in front of the text. |
 | `tone` | `accent`, `secondary`, `success`, `warning` or `danger`. |
+| `selected` | With `true`, it looks chosen, with a check in place of its icon. `false` says that it could be. |
 
 It can be [a control](index.mdx#what-every-control-can-do).
+
+## Selected
+
+Tap a size. The answer changes `selected` on both.
+
+<Preview answers={{
+  "PUT /size/s": `<response><update target="#s" selected="true"/><update target="#m" selected="false"/></response>`,
+  "PUT /size/m": `<response><update target="#s" selected="false"/><update target="#m" selected="true"/></response>`,
+}} code={`
+  <row wrap="true">
+    <chip id="s" selected="true" put="/size/s">Small</chip>
+    <chip id="m" selected="false" put="/size/m">Medium</chip>
+  </row>
+`} />
+
+A [`card`](card.mdx#selected) and an [`item`](item.mdx#selected) can be chosen too. If the choice is part of a form, use a
+[`picker`](picker.mdx).

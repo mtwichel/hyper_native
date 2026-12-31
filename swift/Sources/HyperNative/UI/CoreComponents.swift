@@ -228,7 +228,9 @@
             .accessibilityHidden(true)
         }
         VStack(alignment: .leading, spacing: 2) {
-          Text(node.string("title") ?? "").foregroundStyle(quiet ?? .primary)
+          Text(node.string("title") ?? "")
+            .fontWeight(node.isSelected ? .semibold : nil)
+            .foregroundStyle(node.isSelected ? node.accent : quiet ?? .primary)
           if let subtitle = node.string("subtitle") {
             Text(subtitle).textFont(.subheadline).foregroundStyle(quiet ?? .secondary)
           }
@@ -241,6 +243,7 @@
         if let detail = node.string("detail") {
           Text(detail).foregroundStyle(quiet ?? .secondary).monospacedDigit().accessibilityHidden(isTextHidden)
         }
+        if node.isSelected { Checkmark(node: node).foregroundStyle(node.accent) }
         if !trailing.drawn.isEmpty { ItemEdge(elements: trailing, node: node) }
         if node.isBusy {
           ProgressView()

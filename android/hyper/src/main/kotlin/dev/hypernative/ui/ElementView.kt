@@ -44,7 +44,7 @@ internal fun ElementView(element: Element, screen: Screen) {
                         "banner" -> MaterialTheme.shapes.medium
                         else -> null
                     }
-                    TapArea(!node.isBusy, node.isDisabled, shape, node::perform) { component.content(node) }
+                    TapArea(node, shape) { component.content(node) }
                 }
             }
         }

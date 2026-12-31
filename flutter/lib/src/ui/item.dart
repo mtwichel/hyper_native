@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/control.dart';
 import '../core/element.dart';
 import '../core/slot.dart';
 import 'core_components.dart';
@@ -7,6 +8,7 @@ import 'element_view.dart';
 import 'input_error.dart';
 import 'nested.dart';
 import 'registry.dart';
+import 'selected.dart';
 import 'warning.dart';
 
 class ItemComponent extends StatelessWidget {
@@ -53,7 +55,13 @@ class ItemComponent extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(node.string('title') ?? '', style: textTheme.bodyLarge?.copyWith(color: quiet)),
+                    Text(
+                      node.string('title') ?? '',
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: node.isSelected ? colorScheme.primary : quiet,
+                        fontWeight: node.isSelected ? FontWeight.w600 : null,
+                      ),
+                    ),
                     if (node.string('subtitle') case final subtitle?) Text(subtitle, style: muted),
                   ],
                 ),
@@ -63,15 +71,16 @@ class ItemComponent extends StatelessWidget {
               const SizedBox.square(dimension: 20, child: CircularProgressIndicator.adaptive(strokeWidth: 2))
             else if (node.string('detail') case final detail?)
               Text(detail, style: textTheme.bodyLarge?.copyWith(color: colorScheme.onSurfaceVariant)),
+            if (node.isSelected) Checkmark(node),
             if (trailing.isNotEmpty) ItemEdge(trailing, node),
           ],
         ),
       ),
     );
     // A control in it is read by itself.
-    return holdsControl(context, node.element)
-        ? Semantics(container: true, child: row)
-        : MergeSemantics(child: row);
+    if (holdsControl(context, node.element)) return Semantics(container: true, child: row);
+    // One that can be tapped is read as a whole already.
+    return node.element.isTappable ? row : MergeSemantics(child: row);
   }
 }
 
