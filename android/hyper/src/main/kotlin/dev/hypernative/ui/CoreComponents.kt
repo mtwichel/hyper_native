@@ -128,6 +128,7 @@ internal fun Registry.registerCore() {
         }
     }
     component("image") { ImageView(it) }
+    component("code-image") { CodeImageView(it) }
     component("avatar") { AvatarView(it) }
     component("avatar-stack") { AvatarStackView(it) }
     component("item") { ItemView(it) }

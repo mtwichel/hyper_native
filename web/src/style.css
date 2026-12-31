@@ -268,6 +268,10 @@
   .h-app dialog.h-zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; touch-action: none; }
   .h-zoom img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; }
   .h-zoom-close { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); background: var(--hyper-surface) !important; }
+  .h-code { width: 100%; background: #fff; }
+  .h-code-qr { max-width: 280px; }
+  .h-code-code-128 { max-width: 400px; height: 96px; padding-block: 8px; }
+  .h-code-bars { display: block; width: 100%; height: 100%; fill: #000; }
   .h-avatar-small { --h-size: 28px; }
   .h-avatar-medium { --h-size: 40px; }
   .h-avatar-large { --h-size: 72px; }
@@ -296,6 +300,7 @@
   .h-edge .h-primary { min-height: 40px; padding-inline: 16px; }
   .h-edge > .h-image { width: 40px; }
   .h-edge > .h-progress { width: 80px; }
+  .h-edge > .h-code { width: 160px; }
   .h-edge .h-field { width: auto; max-width: 160px; padding: 0; }
   .h-edge .h-select { max-width: none; }
   /* The row says what these are for. Screen readers still read them. */

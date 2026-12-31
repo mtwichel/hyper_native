@@ -235,6 +235,8 @@ export namespace JSX {
       fit?: "cover" | "contain";
       zoom?: boolean;
     };
+    /** A code for a scanner. `code-128` is a barcode, for ASCII only. */
+    "code-image": Control & { value: string; kind?: "qr" | "code-128"; label?: string };
     avatar: Control & PictureSource & { name: string; size?: "small" | "medium" | "large" };
     "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     /** With `tone="secondary"` it looks less important, such as a message that was read. */
