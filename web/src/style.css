@@ -260,9 +260,9 @@
   .h-image-progress .h-progress { --h-tone: var(--hyper-accent); height: 4px; border-radius: 0; background: var(--h-on); }
   .h-image-progress .h-progress-value { border-radius: 0; }
   /* Not hidden, or a lazy image would never load. */
-  .h-image:not(.h-loaded) img { opacity: 0; }
-  .h-image > .h-icon { position: absolute; inset: 0; margin: auto; color: var(--hyper-muted); }
-  .h-image:not(.h-failed) > .h-icon { display: none; }
+  .h-image:not(.h-loaded) > img:not(.h-stand-in) { opacity: 0; }
+  .h-stand-in { position: absolute; inset: 0; margin: auto; color: var(--hyper-muted); }
+  .h-image:not(.h-failed) > .h-stand-in { display: none; }
   .h-image-open { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: zoom-in; }
   .h-app .h-image-open:focus-visible { outline-offset: -3px; }
   .h-app dialog.h-zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; touch-action: none; }

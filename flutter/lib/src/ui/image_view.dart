@@ -16,6 +16,9 @@ class ImageView extends StatelessWidget {
     final ratio = isCircle ? 1.0 : node.number('ratio') ?? 1;
     // An image that already does something can't also open.
     final isZoomable = node.boolean('zoom') && !node.element.isTappable;
+    final image = pictureOf(node);
+    final fit = node.string('fit') == 'contain' ? BoxFit.contain : BoxFit.cover;
+    final standIn = node.image('fallback-asset');
     final picture = AspectRatio(
       aspectRatio: ratio > 0 ? ratio : 1,
       child: ClipRRect(
@@ -25,11 +28,17 @@ class ImageView extends StatelessWidget {
           _ => BorderRadius.zero,
         },
         child: _withProgress(
-          RemoteImage(
-            node.url('src'),
-            fit: node.string('fit') == 'contain' ? BoxFit.contain : BoxFit.cover,
+          Picture(
+            image,
+            fit: fit,
             label: isZoomable ? null : label,
-            placeholder: (context, {required hasFailed}) => _Placeholder(hasFailed: hasFailed, label: label),
+            placeholder: (context, {required hasFailed}) => _Placeholder(
+              hasFailed: hasFailed,
+              label: label,
+              icon: node.icon('fallback-icon'),
+              picture: standIn,
+              fit: fit,
+            ),
             picture: !isZoomable
                 ? null
                 : (context, picture) => Semantics(
@@ -43,7 +52,7 @@ class ImageView extends StatelessWidget {
                         picture,
                         Material(
                           type: MaterialType.transparency,
-                          child: InkWell(onTap: () => _open(context, node.url('src')!, label)),
+                          child: InkWell(onTap: () => _open(context, image!, label)),
                         ),
                       ],
                     ),
@@ -67,7 +76,7 @@ class ImageView extends StatelessWidget {
       ? picture
       : Stack(fit: StackFit.expand, children: [picture, PictureProgress(node)]);
 
-  static void _open(BuildContext context, Uri url, String? label) => showDialog<void>(
+  static void _open(BuildContext context, ImageProvider image, String? label) => showDialog<void>(
     context: context,
     useSafeArea: false,
     builder: (context) => Dialog.fullscreen(
@@ -75,7 +84,7 @@ class ImageView extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           _Zoom(
-            child: Image.network('$url', fit: BoxFit.contain, semanticLabel: label ?? 'Image'),
+            child: Image(image: image, fit: BoxFit.contain, semanticLabel: label ?? 'Image'),
           ),
           SafeArea(
             child: Align(
@@ -118,10 +127,44 @@ class RemoteImage extends StatelessWidget {
   final Widget Function(BuildContext context, Widget picture)? picture;
 
   @override
-  Widget build(BuildContext context) => url == null
+  Widget build(BuildContext context) => Picture(
+    url == null ? null : NetworkImage('$url'),
+    fit: fit,
+    label: label,
+    placeholder: placeholder,
+    picture: picture,
+  );
+}
+
+/// The built-in picture that an element names, or else the one at its address.
+ImageProvider? pictureOf(Node node) =>
+    node.image('asset') ??
+    switch (node.url('src')) {
+      final url? => NetworkImage('$url'),
+      null => null,
+    };
+
+/// The same as [RemoteImage], from anywhere.
+class Picture extends StatelessWidget {
+  const Picture(
+    this.image, {
+    super.key,
+    this.fit = BoxFit.cover,
+    this.label,
+    required this.placeholder,
+    this.picture,
+  });
+  final ImageProvider? image;
+  final BoxFit fit;
+  final String? label;
+  final Widget Function(BuildContext context, {required bool hasFailed}) placeholder;
+  final Widget Function(BuildContext context, Widget picture)? picture;
+
+  @override
+  Widget build(BuildContext context) => image == null
       ? placeholder(context, hasFailed: true)
-      : Image.network(
-          '$url',
+      : Image(
+          image: image!,
           fit: fit,
           semanticLabel: label,
           excludeFromSemantics: label == null,
@@ -132,20 +175,35 @@ class RemoteImage extends StatelessWidget {
 }
 
 class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.hasFailed, this.label});
+  const _Placeholder({required this.hasFailed, this.label, this.icon, this.picture, required this.fit});
   final bool hasFailed;
   final String? label;
+
+  /// What to show when it has failed: the picture, or else the icon.
+  final IconData? icon;
+  final ImageProvider? picture;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final symbol = Icon(icon ?? Icons.broken_image_outlined, color: scheme.onSurfaceVariant);
     return Semantics(
       image: label != null,
       // While it loads, the image around this says it.
       label: hasFailed ? label : null,
       child: ColoredBox(
         color: scheme.surfaceContainerHigh,
-        child: hasFailed ? Icon(Icons.broken_image_outlined, color: scheme.onSurfaceVariant) : null,
+        child: !hasFailed
+            ? null
+            : picture == null
+            ? symbol
+            : Image(
+                image: picture!,
+                fit: fit,
+                excludeFromSemantics: true,
+                errorBuilder: (context, _, _) => symbol,
+              ),
       ),
     );
   }

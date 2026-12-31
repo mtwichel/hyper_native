@@ -26,14 +26,16 @@
       Color.clear
         .aspectRatio(ratio, contentMode: .fit)
         .overlay {
-          RemoteImage(url: node.url("src")) { image in
+          let standIn = node.image("fallback-asset")
+          NodeImage(node: node) { image in
             if isZoomable {
               ZoomButton(image: image, label: label) { picture(image) }
             } else {
               picture(image)
             }
           } placeholder: { hasFailed in
-            ImagePlaceholder(hasFailed: hasFailed)
+            ImagePlaceholder(hasFailed: hasFailed && standIn == nil, icon: node.icon("fallback-icon"))
+              .overlay { if hasFailed, let standIn { picture(standIn) } }
               .accessibilityElement()
               .accessibilityLabel(label ?? "")
               .accessibilityHidden(label == nil)
@@ -85,12 +87,28 @@
     }
   }
 
+  /// The built-in picture that an element names, or else the one at its address.
+  struct NodeImage<Picture: View, Placeholder: View>: View {
+    let node: Node
+    @ViewBuilder let picture: (Image) -> Picture
+    @ViewBuilder let placeholder: (_ hasFailed: Bool) -> Placeholder
+
+    var body: some View {
+      if let image = node.image("asset") {
+        picture(image)
+      } else {
+        RemoteImage(url: node.url("src"), picture: picture, placeholder: placeholder)
+      }
+    }
+  }
+
   private struct ImagePlaceholder: View {
     let hasFailed: Bool
+    let icon: Image?
 
     var body: some View {
       Color.quietFill.overlay {
-        if hasFailed { Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary) }
+        if hasFailed { (icon ?? Image(systemName: "photo.badge.exclamationmark")).foregroundStyle(.secondary) }
       }
     }
   }

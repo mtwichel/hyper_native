@@ -1,5 +1,6 @@
 package dev.hypernative.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -26,6 +27,7 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
     internal val components = mutableMapOf<String, Component>()
     internal val inputs = mutableMapOf<String, (Element) -> String>("search" to { "" }, "hidden" to { "" })
     internal val icons = IconSet()
+    internal val images = mutableMapOf<String, Int>()
 
     init {
         registerCore()
@@ -50,6 +52,11 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
 
     fun icon(name: String, image: ImageVector) {
         icons[name] = image
+    }
+
+    /** Names a picture that is built into the app, such as `R.drawable.logo`. */
+    fun image(name: String, @DrawableRes id: Int) {
+        images[name] = id
     }
 }
 
@@ -80,6 +87,14 @@ class Node internal constructor(
 
     /** The same for a name of your own. */
     fun iconNamed(name: String): ImageVector = session.registry.run { icons[name] ?: icons.getValue("question") }
+
+    /** The built-in picture that an attribute names, for `painterResource`. Null if this version of the app lacks it. */
+    @DrawableRes
+    fun image(name: String): Int? = element[name]?.let { asset ->
+        session.registry.images[asset].also {
+            if (it == null) session.warn("No picture is registered as \"$asset\", for the $name of <${element.tag}>.")
+        }
+    }
 
     /** Whether this element's request is running. */
     val isBusy: Boolean get() = element.uid in screen.busy

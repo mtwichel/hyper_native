@@ -111,12 +111,15 @@ All also have `text` and `isBusy`, and `children`, which on the web is `node.fil
 | --- | --- | --- | --- | --- |
 | Icon that attribute `icon` names | `icon("icon")`, an `Image` | `icon("icon")`, an `ImageVector` | `icon('icon')`, an `IconData` | `icon("icon")`, an `SVGElement` |
 | Registered icon of your choice | `iconNamed("sailboat")` | `iconNamed("sailboat")` | `iconNamed('sailboat')` | `iconNamed("sailboat")` |
+| Built-in picture that `asset` names | `image("asset")`, an `Image` | `image("asset")`, for `painterResource` | `image('asset')`, an `ImageProvider` | `image("asset")`, an address |
 | Address in `src`, from the screen's own | `url("src")` | `url("src")` | `url('src')` | `url("src")` |
 | Image from it | `RemoteImage(url: node.url("src")) { $0.resizable() } placeholder: { hasFailed in … }` | `RemoteImage(node.url("src"), label, modifier)` | `RemoteImage(node.url('src'), placeholder: (context, {required hasFailed}) => …)` | `h("img", { src: url.href })` |
 | Wait while the user types | `value(delay: Node.typingDelay)`, a `Binding` | `enter(text, Node.typingDelay)` | `enter(text, delay: Node.typingDelay)` | `enter(text, Node.typingDelay)` |
 | Is it a row of a list itself? | `isRow` | `isRow` | `isRow` | `isRow` |
 
 - Register an icon once, and take it from the node. One that is missing is a question mark.
+- Name a built-in picture on the registry, as with an icon: `registry.image("logo", Image(.logo))`, `image("logo", R.drawable.logo)`,
+  `..image('logo', const AssetImage('assets/logo.png'))` and `registry.image("logo", logo)`. The server then has `<image asset="logo"/>`.
 - `url` gives nothing unless the address is `http` or `https`. Show a placeholder then.
 - Use the delay for an input that asks the server on every change, such as a search. Without its own
   request it makes no difference.

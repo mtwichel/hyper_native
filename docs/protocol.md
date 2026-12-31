@@ -955,6 +955,17 @@ An `image` is as wide as it can be, and `ratio` is its width divided by its heig
 
 A plain box shows while it loads, and a box with a broken picture if it can't be loaded.
 
+An `image` can also show a picture that is built into the app, at once and with no connection. `asset` is the name that the app
+registered it with, and comes before `src`. If the app has no such picture, `src` counts, and a debug build reports the name.
+When there is nothing to show, because it can't be loaded or there is no address, `fallback-asset` names a built-in picture for its
+place, or else `fallback-icon` an icon. Neither changes the size or the shape. A client that doesn't know these uses `src`,
+so give both while old versions of the app are in use.
+
+```xml
+<image asset="logo" src="/logo.png" label="Northside Coffee" fit="contain"/>
+<image src="/menu/latte.jpg" label="Latte" ratio="1.5" fallback-asset="cup-outline"/>
+```
+
 A `badge` inside an `image` is on top of it, in its `corner`: `top-leading`, `top-trailing`, `bottom-leading`, or
 `bottom-trailing`, the default. A `progress` with a `value` is a bar along the lower edge, which a `circle` doesn't have. A client
 gives both a solid color behind them, so that they can be read on any picture. They are part of it: a screen reader reads them after
@@ -968,7 +979,8 @@ doesn't know this shows only the picture.
 </image>
 ```
 
-An `avatar` shows the picture at `src`, or the initials of `name` while there is none. An `avatar-stack` holds
+An `avatar` shows the picture at `src`, or the initials of `name` while there is none. It can have an `asset` too, and a
+`fallback-asset` or `fallback-icon`, which then takes the place of the initials. An `avatar-stack` holds
 avatars, and shows the first `max` of them, 5 by default, and then how many more there are. Its own `size`
 counts for all of them. A screen reader reads the stack as one thing, with every name in it, so a control goes on the
 stack and not on an avatar inside.

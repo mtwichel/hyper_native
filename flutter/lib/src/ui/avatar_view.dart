@@ -22,7 +22,7 @@ class AvatarView extends StatelessWidget {
       label: name,
       image: name.isNotEmpty,
       excludeSemantics: true,
-      child: _Avatar(name, node.url('src'), _size(node)),
+      child: _Avatar(node, _size(node)),
     );
   }
 }
@@ -43,7 +43,7 @@ class AvatarStackView extends StatelessWidget {
     final more = people.length - shown.length;
     final size = _size(node);
     final circles = [
-      for (final person in shown) _Avatar(person.string('name') ?? '', person.url('src'), size),
+      for (final person in shown) _Avatar(person, size),
       if (more > 0) _Circle(size, child: _Letters('+$more', size)),
     ];
     return Semantics(
@@ -73,26 +73,29 @@ class AvatarStackView extends StatelessWidget {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar(this.name, this.url, this.size);
-  final String name;
-  final Uri? url;
+  const _Avatar(this.node, this.size);
+  final Node node;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final letters = initials(name);
+    final letters = initials(node.string('name') ?? '');
+    final standIn = node.image('fallback-asset');
+    final icon = node.icon('fallback-icon');
     final color = Theme.of(context).colorScheme.primary;
     return SizedBox.square(
       dimension: size,
       child: ClipOval(
-        child: RemoteImage(
-          url,
-          placeholder: (context, {required hasFailed}) => _Circle(
-            size,
-            child: letters.isEmpty
-                ? Icon(Icons.person, size: size * 0.6, color: color)
-                : _Letters(letters, size),
-          ),
+        child: Picture(
+          pictureOf(node),
+          placeholder: (context, {required hasFailed}) => hasFailed && standIn != null
+              ? Image(image: standIn, fit: BoxFit.cover, excludeFromSemantics: true)
+              : _Circle(
+                  size,
+                  child: hasFailed && icon != null || letters.isEmpty
+                      ? Icon((hasFailed ? icon : null) ?? Icons.person, size: size * 0.6, color: color)
+                      : _Letters(letters, size),
+                ),
         ),
       ),
     );
