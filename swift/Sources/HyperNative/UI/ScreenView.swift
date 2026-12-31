@@ -64,10 +64,11 @@
         if body.contains(where: \.holdsList) {
           ListView(elements: body, screen: screen)
         } else if drawn.count == 1, drawn[0].fillsScreen {
-          Elements(elements: body, screen: screen)
+          Elements(elements: body, screen: screen).bodyFont(.body)
         } else {
           ScrollView {
             VStack(alignment: .leading, spacing: 12) { Elements(elements: body, screen: screen) }
+              .bodyFont(.body)
               .frame(maxWidth: .infinity, alignment: .leading)
               // As beside a list, which an empty state often stands in for.
               .scenePadding(drawn.contains(where: \.fillsScreen) ? .horizontal : [])
@@ -185,7 +186,7 @@
       let isToday = Calendar.current.isDateInToday(date)
       let time = date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened)
       Label("Can't reach the server. Showing what was here at \(time).", systemImage: "wifi.exclamationmark")
-        .font(.footnote)
+        .textFont(.footnote)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
         .padding(.horizontal)

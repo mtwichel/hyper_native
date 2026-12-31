@@ -1,13 +1,15 @@
 #if os(iOS) || os(macOS)
   import SwiftUI
 
-  /// The words of a `text` that has markup in it: `b`, `i` and `link`. Any other tag shows only its words.
+  /// The words of a `text` that has markup in it: `b`, `i`, `s`, `code` and `link`. Any other tag shows only its words.
   struct InlineText: View {
     let node: Node
+    let style: Font.TextStyle
 
     var body: some View {
-      var links: [Element] = []
-      let words = Self.words(of: node.element, style: [], link: nil, links: &links)
+      // The system's font has a monospaced one to go with it. An app's own may not.
+      let code = node.theme.bodyFont.map { _ in Font.system(style, design: .monospaced) }
+      let (words, links) = Self.words(of: node.element, code: code)
       // Taps on a link arrive as an address, so each has one that says which it is.
       return Text(words)
         .environment(
@@ -19,13 +21,21 @@
           })
     }
 
+    static func words(of element: Element, code: Font? = nil) -> (AttributedString, links: [Element]) {
+      var links: [Element] = []
+      let words = words(of: element, style: [], code: code, link: nil, links: &links)
+      return (words, links)
+    }
+
     private static func words(
-      of element: Element, style: InlinePresentationIntent, link: Int?, links: inout [Element]
+      of element: Element, style: InlinePresentationIntent, code: Font?, link: Int?, links: inout [Element]
     ) -> AttributedString {
       var (style, link) = (style, link)
       switch element.tag {
       case "b": style.insert(.stronglyEmphasized)
       case "i": style.insert(.emphasized)
+      case "s": style.insert(.strikethrough)
+      case "code": style.insert(.code)
       case "link" where element.isTappable:
         link = links.count
         links.append(element)
@@ -34,6 +44,7 @@
       guard !element.children.isEmpty else {
         var words = AttributedString(element.text)
         if !style.isEmpty { words.inlinePresentationIntent = style }
+        if style.contains(.code), let code { words.font = code }
         if let link {
           words.link = URL(string: "hyper-link:/\(link)")
           words.underlineStyle = .single
@@ -41,7 +52,7 @@
         return words
       }
       return element.children.reduce(into: AttributedString()) {
-        $0 += Self.words(of: $1, style: style, link: link, links: &links)
+        $0 += Self.words(of: $1, style: style, code: code, link: link, links: &links)
       }
     }
   }

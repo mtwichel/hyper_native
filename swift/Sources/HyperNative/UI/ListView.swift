@@ -49,12 +49,12 @@
         // In a sheet, the Mac leaves room above the first section's rows, so that one isn't a section.
         if part.key == elements.listParts.first?.key {
           if let header {
-            Text(header).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            Text(header).textFont(.subheadline, weight: .semibold).foregroundStyle(.secondary)
               .accessibilityAddTraits(.isHeader)
           }
           rows()
           if let footer {
-            Text(footer).font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden)
+            Text(footer).textFont(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden)
           }
         } else {
           section(header: header, footer: footer, rows: rows)
@@ -66,9 +66,9 @@
 
     private func section(header: String?, footer: String?, @ViewBuilder rows: () -> some View) -> some View {
       Section(content: rows) {
-        if let header { Text(header) }
+        if let header { Text(header).bodyFont(.headline) }
       } footer: {
-        if let footer { Text(footer) }
+        if let footer { Text(footer).bodyFont(.footnote) }
       }
     }
   }
@@ -81,6 +81,7 @@
       VStack(alignment: .leading, spacing: 12) {
         ForEach(part.elements, id: \.key) { ElementView(element: $0.element, screen: screen) }
       }
+      .bodyFont(.body)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
@@ -92,6 +93,8 @@
 
     var body: some View {
       ElementView(element: element, screen: screen)
+        // Not around the list, or the Mac's leaves it out here too.
+        .bodyFont(.body)
         .environment(\.isRow, true)
         .environment(\.isWholeRow, element.tag == "button")
         .listRowBackground(registry?.theme.row)
@@ -126,7 +129,7 @@
         ForEach([node.element].listParts, id: \.key) { part in
           if case .rows(let header, let footer) = part.kind {
             VStack(alignment: .leading, spacing: 8) {
-              if let header { Text(header).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16) }
+              if let header { Text(header).textFont(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16) }
               VStack(alignment: .leading, spacing: 0) {
                 ForEach(part.elements, id: \.key) { row in
                   if row.key != part.elements.first?.key { Divider().padding(.leading, 16) }
@@ -139,7 +142,7 @@
               }
               .frame(maxWidth: .infinity, alignment: .leading)
               .background(node.theme.row ?? .groupedRow, in: .rect(cornerRadius: 10))
-              if let footer { Text(footer).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16) }
+              if let footer { Text(footer).textFont(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16) }
             }
           }
         }

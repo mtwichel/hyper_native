@@ -29,7 +29,7 @@
         if let symbol { Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true) }
         Text(message.text)
       }
-      .font(.subheadline)
+      .textFont(.subheadline)
       .padding(.horizontal, 16)
       .padding(.vertical, 12)
       .background(.regularMaterial, in: .rect(cornerRadius: 20))

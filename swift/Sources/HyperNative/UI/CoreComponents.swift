@@ -21,9 +21,9 @@
       component("list") { MisplacedList(node: $0) }
       component("section") { node in
         VStack(alignment: .leading, spacing: 8) {
-          if let header = node.string("header") { Text(header).font(.headline) }
+          if let header = node.string("header") { Text(header).textFont(.headline) }
           node.children
-          if let footer = node.string("footer") { Text(footer).font(.footnote).foregroundStyle(.secondary) }
+          if let footer = node.string("footer") { Text(footer).textFont(.footnote).foregroundStyle(.secondary) }
         }
         .environment(\.textAlignment, .leading)
       }
@@ -47,7 +47,7 @@
       component("item") { ItemView(node: $0) }
       component("badge") { node in
         Text(node.text)
-          .font(.caption.weight(.semibold))
+          .textFont(.caption, weight: .semibold)
           .padding(.horizontal, 8)
           .padding(.vertical, 3)
           .background((node.tone ?? node.theme.secondary ?? .secondary).opacity(0.15), in: .capsule)
@@ -118,9 +118,9 @@
 
     var tone: Color? { theme.tone(string("tone")) }
 
-    fileprivate var font: Font {
+    fileprivate var textStyle: Font.TextStyle {
       switch string("style") {
-      case "title": .title2.bold()
+      case "title": .title2
       case "headline": .headline
       case "subheadline": .subheadline
       case "caption": .caption
@@ -147,15 +147,28 @@
     @Environment(\.textAlignment) private var alignment
 
     var body: some View {
+      if node.string("style") == "quote" {
+        let color = node.tone ?? node.theme.secondary ?? .secondary
+        words(color)
+          .padding(.leading, 14)
+          .overlay(alignment: .leading) { color.opacity(0.5).frame(width: 3) }
+          // Else a list's line would start at the words.
+          .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+      } else {
+        words(node.tone ?? .primary)
+      }
+    }
+
+    private func words(_ color: Color) -> some View {
       sentence
-        .font(node.font)
+        .textFont(node.textStyle, weight: node.string("style") == "title" ? .bold : nil)
         .fontWeight(node.weight)
-        .foregroundStyle(node.tone ?? .primary)
+        .foregroundStyle(color)
         .multilineTextAlignment(alignment)
     }
 
     @ViewBuilder private var sentence: some View {
-      if node.element.children.isEmpty { Text(node.text) } else { InlineText(node: node) }
+      if node.element.children.isEmpty { Text(node.text) } else { InlineText(node: node, style: node.textStyle) }
     }
   }
 
@@ -216,7 +229,7 @@
         VStack(alignment: .leading, spacing: 2) {
           Text(node.string("title") ?? "")
           if let subtitle = node.string("subtitle") {
-            Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+            Text(subtitle).textFont(.subheadline).foregroundStyle(.secondary)
           }
         }
         .accessibilityElement(children: .combine)
@@ -340,7 +353,7 @@
       let suggestions = isSuggesting && !isArea ? node.element.suggestions(for: value.wrappedValue) : []
       VStack(alignment: .leading, spacing: 4) {
         if let label = node.string("label") {
-          Text(label).font(.caption).foregroundStyle(.secondary)
+          Text(label).textFont(.caption).foregroundStyle(.secondary)
         }
         Group {
           if isArea {

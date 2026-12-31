@@ -90,9 +90,9 @@ const section: Component = (node) => {
 };
 
 const text: Component = (node) => {
-  const style = oneOf(node.string("style"), ["title", "headline", "subheadline", "caption"], "body");
+  const style = oneOf(node.string("style"), ["title", "headline", "subheadline", "caption", "quote"], "body");
   const weight = oneOf(node.string("weight"), ["regular", "semibold", "bold"], "");
-  const tag = style === "title" ? "h2" : style === "headline" ? "h3" : "p";
+  const tag = style === "title" ? "h2" : style === "headline" ? "h3" : style === "quote" ? "blockquote" : "p";
   const element = h(tag, {
     class: `h-text h-text-${style}${weight && ` h-weight-${weight}`}${toneClass(node)}${node.isRow ? " h-pad" : ""}`,
   });

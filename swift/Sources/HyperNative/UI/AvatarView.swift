@@ -71,9 +71,12 @@
   private struct AvatarLetters: View {
     let text: String
     let size: CGFloat
+    @Environment(\.registry) private var registry
 
     var body: some View {
-      Text(text).font(.system(size: size * 0.38, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.5).padding(2)
+      let own = registry?.theme.bodyFont?.withSize(size * 0.38)
+      let font = own.map { Font($0 as CTFont) } ?? .system(size: size * 0.38)
+      Text(text).font(font.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5).padding(2)
     }
   }
 

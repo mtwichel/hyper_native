@@ -12,7 +12,7 @@
           Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
           Text(error)
         }
-        .font(.footnote)
+        .textFont(.footnote)
         .foregroundStyle(node.theme.danger ?? .red)
       }
     }

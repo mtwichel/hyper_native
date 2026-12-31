@@ -19,7 +19,7 @@
     #endif
     @State private var leftAt: ContinuousClock.Instant?
 
-    /// `theme` sets colors and the title font. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
+    /// `theme` sets colors and fonts. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
     ///
     /// `push` is for notifications: it returns the device's token, and may ask for permission only when `mayAsk` is true.
     /// `controller` opens links from outside the app.
@@ -206,9 +206,9 @@
 
     var body: some View {
       ContentUnavailableView {
-        Label("Couldn't load this", systemImage: "wifi.exclamationmark")
+        Label("Couldn't load this", systemImage: "wifi.exclamationmark").bodyFont(.title2, weight: .bold)
       } description: {
-        Text(message)
+        Text(message).bodyFont(.subheadline)
       } actions: {
         Button("Try again") { Task { await retry() } }
           .buttonStyle(.borderedProminent)

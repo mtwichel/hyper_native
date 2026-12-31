@@ -201,21 +201,32 @@ class _Text extends StatelessWidget {
       'caption' => textTheme.bodySmall,
       _ => textTheme.bodyLarge,
     };
+    final isQuote = node.string('style') == 'quote';
+    final color = toneOf(context, node) ?? (isQuote ? colorScheme.onSurfaceVariant : colorScheme.onSurface);
+    final words = InlineText(
+      node,
+      align: TextAlignScope.of(context),
+      style: style?.copyWith(
+        color: color,
+        fontWeight: switch (node.string('weight')) {
+          'semibold' => FontWeight.w600,
+          'bold' => FontWeight.bold,
+          _ => null,
+        },
+      ),
+    );
     // In a list, text needs the padding of a row. Elsewhere its container spaces it.
     return Padding(
       padding: RowScope.isRow(context) ? rowPadding : EdgeInsets.zero,
-      child: InlineText(
-        node,
-        align: TextAlignScope.of(context),
-        style: style?.copyWith(
-          color: toneOf(context, node) ?? colorScheme.onSurface,
-          fontWeight: switch (node.string('weight')) {
-            'semibold' => FontWeight.w600,
-            'bold' => FontWeight.bold,
-            _ => null,
-          },
-        ),
-      ),
+      child: isQuote
+          ? Container(
+              padding: const EdgeInsetsDirectional.only(start: 11),
+              decoration: BoxDecoration(
+                border: BorderDirectional(start: BorderSide(width: 3, color: color.withValues(alpha: 0.5))),
+              ),
+              child: words,
+            )
+          : words,
     );
   }
 }

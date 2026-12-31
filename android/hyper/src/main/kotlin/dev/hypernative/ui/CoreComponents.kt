@@ -40,7 +40,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.keyed
 import dev.hypernative.core.limited
@@ -181,11 +185,13 @@ internal fun Node.tone(): Color? = when (string("tone")) {
 @Composable
 private fun TextView(node: Node) {
     val type = MaterialTheme.typography
+    val isQuote = node.string("style") == "quote"
+    val color = node.tone() ?: MaterialTheme.colorScheme.run { if (isQuote) onSurfaceVariant else onSurface }
     Text(
         inlineText(node),
         // In a list, text needs the padding of a row. Elsewhere its container spaces it.
-        if (LocalIsRow.current) rowPadding else Modifier,
-        color = node.tone() ?: MaterialTheme.colorScheme.onSurface,
+        (if (LocalIsRow.current) rowPadding else Modifier).then(if (isQuote) Modifier.quoted(color) else Modifier),
+        color = color,
         style = when (node.string("style")) {
             "title" -> type.headlineSmall
             "headline" -> type.titleMedium
@@ -201,6 +207,13 @@ private fun TextView(node: Node) {
         textAlign = LocalTextAlign.current,
     )
 }
+
+/** A bar in front of the words. */
+private fun Modifier.quoted(color: Color) = drawBehind {
+    val width = 3.dp.toPx()
+    val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
+    drawRect(color.copy(alpha = 0.5f), Offset(x, 0f), Size(width, size.height))
+}.padding(start = 14.dp)
 
 @Composable
 private fun TextFieldView(node: Node, isArea: Boolean = false) {

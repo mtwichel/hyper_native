@@ -17,10 +17,15 @@
     /// For the titles of screens. They keep the sizes of iOS, whatever size it has.
     /// The Mac draws titles in its own font, so there it does nothing.
     public var titleFont: PlatformFont?
+    /// For all other text, except in bars and what the system draws itself: the value of a menu picker, and on
+    /// the Mac filled buttons. Each text keeps the size it has in the system's font, whatever size this one
+    /// has, and follows the user's text size.
+    public var bodyFont: PlatformFont?
 
     public init(
       accent: Color? = nil, background: Color? = nil, row: Color? = nil, secondary: Color? = nil,
-      success: Color? = nil, warning: Color? = nil, danger: Color? = nil, titleFont: PlatformFont? = nil
+      success: Color? = nil, warning: Color? = nil, danger: Color? = nil, titleFont: PlatformFont? = nil,
+      bodyFont: PlatformFont? = nil
     ) {
       self.accent = accent
       self.background = background
@@ -30,6 +35,7 @@
       self.warning = warning
       self.danger = danger
       self.titleFont = titleFont
+      self.bodyFont = bodyFont
     }
 
     func tone(_ name: String?) -> Color? {
@@ -41,6 +47,29 @@
       case "danger": danger ?? .red
       default: nil
       }
+    }
+
+    /// The body font as large as the system's own for a style.
+    func bodyFont(_ style: Font.TextStyle, at size: DynamicTypeSize) -> PlatformFont? {
+      bodyFont?.withSize(PlatformFont.systemSize(of: style, at: size))
+    }
+  }
+
+  /// Sets a font of the theme, or else leaves the one around it alone, unless `fallback` is set.
+  private struct TextFont: ViewModifier {
+    let style: Font.TextStyle
+    let weight: Font.Weight?
+    let fallback: Font?
+    @Environment(\.registry) private var registry
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+      let own = registry?.theme.bodyFont(style, at: size).map { Font($0 as CTFont) }
+      let font = (own ?? fallback).map { font in
+        // The system's headline has this weight already.
+        (weight ?? (style == .headline ? .semibold : nil)).map(font.weight) ?? font
+      }
+      if let font { content.font(font) } else { content }
     }
   }
 
@@ -62,6 +91,16 @@
     /// Unlike `tint`, leaves the tint around it alone when there is no color.
     @ViewBuilder func tinted(_ color: Color?) -> some View {
       if let color { tint(color) } else { self }
+    }
+
+    /// The theme's font, or the system's.
+    func textFont(_ style: Font.TextStyle, weight: Font.Weight? = nil) -> some View {
+      modifier(TextFont(style: style, weight: weight, fallback: .system(style)))
+    }
+
+    /// The theme's font, if it has one, where the system has a look of its own.
+    func bodyFont(_ style: Font.TextStyle, weight: Font.Weight? = nil) -> some View {
+      modifier(TextFont(style: style, weight: weight, fallback: nil))
     }
 
     func pageBackground(_ color: Color?) -> some View {

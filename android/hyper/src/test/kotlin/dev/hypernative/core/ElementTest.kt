@@ -1,8 +1,11 @@
 package dev.hypernative.core
 
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import dev.hypernative.ui.inlineText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,5 +52,17 @@ class ElementTest {
         assertEquals(listOf("/terms"), tapped)
         assertEquals(listOf(" continuing", "do"), text.spanStyles.filter { it.item.fontWeight == FontWeight.Bold }.map { text.text.substring(it.start, it.end) })
         assertEquals(2, text.spanStyles.count { it.item.fontStyle == FontStyle.Italic })
+    }
+
+    @Test
+    fun `marks in text combine, and an unknown one shows its words`() {
+        val text = inlineText(parse("""<text>Use <code>a <b>b</b></code>, <s>not <link get="/c">c<code>d</code></link></s><link get="/e"><s>e</s></link> <nope>f</nope></text>""")) {}
+        assertEquals("Use a b, not cde f", text.text)
+        fun parts(matches: (SpanStyle) -> Boolean) = text.spanStyles.filter { matches(it.item) }.map { text.text.substring(it.start, it.end) }
+        assertEquals(listOf("a b", "d"), parts { it.fontFamily == FontFamily.Monospace })
+        assertEquals(listOf("b"), parts { it.fontWeight == FontWeight.Bold })
+        assertEquals(listOf("not cd"), parts { it.textDecoration == TextDecoration.LineThrough })
+        val both = TextDecoration.combine(listOf(TextDecoration.LineThrough, TextDecoration.Underline))
+        assertEquals(listOf("cd", "e"), parts { it.textDecoration == both })
     }
 }
