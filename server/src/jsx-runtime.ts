@@ -265,6 +265,8 @@ export namespace JSX {
       accept?: string;
       /** In bytes. A larger file is refused on the device. */
       "max-size"?: number;
+      /** The longest side that an image may have. A larger one is made smaller on the device, before `max-size` counts. */
+      "max-pixels"?: number;
       /** Where to ask for an `<upload>`. The file goes there, and the form has only its `ref`. */
       upload?: string;
     };

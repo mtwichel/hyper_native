@@ -241,10 +241,13 @@ void main() {
   Future<void> openDraft() async {
     await start('<screen title="Home"><button id="edit" get="/edit" open="sheet"/></screen>');
     server
-      ..on('GET /edit', '''
+      ..on(
+        'GET /edit',
+        '''
       <screen title="Edit"><button id="drop" delete="/draft" guard="sheet"/><button id="plain" delete="/draft"/>
       <button id="sure" delete="/draft" guard="sheet" confirm="Really?"/><button id="more" get="/more"/>
-      <form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="x"/><button id="save" submit="" delete="/draft" guard="sheet"/></form></screen>''')
+      <form id="f" post="/save" guard="Discard changes?"><text-field name="a" value="x"/><button id="save" submit="" delete="/draft" guard="sheet"/></form></screen>''',
+      )
       ..on(
         'GET /more',
         '<screen title="More"><button id="here" delete="/draft" guard="screen"/><button id="all" delete="/draft" guard="sheet"/></screen>',

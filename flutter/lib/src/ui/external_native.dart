@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/files.dart';
 import '../core/message.dart';
 
 /// Opens an address outside the app. Returns what to tell the user if that didn't work.
@@ -12,6 +14,29 @@ Future<Message?> openOutside(Uri url) async {
     // Nothing can open it.
   }
   return isOpen ? null : Message('No app on this device can open this.');
+}
+
+/// What the package's own plugin does, which there is for Android and iOS.
+const _system = MethodChannel('dev.hypernative/system');
+
+/// The same picture, with no side longer than [pixels]. Null if it is no larger, or can't be read here.
+Future<PickedFile?> shrinkImage(PickedFile file, int pixels) async {
+  try {
+    final bytes = Uint8List.fromList(await file.read());
+    final answer = await _system.invokeMapMethod<String, Object>('shrink', {
+      'bytes': bytes,
+      'type': file.type,
+      'pixels': pixels,
+    });
+    if (answer case {'bytes': final Uint8List bytes, 'type': final String type}) {
+      return shrunk(file, type: type, bytes: bytes);
+    }
+  } on MissingPluginException {
+    // Such as on a desktop.
+  } on Exception catch (error) {
+    debugPrint('HyperNative: $error');
+  }
+  return null;
 }
 
 /// Opens the system's share sheet. False if there is none.

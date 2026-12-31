@@ -54,12 +54,16 @@ class HyperApp extends ChangeNotifier {
     required this._cache,
     this.patience = const Duration(seconds: 5),
     this.uploader = uploadFile,
+    this.shrink,
     this._device = _noDevice,
   }) : _catalogs = catalogs.join(', '),
        _schemes = Schemes(schemes);
 
   /// Sends files to a storage service.
   final Uploader uploader;
+
+  /// Without it, images are sent as they are.
+  final Shrink? shrink;
 
   /// What the server calls the files that were uploaded, until their form is saved.
   final _references = Expando<String>();
@@ -794,17 +798,42 @@ class HyperApp extends ChangeNotifier {
   }
 
   /// Stores the file that the user chose, unless it is too large. Null takes it away again.
+  /// An image is made smaller first if it has to be.
   void pick(PickedFile? file, Element element, Screen screen) {
+    final key = _keyOf(element, screen);
+    unawaited(screen.shrinking.remove(key));
+    final pixels = int.tryParse(element['max-pixels'] ?? '') ?? 0;
+    if (file == null || key == null || pixels <= 0 || !canShrink(file)) {
+      _store(file, element, screen);
+      return;
+    }
+    late final Future<bool> task;
+    task = Future(() async {
+      final smaller = await shrink?.call(file, pixels) ?? file;
+      // The user has chosen again meanwhile.
+      if (!identical(screen.shrinking[key], task)) return true;
+      unawaited(screen.shrinking.remove(key));
+      // An answer may have replaced the input.
+      final field = _inputsOf(screen).where((field) => field.key == key).firstOrNull;
+      return field == null || _store(smaller, field.element, screen);
+    });
+    screen.shrinking[key] = task;
+  }
+
+  /// False if the file is too large.
+  bool _store(PickedFile? file, Element element, Screen screen) {
     final limit = int.tryParse(element['max-size'] ?? '');
     if (file != null && limit != null && file.size > limit) {
       final message = 'That file is too large. Choose one of at most ${sizeText(limit)}.';
-      return screen.update(() => screen.errorMessage = message);
+      screen.update(() => screen.errorMessage = message);
+      return false;
     }
     // Another file can have the same name.
     screen.drafts.remove(element.uid);
     screen.files.remove(element.uid);
     if (file != null) screen.files[element.uid] = file;
     enter(file?.name ?? _initialValue(element), element, screen);
+    return true;
   }
 
   /// Runs an input's or a form's control after a change, unless another one follows within [delay].
@@ -1012,18 +1041,21 @@ class HyperApp extends ChangeNotifier {
     var url = _resolve(address, screen.url);
     if (url == null) return _log('Not on this server: $address');
 
+    // While a form is filled in, the names of its files are enough.
+    final withFiles = [
+      if (method != 'GET' && !(replacesEarlier && source.tag == 'form'))
+        for (final field in _fields(source))
+          if (field.element.tag == 'file-field') field,
+    ];
+    for (final field in withFiles) {
+      final task = screen.shrinking[field.key];
+      if (task != null) return await task ? perform(element, screen, replacesEarlier: replacesEarlier) : null;
+    }
+
     final values = encodeForm(_submitted(source, screen));
     if (method == 'GET' && values.isNotEmpty) {
       url = Uri.parse('${url.removeFragment()}${url.hasQuery ? '&' : '?'}$values');
     }
-
-    // While a form is filled in, the names of its files are enough.
-    final withFiles = method == 'GET' || (replacesEarlier && source.tag == 'form')
-        ? const <Element>[]
-        : [
-            for (final field in _fields(source))
-              if (field.element.tag == 'file-field') field.element,
-          ];
 
     if (method == 'GET' && (control.open != null || (control['target'] == null && control.tag != 'option'))) {
       // A second tap while the first is still animating.
@@ -1062,7 +1094,7 @@ class HyperApp extends ChangeNotifier {
           ? null
           : withFiles.isEmpty
           ? RequestBody.form(values)
-          : withFiles.every((field) => field['upload'] != null)
+          : withFiles.every((field) => field.element['upload'] != null)
           ? RequestBody.form(encodeForm([for (final part in parts) (part.name, part.text ?? '')]))
           : await RequestBody.multipart(
               parts,
@@ -1098,7 +1130,7 @@ class HyperApp extends ChangeNotifier {
         screen.update(() {
           screen.busy.remove(element.uid);
           for (final field in withFiles) {
-            screen.progress.remove(field.uid);
+            screen.progress.remove(field.element.uid);
           }
         });
       }

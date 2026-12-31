@@ -2,13 +2,26 @@ import AuthenticationServices
 import Flutter
 import UIKit
 
-/// Opens a page for signing in. Everything else is in Dart.
+/// Opens a page for signing in, and makes images smaller. Everything else is in Dart.
 public class HyperNativePlugin: NSObject, FlutterPlugin, ASWebAuthenticationPresentationContextProviding {
   private var session: ASWebAuthenticationSession?
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "dev.hypernative/sign_in", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(HyperNativePlugin(), channel: channel)
+    let system = FlutterMethodChannel(name: "dev.hypernative/system", binaryMessenger: registrar.messenger())
+    system.setMethodCallHandler { call, result in
+      guard call.method == "shrink", let arguments = call.arguments as? [String: Any],
+        let bytes = (arguments["bytes"] as? FlutterStandardTypedData)?.data, let type = arguments["type"] as? String,
+        let pixels = arguments["pixels"] as? Int
+      else { return result(FlutterMethodNotImplemented) }
+      DispatchQueue.global(qos: .userInitiated).async {
+        let smaller = shrink(bytes, type: type, pixels: pixels)
+        DispatchQueue.main.async {
+          result(smaller.map { ["bytes": FlutterStandardTypedData(bytes: $0.data), "type": $0.type] })
+        }
+      }
+    }
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

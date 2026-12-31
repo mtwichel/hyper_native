@@ -169,7 +169,7 @@ export class Node {
   get file(): File | undefined {
     return this.screen.files.get(this.element.uid);
   }
-  /** Chooses another file, unless it is larger than `max-size`, or none. */
+  /** Chooses another file, unless it is larger than `max-size`, or none. An image is made to fit `max-pixels` first. */
   pick(file: File | undefined) {
     this.context.app.pick(file, this.element, this.screen);
   }

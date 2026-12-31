@@ -78,7 +78,7 @@
       Task {
         defer { isCopying = false }
         do {
-          if let file = try await load() { node.pick(file) }
+          if let file = try await load() { _ = await node.pick(file)?.value }
         } catch {
           node.screen.errorMessage = "That file could not be opened. Please try again."
         }

@@ -47,6 +47,19 @@ String sizeText(int bytes) {
   return '${tenths ~/ 10}${tenths % 10 == 0 ? '' : '.${tenths % 10}'} $name';
 }
 
+/// Makes an image fit a number of pixels, or returns null to leave it as it is.
+typedef Shrink = Future<PickedFile?> Function(PickedFile file, int pixels);
+
+/// Whether `max-pixels` is for it. A GIF would lose its animation.
+bool canShrink(PickedFile file) => file.type.startsWith('image/') && file.type != 'image/gif';
+
+/// The same picture after [Shrink], which made it a PNG or a JPEG.
+PickedFile shrunk(PickedFile file, {required String type, required List<int> bytes}) {
+  final ending = type == 'image/png' ? '.png' : '.jpg';
+  final name = file.type == type ? file.name : file.name.replaceFirst(RegExp(r'(?<=.)\.[^.]*$'), '') + ending;
+  return PickedFile(name: name, type: type, size: bytes.length, read: () async => bytes);
+}
+
 /// What a request carries.
 class RequestBody {
   RequestBody(this.type, {this.text, this.bytes, this.onProgress});

@@ -21,6 +21,13 @@ class FileTest {
     /** The last body, with "B" for the boundary. */
     private var last = ""
     private var during: (suspend (Request) -> Unit)? = null
+    /** Stands in for Android's own decoder, which these tests lack. */
+    private val shrink: suspend (PickedFile, Int) -> PickedFile? = { file, pixels ->
+        delay(20)
+        shrunk += "${file.name} $pixels"
+        if (file.size > 9_000_000) PickedFile(renamed(file.name, file.type, "image/jpeg"), "image/jpeg", 3, file.open) else null
+    }
+    private val shrunk = mutableListOf<String>()
     private val transport = Transport { request ->
         last = (request.body ?: request.bytes?.decodeToString().orEmpty()).replace(Regex("hyper-[0-9a-f-]{36}"), "B")
         if (request.bytes != null) during?.invoke(request)
@@ -33,7 +40,7 @@ class FileTest {
         app = HyperApp(
             home = URI("http://shop.test/"), transport = transport,
             inputs = listOf("text-field", "multi-picker", "file-field").associateWith { { "" } },
-            catalogs = listOf("core/1"), scope = this, cache = ScreenCache(MemoryStorage()),
+            catalogs = listOf("core/1"), scope = this, cache = ScreenCache(MemoryStorage()), shrink = shrink,
         )
         app.start()
         block()
@@ -47,7 +54,7 @@ class FileTest {
     private val visible get() = app.visibleScreen!!
     private fun find(id: String) = visible.content!!.first { it.id == id }!!
     private suspend fun send() = app.tap(find("send"), visible).join()
-    private fun file(name: String = "a.png", size: Long = 3) = PickedFile(name, "image/png", size) { "abc".byteInputStream() }
+    private fun file(name: String = "a.png", size: Long = 3, type: String = "image/png") = PickedFile(name, type, size) { "abc".byteInputStream() }
     private fun pick(file: PickedFile?) = app.pick(file, find("photo"), visible)
 
     private val texts = listOf("note" to "hi", "tag" to "a", "tag" to "b")
@@ -124,6 +131,46 @@ class FileTest {
         assertEquals("Sure?", app.guardQuestion(listOf(visible)))
         pick(null)
         assertNull(app.guardQuestion(listOf(visible)))
+    }
+
+    @Test fun aLargeImageIsMadeSmallerAndStaysTheRightWayUp() {
+        // Only the sums, since Android itself has the rest.
+        assertEquals(1200 to 900, fit(4032, 3024, 1200))
+        assertEquals(900 to 1200, fit(3024, 4032, 1200))
+        assertEquals(10 to 1, fit(5000, 3, 10))
+        assertNull(fit(1200, 900, 1200))
+        assertNull(fit(-1, -1, 1200))
+        assertEquals("a.jpeg", renamed("a.jpeg", "image/jpeg", "image/jpeg"))
+        assertEquals("IMG.1.jpg", renamed("IMG.1.HEIC", "image/heic", "image/jpeg"))
+        assertEquals("photo.png", renamed("photo", "image/webp", "image/png"))
+    }
+
+    @Test fun otherFilesAreSentAsTheyAre() = test(form("", "max-pixels=\"10\"")) {
+        for (file in listOf(file(type = "image/gif"), file(type = "application/pdf"), file())) {
+            pick(file)
+            delay(50)
+            assertEquals(file, visible.files.values.single())
+        }
+        assertEquals(listOf("a.png 10"), shrunk)
+    }
+
+    @Test fun aFileIsCheckedAndSentOnlyOnceItIsSmaller() = test(form("", "max-pixels=\"10\"")) {
+        server.on("POST /send", "", status = 204)
+        pick(file("a.heic", 9_000_001, "image/heic"))
+        assertTrue(visible.files.isEmpty())
+        send()
+        assertNull(visible.errorMessage)
+        assertTrue("filename=\"a.jpg\"\r\nContent-Type: image/jpeg" in last)
+        // One that can't be made smaller is refused, and the form is not sent without it.
+        pick(file(size = 2_500_001))
+        send()
+        assertEquals("That file is too large. Choose one of at most 2.5 MB.", visible.errorMessage)
+        assertEquals(3, server.requests.size)
+        // The latest choice counts.
+        pick(file("b.jpg"))
+        pick(null)
+        delay(50)
+        assertTrue(visible.files.isEmpty())
     }
 
     @Test fun acceptBecomesTypes() {

@@ -318,6 +318,18 @@ A form with one is sent as `multipart/form-data`, whether a file was chosen or n
 out. The file itself goes only with a request that submits the form or saves that one input. The requests
 in the next section, and any `get`, have just its name. While it is sent, the input shows how far it is.
 
+With `max-pixels="1200"`, an image whose longer side has more pixels is made that size on the device. That happens before
+`max-size` is checked and before anything is sent.
+
+- The picture is the right way up in its pixels, with nothing left to turn. What else the photo said, such as
+  where it was taken, is gone.
+- A PNG stays a PNG. Any other image becomes a JPEG, or a PNG if parts of it are transparent. The file's name and
+  type change to match, such as from `photo.heic` to `photo.jpg`.
+- A smaller image is sent as it is, and may still say where it was taken. So are a GIF, a file that isn't an image,
+  and an image that the device can't read. Most browsers can't read HEIC. A Flutter app does this on Android, iOS and the web only.
+
+A client from before this sends the photo at full size, so the server has to be ready for one.
+
 The file stays chosen when an answer with an error, or a refresh, replaces the input. It is never
 kept with unsent input after the app closes, so the user has to choose it again. If the whole request is too large for the server, the status is 413, and
 the client has a message for one without markup.

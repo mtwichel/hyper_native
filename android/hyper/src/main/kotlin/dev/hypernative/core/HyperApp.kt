@@ -11,6 +11,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -48,6 +50,8 @@ internal class HyperApp(
     /** How long to wait for the server before a copy is shown instead. */
     private val patience: Duration = 5.seconds,
     private val uploader: Uploader = uploadFile,
+    /** Makes an image fit a number of pixels, or returns null to leave it as it is. */
+    private val shrink: suspend (PickedFile, Int) -> PickedFile? = ::shrink,
     schemes: Set<String> = emptySet(),
     private val share: (String) -> Unit = {},
     /** False if the system has told the user already. */
@@ -662,17 +666,44 @@ internal class HyperApp(
         formFor("", element, screen)?.let { if (it.request != null && it.trigger == Trigger.Change) schedule(it, screen, delay) }
     }
 
-    /** Stores the file that the user chose, unless it is too large. Null takes it away again. */
+    /**
+     * Stores the file that the user chose, unless it is too large. Null takes it away again.
+     * An image is made smaller first if it has to be.
+     */
     fun pick(file: PickedFile?, element: Element, screen: Screen) {
+        val key = keyOf(element, screen)
+        screen.shrinking -= key.orEmpty()
+        val pixels = element["max-pixels"]?.toIntOrNull() ?: 0
+        if (file == null || key == null || pixels <= 0 || !file.canShrink) {
+            store(file, element, screen)
+            return
+        }
+        lateinit var task: Deferred<Boolean>
+        task = scope.async(start = CoroutineStart.LAZY) {
+            val smaller = shrink(file, pixels) ?: file
+            // The user has chosen again meanwhile.
+            if (screen.shrinking[key] !== task) return@async true
+            screen.shrinking -= key
+            // An answer may have replaced the input.
+            val field = inputsOf(screen).find { it.key == key } ?: return@async true
+            store(smaller, field.element, screen)
+        }
+        screen.shrinking[key] = task
+        task.start()
+    }
+
+    /** False if the file is too large. */
+    private fun store(file: PickedFile?, element: Element, screen: Screen): Boolean {
         val limit = element["max-size"]?.toLongOrNull()
         if (file != null && limit != null && file.size > limit) {
             screen.errorMessage = "That file is too large. Choose one of at most ${sizeText(limit)}."
-            return
+            return false
         }
         // Another file can have the same name.
         screen.drafts.remove(element.uid)
         if (file == null) screen.files.remove(element.uid) else screen.files[element.uid] = file
         enter(file?.name ?: initialValue(element), element, screen)
+        return true
     }
 
     /** Runs an input's or a form's control after a change, unless another one follows within [delay]. */
@@ -825,14 +856,17 @@ internal class HyperApp(
         if (control.open == OpenStyle.Browser) return leave(address, screen.url)
         var url = resolve(address, screen.url) ?: return log("Not on this server: $address")
 
+        // While a form is filled in, the names of its files are enough.
+        val withFiles = if (method == "GET" || (replacesEarlier && source.tag == "form")) emptyList()
+        else fields(source).filter { it.element.tag == "file-field" }
+        withFiles.firstNotNullOfOrNull { screen.shrinking[it.key] }?.let {
+            return if (it.await()) perform(element, screen, replacesEarlier) else Unit
+        }
+
         val values = encodeForm(submitted(source, screen))
         if (method == "GET" && values.isNotEmpty()) {
             url = URI(url.toString().substringBefore('#') + (if (url.rawQuery == null) "?" else "&") + values)
         }
-
-        // While a form is filled in, the names of its files are enough.
-        val withFiles = if (method == "GET" || (replacesEarlier && source.tag == "form")) emptyList()
-        else fields(source).map { it.element }.filter { it.tag == "file-field" }
 
         if (method == "GET" && (control.open != null || (control["target"] == null && control.tag != "option"))) {
             // A second tap while the first is still animating.
@@ -859,7 +893,7 @@ internal class HyperApp(
             val body = when {
                 method == "GET" -> null
                 withFiles.isEmpty() -> RequestBody(FORM_TYPE, values)
-                withFiles.all { it["upload"] != null } -> RequestBody(FORM_TYPE, encodeForm(parts.map { it.name to it.text.orEmpty() }))
+                withFiles.all { it.element["upload"] != null } -> RequestBody(FORM_TYPE, encodeForm(parts.map { it.name to it.text.orEmpty() }))
                 else -> multipart(parts) { sent -> report(parts.filter { it.text == null }, sent) }
             }
             val response = send(method, url, kind = "fragment", body)
@@ -878,7 +912,7 @@ internal class HyperApp(
             if (control.trigger !is Trigger.Every && !control.fetchesSuggestions) screen.errorMessage = message
         } finally {
             screen.busy -= element.uid
-            withFiles.forEach { screen.progress.remove(it.uid) }
+            withFiles.forEach { screen.progress.remove(it.element.uid) }
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Testing
 import UniformTypeIdentifiers
 
@@ -116,6 +117,85 @@ final class FileTests {
     #expect(app.guardQuestion(closing: [visible]) == "Sure?")
     try pick(nil)
     #expect(app.guardQuestion(closing: [visible]) == nil)
+  }
+
+  /// 40 by 20, with red on the left and blue on the right, and as `orientation` says to turn it.
+  /// Not on the main actor, where it would hold up the tests that wait.
+  nonisolated func image(
+    _ type: UTType = .jpeg, name: String, orientation: Int = 1, isClear: Bool = false
+  ) async throws -> PickedFile {
+    let context = try #require(CGContext(
+      data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+    context.fill([CGRect(x: 0, y: 0, width: 20, height: 20)])
+    context.setFillColor(red: 0, green: 0, blue: 1, alpha: isClear ? 0 : 1)
+    context.fill([CGRect(x: 20, y: 0, width: 20, height: 20)])
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(
+      destination, context.makeImage()!, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+    try #require(CGImageDestinationFinalize(destination))
+    return PickedFile(name: name, type: type.preferredMIMEType!, size: try Data(contentsOf: url).count, url: url)
+  }
+
+  /// How an image is drawn: its size, and the colors of its first and last pixel.
+  nonisolated func look(_ file: PickedFile) async throws -> String {
+    let source = try #require(CGImageSourceCreateWithURL(file.url as CFURL, nil))
+    let about = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+    let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    CGContext(
+      data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+      .draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    let colors = [pixels.prefix(4), pixels.suffix(4)].map { $0.last! < 9 ? "clear" : $0.first! > 128 ? "red" : "blue" }
+    let turn = about[kCGImagePropertyOrientation] as? Int ?? 1
+    return "\(image.width)x\(image.height) \(colors.joined(separator: " ")), turn \(turn), \(UTType(CGImageSourceGetType(source)! as String)!.preferredMIMEType!)"
+  }
+
+  @Test func aLargeImageIsMadeSmallerAndStaysTheRightWayUp() async throws {
+    let turned = try #require(await image(name: "a.jpeg", orientation: 6).shrunk(to: 10))
+    #expect(try await look(turned) == "5x10 red blue, turn 1, image/jpeg")
+    #expect([turned.name, turned.type] == ["a.jpeg", "image/jpeg"])
+    #expect(turned.size == (try Data(contentsOf: turned.url).count))
+    let png = try #require(await image(.png, name: "a.png", isClear: true).shrunk(to: 10))
+    #expect(try await look(png) == "10x5 red clear, turn 1, image/png")
+    let heic = try #require(await image(.heic, name: "IMG.1.HEIC").shrunk(to: 20))
+    #expect(try await look(heic) == "20x10 red blue, turn 1, image/jpeg")
+    #expect([heic.name, heic.type] == ["IMG.1.jpg", "image/jpeg"])
+    #expect(renamed("photo", from: "image/webp", to: "image/png") == "photo.png")
+  }
+
+  @Test func otherFilesAreSentAsTheyAre() async throws {
+    #expect(try await image(name: "a.jpg").shrunk(to: 40) == nil)
+    #expect(try await file().shrunk(to: 10) == nil)
+    await start(form("", "max-pixels=\"10\""))
+    for file in [try await image(.gif, name: "a.gif"), try file(), PickedFile(name: "a.pdf", type: "application/pdf", size: 3, url: try file().url)] {
+      _ = await app.pick(file, for: try find("photo"), on: visible)?.value
+      #expect(visible.files.values.first == file)
+    }
+  }
+
+  @Test func aFileIsCheckedAndSentOnlyOnceItIsSmaller() async throws {
+    await start(form("", "max-pixels=\"10\""))
+    server.on("POST /send", "", status: 204)
+    let large = try await image(name: "a.heic")
+    try pick(PickedFile(name: large.name, type: "image/heic", size: 9_000_000, url: large.url))
+    #expect(visible.files.isEmpty)
+    try await send()
+    #expect(visible.errorMessage == nil)
+    #expect(last.contains("filename=\"a.jpg\"\r\nContent-Type: image/jpeg"))
+    // One that can't be made smaller is refused, and the form is not sent without it.
+    try pick(file(size: 2_500_001))
+    try await send()
+    #expect(visible.errorMessage == "That file is too large. Choose one of at most 2.5 MB.")
+    #expect(server.requests.count == 3)
+    // The latest choice counts.
+    try pick(await image(name: "b.jpg"))
+    try pick(nil)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(visible.files.isEmpty)
   }
 
   @Test func acceptSaysWhichPickersToOffer() {

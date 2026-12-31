@@ -6,7 +6,9 @@ import { beforeEach, test, type TestContext } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { fetchTransport, mount, Registry } from "../src/index.ts";
 import { HyperApp } from "../src/core/app.ts";
+import { fit, renamed } from "../src/core/files.ts";
 import type { Request } from "../src/core/transport.ts";
+import { shrink } from "../src/ui/shrink.ts";
 import { FakeServer } from "./fake-server.ts";
 
 for (const name of ["XMLHttpRequest", "FormData", "File"]) {
@@ -24,13 +26,20 @@ const transport = (request: Request) => {
 };
 async function start(screen: string, restoring?: string) {
   server.on("GET /home", screen);
-  app = new HyperApp({ home: new URL("http://shop.test/"), transport, inputs: new Registry().inputs, catalogs: [] });
+  app = new HyperApp({ home: new URL("http://shop.test/"), transport, inputs: new Registry().inputs, catalogs: [], shrink: fakeShrink });
   await app.start({ restoring });
 }
 const visible = () => app.visibleScreen!;
 const find = (id: string) => visible().content!.first((element) => element.id === id)!;
 const tap = (id: string) => app.tap(find(id), visible());
-const file = (size = 3, name = "a.png") => new File([new Uint8Array(size)], name, { type: "image/png" });
+const file = (size = 3, name = "a.png", type = "image/png") => new File([new Uint8Array(size)], name, { type });
+/** Stands in for the browser's own decoder, which jsdom lacks. */
+const fakeShrink = async (file: File, pixels: number) => {
+  await wait(10);
+  shrunk.push(`${file.name} ${pixels}`);
+  return file.size > 9_000_000 ? new File(["abc"], renamed(file.name, file.type, "image/jpeg"), { type: "image/jpeg" }) : undefined;
+};
+let shrunk: string[] = [];
 const sent = () => [...(last.body as FormData)].map(([name, value]) => (typeof value === "string" ? `${name}=${value}` : `${name}:${value.name}`));
 
 const form = (attributes = "", field = "") => `<screen title="Home"><form id="f" post="/send" ${attributes}>
@@ -109,6 +118,70 @@ test("choosing a file asks before it is lost, and taking it away does not", asyn
   assert.equal(app.isGuarded, true);
   app.pick(undefined, find("photo"), visible());
   assert.equal(app.isGuarded, false);
+});
+
+test("a large image is made smaller, and stays the right way up", async (t) => {
+  assert.deepEqual(fit(4032, 3024, 1200), { width: 1200, height: 900 });
+  assert.deepEqual(fit(3024, 4032, 1200), { width: 900, height: 1200 });
+  assert.deepEqual(fit(5000, 3, 10), { width: 10, height: 1 });
+  assert.equal(fit(1200, 900, 1200), undefined);
+  assert.deepEqual([renamed("a.jpeg", "image/jpeg", "image/jpeg"), renamed("IMG.1.HEIC", "image/heic", "image/jpeg"),
+    renamed("photo", "image/webp", "image/png")], ["a.jpeg", "IMG.1.jpg", "photo.png"]);
+
+  // The browser turns a photo itself. This stands in for one that is 20 by 40 once it has.
+  let alpha = 255;
+  const drawn: unknown[] = [];
+  const { HTMLImageElement, HTMLCanvasElement } = page.window;
+  t.mock.method(URL, "createObjectURL", () => "blob:1");
+  t.mock.method(URL, "revokeObjectURL", () => {});
+  Object.assign(HTMLImageElement.prototype, { decode: async () => {} });
+  t.mock.getter(HTMLImageElement.prototype, "naturalWidth", () => 20);
+  t.mock.getter(HTMLImageElement.prototype, "naturalHeight", () => 40);
+  t.mock.method(HTMLCanvasElement.prototype, "getContext", (() => ({
+    drawImage: (_: unknown, ...place: number[]) => drawn.push(place),
+    getImageData: () => ({ data: [0, 0, 0, alpha] }),
+  })) as any);
+  t.mock.method(HTMLCanvasElement.prototype, "toBlob", function (this: HTMLCanvasElement, done: any, type: string) {
+    done(new page.window.Blob([`${this.width}x${this.height}`], { type }));
+  });
+  const small = await shrink(file(3, "a.heic", "image/heic"), 10);
+  assert.deepEqual([small?.name, small?.type, small?.size, drawn], ["a.jpg", "image/jpeg", 4, [[0, 0, 5, 10]]]);
+  assert.equal((await shrink(file(), 10))?.type, "image/png");
+  alpha = 0;
+  assert.equal((await shrink(file(3, "a.webp", "image/webp"), 10))?.name, "a.png");
+  assert.equal(await shrink(file(), 40), undefined);
+  assert.equal(await shrink(file(3, "a.svg", "image/svg+xml"), 10), undefined);
+});
+
+test("other files are sent as they are", async () => {
+  shrunk = [];
+  await start(form("", 'max-pixels="10"'));
+  for (const chosen of [file(3, "a.gif", "image/gif"), file(3, "a.pdf", "application/pdf"), file()]) {
+    app.pick(chosen, find("photo"), visible());
+    await wait(20);
+    assert.deepEqual([...visible().files.values()], [chosen]);
+  }
+  assert.deepEqual(shrunk, ["a.png 10"]);
+});
+
+test("a file is checked and sent only once it is smaller", async () => {
+  await start(form("", 'max-pixels="10"'));
+  server.on("POST /send", "", { status: 204 });
+  app.pick(file(9_000_001, "a.heic", "image/heic"), find("photo"), visible());
+  assert.equal(visible().files.size, 0);
+  await tap("send");
+  assert.equal(visible().errorMessage, undefined);
+  assert.equal(sent().at(-1), "photo:a.jpg");
+  // One that can't be made smaller is refused, and the form is not sent without it.
+  app.pick(file(2_500_001), find("photo"), visible());
+  await tap("send");
+  assert.equal(visible().errorMessage, "That file is too large. Choose one of at most 2.5 MB.");
+  assert.equal(server.requests.length, 3);
+  // The latest choice counts.
+  app.pick(file(3, "b.jpg"), find("photo"), visible());
+  app.pick(undefined, find("photo"), visible());
+  await wait(20);
+  assert.equal(visible().files.size, 0);
 });
 
 async function listen(t: TestContext, answer: (request: IncomingMessage, body: Buffer, response: ServerResponse) => void) {

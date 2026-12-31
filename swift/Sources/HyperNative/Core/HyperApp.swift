@@ -867,10 +867,14 @@ public final class HyperApp {
       return
     }
 
-    let values = submitted(by: source, on: screen)
     // While a form is filled in, the names of its files are enough.
     let withFiles = method == "GET" || (replacesEarlier && source.tag == "form")
-      ? [] : fields(in: source).map(\.element).filter { $0.tag == "file-field" }
+      ? [] : fields(in: source).filter { $0.element.tag == "file-field" }
+    if let task = withFiles.lazy.compactMap({ screen.shrinking[$0.key] }).first {
+      if await task.value { await perform(element, on: screen, replacesEarlier: replacesEarlier) }
+      return
+    }
+    let values = submitted(by: source, on: screen)
     if method == "GET", !values.isEmpty {
       url = url.adding(query: FormEncoding.encode(values))
     }
@@ -886,7 +890,7 @@ public final class HyperApp {
     screen.busy.insert(element.uid)
     defer {
       screen.busy.remove(element.uid)
-      for field in withFiles { screen.progress[field.uid] = nil }
+      for field in withFiles { screen.progress[field.element.uid] = nil }
     }
     let start = changeCount
     let sent = entered(on: screen)
@@ -905,7 +909,7 @@ public final class HyperApp {
           // Closed while the files were on their way.
           if layer(of: screen) == nil { return }
         }
-        if withFiles.allSatisfy({ $0["upload"] != nil }) {
+        if withFiles.allSatisfy({ $0.element["upload"] != nil }) {
           body = .form(parts.map { ($0.name, $0.text ?? "") })
         } else {
           body = try await .multipart(parts)

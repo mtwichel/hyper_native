@@ -20,6 +20,8 @@ export class Screen {
   drafts = new Map<number, string>();
   /** The files the user chose, by the input's `uid`. Its draft is the file's name. */
   files = new Map<number, File>();
+  /** Images that are being made smaller, by field key. False once one turns out to be too large. */
+  readonly shrinking = new Map<string, Promise<boolean>>();
   /** How much of them has been sent, from 0 to 1, by the input's `uid`. */
   readonly progress = new Map<number, number>();
   /** Input from before the app was restored, by field key, until the inputs arrive. */

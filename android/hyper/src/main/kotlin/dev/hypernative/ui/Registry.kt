@@ -101,7 +101,7 @@ class Node internal constructor(
     /** The file the user chose, in a component that takes the place of `file-field`. Its [value] is the name. */
     val file: PickedFile? get() = screen.files[element.uid]
 
-    /** Chooses another file, unless it is larger than `max-size`, or none. */
+    /** Chooses another file, unless it is larger than `max-size`, or none. An image is made to fit `max-pixels` first. */
     fun pick(file: PickedFile?) = session.app.pick(file, element, screen)
 
     /** How much of the file has been sent, from 0 to 1. Null while it is not being sent. */
