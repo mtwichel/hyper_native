@@ -96,6 +96,11 @@ export class HyperApp {
   tabs: AppTab[] = [];
   /** Set instead of `tabs` by an app that has none. */
   single?: Layer;
+  /**
+   * What stays beside the tabs. Its elements are drawn as those of a screen, but it is not one: it is in no
+   * layer, and what its controls open, close or say is about the visible screen.
+   */
+  accessory?: Screen;
   shellError?: string;
   selectedTab = "";
   /** The latest thing to tell the user briefly. Each one is a new object. */
@@ -173,7 +178,7 @@ export class HyperApp {
 
   private tellUsed(element: HyperElement, control: HyperElement, screen: Screen) {
     const { method, address } = control.request ?? {};
-    const url = (address !== undefined && URL.parse(address, screen.url)) || screen.url;
+    const url = (address !== undefined && URL.parse(address, screen.url)) || this.under(screen).url;
     this.tell({ kind: "control", url, method, id: element.id });
   }
 
@@ -197,8 +202,13 @@ export class HyperApp {
   get visibleScreen() {
     return this.baseLayer?.top.visibleScreen;
   }
+  /** The visible screen for the accessory, or else the screen itself. */
+  private under(screen: Screen) {
+    return (screen === this.accessory && this.visibleScreen) || screen;
+  }
   /** Undefined once the screen has been closed. */
-  private layerOf(screen: Screen) {
+  private layerOf(of: Screen) {
+    const screen = this.under(of);
     return this.baseLayers.flatMap((layer) => layer.stack).find((layer) => layer.screens.includes(screen));
   }
 
@@ -270,6 +280,9 @@ export class HyperApp {
       ids.add(element.id);
       return [{ id: element.id, url, element, layer: layer(url, element.id, element.get("title")) }];
     });
+    const accessory = shell.children.find((child) => child.tag === "accessory");
+    this.accessory = accessory && new Screen(base);
+    if (this.accessory) this.accessory.content = accessory;
     this.selectedTab = (this.tabs.find((tab) => tab.id === restoring?.tab) ?? this.tabs[0])?.id ?? "";
     const start = this.resolve(shell.get("start"), base);
     // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
@@ -643,7 +656,7 @@ export class HyperApp {
   async tap(element: HyperElement, screen: Screen) {
     const control = this.guarded(element, screen);
     if (!control.question) return this.perform(element, screen);
-    screen.confirming = control;
+    this.under(screen).confirming = control;
     this.changed();
   }
 
@@ -684,7 +697,7 @@ export class HyperApp {
   private store(file: File | undefined, element: HyperElement, screen: Screen): boolean {
     const limit = Number(element.get("max-size") || Infinity);
     if (file && file.size > limit) {
-      screen.errorMessage = `That file is too large. Choose one of at most ${sizeText(limit)}.`;
+      this.under(screen).errorMessage = `That file is too large. Choose one of at most ${sizeText(limit)}.`;
       this.changed();
       return false;
     }
@@ -766,7 +779,7 @@ export class HyperApp {
 
   /** One round of `trigger="every 5s"`. */
   async poll(element: HyperElement, screen: Screen) {
-    if (screen === this.visibleScreen) await this.perform(element, screen);
+    if (this.under(screen) === this.visibleScreen) await this.perform(element, screen);
   }
 
   // These change at once. The promise ends when the screen they reveal is up to date.
@@ -802,7 +815,7 @@ export class HyperApp {
   /** A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own. */
   private guarded(element: HyperElement, screen: Screen) {
     if (!element.guard || element.question) return element;
-    const confirm = this.guard([screen, ...this.closedBy(element.guard, screen)]);
+    const confirm = this.guard([this.under(screen), ...this.closedBy(element.guard, screen)]);
     if (confirm === undefined) return element;
     return element.with({ attributes: { ...element.attributes, confirm, "confirm-label": "Discard", role: "destructive" } });
   }
@@ -850,6 +863,8 @@ export class HyperApp {
       go();
       return this.settle();
     }
+    // Its question was on the visible screen.
+    if (this.accessory?.content?.first(({ uid }) => uid === element.uid)) screen = this.accessory;
     const tellUsed = (control = element) => {
       if (!isAutomatic) this.tellUsed(element, control, screen);
     };
@@ -902,7 +917,7 @@ export class HyperApp {
 
     if (method === "GET" && (control.open || (control.get("target") === undefined && control.tag !== "option"))) {
       // A second tap while the first is still animating.
-      if (screen !== this.visibleScreen) return;
+      if (this.under(screen) !== this.visibleScreen) return;
       tellUsed(control);
       return this.open(url, control.open ?? "push", screen, element.get("loading-title"));
     }
@@ -945,7 +960,7 @@ export class HyperApp {
     } catch (error) {
       const message = this.describe(error);
       // A failed poll will try again by itself, and suggestions only help.
-      if (isLatest() && typeof control.trigger !== "number" && !fetchesSuggestions(control)) screen.errorMessage = message;
+      if (isLatest() && typeof control.trigger !== "number" && !fetchesSuggestions(control)) this.under(screen).errorMessage = message;
     } finally {
       if (isLatest()) {
         this.changes.delete(element.uid);
@@ -972,7 +987,7 @@ export class HyperApp {
       const response = await this.register(true);
       if (response) await this.apply(response, "POST", start, element, screen);
     } catch (error) {
-      screen.errorMessage = this.describe(error);
+      this.under(screen).errorMessage = this.describe(error);
     } finally {
       screen.busy.delete(element.uid);
       this.changed();
@@ -1055,7 +1070,7 @@ export class HyperApp {
 
     // 2. A whole screen.
     if (newScreen) {
-      const destination = (control.open && this.make(control.open, screen, response.url)) ?? screen;
+      const destination = (control.open && this.make(control.open, screen, response.url)) ?? this.under(screen);
       this.display(newScreen, destination, response, start, false);
     }
 
@@ -1085,7 +1100,7 @@ export class HyperApp {
   private applyEverywhere(update: HyperElement, newer?: Set<number>) {
     const setsValue = !update.children.length && update.get("swap") === undefined && update.get("value") !== undefined;
     const target = setsValue ? parseTarget(update.get("target"), update) : undefined;
-    for (const screen of this.liveScreens) {
+    for (const screen of [...this.liveScreens, ...(this.accessory ? [this.accessory] : [])]) {
       const input = target && screen.content?.first(target);
       if (input && input.tag !== "file-field" && !newer?.has(input.uid)) screen.drafts.delete(input.uid);
       screen.content = screen.content?.apply(update) ?? screen.content;
@@ -1168,7 +1183,8 @@ export class HyperApp {
   }
 
   /** Makes room for a screen that opens from another one. Undefined if that one has closed. */
-  private make(style: OpenStyle, from: Screen, url: URL, title?: string): Screen | undefined {
+  private make(style: OpenStyle, opener: Screen, url: URL, title?: string): Screen | undefined {
+    const from = this.under(opener);
     const layer = this.layerOf(from);
     if (!layer || style === "browser") return;
     if (style === "replace") {
@@ -1188,7 +1204,8 @@ export class HyperApp {
   }
 
   /** The screens that `close` would close. */
-  private closedBy(scope: CloseScope, from: Screen): Screen[] {
+  private closedBy(scope: CloseScope, closer: Screen): Screen[] {
+    const from = this.under(closer);
     const layer = this.layerOf(from);
     if (!layer) return [];
     const all = (layers: Layer[]) => layers.flatMap((each) => each.screens);
@@ -1200,7 +1217,8 @@ export class HyperApp {
     return layer.parent ? all(layer.stack) : [];
   }
 
-  private close(scope: CloseScope, from: Screen, isDone = false) {
+  private close(scope: CloseScope, closer: Screen, isDone = false) {
+    const from = this.under(closer);
     const layer = this.layerOf(from);
     if (!layer) return;
     const before = this.liveScreens;

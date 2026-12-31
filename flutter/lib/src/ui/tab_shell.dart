@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/hyper_app.dart';
+import '../core/navigation.dart';
+import '../core/slot.dart';
+import 'element_view.dart';
 import 'registry.dart';
 
 /// The tabs with [content] beside them: a rail at the side of a large window, or else a bar at the bottom.
+/// The app's accessory is under the content.
 ///
 /// The content has the same place in both, so it keeps its state when the window is resized.
 class TabShell extends StatelessWidget {
@@ -68,7 +72,25 @@ class TabShell extends StatelessWidget {
               context: context,
               removeLeft: isLarge && !isRightToLeft,
               removeRight: isLarge && isRightToLeft,
-              child: content,
+              child: ListenableBuilder(
+                listenable: app.accessory ?? app,
+                builder: (context, _) {
+                  final accessory = app.accessory;
+                  final isEmpty = drawn(accessory?.content?.children ?? const []).isEmpty;
+                  return Column(
+                    children: [
+                      Expanded(
+                        child: MediaQuery.removePadding(
+                          context: context,
+                          removeBottom: !isEmpty,
+                          child: content,
+                        ),
+                      ),
+                      if (!isEmpty) _Accessory(accessory!, key: ObjectKey(accessory)),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -84,4 +106,23 @@ class TabShell extends StatelessWidget {
             ),
     );
   }
+}
+
+/// What stays while the user moves around.
+class _Accessory extends StatelessWidget {
+  const _Accessory(this.screen, {super.key});
+  final Screen screen;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainer,
+    child: SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: buildElements(screen.content!.children, screen),
+      ),
+    ),
+  );
 }

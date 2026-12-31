@@ -11,10 +11,12 @@ import { avoidKeyboard } from "./keyboard.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
 import { copy, share } from "./share.ts";
+import { drawn } from "./slot.ts";
 import { shrink } from "./shrink.ts";
 import { SignInRedirect } from "./sign-in.ts";
 import { PageColors } from "./theme.ts";
 import { Toast } from "./toast.ts";
+import { Children } from "./view.ts";
 
 export interface MountOptions {
   registry: Registry;
@@ -143,6 +145,8 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
 class AppView {
   private tabBar = h("nav", { class: "h-tabs" });
   private stage = h("main", { class: "h-stage" });
+  private accessory = h("aside", { class: "h-accessory", hidden: true });
+  private accessoryView?: { screen: Screen; children: Children };
   private status = h("div", { class: "h-status" });
   private root: HTMLElement;
   private tabs = new Map<AppTab, HTMLElement>();
@@ -154,7 +158,8 @@ class AppView {
   private stopAvoiding: (() => void)[];
 
   constructor(private host: HTMLElement, private context: Context) {
-    this.root = h("div", { class: "h-app" }, this.tabBar, this.stage, this.status);
+    this.root = h("div", { class: "h-app" }, this.tabBar,
+      h("div", { class: "h-pane" }, this.stage, this.accessory), this.status);
     host.append(this.root);
     this.status.append(loadingView());
     this.stopAvoiding = [avoidKeyboard(this.root), avoidEdgesOnce(this.root)];
@@ -169,6 +174,7 @@ class AppView {
       this.status.replaceChildren(...(!status ? [] : [app.shellError ? failureView(app.shellError, () => void app.start()) : loadingView()]));
     }
     this.updateTabs();
+    this.updateAccessory();
 
     const bases = app.single ? [app.single] : app.tabs.map((tab) => tab.layer);
     const live = new Set(bases.flatMap((layer) => layer.stack));
@@ -207,6 +213,7 @@ class AppView {
   remove() {
     for (const stop of this.stopAvoiding) stop();
     this.toast.remove();
+    this.accessoryView?.children.remove();
     for (const dialog of this.dialogs.values()) dialog.close();
     for (const view of this.layers.values()) view.remove();
     this.root.remove();
@@ -254,6 +261,18 @@ class AppView {
         h("span", {}, element.get("title") ?? ""),
       );
     }
+  }
+
+  private updateAccessory() {
+    const screen = this.context.app.accessory;
+    if (screen !== this.accessoryView?.screen) {
+      this.accessoryView?.children.remove();
+      this.accessoryView = screen && { screen, children: new Children(this.context, screen) };
+    }
+    const elements = screen?.content?.children ?? [];
+    const children = this.accessoryView?.children;
+    children?.pass(() => children.fill(this.accessory, elements));
+    this.accessory.hidden = !drawn(elements).length;
   }
 
   private present(layer: Layer) {

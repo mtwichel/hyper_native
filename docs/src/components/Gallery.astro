@@ -10,6 +10,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const groups: Record<string, [page: string, name: string, code: string][]> = {
   Structure: [
     ["app", "app, tab", `<app><tab id="a" title="Trips" icon="home" href="/example-list"/><tab id="b" title="Saved" icon="heart" badge="2" href="/saved"/><tab id="c" title="You" icon="person" href="/you"/></app>`],
+    ["accessory", "accessory", `<app><tab id="a" title="Trips" icon="home" href="/example-list"/><tab id="b" title="Saved" icon="heart" href="/saved"/><accessory id="now"><column padding="12"><item icon="info" title="Lisbon starts tomorrow" get="/next" open="sheet"/></column></accessory></app>`],
     ["screen", "screen", `<screen title="Lisbon" title-display="large"><column padding="16"><text>Three days by the river.</text></column></screen>`],
     ["toolbar", "toolbar", `<screen title="Edit"><toolbar><button placement="cancel" label="Cancel"/><button placement="confirm" label="Save" style="primary"/><button placement="bottom" label="Add a stop" icon="add" style="primary"/></toolbar></screen>`],
     ["search", "search", `<screen title="Drinks"><search name="q" placeholder="Find a drink" get="/drinks"/><list><item title="Latte"/></list></screen>`],
@@ -53,7 +54,7 @@ const groups: Record<string, [page: string, name: string, code: string][]> = {
   ],
 };
 /** Of those with something at the bottom of the screen. */
-const heights: Record<string, number> = { app: 220, toolbar: 180 };
+const heights: Record<string, number> = { app: 220, accessory: 240, toolbar: 180 };
 const answers = {
   "GET /example-list": `<screen title="Trips"><list><item title="Lisbon"/></list></screen>`,
   "GET /slot": `<banner tone="success" icon="check" title="Here it is"/>`,

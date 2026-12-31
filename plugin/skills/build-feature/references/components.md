@@ -18,6 +18,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `theme` | Holds `color`s that replace the app's own. What is left out stays. See the protocol. |
 | `color` | `name` (`accent`, `background`, `row`, `secondary`, `success`, `warning`, `danger`), `value`, `dark`. Both are `#rrggbb`. |
 | `tab` | `id`, `title`, `icon`, `href`, `badge`. Use two to five. |
+| `accessory` | `id`. In an `app`, a place beside the tabs for one thing that stays through pushes and other tabs, such as a player. Fill and empty it with `<update swap="inner">`, as a `slot`. Not in sheets. A new `<app>` replaces it, so signing in or out clears it. |
 | `screen` | `title`, `title-display` (`large`, `inline`), `tab` (the id of its tab, for when it is opened by its address) |
 | `toolbar` | Holds `button`s and `menu`s with a `placement` |
 | `search` * | `name`, `placeholder` |

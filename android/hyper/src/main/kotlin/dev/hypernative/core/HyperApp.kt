@@ -68,6 +68,13 @@ internal class HyperApp(
     /** Set instead of [tabs] by an app that has none. */
     var single by mutableStateOf<Layer?>(null)
         private set
+
+    /**
+     * What stays beside the tabs. Its elements are drawn as those of a screen, but it is not one: it is in no
+     * layer, and what its controls open, close or say is about the visible screen.
+     */
+    var accessory by mutableStateOf<Screen?>(null)
+        private set
     var shellError by mutableStateOf<String?>(null)
         private set
     var selectedTab by mutableStateOf("")
@@ -143,7 +150,7 @@ internal class HyperApp(
     private fun tellUsed(element: Element, control: Element, screen: Screen) {
         val request = control.request
         // Not every address is one without its query, such as "mailto:?subject=Hi".
-        val url = request?.second?.let { absolute(it, screen.url) }?.let { runCatching { it.withoutQuery }.getOrNull() } ?: screen.url
+        val url = request?.second?.let { absolute(it, screen.url) }?.let { runCatching { it.withoutQuery }.getOrNull() } ?: under(screen).url
         tell(HyperEvent.Kind.Control, url, request?.first, id = element.id)
     }
 
@@ -160,8 +167,11 @@ internal class HyperApp(
     private val liveScreens get() = baseLayers.flatMap { it.stack }.flatMap { it.screens }
     val visibleScreen get() = baseLayer?.top?.visibleScreen
 
+    /** The visible screen for the accessory, or else the screen itself. */
+    private fun under(screen: Screen) = visibleScreen?.takeIf { screen === accessory } ?: screen
+
     /** Null once the screen has been closed. */
-    private fun layerOf(screen: Screen) = baseLayers.flatMap { it.stack }.find { screen in it.screens }
+    private fun layerOf(screen: Screen) = baseLayers.flatMap { it.stack }.find { under(screen) in it.screens }
 
     private fun say(message: Message?) {
         if (message != null) this.message = message
@@ -290,6 +300,7 @@ internal class HyperApp(
         tabs = tabsIn(shell, base).map { (element, url) ->
             AppTab(element.id!!, url, element, layer(url, tab = element.id, title = element["title"]))
         }
+        accessory = accessoryIn(shell, base)
         selectedTab = (tabs.find { it.id == old?.get("tab") } ?: tabs.firstOrNull())?.id.orEmpty()
         val link = link
         if (link != null) {
@@ -304,6 +315,9 @@ internal class HyperApp(
         findTheme(shell["theme"]?.let { resolve(it, base) })
         SignIn.restored(waiting?.get("callback")?.let { resolve(it, home) }, waiting?.get("state"))?.let { signIn(it) }
     }
+
+    private fun accessoryIn(shell: Element, base: URI) =
+        shell.children.find { it.tag == "accessory" }?.let { element -> Screen(base).also { it.content = element } }
 
     private fun tabsIn(shell: Element, base: URI): List<Pair<Element, URI>> {
         val ids = mutableSetOf<String>()
@@ -334,6 +348,11 @@ internal class HyperApp(
             }
             if (tabs.none { it.id == selectedTab }) selectedTab = tabs.firstOrNull()?.id.orEmpty()
         }
+        val beside = accessoryIn(shell, base)
+        val old = accessory
+        if (old == null || beside == null) accessory = beside
+        // One that has changed meanwhile is newer than this answer.
+        else if (old.isUntouched) old.content = beside.content
         val push = shell["push"]?.let { resolve(it, base) }
         if (push != pushUrl) {
             pushUrl = push
@@ -742,7 +761,7 @@ internal class HyperApp(
     /** Runs a control, asking its question first. */
     fun tap(element: Element, screen: Screen): Job {
         val control = guarded(element, screen)
-        if (control.question != null) screen.confirming = control
+        if (control.question != null) under(screen).confirming = control
         return scope.launch { if (control.question == null) perform(element, screen) }
     }
 
@@ -792,7 +811,7 @@ internal class HyperApp(
     private fun store(file: PickedFile?, element: Element, screen: Screen): Boolean {
         val limit = element["max-size"]?.toLongOrNull()
         if (file != null && limit != null && file.size > limit) {
-            screen.errorMessage = "That file is too large. Choose one of at most ${sizeText(limit)}."
+            under(screen).errorMessage = "That file is too large. Choose one of at most ${sizeText(limit)}."
             return false
         }
         // Another file can have the same name.
@@ -855,7 +874,7 @@ internal class HyperApp(
 
     /** One round of `trigger="every 5s"`. */
     fun poll(element: Element, screen: Screen) = scope.launch {
-        if (screen === visibleScreen) perform(element, screen)
+        if (under(screen) === visibleScreen) perform(element, screen)
     }
 
     // These change at once, since the UI reads the value back straight away. The job ends
@@ -889,7 +908,7 @@ internal class HyperApp(
     private fun guarded(element: Element, screen: Screen): Element {
         val scope = element.guard
         if (scope == null || element.question != null) return element
-        val question = guardQuestion(listOf(screen) + closedBy(scope, screen)) ?: return element
+        val question = guardQuestion(listOf(under(screen)) + closedBy(scope, screen)) ?: return element
         return element.with(element.attributes + mapOf("confirm" to question, "confirm-label" to "Discard", "role" to "destructive"))
     }
 
@@ -918,9 +937,11 @@ internal class HyperApp(
 
     /** [isAutomatic] when it was not the user who did it. */
     suspend fun perform(
-        element: Element, screen: Screen, replacesEarlier: Boolean = false,
+        element: Element, on: Screen, replacesEarlier: Boolean = false,
         isAutomatic: Boolean = element.trigger == Trigger.Appear || element.trigger is Trigger.Every,
     ) {
+        // Its question was on the visible screen.
+        val screen = accessory?.takeIf { it.content?.first { inside -> inside.uid == element.uid } != null } ?: on
         screen.leaving?.takeIf { it.first == element.uid }?.let { (_, go) ->
             screen.leaving = null
             go()
@@ -983,7 +1004,7 @@ internal class HyperApp(
 
         if (method == "GET" && (control.open != null || (control["target"] == null && control.tag != "option"))) {
             // A second tap while the first is still animating.
-            if (screen !== visibleScreen) return
+            if (under(screen) !== visibleScreen) return
             tellUsed(control)
             open(url, control.open ?: OpenStyle.Push, screen, element["loading-title"])
             return
@@ -1024,7 +1045,7 @@ internal class HyperApp(
         } catch (e: Exception) {
             val message = describe(e)
             // A failed poll will try again by itself, and suggestions only help.
-            if (control.trigger !is Trigger.Every && !control.fetchesSuggestions) screen.errorMessage = message
+            if (control.trigger !is Trigger.Every && !control.fetchesSuggestions) under(screen).errorMessage = message
         } finally {
             screen.busy -= element.uid
             withFiles.forEach { screen.progress.remove(it.element.uid) }
@@ -1056,7 +1077,7 @@ internal class HyperApp(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            screen.errorMessage = describe(e)
+            under(screen).errorMessage = describe(e)
         } finally {
             screen.busy -= element.uid
         }
@@ -1153,7 +1174,7 @@ internal class HyperApp(
 
         // 2. A whole screen.
         if (newScreen != null) {
-            val destination = control.open?.let { place(it, screen, response.url) } ?: screen
+            val destination = control.open?.let { place(it, screen, response.url) } ?: under(screen)
             show(newScreen, destination, origin(response).copy(etag = null), start, isLoad = false)
         }
 
@@ -1197,7 +1218,7 @@ internal class HyperApp(
     private fun applyEverywhere(update: Element, newer: Set<Int>) {
         val setsValue = update.children.isEmpty() && update["swap"] == null && update["value"] != null
         val target = if (setsValue) Target.of(update["target"], on = update) else null
-        for (screen in liveScreens) {
+        for (screen in liveScreens + listOfNotNull(accessory)) {
             val input = target?.let { target -> screen.content?.first { target.matches(it) } }
             if (input != null && input.tag != "file-field" && input.uid !in newer) screen.drafts.remove(input.uid)
             screen.content?.apply(update)?.let { change(screen, it) }
@@ -1230,7 +1251,7 @@ internal class HyperApp(
         if (result == SignIn.Result.Failed) return say(Message("Couldn't open the page to sign in.", Message.Tone.Danger))
         // Without one, it is someone else's link, which could sign this user in to their account.
         val url = started.answer(result) ?: return say(Message("Signing in didn't work. Please try again.", Message.Tone.Danger))
-        val from = screen?.takeIf { layerOf(it) != null } ?: visibleScreen ?: return
+        val from = screen?.takeIf { layerOf(it) != null } ?.let(::under) ?: visibleScreen ?: return
         val start = changeCount
         try {
             val response = send("GET", url, kind = "fragment")
@@ -1261,7 +1282,8 @@ internal class HyperApp(
     }
 
     /** Makes room for a screen that opens from another one. Null if that one has closed. */
-    private fun place(style: OpenStyle, from: Screen, url: URI, title: String? = null): Screen? {
+    private fun place(style: OpenStyle, opener: Screen, url: URI, title: String? = null): Screen? {
+        val from = under(opener)
         val layer = layerOf(from) ?: return null
         val destination = Screen(url, title)
         when (style) {
@@ -1281,7 +1303,8 @@ internal class HyperApp(
     }
 
     /** The screens that [close] would close. */
-    private fun closedBy(scope: CloseScope, from: Screen): List<Screen> {
+    private fun closedBy(scope: CloseScope, closer: Screen): List<Screen> {
+        val from = under(closer)
         val layer = layerOf(from) ?: return emptyList()
         val all = layer.stack.flatMap { it.screens }
         val index = layer.path.indexOf(from)
@@ -1293,7 +1316,8 @@ internal class HyperApp(
         }
     }
 
-    private fun close(scope: CloseScope, from: Screen) {
+    private fun close(scope: CloseScope, closer: Screen) {
+        val from = under(closer)
         val layer = layerOf(from) ?: return
         when (scope) {
             CloseScope.Screen -> {

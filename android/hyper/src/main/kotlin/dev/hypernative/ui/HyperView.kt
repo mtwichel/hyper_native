@@ -199,7 +199,7 @@ fun HyperView(
                 val single = app.single
                 val error = app.shellError
                 when {
-                    single != null -> LayerView(single)
+                    single != null -> TabShell(app) { LayerView(single) }
                     app.tabs.isNotEmpty() -> Tabs(app)
                     error != null -> LoadFailure(error) { model.start() }
                     else -> Loading()
@@ -218,7 +218,7 @@ private fun Tabs(app: HyperApp) {
     // Keeps scroll positions in the tabs that are not showing.
     val saved = rememberSaveableStateHolder()
     TabShell(
-        app.tabs, tab,
+        app, tab,
         // Tapping the current tab goes back to its start.
         choose = { if (it === tab) app.setPath(emptyList(), it.layer) else app.select(it.id) },
     ) {

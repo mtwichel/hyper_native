@@ -137,7 +137,7 @@ extension HyperApp {
   @discardableResult
   private func store(_ file: PickedFile?, for element: Element, on screen: Screen) -> Bool {
     if let file, let limit = element["max-size"].flatMap({ Int($0) }), file.size > limit {
-      screen.errorMessage = "That file is too large. Choose one of at most \(sizeText(limit))."
+      under(screen).errorMessage = "That file is too large. Choose one of at most \(sizeText(limit))."
       return false
     }
     // Another file can have the same name.

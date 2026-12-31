@@ -71,6 +71,7 @@
           ProgressView()
         }
       }
+      .modifier(AccessoryOverlay(app: app))
       .modifier(MessageTimer(app: app))
       .pageBackground(registry.theme.background)
       .tinted(registry.theme.accent)
@@ -193,12 +194,16 @@
     func body(content: Content) -> some View {
       #if os(iOS)
         content
-          .sheet(item: presented { $0 == .sheet }) { LayerView(layer: $0).modifier(GuardedSheet(layer: $0)) }
-          .fullScreenCover(item: presented { $0 == .cover }) { LayerView(layer: $0) }
+          .sheet(item: presented { $0 == .sheet }) { sheet($0).modifier(GuardedSheet(layer: $0)) }
+          .fullScreenCover(item: presented { $0 == .cover }) { sheet($0) }
       #else
         // Nothing covers a whole window on the Mac.
-        content.sheet(item: presented { _ in true }) { LayerView(layer: $0).sheetSize() }
+        content.sheet(item: presented { _ in true }) { sheet($0).sheetSize() }
       #endif
+    }
+
+    private func sheet(_ layer: Layer) -> some View {
+      LayerView(layer: layer).environment(\.accessoryPlace, nil)
     }
 
     private func presented(_ matches: @escaping (Layer.Style) -> Bool) -> Binding<Layer?> {

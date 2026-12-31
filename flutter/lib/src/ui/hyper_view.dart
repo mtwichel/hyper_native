@@ -241,7 +241,9 @@ class _Shell extends StatelessWidget {
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
-        if (app.single case final layer?) return _LayerView(layer);
+        if (app.single case final layer?) {
+          return app.accessory == null ? _LayerView(layer) : TabShell(app: app, content: _LayerView(layer));
+        }
         final selected = app.tabs.indexWhere((tab) => tab.id == app.selectedTab);
         if (selected < 0) return const Loading();
         return TabShell(

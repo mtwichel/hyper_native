@@ -64,6 +64,35 @@ The first tab is the one that shows. To begin somewhere else, such as with a wel
 the screen: `<app start="/welcome">`. It opens as [an address](#opening-an-address) does. It is left out when
 there is something better to show: an address that was opened, or the place that the user returns to.
 
+### Something that stays
+
+An `<app>` can have one place beside its tabs for something that stays while the user moves around, such as a player
+or an order on its way. It works as [a place for later](#a-place-for-later): it draws only what is in it, and takes no room while it is empty.
+
+```xml
+<app>
+  <tab id="menu" title="Menu" icon="cup" href="/menu"/>
+  <accessory id="now"/>
+</app>
+
+<update target="#now" swap="inner"><player song="Blue in Green" get="/playing" open="sheet"/></update>
+<update target="#now" swap="inner"/>              <!-- empty again -->
+```
+
+It is above the tabs on a phone, and at the bottom of the screen beside them in a large window. An app without tabs has it
+at the bottom. Each element is as wide as that, with no margins around it, so one that needs them goes in a `<column padding="16">`.
+
+- **It keeps its state** through pushes, other tabs and other window sizes, since it is in none of the screens. A component of the app's own
+  is a good fit. Give it an `id`, and an `<update>` that changes it keeps its state too.
+- **Its controls work as if they were on the visible screen**: that is where a `push` goes, what `close` closes, and where a question or an
+  error shows. A `target` finds what is in the accessory itself. Addresses are relative to the `<app>`.
+- It is not in sheets and covers, which lie over it.
+- **An `<app>` that replaces the shell replaces it too**, so signing in or out clears it. Whatever belongs in it from the start, the
+  `<app>` says: `<accessory id="now">…</accessory>`. That is also how it returns when the app opens again.
+- Fill it with `inner`, `append` or `prepend`. Only the first `<accessory>` counts.
+
+A client from before this leaves it out, so there should be another way to what is in it.
+
 ### The theme
 
 An app is built with a look of its own. The server can change its colors without a new build, as a page
