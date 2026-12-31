@@ -64,6 +64,8 @@ node hyper_native/plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" -
 
 From 0.2.0, `web` is a client too.
 
+To move an app to a newer version, ask Claude to upgrade it, or follow the [changelog](CHANGELOG.md).
+
 To add a package to a project you have, take the version from the latest
 [release](https://github.com/mtwichel/hyper_native/releases). None is on a registry yet.
 
@@ -242,6 +244,9 @@ the server or a client has, and another client lacks.
 ```bash
 ./scripts/release.sh 0.2.0
 ```
+
+First rename "Unreleased" in the [changelog](CHANGELOG.md) to the version. The script stops without it, since the plugin's
+`upgrade` skill reads there what may break, and what to do about it.
 
 This builds and tests every package, and creates apps with the plugin that install them and run their own tests. Add
 `--publish` to also tag it, push it and create the GitHub release. The plugin that people install changes only with a
