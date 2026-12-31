@@ -9,9 +9,9 @@ let server: FakeServer;
 let stop = () => {};
 const host = document.getElementById("app")!;
 
-async function open(content: string) {
+async function open(content: string, registry = new Registry()) {
   server.on("GET /home", `<screen title="Home">${content}</screen>`);
-  stop = mount(host, { registry: new Registry(), transport: server.send, isDebug: true });
+  stop = mount(host, { registry, transport: server.send, isDebug: true });
   await wait(20);
 }
 const grid = () => host.querySelector<HTMLElement>(".h-grid")!;
@@ -39,4 +39,23 @@ test("the last card of a grid loads more", async () => {
   await open('<grid id="g"><text>A</text><card get="/more" trigger="appear" target="#g" swap="append"><text>B</text></card></grid>');
   await wait(20);
   assert.deepEqual([...grid().children].map((card) => card.textContent), ["A", "B", "C", "D"]);
+});
+
+test("an app's own grid takes its place everywhere", async () => {
+  const registry = new Registry("test/1").component("grid", () => {
+    const element = document.createElement("div");
+    element.textContent = "Own";
+    return element;
+  });
+  const { warn } = console;
+  const warnings: unknown[] = [];
+  console.warn = (...words) => warnings.push(words);
+  try {
+    await open("<grid/><form><grid/><list><item title='A'/></list></form><slot id='s'><grid/></slot><column><grid/></column>", registry);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(host.textContent!.match(/Own/g)?.length, 4);
+  assert.equal(grid(), null);
+  assert.deepEqual(warnings, []);
 });

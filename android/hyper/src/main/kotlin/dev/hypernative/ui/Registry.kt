@@ -32,8 +32,13 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
     internal val icons = IconSet()
     internal val images = mutableMapOf<String, Int>()
 
+    /** Whether the app has a `grid` of its own, which is then no list. */
+    internal var hasOwnGrid = false
+        private set
+
     init {
         registerCore()
+        hasOwnGrid = false
         build()
     }
 
@@ -45,6 +50,7 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
      */
     fun component(tag: String, handlesTaps: Boolean = false, content: @Composable (Node) -> Unit) {
         components[tag] = Component(handlesTaps, content)
+        if (tag == "grid") hasOwnGrid = true
     }
 
     /** Draws a tag that has a value, sent with the form it is in. Use [Node.value]. */

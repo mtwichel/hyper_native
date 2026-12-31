@@ -58,7 +58,7 @@ class ListPartTest {
 
     @Test
     fun `a list in a column does not count`() {
-        assertFalse(parse("<column><list/></column>").holdsList)
-        assertTrue(parse("<slot><form><list/></form></slot>").holdsList)
+        assertFalse(parse("<column><list/></column>").holdsList())
+        assertTrue(parse("<slot><form><list/></form></slot>").holdsList())
     }
 }

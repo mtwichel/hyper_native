@@ -67,7 +67,7 @@ export class ScreenView {
     const search = content?.children.find((child) => child.tag === "search");
     this.secondary = placed("secondary");
 
-    if (hasMisplacedList(content?.children ?? [])) warn(this.context, misplacedList);
+    if (hasMisplacedList(content?.children ?? [], this.context.registry.hasOwnGrid)) warn(this.context, misplacedList);
     this.children.pass(() => {
       this.children.fill(this.leading, leading, { prefix: "leading/" });
       this.children.fill(this.actions, placed("primary", "confirm"), { prefix: "actions/" });

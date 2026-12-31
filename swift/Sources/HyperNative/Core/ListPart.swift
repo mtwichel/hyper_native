@@ -15,9 +15,11 @@ struct ListPart {
 }
 
 extension Element {
-  /// Whether it is a list or grid that scrolls with the screen, or a form or slot around one.
-  var holdsList: Bool {
-    tag == "list" || tag == "grid" || (["form", "slot"].contains(tag) && children.contains(where: \.holdsList))
+  /// Whether it is a list or grid that scrolls with the screen, or a form or slot around one. An app with a
+  /// `grid` of its own (`hasOwnGrid`) draws that as any other component.
+  func holdsList(hasOwnGrid: Bool = false) -> Bool {
+    tag == "list" || (tag == "grid" && !hasOwnGrid)
+      || (["form", "slot"].contains(tag) && children.contains { $0.holdsList(hasOwnGrid: hasOwnGrid) })
   }
 
   static let misplacedList =
@@ -25,27 +27,28 @@ extension Element {
 }
 
 extension [Element] {
-  var listParts: [ListPart] {
+  func listParts(hasOwnGrid: Bool = false) -> [ListPart] {
     var parts: [ListPart] = []
-    collectParts(under: "", into: &parts)
+    collectParts(under: "", hasOwnGrid: hasOwnGrid, into: &parts)
     return parts
   }
 
   /// The lists and forms that `listParts` takes apart, which may still have a trigger.
-  var takenApart: [Element] {
-    drawn.filter(\.holdsList).flatMap { [$0] + ($0.tag == "form" ? $0.children.takenApart : []) }
+  func takenApart(hasOwnGrid: Bool = false) -> [Element] {
+    drawn.filter { $0.holdsList(hasOwnGrid: hasOwnGrid) }
+      .flatMap { [$0] + ($0.tag == "form" ? $0.children.takenApart(hasOwnGrid: hasOwnGrid) : []) }
   }
 
-  private func collectParts(under prefix: String, into parts: inout [ListPart]) {
+  private func collectParts(under prefix: String, hasOwnGrid: Bool, into parts: inout [ListPart]) {
     for (key, element) in keyed {
       let key = prefix + key
       if element.tag == "list" {
         element.collectRows(under: "\(key)/", into: &parts)
-      } else if element.tag == "grid" {
+      } else if element.tag == "grid", !hasOwnGrid {
         let cards = element.children.keyed.map { (key: "\(key)/\($0.key)", element: $0.element) }
         parts.append(ListPart(key: key, kind: .cards(Grid(element)), elements: cards))
-      } else if element.holdsList {
-        element.children.collectParts(under: "\(key)/", into: &parts)
+      } else if element.holdsList(hasOwnGrid: hasOwnGrid) {
+        element.children.collectParts(under: "\(key)/", hasOwnGrid: hasOwnGrid, into: &parts)
       } else if let last = parts.last, case .content = last.kind {
         parts[parts.count - 1].elements.append((key, element))
       } else {

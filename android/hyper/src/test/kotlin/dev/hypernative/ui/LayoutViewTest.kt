@@ -70,7 +70,7 @@ class LayoutViewTest {
     private val server = FakeServer()
     private val screen = Screen(URI("http://shop.test/home"))
 
-    private fun show(content: String) {
+    private fun show(content: String, more: Registry.() -> Unit = {}) {
         val registry = Registry {
             component("probe") { node ->
                 drawn += node.string("name")!!
@@ -80,6 +80,7 @@ class LayoutViewTest {
             component("own-row") { node ->
                 LazyRow { items(node.children, key = { it.key }) { it.Content() } }
             }
+            more()
         }
         val app = HyperApp(
             home = URI("http://shop.test/"), transport = server, inputs = registry.inputs, catalogs = registry.catalogs,
@@ -206,5 +207,15 @@ class LayoutViewTest {
         screen.content = list("error='Too short'")
         compose.onNodeWithText("Row").assertIsDisplayed()
         compose.onNodeWithText("Too short").assertIsDisplayed()
+    }
+
+    @Test fun `an app's own grid takes its place everywhere`() {
+        val own: Registry.() -> Unit = { component("grid") { node -> Text("Own ${node.string("n")}") } }
+        show("<grid n='1'>${probes(0..2)}</grid><form><grid n='2'/><list><item title='A'/></list></form><slot id='s'><grid n='3'/></slot>", own)
+        for (n in 1..3) compose.onNodeWithText("Own $n").assertIsDisplayed()
+        assertEquals(emptySet<String>(), drawn)
+        screen.content = Element.parse("<screen><grid n='4'>${probes(0..2)}</grid></screen>".toByteArray())
+        compose.onNodeWithText("Own 4").assertIsDisplayed()
+        assertEquals(emptySet<String>(), drawn)
     }
 }

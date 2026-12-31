@@ -7,10 +7,14 @@
     let elements: [Element]
     let screen: Screen
     @Environment(HyperApp.self) private var app
+    @Environment(\.registry) private var registry
+
+    private var hasOwnGrid: Bool { registry?.hasOwnGrid ?? false }
+    private var parts: [ListPart] { elements.listParts(hasOwnGrid: hasOwnGrid) }
 
     var body: some View {
       List {
-        ForEach(elements.listParts, id: \.key) { part in
+        ForEach(parts, id: \.key) { part in
           switch part.kind {
           case .content:
             group(part, section: nil) {
@@ -42,7 +46,7 @@
       #endif
       .refreshable { await Task { await app.load(screen) }.value }
       .background {
-        ForEach(elements.takenApart, id: \.uid) {
+        ForEach(elements.takenApart(hasOwnGrid: hasOwnGrid), id: \.uid) {
           Color.clear.modifier(Triggers(element: $0, screen: screen))
         }
       }
@@ -57,7 +61,7 @@
       let footer = isOpen(element) ? element?["footer"] : nil
       #if os(macOS)
         // In a sheet, the Mac leaves room above the first section's rows, so that one isn't a section.
-        if part.key == elements.listParts.first?.key {
+        if part.key == parts.first?.key {
           if let header {
             header.textFont(.subheadline, weight: .semibold).foregroundStyle(.secondary)
               .accessibilityAddTraits(.isHeader)
@@ -136,7 +140,7 @@
     var body: some View {
       let _ = warn(Element.misplacedList)
       VStack(alignment: .leading, spacing: 20) {
-        ForEach([node.element].listParts, id: \.key) { part in
+        ForEach([node.element].listParts(), id: \.key) { part in
           if case .rows(let section) = part.kind {
             let isOpen = section.map(node.screen.sections.isOpen) ?? true
             VStack(alignment: .leading, spacing: 8) {

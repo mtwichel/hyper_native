@@ -72,6 +72,9 @@
     }
 
     func testAPinRunsItsControlAndAnUpdateKeepsTheCamera() async throws {
+      // Nothing is drawn then, so there would be nothing to find.
+      let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+      try XCTSkipIf(session?["CGSSessionScreenIsLocked"] as? Bool == true, "The Mac is locked")
       server.answers = [
         "GET /": #"<app href="/shops"/>"#,
         "GET /shops": """

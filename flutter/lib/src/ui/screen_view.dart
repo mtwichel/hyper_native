@@ -271,7 +271,8 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottom = hasFloatingButton ? 88.0 : 16.0;
-    if (content.children.any(holdsList)) {
+    final hasOwnGrid = HyperScope.of(context).registry.hasOwnGrid;
+    if (content.children.any((child) => holdsList(child, hasOwnGrid: hasOwnGrid))) {
       return BottomSpace(bottom, child: ScreenList(content.children, screen));
     }
     if (content.children.any(fillsScreen)) {

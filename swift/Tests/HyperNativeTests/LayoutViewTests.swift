@@ -18,7 +18,7 @@
 
     private var screen: Screen { get throws { try XCTUnwrap(controller.app?.visibleScreen) } }
 
-    private func open(_ content: String, width: CGFloat = 600) async throws {
+    private func open(_ content: String, width: CGFloat = 600, hasOwnGrid: Bool = false) async throws {
       server.on("GET /", #"<app href="/home"/>"#)
       server.on("GET /home", "<screen title='Home'>\(content)</screen>")
       var registry = Registry(catalog: "test/1")
@@ -30,6 +30,12 @@
         Text(name).frame(width: width, height: node.double("height") ?? 50)
           .frame(maxWidth: width == nil ? .infinity : nil)
           .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { log.frames[name] = $0 }
+      }
+      if hasOwnGrid {
+        registry.component("grid") { node in
+          let _ = log.drawn.insert("own \(node.string("n") ?? "")")
+          Text("Own").onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { log.frames["own"] = $0 }
+        }
       }
       NSApplication.shared.setActivationPolicy(.accessory)
       let view = HyperView(
@@ -142,6 +148,19 @@
       controller = HyperController()
       try await open("<grid id='g'>\(probes(10..<400))\(last)</grid>")
       XCTAssertEqual(server.requests.filter { $0 == "GET /more" }.count, 1)
+    }
+
+    func testAnAppsOwnGridTakesItsPlaceEverywhere() async throws {
+      try await open(
+        "<grid n='1'>\(probes(0..<3))</grid><form><grid n='2'/><list><item title='A'/></list></form><slot id='s'><grid n='3'/></slot>",
+        hasOwnGrid: true)
+      XCTAssertEqual(log.drawn, ["own 1", "own 2", "own 3"])
+      window?.close()
+      controller = HyperController()
+      log.drawn = []
+      log.frames = [:]
+      try await open("<grid n='4'>\(probes(0..<3))</grid>", hasOwnGrid: true)
+      XCTAssertEqual(log.drawn, ["own 4"])
     }
 
     // MARK: Collapsible sections

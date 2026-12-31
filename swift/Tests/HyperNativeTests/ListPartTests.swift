@@ -8,7 +8,7 @@ struct ListPartTests {
 
   /// Each part as its kind and the keys in it.
   private func summary(_ screen: Element) -> [String] {
-    screen.children.listParts.map { part in
+    screen.children.listParts().map { part in
       let kind =
         switch part.kind {
         case .content: "content"
@@ -36,14 +36,14 @@ struct ListPartTests {
     let screen = try parse(
       "<screen><form id='f' get='/a' trigger='every 5s'><text/><slot id='s'><list id='l'><item/></list></slot></form><form><text/></form></screen>")
     #expect(summary(screen) == ["content #f/text/0", "rows #f/#l/item/0", "content form/1"])
-    #expect(screen.children.takenApart.map(\.id) == ["f", "l"])
+    #expect(screen.children.takenApart().map(\.id) == ["f", "l"])
   }
 
   @Test func aGridHasCardsOfItsOwn() throws {
     let screen = try parse(
       "<screen><text/><form id='f'><grid id='g'><card/><slot id='s'><card/></slot></grid></form><list><item/></list></screen>")
     #expect(summary(screen) == ["content text/0", "cards #f/#g/card/0 #f/#g/#s/card/0", "rows list/2/item/0"])
-    #expect(screen.children.takenApart.map(\.id) == ["f", "g", nil])
+    #expect(screen.children.takenApart().map(\.id) == ["f", "g", nil])
   }
 
   @Test func aGridHasAsManyColumnsAsFit() throws {
@@ -55,7 +55,7 @@ struct ListPartTests {
   }
 
   @Test func aListInAColumnDoesNotCount() throws {
-    #expect(try !parse("<column><list/></column>").holdsList)
-    #expect(try parse("<slot><form><list/></form></slot>").holdsList)
+    #expect(try !parse("<column><list/></column>").holdsList())
+    #expect(try parse("<slot><form><list/></form></slot>").holdsList())
   }
 }

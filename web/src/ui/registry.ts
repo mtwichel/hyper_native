@@ -27,6 +27,8 @@ export class Registry {
   readonly catalogs: string[];
   /** Each input's value when the server gave none. */
   readonly inputs = new Map<string, (element: HyperElement) => string>();
+  /** Whether the app has a `grid` of its own, which is then no list. */
+  hasOwnGrid = false;
   private components = new Map<string, { draw: Component; handlesTaps: boolean }>();
   private icons = new Map(Object.entries(coreIcons));
   private images = new Map<string, string>();
@@ -38,6 +40,7 @@ export class Registry {
   constructor(catalog?: string) {
     this.catalogs = ["core/1", ...(catalog ? [catalog] : [])];
     registerCore(this);
+    this.hasOwnGrid = false;
   }
 
   /**
@@ -48,6 +51,7 @@ export class Registry {
    */
   component(tag: string, draw: Component, { handlesTaps = false } = {}) {
     this.components.set(tag, { draw, handlesTaps });
+    if (tag === "grid") this.hasOwnGrid = true;
     return this;
   }
 

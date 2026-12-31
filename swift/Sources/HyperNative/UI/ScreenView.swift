@@ -62,7 +62,7 @@
       if let content = screen.content {
         let body = content.children
         let drawn = body.drawn
-        if body.contains(where: \.holdsList) {
+        if body.contains(where: { $0.holdsList(hasOwnGrid: registry?.hasOwnGrid ?? false) }) {
           ListView(elements: body, screen: screen)
         } else if drawn.count == 1, drawn[0].fillsScreen {
           Elements(elements: body, screen: screen).bodyFont(.body)

@@ -18,6 +18,7 @@ void main() {
     double width = 600,
     double textScale = 1,
     Map<String, String> answers = const {},
+    bool hasOwnGrid = false,
   }) async {
     tester.view
       ..physicalSize = Size(width, 500)
@@ -33,6 +34,7 @@ void main() {
         built.add(node.string('name')!);
         return SizedBox(height: 50, width: double.infinity, child: Text(node.string('name')!));
       });
+    if (hasOwnGrid) registry.component('grid', (context, node) => Text('Own ${node.string('n')}'));
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
@@ -118,5 +120,22 @@ void main() {
     await tester.drag(find.text('last'), const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(find.text('103'), findsOneWidget);
+  });
+
+  testWidgets("an app's own grid takes its place everywhere", (tester) async {
+    await pump(
+      tester,
+      '<grid n="1">${probes(0, 3)}</grid><form><grid n="2"/><list><item title="A"/></list></form>'
+      '<slot id="s"><grid n="3"/></slot>',
+      hasOwnGrid: true,
+    );
+    for (final n in [1, 2, 3]) {
+      expect(find.text('Own $n'), findsOneWidget);
+    }
+    expect(built, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, '<grid n="4">${probes(0, 3)}</grid>', hasOwnGrid: true);
+    expect(find.text('Own 4'), findsOneWidget);
+    expect(built, isEmpty);
   });
 }
