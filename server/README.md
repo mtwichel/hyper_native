@@ -37,7 +37,7 @@ A request may have 1 MB, files included, and a larger one gets a 413. For more, 
 `reply(markup, { cache: { staleWhileRevalidate: 86400, staleIfError: 604800 } })` lets the app keep a copy
 of a screen, in seconds: it opens at once, and works with no connection. The server adds an `ETag` and
 answers 304 by itself. Every change to what such a screen shows must then name one of its `groups` in
-`invalidates`. The [protocol](https://github.com/mtwichel/hyper_native/blob/main/docs/protocol.md#the-on-device-cache)
+`invalidates`. The [protocol](https://mtwichel.github.io/hyper_native/protocol/#the-on-device-cache)
 has the rules.
 
 `<app theme="/theme">` names a route that answers with a `<theme>`, whose colors replace the app's own. Give its `reply` a

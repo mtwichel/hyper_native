@@ -1,0 +1,46 @@
+---
+title: form
+description: Sends the values of what is in it.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+A `form` sends every named input in it. It goes around the `list` that holds them. Try the button: the message shows what was sent.
+
+<Preview height={420} code={`
+  <form post="/trips" guard="Discard changes?">
+    <list>
+      <section header="New trip">
+        <text-field name="place" label="Where to" value="Lisbon"/>
+        <stepper name="people" label="People" value="2" min="1" max="8"/>
+        <toggle name="flights" label="Find flights" value="true"/>
+      </section>
+      <button label="Create" style="primary" submit="true"/>
+    </list>
+  </form>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `post`, `put`, `patch`, `get` | Where the values go. |
+| `trigger` | With `change`, it sends its request whenever an input in it changes. |
+| `guard` | A question to ask before the user closes the screen and loses what they entered. |
+
+It is [a control](index.mdx#what-every-control-can-do), so `open` or `target` says where the answer goes.
+
+## Errors
+
+A failed form is an ordinary answer: status 422, with the form and an `error` on each input that is wrong.
+
+<Preview code={`
+  <form post="/sign-up">
+    <list>
+      <text-field name="email" label="Email" kind="email" value="ada@" error="That isn't a whole address."/>
+      <button label="Sign up" style="primary" submit="true"/>
+    </list>
+  </form>
+`} />
+
+An input with its own `post`, `put` or `patch` saves itself when it changes, without a form.
+
+[More about forms](../protocol.md#forms)

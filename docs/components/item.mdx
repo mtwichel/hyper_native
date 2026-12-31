@@ -1,0 +1,43 @@
+---
+title: item
+description: A row with a title and what goes with it.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <list>
+    <item title="Lisbon" subtitle="May 3 to 9" detail="€540" icon="home" get="/trips/7" open="push"/>
+    <item title="Kyoto" subtitle="October"/>
+    <item title="Oslo" subtitle="Cancelled" tone="secondary"/>
+  </list>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `title` | Required. |
+| `subtitle` | Below the title. |
+| `detail` | At the end of the row. |
+| `icon` | [An icon](icon.mdx#names) in front. |
+| `tone` | Only `secondary`, for a row that matters less, such as a message that was read. |
+
+It can be [a control](index.mdx#what-every-control-can-do), and works outside a list too.
+
+## leading and trailing
+
+Any elements can go in front of an item, or at its end. A control there gets its own taps.
+
+<Preview code={`
+  <list>
+    <item title="Zoe" subtitle="Wants to travel with you" get="/people/zoe" open="push">
+      <leading><avatar name="Zoe Park"/></leading>
+      <trailing><button label="Accept" post="/requests/zoe"/></trailing>
+    </item>
+    <item title="Notifications">
+      <trailing><toggle name="notify" label="Notifications" value="true" put="/settings/notify"/></trailing>
+    </item>
+  </list>
+`} />
+
+An `item` ignores other children, except [`swipe-actions`](swipe-actions.mdx). For another layout, register the whole
+row as [a component of your own](../own-components.md).

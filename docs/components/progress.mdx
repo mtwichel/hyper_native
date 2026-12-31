@@ -1,0 +1,17 @@
+---
+title: progress
+description: How far something is, or that it is busy.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <progress value="0.4"/>
+  <progress/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `value` | From 0 to 1. Without it, a spinner. |
+
+To follow something on the server, let it ask again: `<progress value="0.4" get="/upload/7" trigger="every 2s" target="this"/>`.

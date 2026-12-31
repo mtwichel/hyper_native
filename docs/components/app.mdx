@@ -1,0 +1,45 @@
+---
+title: app, tab
+description: The shell of an app, with or without tabs.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+An `app` is the first thing the server sends. It holds two to five `tab`s, and each keeps its own stack of screens.
+
+<Preview height={460} code={`
+  <app>
+    <tab id="trips" title="Trips" icon="home" href="/trips"/>
+    <tab id="saved" title="Saved" icon="heart" href="/saved" badge="2"/>
+    <tab id="you" title="You" icon="person" href="/you"/>
+  </app>
+`} answers={{
+  "GET /trips": `<screen title="Trips" title-display="large">
+  <list>
+    <item title="Lisbon" subtitle="May 3 to 9" get="/trips/7" open="push"/>
+    <item title="Kyoto" subtitle="October" get="/trips/8" open="push"/>
+  </list>
+</screen>`,
+}} />
+
+For an app without tabs, name its first screen: `<app href="/home"/>`.
+
+## app
+
+| Attribute | |
+| --- | --- |
+| `href` | The first screen of an app that has no tabs. |
+| `start` | A screen to begin with, such as a welcome after signing in. |
+| `push` | Where the app posts its token for [notifications](../push.md). |
+| `theme` | Where the app gets [colors](../looks.md#colors-from-the-server) that replace its own. |
+
+## tab
+
+| Attribute | |
+| --- | --- |
+| `id` | Required, and different for each tab. |
+| `title`, `icon` | What the tab shows. |
+| `href` | Its first screen, on this server. It is loaded when the tab is first shown. |
+| `badge` | A number or a short text on the tab. |
+
+[More about the shell](../protocol.md#the-shell)

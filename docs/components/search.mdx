@@ -1,0 +1,27 @@
+---
+title: search
+description: The search field of a screen.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+`search` belongs to the navigation bar. It sends what the user types after a short pause, and the answer goes to its `target`.
+
+<Preview height={340} code={`
+  <screen title="Drinks">
+    <search name="q" placeholder="Find a drink" get="/drinks" target="#results"/>
+    <list id="results">
+      <item title="Latte"/>
+      <item title="Mocha"/>
+      <item title="Flat white"/>
+    </list>
+  </screen>
+`} answers={{
+  "GET /drinks": `<list id="results"><item title="Latte" subtitle="What the server found"/></list>`,
+}} />
+
+| Attribute | |
+| --- | --- |
+| `name` | The name that the text is sent as, such as `/drinks?q=lat`. |
+| `placeholder` | Shown while it is empty. |
+| `get`, `target` | Where to ask, and what to replace. |

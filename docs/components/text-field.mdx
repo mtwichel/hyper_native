@@ -1,0 +1,41 @@
+---
+title: text-field
+description: One line of text.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <text-field name="name" label="Name" placeholder="As in your passport"/>
+  <text-field name="email" label="Email" kind="email" value="ada@example.com"/>
+  <text-field name="password" label="Password" kind="password" value="secret"/>
+  <text-field name="code" label="Code" kind="code" error="That code has expired."/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). |
+| `placeholder` | Shown while it is empty. |
+| `kind` | `text`, `email`, `number`, `password`, `code`, `url` or `username`. It brings up the right keyboard. |
+| `max-length` | The most that the user can type. |
+| `autofocus` | Has the focus when it first appears. |
+| `autocapitalize` | `none`, `sentences`, `words` or `characters`. |
+| `autocorrect` | `on` or `off`. |
+
+The last two have good defaults for each kind.
+
+## Suggestions
+
+With `option`s in it, up to five that fit are listed while the user types. With a `get`, the server chooses them.
+
+<Preview height={280} code={`
+  <column padding="16">
+    <text-field name="city" label="City" placeholder="Type an L">
+      <option value="Lisbon" label="Lisbon"/>
+      <option value="London" label="London"/>
+      <option value="Lyon" label="Lyon"/>
+    </text-field>
+  </column>
+`} />
+
+[More about suggestions](../protocol.md#suggestions)

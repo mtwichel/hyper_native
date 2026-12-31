@@ -1,0 +1,42 @@
+---
+title: picker
+description: One of several choices.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <list>
+    <picker name="class" label="Class" value="economy">
+      <option value="economy" label="Economy"/>
+      <option value="business" label="Business"/>
+    </picker>
+  </list>
+`} />
+
+## Styles
+
+<Preview code={`
+  <picker name="size" label="Size" value="m" style="segmented">
+    <option value="s" label="Small"/>
+    <option value="m" label="Medium"/>
+    <option value="l" label="Large"/>
+  </picker>
+`} />
+
+<Preview code={`
+  <list>
+    <picker name="milk" label="Milk" value="oat" style="inline">
+      <option value="whole" label="Whole"/>
+      <option value="oat" label="Oat"/>
+      <option value="none" label="None"/>
+    </picker>
+  </list>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). Without a `value`, the first option is chosen. |
+| `style` | `menu` (the default), `segmented` or `inline`. |
+
+Each `option` has a `value`, which is sent, and a `label`, which is shown.

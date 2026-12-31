@@ -1,0 +1,36 @@
+---
+title: row
+description: Puts things next to each other.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <row spacing="12">
+    <icon name="card" tone="accent"/>
+    <text weight="semibold">Total</text>
+    <spacer/>
+    <text>$12.50</text>
+  </row>
+`} />
+
+With `wrap="true"` it goes on below when it is full.
+
+<Preview code={`
+  <row wrap="true">
+    <chip>Museums</chip>
+    <chip>Food</chip>
+    <chip>Beaches</chip>
+    <chip>Night trains</chip>
+    <chip>Hiking</chip>
+    <chip>Architecture</chip>
+  </row>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `spacing` | The space between its children. |
+| `align` | `top`, `center` (the default) or `bottom`. |
+| `wrap` | Goes on below when it is full. A [`spacer`](spacer.mdx) then does nothing. |
+
+A `text-field` takes the full width, so it doesn't belong in one. A row can also be [a control](index.mdx#what-every-control-can-do).

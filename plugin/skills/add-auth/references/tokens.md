@@ -1,4 +1,6 @@
-# Bearer tokens from a service
+---
+title: Bearer tokens from a service
+---
 
 The service's library signs the user in on the device and gives the app a token. The client sends
 it with every request, and your server checks it. For

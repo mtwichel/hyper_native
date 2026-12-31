@@ -5,6 +5,8 @@ a thin client draws it with real native components: SwiftUI, Jetpack Compose and
 or plain HTML elements on the web. You register your own components, and the server uses them by
 name. "hyper_native" is a working name.
 
+**[Read the documentation](https://mtwichel.github.io/hyper_native/)**, with [every built-in component](https://mtwichel.github.io/hyper_native/components/) drawn live.
+
 ```xml
 <screen title="Menu" title-display="large">
   <toolbar>
@@ -77,10 +79,7 @@ To add a package to a project you have, take the version from the latest
 
 | Folder | What it is |
 | --- | --- |
-| [`docs/protocol.md`](docs/protocol.md) | The protocol, and why it is the way it is. Start here. |
-| [`docs/auth/`](docs/auth/README.md) | Guides to signing in: your own accounts, Firebase, Supabase and others. |
-| [`docs/links.md`](docs/links.md) | How a link to your domain opens the right screen in the installed app. |
-| [`docs/push.md`](docs/push.md) | Push notifications, with a complete Firebase setup. |
+| `docs/` | [The documentation](https://mtwichel.github.io/hyper_native/): [the protocol](https://mtwichel.github.io/hyper_native/protocol/), and why it is the way it is, every component, and guides to [signing in](https://mtwichel.github.io/hyper_native/auth/), [links](https://mtwichel.github.io/hyper_native/links/) and [push notifications](https://mtwichel.github.io/hyper_native/push/). |
 | `server/` | A small TypeScript server library with type-checked JSX. Any language that can write XML would do. |
 | `swift/` | The SwiftUI client. It never mentions coffee. iOS 18 and macOS 15 or later, no dependencies. |
 | `android/` | The Jetpack Compose client, with the same rules and the same tests. Android 8 and later. |
@@ -99,19 +98,19 @@ HyperView(url: url, registry: .app, theme: Theme(accent: .brown, background: Col
 ```
 
 The server can change the colors later, without a new build: `<app theme="/theme">` names a `<theme>`, which the app
-saves and puts over its own. [How that works](docs/protocol.md#the-theme).
+saves and puts over its own. [How that works](https://mtwichel.github.io/hyper_native/protocol/#the-theme).
 
 ```tsx
 app.get("/theme", () => reply(<theme><color name="accent" value="#7b4f2e" dark="#f0bd95" /></theme>, { cache: { staleIfError: 604800 } }));
 ```
 
-[Which value colors what](plugin/skills/new-app/SKILL.md#the-theme), such as `surfaceContainerLow` for
+[Which value colors what](https://mtwichel.github.io/hyper_native/looks/#which-value-colors-what), such as `surfaceContainerLow` for
 the page on Android.
 
 ## Opening at once, and offline
 
 Give a screen `cache` times in its `reply`, and the app keeps a copy on the device: the screen opens
-at once, and works with no connection. [How that works](docs/protocol.md#the-on-device-cache).
+at once, and works with no connection. [How that works](https://mtwichel.github.io/hyper_native/protocol/#the-on-device-cache).
 
 ## Signing in
 
@@ -134,10 +133,10 @@ const app = new HyperServer<User>({
 });
 ```
 
-The libraries know nothing about any one service. [The guides](docs/auth/README.md) cover
-[your own accounts](docs/auth/cookies.md), [Firebase](docs/auth/firebase.md),
-[Supabase](docs/auth/supabase.md) and [other services](docs/auth/tokens.md). The plugin's `add-auth`
-skill follows the same ones. The rules are in [the protocol](docs/protocol.md#signing-in).
+The libraries know nothing about any one service. [The guides](https://mtwichel.github.io/hyper_native/auth/) cover
+[your own accounts](https://mtwichel.github.io/hyper_native/auth/cookies/), [Firebase](https://mtwichel.github.io/hyper_native/auth/firebase/),
+[Supabase](https://mtwichel.github.io/hyper_native/auth/supabase/) and [other services](https://mtwichel.github.io/hyper_native/auth/tokens/). The plugin's `add-auth`
+skill follows the same ones. The rules are in [the protocol](https://mtwichel.github.io/hyper_native/protocol/#signing-in).
 
 ## Run the example
 
@@ -202,7 +201,7 @@ app.use(web({ folder: new URL("../../web/dist", import.meta.url) }));
 ```
 
 After changing the web app's own code, run `npm --workspace coffee-web run build`. What a browser adds, such as
-links and the back button, is in [the protocol](docs/protocol.md#in-a-browser).
+links and the back button, is in [the protocol](https://mtwichel.github.io/hyper_native/protocol/#in-a-browser).
 
 ### Host it
 
@@ -225,6 +224,17 @@ npm test & swift test & (cd android && ./gradlew :hyper:testDebugUnitTest) & (cd
 ```bash
 xcodebuild test -scheme HyperNative -destination 'platform=macOS,variant=Mac Catalyst'
 ```
+
+## Change the documentation
+
+It is a [Starlight](https://starlight.astro.build) site in `docs/`, and every push to `main` publishes it. It needs Node 22.23 or later:
+
+```bash
+cd docs && npm install && npm run dev
+```
+
+`npm run build` and then `node scripts/check-links.mjs` in the root find links that lead nowhere. The plugin has copies of
+the protocol and the guides to signing in: `npm run check` says when they differ.
 
 ## Release
 

@@ -1,0 +1,29 @@
+---
+title: empty
+description: Says that there is nothing to show.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+It is in the middle of the space there is, often in place of a list.
+
+<Preview height={360} code={`
+  <empty icon="bag" title="Your bag is empty" message="Drinks that you add show up here.">
+    <button label="See the menu" style="primary" get="/menu" open="push"/>
+  </empty>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `title` | Required. |
+| `message` | Below the title. |
+| `icon` | [An icon](icon.mdx#names) above it. |
+
+The first `button` and all that follows it go below the words. What is before it takes the icon's place, such as an `image`.
+
+<Preview height={475} code={`
+  <empty title="No friends yet" message="Plan a trip together.">
+    <image src="/lake.svg" shape="circle"/>
+    <button label="Add friends" style="primary" get="/friends/new" open="sheet"/>
+  </empty>
+`} />

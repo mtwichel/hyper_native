@@ -1,0 +1,59 @@
+---
+title: htmx's model for native apps
+description: htmx's model for native apps. A server sends markup, and each client draws it with native components.
+template: splash
+hero:
+  title: hyper_native
+  tagline: htmx's model for native apps. Your server answers with markup, and a thin client draws it with real native components.
+  actions:
+    - text: Get started
+      link: /hyper_native/start/
+      icon: right-arrow
+    - text: See the components
+      link: /hyper_native/components/
+      variant: minimal
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+import Preview from "./src/components/Preview.astro";
+
+## This is the whole screen
+
+The server sends it, and the client draws it. Try it: this is the real web client.
+
+<Preview height={430} code={`
+  <screen title="Menu" title-display="large">
+    <toolbar>
+      <button id="bag" placement="primary" icon="bag" label="Bag" get="/bag" open="sheet"/>
+    </toolbar>
+    <list>
+      <item title="Latte" detail="$4.50" get="/menu/latte" open="push"/>
+      <item title="Mocha" detail="$5.00" get="/menu/latte" open="push"/>
+      <item title="Flat white" detail="$4.25" get="/menu/latte" open="push"/>
+    </list>
+  </screen>
+`} answers={{
+  "GET /menu/latte": `<screen title="Your drink">
+  <column padding="16" spacing="12">
+    <text>Made with two shots, and the milk you like.</text>
+    <button label="Add to bag" style="primary" post="/bag"/>
+  </column>
+</screen>`,
+  "POST /bag": `<update target="#bag" badge="1"/>`,
+  "GET /bag": `<screen title="Bag"><empty icon="bag" title="Your bag is on the server"/></screen>`,
+}} />
+
+<CardGrid>
+  <Card title="Real native components" icon="laptop">
+    SwiftUI on iPhone, iPad and Mac, Jetpack Compose on Android, Flutter, and plain HTML on the web.
+  </Card>
+  <Card title="Change it without a release" icon="rocket">
+    Screens, forms and what they do live on the server. An app that is installed shows the new ones at once.
+  </Card>
+  <Card title="Your own components" icon="puzzle">
+    Register a native view once, and the server uses it by name.
+  </Card>
+  <Card title="Any server" icon="seti:typescript">
+    There is a small TypeScript library with type-checked JSX. Any language that can write XML would do.
+  </Card>
+</CardGrid>

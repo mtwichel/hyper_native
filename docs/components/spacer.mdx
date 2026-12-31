@@ -1,0 +1,24 @@
+---
+title: spacer, divider
+description: Room between things, and a line between them.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+A `spacer` takes the room that is left, so it pushes what follows to the end. A `divider` is a thin line.
+
+<Preview code={`
+  <row>
+    <text>Coffee</text>
+    <spacer/>
+    <text>$4.50</text>
+  </row>
+  <divider/>
+  <row>
+    <text weight="semibold">Total</text>
+    <spacer/>
+    <text weight="semibold">$4.50</text>
+  </row>
+`} />
+
+Neither has attributes.

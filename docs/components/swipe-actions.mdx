@@ -1,0 +1,30 @@
+---
+title: swipe-actions
+description: Buttons that show when a row is swiped.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+Put them in any row of a list. With a mouse, the web client has them at the end of the row, so point at one here.
+
+<Preview code={`
+  <list>
+    <item title="Milk" subtitle="Swipe, or point at this">
+      <swipe-actions edge="trailing">
+        <button label="Delete" icon="trash" role="destructive" delete="/groceries/1"/>
+      </swipe-actions>
+      <swipe-actions edge="leading">
+        <button label="Done" icon="check" put="/groceries/1/done"/>
+      </swipe-actions>
+    </item>
+    <item title="Bread"/>
+  </list>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `edge` | `leading` or `trailing`. |
+
+The SwiftUI and web clients show every button. On Android and Flutter, a full swipe runs the first one for that edge, and
+the rest are only in the screen reader's menu. On a Mac they are in the menu of a right-click. If an action matters,
+offer it somewhere else too.

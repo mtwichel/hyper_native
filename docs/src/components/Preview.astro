@@ -1,0 +1,25 @@
+---
+/** Markup, drawn by the real web client, with the code below it. */
+import { Code } from "@astrojs/starlight/components";
+import Frame from "./Frame.astro";
+
+interface Props {
+  code: string;
+  /** What the server would answer, such as `{ "GET /trips/7": "<screen>…</screen>" }`. */
+  answers?: Record<string, string>;
+  /** In pixels. By default, as high as what is in it. */
+  height?: number;
+  title?: string;
+}
+const { code, answers = {}, height, title } = Astro.props;
+/** MDX takes two spaces off every line of a string, so the pages indent the markup by two more. */
+const shown = [
+  code.trim(),
+  ...Object.entries(answers).map(([request, answer]) => `<!-- ${request} answers: -->\n${answer.trim()}`),
+].join("\n\n");
+---
+
+<div class="preview not-content">
+  <div class="preview-stage"><Frame {code} {answers} {height} {title} /></div>
+  <Code code={shown} lang="xml" wrap />
+</div>

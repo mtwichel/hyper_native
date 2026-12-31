@@ -1,0 +1,2 @@
+.only-content .h-stage > .h-layer > .h-screen:first-child > .h-bar { display: none; }
+.only-content .h-stage > .h-layer > .h-screen:first-child .h-body { padding-block: 12px; }

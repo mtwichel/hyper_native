@@ -1,0 +1,47 @@
+import { satteri } from "@astrojs/markdown-satteri";
+import starlight from "@astrojs/starlight";
+import { defineConfig } from "astro/config";
+import { links } from "./src/links.mjs";
+
+const base = "/hyper_native";
+const group = (label, folder, pages) => ({ label, items: pages.map((page) => `${folder}/${page}`) });
+
+export default defineConfig({
+  site: "https://mtwichel.github.io",
+  base,
+  devToolbar: { enabled: false },
+  markdown: { processor: satteri({ mdastPlugins: [links(base)] }) },
+  // The previews run the web client of this repository.
+  vite: { server: { fs: { allow: [".."] } } },
+  integrations: [
+    starlight({
+      title: "hyper_native",
+      description: "htmx's model for native apps: a server sends markup, and each client draws it with native components.",
+      social: [{ icon: "github", label: "GitHub", href: "https://github.com/mtwichel/hyper_native" }],
+      customCss: ["./src/site.css"],
+      sidebar: [
+        { label: "Start here", items: ["start", "own-components", "looks"] },
+        {
+          label: "Components",
+          items: [
+            "components",
+            group("Structure", "components", ["app", "screen", "toolbar", "search"]),
+            group("Layout", "components", ["column", "row", "card", "list", "section", "slot", "spacer"]),
+            group("Content", "components", [
+              "text", "icon", "image", "avatar", "item", "badge", "chip", "banner", "progress", "empty",
+            ]),
+            group("Actions", "components", ["button", "menu", "swipe-actions"]),
+            group("Input", "components", [
+              "form", "text-field", "text-area", "date-field", "file-field", "toggle", "picker", "multi-picker", "stepper", "hidden",
+            ]),
+          ],
+        },
+        {
+          label: "Guides",
+          items: [{ label: "Signing in", items: ["auth", "auth/cookies", "auth/browser", "auth/firebase", "auth/supabase", "auth/tokens"] }, "links", "push"],
+        },
+        { label: "Reference", items: ["protocol"] },
+      ],
+    }),
+  ],
+});

@@ -1,4 +1,6 @@
-# Signing in on a page in the browser
+---
+title: Signing in on a page in the browser
+---
 
 For Google, Apple, Discord and others that sign people in on a page of their own, and to connect an
 account there. The app opens the page in the system's browser for this, and comes back by itself.

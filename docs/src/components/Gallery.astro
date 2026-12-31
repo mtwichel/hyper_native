@@ -1,0 +1,70 @@
+---
+/** One live tile for each component of a group. */
+import Frame from "./Frame.astro";
+
+interface Props {
+  group: string;
+}
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const groups: Record<string, [page: string, name: string, code: string][]> = {
+  Structure: [
+    ["app", "app, tab", `<app><tab id="a" title="Trips" icon="home" href="/example-list"/><tab id="b" title="Saved" icon="heart" badge="2" href="/saved"/><tab id="c" title="You" icon="person" href="/you"/></app>`],
+    ["screen", "screen", `<screen title="Lisbon" title-display="large"><column padding="16"><text>Three days by the river.</text></column></screen>`],
+    ["toolbar", "toolbar", `<screen title="Edit"><toolbar><button placement="cancel" label="Cancel"/><button placement="confirm" label="Save" style="primary"/><button placement="bottom" label="Add a stop" icon="add" style="primary"/></toolbar></screen>`],
+    ["search", "search", `<screen title="Drinks"><search name="q" placeholder="Find a drink" get="/drinks"/><list><item title="Latte"/></list></screen>`],
+  ],
+  Layout: [
+    ["column", "column", `<text style="headline">Lisbon</text><text>Three days by the river.</text><text tone="secondary">May 3 to 9</text>`],
+    ["row", "row", `<row><icon name="card" tone="accent"/><text>Total</text><spacer/><text weight="semibold">$12.50</text></row>`],
+    ["card", "card", `<card><text style="headline">Lisbon</text><text tone="secondary">With Ada and Alan</text><progress value="0.6"/></card>`],
+    ["list", "list", `<list><item title="Passport" icon="check"/><item title="Sunscreen" icon="bag"/></list>`],
+    ["section", "section", `<list><section header="Stay" footer="Breakfast is included."><item title="Casa do Bairro"/></section></list>`],
+    ["slot", "slot", `<button label="Fill the slot" get="/slot" target="#slot" swap="inner"/><slot id="slot"/>`],
+    ["spacer", "spacer, divider", `<row><text>Coffee</text><spacer/><text>$4.50</text></row><divider/><row><text>Total</text><spacer/><text>$4.50</text></row>`],
+  ],
+  Content: [
+    ["text", "text", `<text style="title">Title</text><text style="headline">Headline</text><text>Body, with <b>bold</b> and <code>code</code></text>`],
+    ["icon", "icon", `<row spacing="16"><icon name="heart-filled" tone="danger"/><icon name="bag"/><icon name="settings"/><icon name="search" tone="accent"/></row>`],
+    ["image", "image", `<image src="/lake.svg" label="A lake at dusk" ratio="2.2" shape="rounded"/>`],
+    ["avatar", "avatar, avatar-stack", `<avatar-stack max="3"><avatar name="Ada Lovelace" src="/person.svg"/><avatar name="Alan Turing"/><avatar name="Grace Hopper"/><avatar name="Barbara Liskov"/></avatar-stack>`],
+    ["item", "item", `<list><item title="Zoe" subtitle="Wants to travel with you"><leading><avatar name="Zoe Park"/></leading><trailing><badge tone="accent">New</badge></trailing></item></list>`],
+    ["badge", "badge", `<row><badge>New</badge><badge tone="success">Paid</badge><badge tone="danger">Failed</badge></row>`],
+    ["chip", "chip", `<row wrap="true"><chip icon="check" tone="success">Paid</chip><chip>Museums</chip><chip>Food</chip></row>`],
+    ["banner", "banner", `<banner tone="warning" icon="info" title="Rain on Saturday" message="Bring a coat."/>`],
+    ["progress", "progress", `<progress value="0.4"/><progress/>`],
+    ["empty", "empty", `<empty icon="bag" title="Your bag is empty"/>`],
+  ],
+  Actions: [
+    ["button", "button", `<button label="Book the trip" style="primary" post="/book"/><button label="Add a stop" style="secondary" icon="add" post="/stops"/>`],
+    ["menu", "menu", `<row><text>Lisbon</text><spacer/><menu label="More" icon="more"><button label="Rename" icon="edit" post="/rename"/></menu></row>`],
+    ["swipe-actions", "swipe-actions", `<list><item title="Milk" subtitle="Swipe, or point at this"><swipe-actions edge="trailing"><button label="Delete" icon="trash" role="destructive" delete="/groceries/1"/></swipe-actions></item></list>`],
+  ],
+  Input: [
+    ["form", "form, hidden", `<form post="/trips"><list><text-field name="place" label="Where to" value="Lisbon"/><button label="Create" style="primary" submit="true"/></list></form>`],
+    ["text-field", "text-field", `<text-field name="email" label="Email" kind="email" value="ada@example.com"/>`],
+    ["text-area", "text-area", `<text-area name="notes" label="Notes" min-lines="2" value="Bring the good camera."/>`],
+    ["date-field", "date-field", `<date-field name="from" label="From" value="2027-05-03"/>`],
+    ["file-field", "file-field", `<file-field name="photo" label="Receipt" value="receipt.pdf"/>`],
+    ["toggle", "toggle", `<list><toggle name="flights" label="Find flights" value="true"/></list>`],
+    ["picker", "picker", `<picker name="size" label="Size" value="m" style="segmented"><option value="s" label="Small"/><option value="m" label="Medium"/><option value="l" label="Large"/></picker>`],
+    ["multi-picker", "multi-picker", `<multi-picker name="extra" label="Extras" value="oat&#10;soy"><option value="oat" label="Oat milk"/><option value="soy" label="Soy milk"/><option value="shot" label="Extra shot"/></multi-picker>`],
+    ["stepper", "stepper", `<list><stepper name="people" label="People" value="2" min="1" max="8"/></list>`],
+  ],
+};
+/** Of those with something at the bottom of the screen. */
+const heights: Record<string, number> = { app: 220, toolbar: 180 };
+const answers = {
+  "GET /example-list": `<screen title="Trips"><list><item title="Lisbon"/></list></screen>`,
+  "GET /slot": `<banner tone="success" icon="check" title="Here it is"/>`,
+};
+---
+
+<div class="preview-gallery not-content">
+  {groups[Astro.props.group]!.map(([page, name, code]) => (
+    <div class="preview-tile">
+      <div class="preview-tile-stage"><Frame {code} {answers} title={`Live preview of ${name}`} height={heights[page]} /></div>
+      <a href={`${base}/components/${page}/`}><code>{name}</code></a>
+    </div>
+  ))}
+</div>

@@ -1,0 +1,54 @@
+---
+title: icon
+description: A symbol that each platform draws its own way.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+An icon is a name, and each client maps it to its platform's own symbol: SF Symbols on Apple's systems, and Material
+icons elsewhere.
+
+<Preview code={`
+  <row spacing="16">
+    <icon name="heart" size="small"/>
+    <icon name="heart"/>
+    <icon name="heart-filled" size="large" tone="danger"/>
+  </row>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `name` | One of the names below, or one that you registered. |
+| `size` | `small`, `medium` (the default) or `large`. |
+| `tone` | `accent`, `secondary`, `success`, `warning` or `danger`. |
+
+It can be [a control](index.mdx#what-every-control-can-do).
+
+## Names
+
+<Preview code={`
+  <row wrap="true" spacing="8">
+    <chip icon="add">add</chip>
+    <chip icon="back">back</chip>
+    <chip icon="bag">bag</chip>
+    <chip icon="card">card</chip>
+    <chip icon="check">check</chip>
+    <chip icon="close">close</chip>
+    <chip icon="edit">edit</chip>
+    <chip icon="filter">filter</chip>
+    <chip icon="heart">heart</chip>
+    <chip icon="heart-filled">heart-filled</chip>
+    <chip icon="home">home</chip>
+    <chip icon="info">info</chip>
+    <chip icon="more">more</chip>
+    <chip icon="person">person</chip>
+    <chip icon="question">question</chip>
+    <chip icon="receipt">receipt</chip>
+    <chip icon="search">search</chip>
+    <chip icon="settings">settings</chip>
+    <chip icon="share">share</chip>
+    <chip icon="trash">trash</chip>
+  </row>
+`} />
+
+Any other name shows a question mark until the app [registers it](../own-components.md#icons).

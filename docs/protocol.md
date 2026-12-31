@@ -1,4 +1,6 @@
-# The protocol
+---
+title: The protocol
+---
 
 Status: draft 0. "hyper_native" is a working name.
 

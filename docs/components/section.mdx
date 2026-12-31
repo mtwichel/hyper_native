@@ -1,0 +1,25 @@
+---
+title: section
+description: A group of rows with a header and a footer.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <list>
+    <section header="Stay" footer="Breakfast is included.">
+      <item title="Casa do Bairro" detail="€540"/>
+    </section>
+    <section header="Getting there">
+      <item title="Flight" subtitle="TP 1234" detail="09:40"/>
+      <item title="Train to the city" detail="11:15"/>
+    </section>
+  </list>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `header` | Above the rows. |
+| `footer` | Below them, in small text. |
+
+It can be [a control](index.mdx#what-every-control-can-do).

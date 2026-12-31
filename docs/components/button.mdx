@@ -1,0 +1,38 @@
+---
+title: button
+description: Does something when it is tapped.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <button label="Book the trip" style="primary" post="/trips/7/book"/>
+  <button label="Add a stop" style="secondary" icon="add" post="/trips/7/stops"/>
+  <button label="See the details" get="/trips/7" open="sheet"/>
+  <button label="Delete" role="destructive" delete="/trips/7"/>
+  <button label="Not yet" style="primary" disabled="true"/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `label` | Required. It is read aloud, also when only the icon shows. |
+| `icon` | [An icon](icon.mdx#names). |
+| `badge` | A number or a short text on it. |
+| `style` | `primary`, `secondary` or `plain`. |
+| `role` | `destructive`, for what can't be undone. |
+| `placement` | Where it goes in a [`toolbar`](toolbar.mdx). |
+| `submit` | Sends [a form](form.mdx): `true` for the one around it, or the `id` of another. |
+| `disabled` | Can't be tapped. |
+
+It is [a control](index.mdx#what-every-control-can-do), so it takes every attribute of one.
+
+## Asking first
+
+<Preview height={300} code={`
+  <column padding="16">
+    <button label="Delete trip" role="destructive" delete="/trips/7"
+      confirm-title="Delete Lisbon?" confirm="Your friends lose it too." confirm-label="Delete"/>
+  </column>
+`} />
+
+[More about questions](../protocol.md#asking-first)

@@ -1,0 +1,25 @@
+---
+title: image
+description: A picture from an address.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+An `image` is as wide as it can be. A plain box shows while it loads, and one with a broken picture if it can't be loaded.
+
+<Preview code={`
+  <image src="/lake.svg" label="A lake at dusk" ratio="1.8" shape="rounded" zoom="true"/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `src` | Its address. |
+| `label` | What it shows, read aloud. |
+| `ratio` | Its width divided by its height, 1 by default. |
+| `shape` | `rounded` corners, or a `circle`, which ignores `ratio`. Square corners by default. |
+| `fit` | `cover` fills the frame and cuts off the rest. `contain` shows all of the picture. |
+| `zoom` | With `true`, a tap opens it full screen, where the user can pinch. |
+
+It can be [a control](index.mdx#what-every-control-can-do), and that comes before `zoom`.
+
+The request for a picture has no cookie or token, so a private one needs [a signed address](../protocol.md#private-images).

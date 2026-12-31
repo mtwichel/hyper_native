@@ -1,0 +1,26 @@
+---
+title: menu
+description: A button that opens more buttons.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview height={260} code={`
+  <column padding="16">
+    <row>
+      <text style="headline">Lisbon</text>
+      <spacer/>
+      <menu label="More" icon="more">
+        <button label="Rename" icon="edit" get="/trips/7/name" open="sheet"/>
+        <button label="Share" icon="share" share="Lisbon in May"/>
+        <button label="Delete" icon="trash" role="destructive" delete="/trips/7"/>
+      </menu>
+    </row>
+  </column>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `label` | Read aloud, and shown where there is no icon. |
+| `icon` | [An icon](icon.mdx#names). |
+| `placement` | Where it goes in a [`toolbar`](toolbar.mdx). Not `secondary`, since that is already a menu. |

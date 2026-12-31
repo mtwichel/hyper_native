@@ -1,0 +1,27 @@
+---
+title: card
+description: A surface of its own.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+A `card` puts what is in it on a surface. With a request, all of it reacts to a tap.
+
+<Preview code={`
+  <card get="/trips/7" open="sheet">
+    <row>
+      <text style="headline">Lisbon</text>
+      <spacer/>
+      <badge tone="success">Booked</badge>
+    </row>
+    <text tone="secondary">May 3 to 9, with Ada and Alan</text>
+    <progress value="0.6"/>
+  </card>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `spacing` | The space between its children. |
+| `padding` | The space around them, 16 by default. |
+
+It is as wide as it can be, so put it in a [`column`](column.mdx) with `padding`. It can be [a control](index.mdx#what-every-control-can-do).

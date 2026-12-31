@@ -1,0 +1,51 @@
+---
+title: text
+description: Words, in the platform's own type sizes.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+<Preview code={`
+  <text style="title">Title</text>
+  <text style="headline">Headline</text>
+  <text>Body, the default</text>
+  <text style="subheadline">Subheadline</text>
+  <text style="caption">Caption</text>
+  <text style="quote">Simple is better than complex.</text>
+`} />
+
+## Weights and tones
+
+<Preview code={`
+  <text weight="regular">Regular</text>
+  <text weight="semibold">Semibold</text>
+  <text weight="bold">Bold</text>
+  <divider/>
+  <text tone="accent">Accent</text>
+  <text tone="secondary">Secondary</text>
+  <text tone="success">Success</text>
+  <text tone="warning">Warning</text>
+  <text tone="danger">Danger</text>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `style` | `title`, `headline`, `body`, `subheadline`, `caption` or `quote`. |
+| `weight` | `regular`, `semibold` or `bold`. |
+| `tone` | `accent`, `secondary`, `success`, `warning` or `danger`. |
+
+It can be [a control](index.mdx#what-every-control-can-do).
+
+## Inside a text
+
+`b`, `i`, `s`, `code` and `link` work around some of its words, also inside each other. A `link` is a control, which
+only a tap triggers.
+
+<Preview height={260} code={`
+  <column padding="16" spacing="12">
+    <text>By continuing you <b>accept</b> the <link get="/terms" open="sheet">Terms</link>.</text>
+    <text>Use <code>npm test</code>, <s>not <code>make</code></s>. It is <i>much</i> faster.</text>
+  </column>
+`} />
+
+In JSX, a line break before or after a tag drops the space there, so write `{" "}`. To change a part, replace the whole `text`.
