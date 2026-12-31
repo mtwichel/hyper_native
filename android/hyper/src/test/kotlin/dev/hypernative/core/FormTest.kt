@@ -45,6 +45,21 @@ class FormTest {
         assertFalse("version" in app.save()!!)
     }
 
+    @Test fun aClosedSectionIsSentWithItsForm() = test(
+        """<screen><form post="/save"><list><section header="More" collapsible="true"><text-field name="note" value="1"/>
+        <hidden name="id" value="7"/></section></list><button id="save" submit=""/></form></screen>""",
+    ) {
+        val section = visible.content!!.first { it.tag == "section" }!!
+        assertFalse(visible.sections.isOpen(section))
+        tap("save")
+        visible.sections.toggle(section)
+        app.enter("2", named("note"), visible)
+        visible.sections.toggle(section)
+        assertFalse(visible.sections.isOpen(section))
+        tap("save")
+        assertEquals(listOf("POST /save note=1&id=7", "POST /save note=2&id=7"), server.requests.drop(2))
+    }
+
     @Test fun anInputCanSendItsWholeForm() = test(
         """<screen><form post="/save"><hidden name="id" value="7"/><text-field name="start" get="/times" include="form" target="#end"/>
         <text-field name="title"/></form><text id="end"/></screen>""",
