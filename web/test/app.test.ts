@@ -74,6 +74,20 @@ test("only the visible tab loads", async () => {
   assert.equal(server.requests.at(-1), "GET /orders");
 });
 
+test("only the first of two tabs with one id is shown", async () => {
+  server.on("GET /", `
+    <app>
+      <tab id="menu" title="Menu" href="/menu"/>
+      <tab id="menu" title="Again" href="/orders"/>
+      <tab id="orders" title="Orders" href="/orders"/>
+    </app>`);
+  app = newApp();
+  await app.start();
+  assert.deepEqual(app.tabs.map((tab) => tab.id), ["menu", "orders"]);
+  assert.equal(app.tabs[0].element.get("title"), "Menu");
+  assert.equal(visible().title, "Menu");
+});
+
 test("push, and sheet, and push inside the sheet", async () => {
   await tap("latte");
   await tap("bag");

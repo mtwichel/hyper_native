@@ -50,6 +50,9 @@ The root element of a response says what it is.
 Each tab owns a stack whose first screen is its `href`, loaded when the tab is first
 shown. For an app with no tabs, use `<app href="/home"/>`.
 
+Every tab needs an `id` of its own and an `href` on this server. Any other is left out, and of two with the same
+`id` only the first is shown.
+
 The first tab is the one that shows. To begin somewhere else, such as with a welcome after signing in, name
 the screen: `<app start="/welcome">`. It opens as [an address](#opening-an-address) does. It is left out when
 there is something better to show: an address that was opened, or the place that the user returns to.

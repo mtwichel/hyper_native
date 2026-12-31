@@ -322,10 +322,15 @@ class HyperApp extends ChangeNotifier {
 
   List<(String, Uri, Element)> _tabsIn(Element shell, Uri base) {
     final found = <(String, Uri, Element)>[];
+    final ids = <String>{};
     for (final element in shell.children) {
       if (element.tag != 'tab') continue;
       if ((element.id, _resolve(element['href'], base)) case (final id?, final url?)) {
-        found.add((id, url, element));
+        if (ids.add(id)) {
+          found.add((id, url, element));
+        } else {
+          _log('Two tabs have the id $id, so only the first is shown.');
+        }
       } else {
         _log('A <tab> needs an id and an href on this server.');
       }

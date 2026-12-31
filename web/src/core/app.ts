@@ -202,11 +202,19 @@ export class HyperApp {
     };
     const href = this.resolve(shell.get("href"), base);
     this.single = href && layer(href, null);
+    const ids = new Set<string>();
     this.tabs = shell.children.filter((child) => child.tag === "tab").flatMap((element) => {
       const url = this.resolve(element.get("href"), base);
-      if (element.id && url) return [{ id: element.id, url, element, layer: layer(url, element.id, element.get("title")) }];
-      this.log("A <tab> needs an id and an href on this server.");
-      return [];
+      if (!element.id || !url) {
+        this.log("A <tab> needs an id and an href on this server.");
+        return [];
+      }
+      if (ids.has(element.id)) {
+        this.log(`Two tabs have the id ${element.id}, so only the first is shown.`);
+        return [];
+      }
+      ids.add(element.id);
+      return [{ id: element.id, url, element, layer: layer(url, element.id, element.get("title")) }];
     });
     this.selectedTab = (this.tabs.find((tab) => tab.id === restoring?.tab) ?? this.tabs[0])?.id ?? "";
     const start = this.resolve(shell.get("start"), base);

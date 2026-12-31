@@ -238,9 +238,15 @@ public final class HyperApp {
   }
 
   private func tabs(in shell: Element, from base: URL) -> [(String, Element, URL)] {
-    shell.children.filter { $0.tag == "tab" }.compactMap { element in
+    var ids: Set<String> = []
+    return shell.children.filter { $0.tag == "tab" }.compactMap { element in
       guard let id = element.id, let url = element["href"].flatMap({ resolve($0, from: base) }) else {
         log.error("A <tab> needs an id and an href on this server.")
+        return nil
+      }
+      // UIKit stops an app that has two.
+      guard ids.insert(id).inserted else {
+        log.error("Two tabs have the id \(id, privacy: .public), so only the first is shown.")
         return nil
       }
       return (id, element, url)

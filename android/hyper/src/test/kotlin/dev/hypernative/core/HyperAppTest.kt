@@ -143,6 +143,24 @@ class HyperAppTest {
         assertEquals("GET /orders", server.requests.last())
     }
 
+    @Test fun onlyTheFirstOfTwoTabsWithOneIdIsShown() = test {
+        server.on(
+            "GET /",
+            """
+            <app>
+              <tab id="menu" title="Menu" href="/menu"/>
+              <tab id="menu" title="Again" href="/orders"/>
+              <tab id="orders" title="Orders" href="/orders"/>
+            </app>
+            """.trim(),
+        )
+        app = app()
+        app.start()
+        assertEquals(listOf("menu", "orders"), app.tabs.map { it.id })
+        assertEquals("Menu", app.tabs[0].element["title"])
+        assertEquals("Menu", app.visibleScreen!!.title)
+    }
+
     @Test fun pushAndSheetAndPushInsideTheSheet() = test {
         tap("latte")
         tap("bag")

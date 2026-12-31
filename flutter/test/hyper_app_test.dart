@@ -80,6 +80,20 @@ void main() {
     expect(server.requests.last, 'GET /orders');
   });
 
+  test('only the first of two tabs with one id is shown', () async {
+    server.on('GET /', '''
+      <app>
+        <tab id="menu" title="Menu" href="/menu"/>
+        <tab id="menu" title="Again" href="/orders"/>
+        <tab id="orders" title="Orders" href="/orders"/>
+      </app>''');
+    app = newApp();
+    await app.start();
+    expect([for (final tab in app.tabs) tab.id], ['menu', 'orders']);
+    expect(app.tabs[0].element['title'], 'Menu');
+    expect(app.visibleScreen!.title, 'Menu');
+  });
+
   test('push, and sheet, and push inside the sheet', () async {
     await tap('latte');
     await tap('bag');

@@ -253,16 +253,22 @@ internal class HyperApp(
         SignIn.restored(waiting?.get("callback")?.let { resolve(it, home) }, waiting?.get("state"))?.let { signIn(it) }
     }
 
-    private fun tabsIn(shell: Element, base: URI): List<Pair<Element, URI>> =
-        shell.children.filter { it.tag == "tab" }.mapNotNull { element ->
+    private fun tabsIn(shell: Element, base: URI): List<Pair<Element, URI>> {
+        val ids = mutableSetOf<String>()
+        return shell.children.filter { it.tag == "tab" }.mapNotNull { element ->
+            val id = element.id
             val url = element["href"]?.let { resolve(it, base) }
-            if (element.id == null || url == null) {
+            if (id == null || url == null) {
                 log("A <tab> needs an id and an href on this server.")
+                null
+            } else if (!ids.add(id)) {
+                log("Two tabs have the id $id, so only the first is shown.")
                 null
             } else {
                 element to url
             }
         }
+    }
 
     /** Puts a newer shell in place of a copy. Tabs that are still there keep their stacks. */
     private suspend fun update(shell: Element, base: URI) {

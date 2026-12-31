@@ -154,6 +154,23 @@ struct HyperAppTests {
     #expect(server.requests.last == "GET /orders")
   }
 
+  @Test func onlyTheFirstOfTwoTabsWithOneIdIsShown() async {
+    server.on(
+      "GET /",
+      """
+      <app>
+        <tab id="menu" title="Menu" href="/menu"/>
+        <tab id="menu" title="Again" href="/orders"/>
+        <tab id="orders" title="Orders" href="/orders"/>
+      </app>
+      """)
+    let app = Self.app(server)
+    await app.start()
+    #expect(app.tabs.map(\.id) == ["menu", "orders"])
+    #expect(app.tabs[0].element["title"] == "Menu")
+    #expect(app.visibleScreen?.title == "Menu")
+  }
+
   @Test func pushAndSheetAndPushInsideTheSheet() async throws {
     try await tap("latte")
     try await tap("bag")
