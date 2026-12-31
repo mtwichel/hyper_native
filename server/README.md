@@ -30,6 +30,9 @@ status is below 500, such as a 409 for something that isn't allowed. To log one 
 `onError`. If `auth.user` throws, a public
 route still runs, with `user` undefined, and `onError` is not asked.
 
+`new HyperServer({ notFound })` answers an address without a route, and each route that returns `notFound()`, such as for an
+order that is gone. Its status is 404. With `auth`, someone who is signed out gets the `signedOut` answer instead.
+
 A form with a `file-field` arrives with `files`, each with the `field`, `name`, `type` and `content` (a `Buffer`).
 A request may have 1 MB, files included, and a larger one gets a 413. For more, use
 `new HyperServer({ maxBodyBytes: 10_000_000 })`. All of it is held in memory.

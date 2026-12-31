@@ -80,10 +80,15 @@ export interface ReplyOptions {
 
 export interface Reply extends ReplyOptions {
   markup?: Markup;
+  /** Set by `notFound`. */
+  isNotFound?: boolean;
 }
 
 /** Markup with a status, cache groups or navigation. */
 export const reply = (markup: Markup | undefined, options: ReplyOptions = {}): Reply => ({ markup, ...options });
+
+/** What the server's own `notFound` answers, for a route whose order, say, is gone. An empty 404 without one. */
+export const notFound = (): Reply => ({ status: 404, isNotFound: true });
 
 /** A request as it arrived, before any route has seen it. */
 export interface RawRequest {
@@ -157,6 +162,13 @@ export interface Auth<User> {
 export type OnError<User> = (error: unknown, request: Request<User | undefined>) => Awaitable<Markup | Reply | undefined>;
 
 /**
+ * Answers a request for a path without a route, or whose route returned `notFound()`. The status is 404
+ * unless the answer has one. With `auth`, someone who is signed out gets the `signedOut` answer for a path
+ * without a route, so `user` is undefined only if a public route returned `notFound()`.
+ */
+export type NotFound<User> = (request: Request<User | undefined>) => Awaitable<Markup | Reply>;
+
+/**
  * With `auth`, every route needs a user, except those added to `public`. That way, a route
  * that someone forgets about is closed.
  */
@@ -167,15 +179,17 @@ export class HyperServer<User = undefined> extends Routes<User> {
   private table: Route[];
   private auth?: Auth<User>;
   private onError?: OnError<User>;
+  private notFound?: NotFound<User>;
   private maxBodyBytes: number;
 
   /** A request with more than `maxBodyBytes`, files included, gets a 413. It is all held in memory. */
-  constructor(options: { auth?: Auth<User>; onError?: OnError<User>; maxBodyBytes?: number } = {}) {
+  constructor(options: { auth?: Auth<User>; onError?: OnError<User>; notFound?: NotFound<User>; maxBodyBytes?: number } = {}) {
     const table: Route[] = [];
     super(table, false);
     this.table = table;
     this.auth = options.auth;
     this.onError = options.onError;
+    this.notFound = options.notFound;
     this.maxBodyBytes = options.maxBodyBytes ?? 1_000_000;
     this.public = new Routes(table, true);
   }
@@ -230,24 +244,28 @@ export class HyperServer<User = undefined> extends Routes<User> {
     try {
       const routes = this.routesAt(path);
       const route = routes.find((route) => route.method === method);
-      if (!routes.length) result = { status: 404 };
-      else if (!route) {
-        result = { status: 405 };
-        allow = [...new Set(routes.flatMap((route) => (route.method === "GET" ? ["GET", "HEAD"] : route.method)))].join(", ");
-      } else {
-        request.params = paramsOf(route, path);
+      if (route) request.params = paramsOf(route, path);
+      // Without `notFound`, nobody has to sign in to hear that there is nothing.
+      const isPublic = route ? route.isPublic : !this.notFound || routes.some((route) => route.isPublic);
+      if (route || !isPublic) {
         try {
           request.user = await this.auth?.user(credentials);
         } catch (error) {
-          if (!route.isPublic) throw error;
+          if (!isPublic) throw error;
           console.error(error);
         }
-        if (this.auth && request.user === undefined && !route.isPublic) {
-          result = { status: 401, ...asReply(await this.auth.signedOut(credentials)) };
-        } else {
-          result = asReply(await route.handler(request));
-        }
       }
+      if (this.auth && request.user === undefined && !isPublic) {
+        result = { status: 401, ...asReply(await this.auth.signedOut(credentials)) };
+      } else if (route) {
+        result = asReply(await route.handler(request));
+      } else if (routes.length) {
+        result = { status: 405 };
+        allow = [...new Set(routes.flatMap((route) => (route.method === "GET" ? ["GET", "HEAD"] : route.method)))].join(", ");
+      } else {
+        result = notFound();
+      }
+      if (result.isNotFound && this.notFound) result = { status: 404, ...asReply(await this.notFound(request)) };
       xml = await result.markup?.render();
     } catch (error) {
       ({ result, xml } = await this.failed(error, request));
