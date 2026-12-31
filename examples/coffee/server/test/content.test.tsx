@@ -18,12 +18,21 @@ test("pictures, people, cards and notices", () => {
     <card get="/trip" padding={12}>
       <image src="/map.png" shape="rounded" fit="contain" zoom />
       <avatar-stack max={2} size="small"><avatar name="Ada" src="/ada.jpg" /><avatar name="Bo" /></avatar-stack>
+      <code-image kind="code-128" value="GIFT-1234" label="Gift card" />
+      <image asset="logo" fallback-icon="photo" />
+      <avatar name="Di" asset="di" fallback-asset="person" />
+      <image src="/film.png" label="Film"><badge corner="top-leading">12:34</badge><progress value={0.4} /></image>
       <row wrap><chip icon="check" tone="success">Paid</chip></row>
       <banner tone="danger" title="Late" message="By a day"><button label="Pay" post="/pay" /></banner>
       <empty title="None"><image src="/none.png" /><button label="Add" get="/new" /></empty>
     </card>
   );
   assert.match(markup.xml, /^<card get="\/trip" padding="12"><image src="\/map.png" shape="rounded" fit="contain" zoom="true"\/>/);
+  assert.match(markup.xml, /<code-image kind="code-128" value="GIFT-1234" label="Gift card"\/>/);
+  assert.match(markup.xml, /<image asset="logo" fallback-icon="photo"\/>/);
+  // @ts-expect-error
+  <image label="Nothing to show" />;
+  assert.match(markup.xml, /label="Film"><badge corner="top-leading">12:34<\/badge><progress value="0.4"\/><\/image>/);
   assert.match(markup.xml, /<row wrap="true"><chip icon="check" tone="success">Paid<\/chip><\/row>/);
 });
 

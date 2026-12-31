@@ -4,6 +4,7 @@ import '../core/slot.dart';
 import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
+import 'code_image_view.dart';
 import 'date_field.dart';
 import 'file_field.dart';
 import 'element_view.dart';
@@ -14,6 +15,7 @@ import 'inputs.dart';
 import 'item.dart';
 import 'list_view.dart';
 import 'multi_picker.dart';
+import 'overlays.dart';
 import 'registry.dart';
 import 'server_colors.dart';
 import 'video_view.dart';
@@ -115,27 +117,14 @@ void registerCore(Registry registry) {
     )
     ..component('image', (context, node) => ImageView(node))
     ..component('video', (context, node) => VideoView(node))
+    ..component('code-image', (context, node) => CodeImageView(node))
     ..component('avatar', (context, node) => AvatarView(node))
     ..component('avatar-stack', (context, node) => AvatarStackView(node))
     ..component('item', (context, node) => ItemComponent(node))
-    ..component('badge', (context, node) {
-      final color = toneOf(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;
-      return DecoratedBox(
-        decoration: ShapeDecoration(color: color.withValues(alpha: 0.15), shape: const StadiumBorder()),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          child: Text(node.text, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
-        ),
-      );
-    })
+    ..component('badge', (context, node) => BadgeView(node))
     ..component('chip', handlesTaps: true, (context, node) => ChipView(node))
     ..component('banner', (context, node) => BannerView(node))
-    ..component('progress', (context, node) {
-      final value = node.number('value');
-      return value == null
-          ? const CircularProgressIndicator.adaptive()
-          : LinearProgressIndicator(value: value.clamp(0, 1));
-    })
+    ..component('progress', (context, node) => ProgressComponent(node))
     ..component('empty', (context, node) => EmptyView(node))
     // Actions
     ..component('button', handlesTaps: true, (context, node) {

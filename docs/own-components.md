@@ -95,14 +95,42 @@ registry.input("star-rating", default: { _ in "0" }) { node in
 Each client maps a name to a symbol of its platform:
 
 ```swift
-registry.icon("plane", systemName: "airplane")
+registry.icon("sailboat", systemName: "sailboat")
 ```
 
 ```dart
-registry.icon('plane', Icons.flight);
+registry.icon('sailboat', Icons.sailing);
 ```
 
 On Android and the web, an icon is the path data of a 24 by 24 drawing.
+
+## Pictures
+
+A picture that is built into the app shows at once, with no connection. Give it a name, for the `asset` of an
+[`image`](components/image.mdx#built-in-pictures) or `avatar`:
+
+```swift
+registry.image("logo", Image(.logo))
+```
+
+```kotlin
+image("logo", R.drawable.logo)
+```
+
+```dart
+registry.image('logo', const AssetImage('assets/logo.png'));
+```
+
+```ts
+import logo from "./logo.svg";
+
+registry.image("logo", logo);
+```
+
+They are from the asset catalog, from `res/drawable`, and from the `assets` in `pubspec.yaml`. On the web it is an address, which the
+browser keeps as it does any other. With esbuild's `dataurl` loader it is the picture itself.
+
+A component of your own gets one with `node.image("asset")`.
 
 ## Apps that don't have it yet
 

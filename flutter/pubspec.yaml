@@ -27,6 +27,7 @@ dev_dependencies:
     sdk: flutter
   # To stand in for the player.
   video_player_platform_interface: ^6.0.0
+  zxing_lib: ^1.1.4
 
 # Only to open the system's browser for signing in.
 flutter:

@@ -21,6 +21,7 @@ void main() {
 
     final registry = Registry()
       ..icon('cup', Icons.local_cafe)
+      ..icon('play', Icons.sailing)
       ..component('own', own)
       ..input('find', own);
     await tester.pumpWidget(
@@ -52,6 +53,7 @@ void main() {
     expect(node.iconNamed('cup'), Icons.local_cafe);
     expect(node.icon('other'), node.iconNamed('question'));
     expect(node.icon('missing'), isNull);
+    expect(node.iconNamed('play'), Icons.sailing, reason: 'an icon of the app wins');
   });
 
   testWidgets('only a row of a list itself is a row', (tester) async {

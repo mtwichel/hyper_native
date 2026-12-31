@@ -234,10 +234,35 @@
   .h-image.h-contain img { object-fit: contain; }
   .h-image.h-circle { border-radius: 50%; }
   .h-image.h-rounded { border-radius: var(--hyper-radius); }
+  /* So that a badge in a corner isn't cut off. */
+  .h-image.h-circle { overflow: visible; }
+  .h-image.h-circle img { border-radius: inherit; }
+  .h-corner { position: absolute; display: flex; gap: 4px; max-width: calc(100% - 16px); pointer-events: none; }
+  .h-corner:empty { display: none; }
+  .h-corner[data-overlay^=top] { top: 8px; }
+  .h-corner[data-overlay^=bottom] { bottom: 8px; }
+  .h-corner[data-overlay$=leading] { inset-inline-start: 8px; }
+  .h-corner[data-overlay$=trailing] { inset-inline-end: 8px; }
+  .h-image:has(> .h-image-progress:not(:empty)) > .h-corner[data-overlay^=bottom] { bottom: 12px; }
+  .h-image-progress { position: absolute; inset: auto 0 0; pointer-events: none; }
+  /* These can be read on any picture: black or white, whichever has more contrast with the color. */
+  .h-corner .h-badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; background: rgb(0 0 0 / .72); }
+  .h-image-progress .h-progress, .h-corner .h-badge[class*="h-tone-"] {
+    --h-on: light-dark(#fff, #000);
+    @supports (color: lab(from red l a b)) { --h-on: lab(from var(--h-tone) calc((49.44 - l) * 1000) 0 0); }
+  }
+  .h-corner .h-badge[class*="h-tone-"] { color: var(--h-on); background: var(--h-tone); }
+  .h-corner .h-tone-accent { --h-tone: var(--hyper-accent); }
+  .h-corner .h-tone-secondary { --h-tone: var(--hyper-muted); }
+  .h-corner .h-tone-success { --h-tone: var(--hyper-success); }
+  .h-corner .h-tone-warning { --h-tone: var(--hyper-warning); }
+  .h-corner .h-tone-danger { --h-tone: var(--hyper-danger); }
+  .h-image-progress .h-progress { --h-tone: var(--hyper-accent); height: 4px; border-radius: 0; background: var(--h-on); }
+  .h-image-progress .h-progress-value { border-radius: 0; }
   /* Not hidden, or a lazy image would never load. */
-  .h-image:not(.h-loaded) img { opacity: 0; }
-  .h-image > .h-icon { position: absolute; inset: 0; margin: auto; color: var(--hyper-muted); }
-  .h-image:not(.h-failed) > .h-icon { display: none; }
+  .h-image:not(.h-loaded) > img:not(.h-stand-in) { opacity: 0; }
+  .h-stand-in { position: absolute; inset: 0; margin: auto; color: var(--hyper-muted); }
+  .h-image:not(.h-failed) > .h-stand-in { display: none; }
   .h-image-open { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: zoom-in; }
   .h-app .h-image-open:focus-visible { outline-offset: -3px; }
   .h-video { position: relative; width: 100%; overflow: hidden; background: color-mix(in srgb, var(--hyper-text) 8%, transparent); }
@@ -252,6 +277,10 @@
   .h-app dialog.h-zoom { width: 100vw; height: 100dvh; max-width: none; max-height: none; touch-action: none; }
   .h-zoom img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; }
   .h-zoom-close { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); background: var(--hyper-surface) !important; }
+  .h-code { width: 100%; background: #fff; }
+  .h-code-qr { max-width: 280px; }
+  .h-code-code-128 { max-width: 400px; height: 96px; padding-block: 8px; }
+  .h-code-bars { display: block; width: 100%; height: 100%; fill: #000; }
   .h-avatar-small { --h-size: 28px; }
   .h-avatar-medium { --h-size: 40px; }
   .h-avatar-large { --h-size: 72px; }
@@ -280,6 +309,7 @@
   .h-edge .h-primary { min-height: 40px; padding-inline: 16px; }
   .h-edge > .h-image { width: 40px; }
   .h-edge > .h-progress { width: 80px; }
+  .h-edge > .h-code { width: 160px; }
   .h-edge .h-field { width: auto; max-width: 160px; padding: 0; }
   .h-edge .h-select { max-width: none; }
   /* The row says what these are for. Screen readers still read them. */

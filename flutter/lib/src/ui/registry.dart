@@ -7,6 +7,8 @@ import '../core/navigation.dart';
 import '../core/options.dart';
 import 'core_components.dart';
 import 'element_view.dart';
+import 'icons.dart';
+import 'warning.dart';
 
 typedef ComponentBuilder = Widget Function(BuildContext context, Node node);
 
@@ -21,28 +23,8 @@ class Registry {
   final List<String> catalogs;
   final Map<String, ({bool handlesTaps, ComponentBuilder build})> _components = {};
   final Map<String, String Function(Element)> inputs = {'search': (_) => '', 'hidden': (_) => ''};
-  final Map<String, IconData> _icons = {
-    'add': Icons.add,
-    'back': Icons.arrow_back,
-    'bag': Icons.shopping_bag_outlined,
-    'card': Icons.credit_card,
-    'check': Icons.check,
-    'close': Icons.close,
-    'edit': Icons.edit_outlined,
-    'filter': Icons.filter_list,
-    'heart': Icons.favorite_border,
-    'heart-filled': Icons.favorite,
-    'home': Icons.home_outlined,
-    'info': Icons.info_outline,
-    'more': Icons.adaptive.more,
-    'person': Icons.person_outline,
-    'question': Icons.help_outline,
-    'receipt': Icons.receipt_long_outlined,
-    'search': Icons.search,
-    'settings': Icons.settings_outlined,
-    'share': Icons.share,
-    'trash': Icons.delete_outline,
-  };
+  final Map<String, IconData> _icons = {...coreIcons};
+  final Map<String, ImageProvider> _images = {};
 
   /// Draws a tag with a widget of yours.
   ///
@@ -60,6 +42,9 @@ class Registry {
   }
 
   void icon(String name, IconData icon) => _icons[name] = icon;
+
+  /// Names a picture that is built into the app, such as `AssetImage('assets/logo.png')`.
+  void image(String name, ImageProvider image) => _images[name] = image;
 
   ({bool handlesTaps, ComponentBuilder build})? lookUp(String tag) => _components[tag];
 
@@ -98,6 +83,16 @@ class Node {
 
   /// The same for a name of your own.
   IconData iconNamed(String name) => _scope.registry.iconNamed(name)!;
+
+  /// The built-in picture that an attribute names, or null if this version of the app lacks it.
+  ImageProvider? image(String name) {
+    final asset = element[name];
+    final image = _scope.registry._images[asset];
+    if (asset != null && image == null) {
+      warn('No picture is registered as "$asset", for the $name of <${element.tag}>.');
+    }
+    return image;
+  }
 
   /// Whether this element's request is running.
   bool get isBusy => _screen.busy.contains(element.uid);

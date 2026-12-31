@@ -1,0 +1,41 @@
+---
+title: code-image
+description: A QR code or a barcode, for someone to scan.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+The app draws it from the value, with no request for a picture.
+
+<Preview code={`
+  <code-image value="https://example.com/gift/7" label="Code for the gift card"/>
+  <code-image kind="code-128" value="GIFT-1234" label="Gift card GIFT-1234"/>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `value` | What a scanner reads. |
+| `kind` | `qr` (the default) or `code-128`, a barcode. |
+| `label` | Read aloud, in place of "QR code" or "Barcode". |
+
+It is black on white in dark mode too, since many scanners can't read it the other way, and has the empty space around it that they
+need. A QR code is at most 280 wide, and a barcode 400.
+
+## What fits
+
+- A QR code holds up to 2331 bytes of any text. The shorter it is, the easier it is to scan.
+- A barcode holds up to 80 letters, digits and signs of ASCII, so no `é`. Keep it under about 20 on a phone, or its bars get too thin.
+
+For a value that doesn't fit, a debug build shows a message in its place, and a release build nothing.
+
+## Older apps
+
+An app from before this component shows its [`fallback`](../own-components.md#apps-that-dont-have-it-yet):
+
+```xml
+<code-image value="https://example.com/gift/7" label="Code for the gift card">
+  <fallback><image src="/gift/7/code.png" label="Code for the gift card"/></fallback>
+</code-image>
+```
+
+It can be [a control](index.mdx#what-every-control-can-do).

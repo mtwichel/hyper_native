@@ -13,6 +13,7 @@
     private(set) var components: [String: Component] = [:]
     private(set) var inputs: [String: @Sendable (Element) -> String] = ["search": { _ in "" }, "hidden": { _ in "" }]
     private(set) var icons: [String: String] = coreIcons
+    private(set) var images: [String: Image] = [:]
     /// From `HyperView`, so that whatever draws has it.
     var theme = Theme()
 
@@ -47,13 +48,10 @@
       icons[name] = systemName
     }
 
-    private static let coreIcons = [
-      "add": "plus", "back": "chevron.backward", "bag": "bag", "card": "creditcard", "check": "checkmark",
-      "close": "xmark", "edit": "pencil", "filter": "line.3.horizontal.decrease", "heart": "heart",
-      "heart-filled": "heart.fill", "home": "house", "info": "info.circle", "more": "ellipsis",
-      "person": "person", "question": "questionmark.circle", "receipt": "receipt",
-      "search": "magnifyingglass", "settings": "gearshape", "share": "square.and.arrow.up", "trash": "trash",
-    ]
+    /// Names a picture that is built into the app, such as `Image(.logo)` from its asset catalog.
+    public mutating func image(_ name: String, _ image: Image) {
+      images[name] = image
+    }
   }
 
   /// What a component gets: its element, and the one thing it can do.
@@ -87,6 +85,13 @@
     /// The same for a name of your own.
     public func iconNamed(_ name: String) -> Image {
       Image(systemName: registry.icons[name] ?? "questionmark.square.dashed")
+    }
+
+    /// The built-in picture that an attribute names, or nil if this version of the app lacks it.
+    public func image(_ name: String) -> Image? {
+      guard let asset = element[name] else { return nil }
+      if registry.images[asset] == nil { warn("No picture is registered as \"\(asset)\", for the \(name) of <\(element.tag)>.") }
+      return registry.images[asset]
     }
 
     /// Whether this element's request is running.

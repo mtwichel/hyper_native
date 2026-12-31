@@ -27,6 +27,8 @@ dependencies {
     testImplementation(libs.junit)
     // Android has its own, which unit tests on a computer lack.
     testImplementation(libs.json)
+    // Reads back the codes that are drawn.
+    testImplementation(libs.zxing)
 }
 
 publishing {

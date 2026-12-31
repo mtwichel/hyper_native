@@ -1,11 +1,13 @@
 import type { HyperElement } from "../core/element.ts";
 import { avatar, avatarStack } from "./avatar.ts";
 import { banner, card, chip, toneClass } from "./card.ts";
+import { codeImage } from "./code-image.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
 import { item } from "./item.ts";
 import { menuButton } from "./menu.ts";
+import { percentOf } from "./overlays.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 import { drawn, keyed, type Keyed } from "./slot.ts";
 import { video } from "./video.ts";
@@ -105,9 +107,8 @@ const text: Component = (node) => {
 const spinner = () => h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });
 
 const progress: Component = (node) => {
-  const value = node.number("value");
-  if (value === undefined) return spinner();
-  const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
+  const percent = percentOf(node.element);
+  if (percent === undefined) return spinner();
   const bar = h("div", { class: "h-progress-value" });
   bar.style.width = `${percent}%`;
   return h("div", {
@@ -190,6 +191,7 @@ export function registerCore(registry: Registry) {
     })
     .component("image", image)
     .component("video", video)
+    .component("code-image", codeImage)
     .component("avatar", avatar)
     .component("avatar-stack", avatarStack)
     .component("item", item)

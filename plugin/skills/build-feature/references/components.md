@@ -42,13 +42,14 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`, `quote`), `weight` (`regular`, `semibold`, `bold`), `tone` |
 | `b`, `i`, `s`, `code`, `link` * | Only inside `text`, around some of its words: `<text>Read the <link get="/terms">Terms</link>.</text>`. In JSX, a line break before or after a tag drops the space there, so write `{" "}`. |
 | `icon` * | `name`, `size` (`small`, `medium`, `large`), `tone` |
-| `image` * | `src`, `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). |
+| `image` * | `src`, `asset` (a picture that the app has registered, which comes before `src`), `fallback-asset` and `fallback-icon` (what shows when it can't be loaded), `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). A `badge` inside is on top of it, in its `corner` (`top-leading`, `top-trailing`, `bottom-leading`, `bottom-trailing`), and a `progress` with a `value` along its lower edge, such as how much of a video was watched. |
+| `code-image` * | `value`, `kind` (`qr` or `code-128`), `label` (read aloud). A code for a scanner, which the app draws itself. A QR code holds any text, and a barcode up to 80 characters of ASCII. |
 | `video` * | `src`, `poster` (shown until it plays, and nothing of the video loads before then), `label` (read aloud), `ratio` (16:9 by default), `shape` (`rounded`), `fit` (`contain`, `cover`), `autoplay` (without sound), `loop`, `controls="none"`. It plays only while the user can see it. With a request of its own it has no controls. MP4 with H.264 and AAC plays everywhere, from a server that answers range requests, such as a storage service. It carries no cookie or token, as an `image`. |
-| `avatar` * | `name` (its initials show without a picture, and it is read aloud), `src`, `size` (`small`, `medium`, `large`) |
+| `avatar` * | `name` (its initials show without a picture, and it is read aloud), `src`, `asset`, `fallback-asset`, `fallback-icon` (as in `image`), `size` (`small`, `medium`, `large`) |
 | `avatar-stack` * | Holds `avatar`s. `max` (5 by default; the rest become "+3"), `size` for all of them |
 | `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`, `tone="secondary"` (its only one, for a row that matters less, such as a message that was read). Other children are ignored, except `leading`, `trailing` and `swipe-actions`. For more, register the whole row as a component. |
 | `leading`, `trailing` | In an `item`: any elements in front of it, or at its end, such as an avatar, a `badge` or a `button` with its own request |
-| `badge` * | Text inside, `tone` |
+| `badge` * | Text inside, `tone`, `corner` (only in an `image`) |
 | `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
 | `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
@@ -91,8 +92,13 @@ out other fields.
 
 ## Icons
 
-`add`, `back`, `bag`, `card`, `check`, `close`, `edit`, `filter`, `heart`, `heart-filled`, `home`,
-`info`, `more`, `person`, `question`, `receipt`, `search`, `settings`, `share`, `trash`.
+- Media: `play`, `pause`, `stop`, `next`, `previous`, `volume`, `mute`, `microphone`, `headphones`, `music`, `video`, `camera`, `photo`
+- Time: `clock`, `calendar`, `alarm`, `timer`, `history`
+- Places: `home`, `pin`, `map`, `directions`, `globe`, `car`, `bus`, `train`, `plane`, `building`, `store`, `restaurant`, `bed`
+- People: `person`, `people`, `person-add`, `phone`, `mail`, `message`, `share`, `thumbs-up`, `thumbs-down`
+- Status: `check`, `check-circle`, `info`, `question`, `warning`, `error`, `lock`, `unlock`, `bell`, `flag`, `eye`, `eye-off`, `heart`, `heart-filled`, `star`, `star-filled`, `bookmark`, `bookmark-filled`, `trophy`, `bolt`, `flame`, `sun`, `moon`
+- Commerce: `bag`, `cart`, `card`, `wallet`, `receipt`, `ticket`, `gift`, `tag`, `percent`, `truck`, `box`, `qr-code`
+- Actions: `add`, `remove`, `edit`, `trash`, `close`, `back`, `forward`, `more`, `search`, `filter`, `sort`, `list`, `settings`, `refresh`, `download`, `upload`, `link`, `copy`, `document`, `folder`
 
 Any other name shows a question mark until every client registers it, which needs a new build: see
 the `add-component` skill.

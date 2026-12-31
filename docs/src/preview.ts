@@ -26,7 +26,7 @@ const screen = isScreen ? code
   : /^<(list|form|empty|slot)\b/.test(code) ? `<screen>${code}</screen>`
   : `<screen><column padding="16" spacing="12">${code}</column></screen>`;
 
-mount(document.body, { registry: new Registry(), url: `${base}/preview/`, transport: answer });
+mount(document.body, { registry: new Registry().image("lake", `${base}/samples/lake.svg`), url: `${base}/preview/`, transport: answer });
 if (!example.isFixed) fit();
 
 /** Stands in for a server. */

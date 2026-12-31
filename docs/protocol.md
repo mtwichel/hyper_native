@@ -925,7 +925,7 @@ Built-in components and registered ones are the same thing: a tag, and a native 
 registered for it. The `core` catalog has these.
 
 - **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
-- **Content**: `text` `icon` `image` `video` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
+- **Content**: `text` `icon` `image` `code-image` `video` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
 
@@ -985,7 +985,43 @@ don't play it. Storage services and CDNs do that. And the format has to suit eve
 HLS (`.m3u8`) works on Apple's devices and Android, but not in every browser. Subtitles have to be in the video or in the HLS playlist.
 Like an image, it is asked for without a cookie or token, so a private one needs [a signed address](#private-images).
 
-An `avatar` shows the picture at `src`, or the initials of `name` while there is none. An `avatar-stack` holds
+An `image` can also show a picture that is built into the app, at once and with no connection. `asset` is the name that the app
+registered it with, and comes before `src`. If the app has no such picture, `src` counts, and a debug build reports the name.
+When there is nothing to show, because it can't be loaded or there is no address, `fallback-asset` names a built-in picture for its
+place, or else `fallback-icon` an icon. Neither changes the size or the shape. A client that doesn't know these uses `src`,
+so give both while old versions of the app are in use.
+
+```xml
+<image asset="logo" src="/logo.png" label="Northside Coffee" fit="contain"/>
+<image src="/menu/latte.jpg" label="Latte" ratio="1.5" fallback-asset="cup-outline"/>
+```
+
+A `badge` inside an `image` is on top of it, in its `corner`: `top-leading`, `top-trailing`, `bottom-leading`, or
+`bottom-trailing`, the default. A `progress` with a `value` is a bar along the lower edge, which a `circle` doesn't have. A client
+gives both a solid color behind them, so that they can be read on any picture. They are part of it: a screen reader reads them after
+the `label`, such as "Lisbon, 12:34, 40%", and a control goes on the `image` and not on what is inside. A client that
+doesn't know this shows only the picture.
+
+```xml
+<image src="/lisbon.jpg" label="Three days in Lisbon" ratio="1.78" get="/videos/7">
+  <badge>12:34</badge>
+  <progress value="0.4"/>
+</image>
+```
+
+A `code-image` draws its `value` as a code for a scanner, with no request. `kind` is `qr` (the default), for up to 2331 bytes of
+UTF-8 text, or `code-128`, a barcode for up to 80 letters, digits and signs of ASCII. It is dark on light in dark mode too, with the
+empty space around it that a scanner needs. A screen reader reads `label`. For a value that doesn't fit, or an unknown `kind`, a
+debug build shows a message and a release build nothing. An older client has no such component, so put an `image` of the code in a
+`fallback`.
+
+```xml
+<code-image value="https://example.com/gift/7" label="Code for the gift card"/>
+<code-image kind="code-128" value="GIFT-1234" label="Gift card GIFT-1234"/>
+```
+
+An `avatar` shows the picture at `src`, or the initials of `name` while there is none. It can have an `asset` too, and a
+`fallback-asset` or `fallback-icon`, which then takes the place of the initials. An `avatar-stack` holds
 avatars, and shows the first `max` of them, 5 by default, and then how many more there are. Its own `size`
 counts for all of them. A screen reader reads the stack as one thing, with every name in it, so a control goes on the
 stack and not on an avatar inside.
