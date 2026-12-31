@@ -22,11 +22,32 @@
     /// the Mac filled buttons. Each text keeps the size it has in the system's font, whatever size this one
     /// has, and follows the user's text size.
     nonisolated(unsafe) public var bodyFont: PlatformFont?
+    /// Sizes and weights for the styles of `text`, and for whatever else the client draws in the same style.
+    public var text: [TextStyle: TextLook]
+    /// The label of a filled button, on the accent. Not in bars, where the system chooses.
+    public var onAccent: Color?
+    /// Of buttons that are filled or have an outline.
+    public var buttonShape: ButtonBorderShape?
+
+    /// What `style` can name on a `text`. A `quote` looks like `body`.
+    public enum TextStyle: Sendable { case title, headline, body, subheadline, caption }
+
+    /// `size` is for the standard text size, and follows the user's from there.
+    public struct TextLook: Sendable, Equatable {
+      public var size: CGFloat?
+      public var weight: Font.Weight?
+
+      public init(size: CGFloat? = nil, weight: Font.Weight? = nil) {
+        self.size = size
+        self.weight = weight
+      }
+    }
 
     public init(
       accent: Color? = nil, background: Color? = nil, row: Color? = nil, secondary: Color? = nil,
       success: Color? = nil, warning: Color? = nil, danger: Color? = nil, titleFont: PlatformFont? = nil,
-      bodyFont: PlatformFont? = nil
+      bodyFont: PlatformFont? = nil, text: [TextStyle: TextLook] = [:], onAccent: Color? = nil,
+      buttonShape: ButtonBorderShape? = nil
     ) {
       self.accent = accent
       self.background = background
@@ -37,6 +58,9 @@
       self.danger = danger
       self.titleFont = titleFont
       self.bodyFont = bodyFont
+      self.text = text
+      self.onAccent = onAccent
+      self.buttonShape = buttonShape
     }
 
     /// For an item that matters less. The system's own secondary color is too light to read as a title.
@@ -48,7 +72,11 @@
         server.colors[name].map { Color(light: Color(rgb: $0.light), dark: Color(rgb: $0.dark)) }
       }
       var theme = self
-      theme.accent = color("accent") ?? accent
+      if let sent = server.colors["accent"] {
+        theme.accent = color("accent")
+        // The app's own goes with its own accent.
+        if onAccent != nil { theme.onAccent = Color(light: Color(rgb: sent.light).readable, dark: Color(rgb: sent.dark).readable) }
+      }
       theme.background = color("background") ?? background
       theme.row = color("row") ?? row
       theme.secondary = color("secondary") ?? secondary
@@ -69,9 +97,33 @@
       }
     }
 
-    /// The body font as large as the system's own for a style.
+    func look(of style: Font.TextStyle) -> TextLook {
+      let name: TextStyle? =
+        switch style {
+        case .title2: .title
+        case .headline: .headline
+        case .body: .body
+        case .subheadline: .subheadline
+        case .caption: .caption
+        default: nil
+        }
+      return name.flatMap { text[$0] } ?? TextLook()
+    }
+
+    /// How large a style is with the user's text size: the theme's own, or else the system's.
+    func size(of style: Font.TextStyle, at size: DynamicTypeSize) -> CGFloat {
+      look(of: style).size.map { PlatformFont.scaled($0, as: style, at: size) } ?? PlatformFont.systemSize(of: style, at: size)
+    }
+
+    /// The body font as large as a style is.
     func bodyFont(_ style: Font.TextStyle, at size: DynamicTypeSize) -> PlatformFont? {
-      bodyFont?.withSize(PlatformFont.systemSize(of: style, at: size))
+      bodyFont?.withSize(self.size(of: style, at: size))
+    }
+
+    /// Nil if the theme says nothing about the font or size of a style.
+    func font(_ style: Font.TextStyle, at size: DynamicTypeSize) -> Font? {
+      if let font = bodyFont(style, at: size) { return Font(font as CTFont) }
+      return look(of: style).size == nil ? nil : .system(size: self.size(of: style, at: size))
     }
   }
 
@@ -84,16 +136,23 @@
     @Environment(\.dynamicTypeSize) private var size
 
     func body(content: Content) -> some View {
-      let own = registry?.theme.bodyFont(style, at: size).map { Font($0 as CTFont) }
+      let look = registry?.theme.look(of: style).weight
+      let own = registry?.theme.font(style, at: size) ?? (look == nil ? nil : .system(style))
       let font = (own ?? fallback).map { font in
         // The system's headline has this weight already.
-        (weight ?? (style == .headline ? .semibold : nil)).map(font.weight) ?? font
+        (look ?? weight ?? (style == .headline ? .semibold : nil)).map(font.weight) ?? font
       }
       if let font { content.font(font) } else { content }
     }
   }
 
   extension Color {
+    /// Black or white, whichever is easier to read on this.
+    var readable: Color {
+      let color = resolve(in: EnvironmentValues())
+      return 0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue > 0.179 ? .black : .white
+    }
+
     fileprivate init(rgb: UInt32) {
       func part(_ shift: UInt32) -> Double { Double(rgb >> shift & 0xFF) / 255 }
       self.init(.sRGB, red: part(16), green: part(8), blue: part(0))
@@ -116,6 +175,15 @@
     /// Unlike `tint`, leaves the tint around it alone when there is no color.
     @ViewBuilder func tinted(_ color: Color?) -> some View {
       if let color { tint(color) } else { self }
+    }
+
+    /// Unlike `foregroundStyle`, leaves the color around it alone when there is none.
+    @ViewBuilder func colored(_ color: Color?) -> some View {
+      if let color { foregroundStyle(color) } else { self }
+    }
+
+    @ViewBuilder func buttonShape(_ shape: ButtonBorderShape?) -> some View {
+      if let shape { buttonBorderShape(shape) } else { self }
     }
 
     /// The theme's font, or the system's.

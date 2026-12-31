@@ -121,6 +121,21 @@ class ButtonView extends StatelessWidget {
         heightFactor: 1,
         child: FilledButton.tonal(onPressed: onPressed, child: label),
       ),
+      'outlined' => Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: node.isDestructive
+              ? OutlinedButton.styleFrom(
+                  foregroundColor: scheme.error,
+                  side: node.isEnabled ? BorderSide(color: scheme.error) : null,
+                )
+              : null,
+          child: label,
+        ),
+      ),
       _ => Align(
         alignment: AlignmentDirectional.centerStart,
         widthFactor: 1,

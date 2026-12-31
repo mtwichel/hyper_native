@@ -5,10 +5,11 @@
   struct InlineText: View {
     let node: Node
     let style: Font.TextStyle
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
       // The system's font has a monospaced one to go with it. An app's own may not.
-      let code = node.theme.bodyFont.map { _ in Font.system(style, design: .monospaced) }
+      let code = node.theme.bodyFont.map { _ in Font.system(size: node.theme.size(of: style, at: size), design: .monospaced) }
       let (words, links) = Self.words(of: node.element, code: code)
       // Taps on a link arrive as an address, so each has one that says which it is.
       return Text(words)

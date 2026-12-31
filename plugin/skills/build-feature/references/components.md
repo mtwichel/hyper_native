@@ -39,7 +39,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 
 | Tag | Attributes |
 | --- | --- |
-| `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`, `quote`), `weight` (`regular`, `semibold`, `bold`), `tone` |
+| `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`, `quote`), `weight` (`regular`, `semibold`, `bold`), `tone`, `max-lines`. Sizes are in the theme of each client. |
 | `b`, `i`, `s`, `code`, `link` * | Only inside `text`, around some of its words: `<text>Read the <link get="/terms">Terms</link>.</text>`. In JSX, a line break before or after a tag drops the space there, so write `{" "}`. |
 | `icon` * | `name`, `size` (`small`, `medium`, `large`), `tone` |
 | `image` * | `src`, `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). |
@@ -59,7 +59,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 
 | Tag | Attributes |
 | --- | --- |
-| `button` * | `label` (always, since it is read aloud), `icon`, `badge`, `style` (`primary`, `secondary`, `plain`), `role="destructive"`, `placement`, `submit`, `disabled` |
+| `button` * | `label` (always, since it is read aloud), `icon`, `badge`, `style` (`primary`, `secondary`, `outlined`, `plain`), `role="destructive"`, `placement`, `submit`, `disabled` |
 | `menu` * | `label`, `icon`, `placement`. Holds `button`s. |
 | `swipe-actions` | `edge` (`leading`, `trailing`). Holds `button`s. Works in any row of a list, also your own components. |
 

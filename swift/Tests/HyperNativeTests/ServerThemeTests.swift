@@ -1,6 +1,10 @@
 import Foundation
 import Testing
 
+#if os(iOS) || os(macOS)
+  import SwiftUI
+#endif
+
 @testable import HyperNative
 
 /// "The theme" in docs/protocol.md. ServerThemeTest.kt, server_theme_test.dart and theme.test.ts have the same tests.
@@ -118,6 +122,16 @@ final class ServerThemeTests {
       let accent = try #require(theme.accent).resolve(in: .init())
       #expect(accent.red > 0.99 && accent.green < 0.01)
       #expect(own.merging(ServerTheme()).accent == .brown)
+      #expect(theme.onAccent == nil)
+    }
+
+    @Test func textOnTheServersAccentCanBeRead() throws {
+      let xml = "<theme><color name=\"accent\" value=\"#ffff00\" dark=\"#000080\"/></theme>"
+      let theme = Theme(accent: .brown, onAccent: .mint).merging(ServerTheme(try Element.parse(Data(xml.utf8))))
+      var dark = EnvironmentValues()
+      dark.colorScheme = .dark
+      #expect(try #require(theme.onAccent).resolve(in: .init()).red < 0.01)
+      #expect(try #require(theme.onAccent).resolve(in: dark).red > 0.99)
     }
   #endif
 }

@@ -136,6 +136,8 @@
       }
     }
 
+    fileprivate var maxLines: Int? { int("max-lines").flatMap { $0 > 0 ? $0 : nil } }
+
     fileprivate var stepperRange: ClosedRange<Int> {
       let low = int("min") ?? 0
       return low...max(low, int("max") ?? .max)
@@ -165,6 +167,7 @@
         .fontWeight(node.weight)
         .foregroundStyle(color)
         .multilineTextAlignment(alignment)
+        .lineLimit(node.maxLines)
     }
 
     @ViewBuilder private var sentence: some View {
@@ -316,11 +319,13 @@
       let button = button(role: hasRole ? .destructive : nil)
       switch node.string("style") {
       case "primary" where isInToolbar || isCompact:
-        button.buttonStyle(.borderedProminent)
+        button.buttonStyle(.borderedProminent).buttonShape(isInToolbar ? nil : node.theme.buttonShape)
       case "primary":
-        button.buttonStyle(.borderedProminent).controlSize(.large)
+        button.buttonStyle(.borderedProminent).controlSize(.large).buttonShape(node.theme.buttonShape)
       case "secondary":
-        button.buttonStyle(.bordered)
+        button.buttonStyle(.bordered).buttonShape(node.theme.buttonShape)
+      case "outlined" where !isInToolbar:
+        button.buttonStyle(.outlined).buttonShape(node.theme.buttonShape)
       default:
         // In a list this keeps each button's tap area to itself.
         if isInToolbar { button } else { button.buttonStyle(.borderless) }
@@ -328,20 +333,29 @@
     }
 
     private func button(role: ButtonRole?) -> some View {
-      Button(role: role, action: node.perform) {
-        let label = node.string("label") ?? ""
-        if let symbol = node.symbol("icon") {
-          Label(label, systemImage: symbol).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
-            .contentShape(.rect)
-        } else if node.string("style") == "primary", !isInToolbar, !isCompact {
-          Text(label).frame(maxWidth: .infinity)
-        } else {
-          Text(label).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading).contentShape(.rect)
-        }
+      Button(role: role, action: node.perform) { label.colored(onFill) }
+    }
+
+    @ViewBuilder private var label: some View {
+      let label = node.string("label") ?? ""
+      if let symbol = node.symbol("icon") {
+        Label(label, systemImage: symbol).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
+          .contentShape(.rect)
+      } else if node.string("style") == "primary", !isInToolbar, !isCompact {
+        Text(label).frame(maxWidth: .infinity)
+      } else {
+        Text(label).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading).contentShape(.rect)
       }
     }
 
-    private var fillsRow: Bool { isWholeRow && !["primary", "secondary"].contains(node.string("style")) }
+    /// Nil where the system's own is right: on red, on the gray of a button that can't be tapped, and in a bar,
+    /// whose glass would change it.
+    private var onFill: Color? {
+      guard node.string("style") == "primary", !isInToolbar, !isDestructive, !node.bool("disabled"), !node.isBusy else { return nil }
+      return node.theme.onAccent
+    }
+
+    private var fillsRow: Bool { isWholeRow && !["primary", "secondary", "outlined"].contains(node.string("style")) }
   }
 
   private struct TextFieldView: View {

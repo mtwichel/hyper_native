@@ -90,6 +90,9 @@ Leave out what should look as the system has it. Which value colors what:
 | `tone="danger"` | `danger` | `error` | `--hyper-danger` |
 | Titles of screens | `titleFont`, whose size is ignored. A Mac has its own. | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font`, for all text |
 | Other text | `bodyFont`, whose size is ignored. Bars and menus keep the system's, and so do filled buttons on a Mac. | The rest of the `typography` or `textTheme` | `--hyper-font` |
+| Size and weight of each `style` of `text` | `text: [.title: .init(size: 28, weight: .heavy)]` | `headlineSmall` (title), `titleMedium` (headline), `bodyLarge` (body), `bodyMedium` (subheadline), `bodySmall` (caption) | `--hyper-title-size` in `rem`, `--hyper-title-weight` and so on |
+| Text on the accent | `onAccent` | `onPrimary` | `--hyper-on-accent` |
+| Shape of buttons | `buttonShape` | `HyperView(theme = HyperTheme(buttonShape = …))`, or `filledButtonTheme` and `outlinedButtonTheme` in Flutter | `--hyper-button-radius` |
 
 On Android and Flutter also set `onPrimary`, `primaryContainer`, `onSurface` and the other `surface…`
 colors, since bars, menus and inputs use them.

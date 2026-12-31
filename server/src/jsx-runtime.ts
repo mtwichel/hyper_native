@@ -209,6 +209,8 @@ export namespace JSX {
       style?: "title" | "headline" | "body" | "subheadline" | "caption" | "quote";
       weight?: "regular" | "semibold" | "bold";
       tone?: Tone;
+      /** What doesn't fit ends in "…". */
+      "max-lines"?: number;
     };
     /** These only work inside `text`. */
     b: { children?: Child };
@@ -243,7 +245,7 @@ export namespace JSX {
       label: string;
       icon?: string;
       badge?: string | number;
-      style?: "primary" | "secondary" | "plain";
+      style?: "primary" | "secondary" | "outlined" | "plain";
       role?: "destructive";
       placement?: Placement;
       disabled?: boolean;

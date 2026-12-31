@@ -143,6 +143,45 @@ void main() {
     expect(mergeTheme(light, const ServerTheme()), same(light));
   });
 
+  testWidgets('text and buttons are drawn as the theme of the app has them', (tester) async {
+    server.on('GET /', '<app href="/home"/>');
+    server.on('GET /home', '''
+      <screen title="Home"><text style="title">Big</text><text style="caption">Small</text>
+        <button label="Fill" style="primary" get="/a"/><button label="Line" style="outlined" get="/a"/>
+        <button label="Red" style="outlined" role="destructive" get="/a"/></screen>''');
+    const shape = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(3)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: const ColorScheme.light(primary: Colors.brown, onPrimary: Colors.yellow),
+          textTheme: const TextTheme(headlineSmall: TextStyle(fontSize: 31, fontWeight: FontWeight.w900)),
+          filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: shape)),
+          outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: shape)),
+        ),
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: HyperView(url: Uri.parse('http://shop.test/'), registry: Registry(), transport: server),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    RichText drawn(String text) =>
+        tester.widget<RichText>(find.descendant(of: find.text(text), matching: find.byType(RichText)));
+    expect(drawn('Big').text.style?.fontSize, 31);
+    expect(drawn('Big').text.style?.fontWeight, FontWeight.w900);
+    expect(drawn('Big').textScaler.scale(31), 62);
+    expect(drawn('Small').text.style?.fontSize, 12);
+    expect(drawn('Fill').text.style?.color, Colors.yellow);
+    expect(drawn('Red').text.style?.color, const ColorScheme.light().error);
+    for (final type in [FilledButton, OutlinedButton]) {
+      final button = find.descendant(of: find.byType(type), matching: find.byType(Material)).first;
+      expect(
+        (tester.widget<Material>(button).shape! as RoundedRectangleBorder).borderRadius,
+        shape.borderRadius,
+      );
+    }
+  });
+
   testWidgets('screens are drawn in the colors of the server', (tester) async {
     server.on(
       'GET /theme',

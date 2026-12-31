@@ -138,8 +138,11 @@ void registerCore(Registry registry) {
     // Actions
     ..component('button', handlesTaps: true, (context, node) {
       // In a list, a button is a row like any other.
-      final isPrimaryRow = node.string('style') == 'primary' && RowScope.isRow(context);
-      return Padding(padding: EdgeInsets.all(isPrimaryRow ? 16 : 0), child: ButtonView(node));
+      final hasEdge = const {'primary', 'outlined'}.contains(node.string('style'));
+      return Padding(
+        padding: EdgeInsets.all(hasEdge && RowScope.isRow(context) ? 16 : 0),
+        child: ButtonView(node),
+      );
     })
     ..component(
       'menu',
@@ -208,6 +211,10 @@ class _Text extends StatelessWidget {
     final words = InlineText(
       node,
       align: TextAlignScope.of(context),
+      maxLines: switch (node.integer('max-lines')) {
+        final lines? when lines > 0 => lines,
+        _ => null,
+      },
       style: style?.copyWith(
         color: color,
         fontWeight: switch (node.string('weight')) {

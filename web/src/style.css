@@ -13,6 +13,18 @@
   --hyper-radius: 14px;
   --hyper-width: 720px;
   --hyper-font: system-ui, sans-serif;
+  /* The styles of "text". In rem, a size follows the text size of the browser. */
+  --hyper-title-size: 24px;
+  --hyper-title-weight: 600;
+  --hyper-headline-size: 17px;
+  --hyper-headline-weight: 600;
+  --hyper-body-size: 16px;
+  --hyper-body-weight: 400;
+  --hyper-subheadline-size: 14px;
+  --hyper-subheadline-weight: 400;
+  --hyper-caption-size: 12px;
+  --hyper-caption-weight: 400;
+  /* Buttons have corners of their own without it: --hyper-button-radius: 99px; */
 }
 
 @layer hyper {
@@ -23,7 +35,7 @@
   .h-app, .h-app * { box-sizing: border-box; }
   .h-app {
     position: fixed; inset: 0; display: flex; flex-direction: column-reverse;
-    font: 16px/1.45 var(--hyper-font); color: var(--hyper-text); background: var(--hyper-background);
+    font: var(--hyper-body-weight) var(--hyper-body-size)/1.45 var(--hyper-font); color: var(--hyper-text); background: var(--hyper-background);
     -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
     /* What the edges of the device take from whatever touches them. */
     --h-top: env(safe-area-inset-top, 0px); --h-right: env(safe-area-inset-right, 0px);
@@ -208,10 +220,11 @@
   .h-text .h-tap { display: inline; }
   .h-app .h-text .h-tap:focus-visible { outline-offset: 2px; border-radius: 3px; }
   .h-link { color: var(--hyper-accent); text-decoration: underline; text-underline-offset: .15em; }
-  .h-app .h-text-title { font-size: 24px; line-height: 1.25; font-weight: 600; }
-  .h-app .h-text-headline { font-size: 17px; font-weight: 600; }
-  .h-app .h-text-subheadline { font-size: 14px; }
-  .h-app .h-text-caption { font-size: 12px; }
+  .h-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--h-lines); overflow: hidden; }
+  .h-app .h-text-title { font-size: var(--hyper-title-size); line-height: 1.25; font-weight: var(--hyper-title-weight); }
+  .h-app .h-text-headline { font-size: var(--hyper-headline-size); font-weight: var(--hyper-headline-weight); }
+  .h-app .h-text-subheadline { font-size: var(--hyper-subheadline-size); font-weight: var(--hyper-subheadline-weight); }
+  .h-app .h-text-caption { font-size: var(--hyper-caption-size); font-weight: var(--hyper-caption-weight); }
   .h-app .h-text-quote { position: relative; margin: 0; padding-inline-start: 14px; }
   .h-text-quote:not([class*="h-tone-"]) { color: var(--hyper-muted); }
   .h-text-quote::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: currentColor; opacity: .5; }
@@ -262,7 +275,7 @@
   .h-item > .h-icon { color: var(--hyper-accent); }
   .h-quiet > :is(.h-item-text, .h-icon) { color: var(--hyper-muted); }
   .h-item-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .h-item-text .h-muted { font-size: 14px; }
+  .h-item-text .h-muted { font-size: var(--hyper-subheadline-size); font-weight: var(--hyper-subheadline-weight); }
   .h-detail { text-align: end; }
   .h-edge { display: flex; align-items: center; justify-content: center; gap: 8px; flex: none; max-width: 50%; }
   .h-leading { min-width: 24px; }
@@ -311,7 +324,7 @@
 
   /* Actions */
   .h-button {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: var(--hyper-button-radius, 10px);
     font-weight: 600; cursor: pointer; background: none; color: var(--hyper-accent); position: relative;
   }
   /* On a touch screen, :hover stays behind after a tap. */
@@ -330,7 +343,8 @@
     .h-button.h-secondary:hover:not(:disabled) { background: color-mix(in srgb, currentColor 18%, transparent); }
   }
   .h-button.h-secondary:active:not(:disabled) { background: color-mix(in srgb, currentColor 18%, transparent); }
-  .h-button.h-primary { min-height: 48px; padding-inline: 24px; border-radius: 12px; color: var(--hyper-on-accent); background: var(--hyper-accent); }
+  .h-button.h-outlined { box-shadow: inset 0 0 0 1px currentColor; }
+  .h-button.h-primary { min-height: 48px; padding-inline: 24px; border-radius: var(--hyper-button-radius, 12px); color: var(--hyper-on-accent); background: var(--hyper-accent); }
   .h-button.h-primary.h-destructive { background: var(--hyper-danger); }
   @media (hover: hover) {
     .h-button.h-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--hyper-accent) 90%, var(--hyper-text)); }
@@ -340,7 +354,8 @@
   .h-button.h-primary.h-destructive:active:not(:disabled) { background: color-mix(in srgb, var(--hyper-danger) 90%, var(--hyper-text)); }
   .h-column > .h-primary { align-self: stretch; }
   .h-row > .h-row-button { align-self: stretch; justify-content: start; padding-inline: 16px; border-radius: 0; }
-  .h-row > .h-row-button.h-primary { justify-content: center; margin: 12px 16px; border-radius: 12px; }
+  .h-row > .h-row-button.h-primary { justify-content: center; margin: 12px 16px; border-radius: var(--hyper-button-radius, 12px); }
+  .h-row > .h-row-button.h-outlined { flex: none; align-self: center; margin: 8px 16px; padding-inline: 14px; border-radius: var(--hyper-button-radius, 10px); }
   .h-bar .h-has-icon .h-label, .h-menu-button .h-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .h-bar .h-has-icon, .h-menu-button { padding: 8px; min-width: 40px; }
   .h-bar .h-has-icon .h-count { position: absolute; top: 0; right: -2px; }

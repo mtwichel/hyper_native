@@ -211,6 +211,7 @@
   struct LoadFailure: View {
     let message: String
     let retry: () async -> Void
+    @Environment(\.registry) private var registry
 
     var body: some View {
       ContentUnavailableView {
@@ -218,8 +219,9 @@
       } description: {
         Text(message).bodyFont(.subheadline)
       } actions: {
-        Button("Try again") { Task { await retry() } }
+        Button { Task { await retry() } } label: { Text("Try again").colored(registry?.theme.onAccent) }
           .buttonStyle(.borderedProminent)
+          .buttonShape(registry?.theme.buttonShape)
       }
     }
   }

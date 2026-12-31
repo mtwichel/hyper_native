@@ -135,6 +135,7 @@ private class HyperViewModel(
  * A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it.
  * The page is `surfaceContainerLow`. A row is `surfaceContainerLowest`, or `surfaceContainerHigh` when
  * `surface` is dark. The accent is `primary`. The server can replace some of these colors.
+ * [theme] has what a `MaterialTheme` lacks.
  *
  * [token] is for signing in with a library such as Firebase or Supabase. It returns the token
  * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true
@@ -158,6 +159,7 @@ fun HyperView(
     schemes: Set<String> = emptySet(),
     controller: HyperController? = null,
     push: (suspend (mayAsk: Boolean) -> String?)? = null,
+    theme: HyperTheme = HyperTheme(),
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -195,7 +197,7 @@ fun HyperView(
         controller?.attach(app)
         onDispose { controller?.detach(app) }
     }
-    CompositionLocalProvider(LocalSession provides model.session) {
+    CompositionLocalProvider(LocalSession provides model.session, LocalHyperTheme provides theme) {
         ServerColors(app.theme) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 val single = app.single
@@ -336,6 +338,6 @@ internal fun LoadFailure(message: String, retry: () -> Unit) {
     ) {
         Text("Couldn't load this", style = MaterialTheme.typography.titleLarge)
         Text(message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = retry) { Text("Try again") }
+        Button(onClick = retry, shape = buttonShape) { Text("Try again") }
     }
 }

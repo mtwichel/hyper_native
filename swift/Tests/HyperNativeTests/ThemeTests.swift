@@ -56,6 +56,30 @@
       #expect(Theme().bodyFont(.body, at: .large) == nil)
     }
 
+    @Test func aStyleHasASizeAndWeightOfItsOwn() throws {
+      let theme = Theme(bodyFont: PlatformFont(name: "Georgia", size: 99), text: [.title: .init(size: 40, weight: .heavy)])
+      #expect(theme.bodyFont(.title2, at: .large)?.pointSize == 40)
+      #expect(theme.look(of: .title2).weight == .heavy)
+      #expect(theme.size(of: .body, at: .large) == Theme().size(of: .body, at: .large))
+      // Not one that the server can name.
+      #expect(theme.look(of: .footnote) == .init())
+      #if os(iOS)
+        #expect(theme.size(of: .title2, at: .accessibility3) > 40)
+        #expect(theme.size(of: .title2, at: .small) < 40)
+      #endif
+    }
+
+    @Test func aStyleWithoutOneKeepsTheFontOfTheSystem() {
+      #expect(Theme().font(.body, at: .large) == nil)
+      #expect(Theme(text: [.title: .init(size: 40)]).font(.body, at: .large) == nil)
+      #expect(Theme(text: [.title: .init(weight: .heavy)]).font(.title2, at: .large) == nil)
+      #expect(Theme(text: [.title: .init(size: 40)]).font(.title2, at: .large) == .system(size: 40))
+    }
+
+    @Test func textOnAColorCanBeRead() {
+      #expect([Color.black, .white, Color(red: 0.48, green: 0.31, blue: 0.18)].map(\.readable) == [.white, .black, .white])
+    }
+
     @Test func aColorFollowsDarkMode() {
     #if os(iOS)
       let color = UIColor(Color(light: .white, dark: .black))

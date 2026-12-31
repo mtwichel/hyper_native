@@ -934,6 +934,10 @@ A `column` or an `item` in a `column` or `card` is as wide as that is. A `chip`,
 
 The `style` of a `text` is `title`, `headline`, `body` (the default), `subheadline`, `caption` or `quote`. A `quote` is a
 paragraph with a bar in front, in the color of its `tone`, or a quiet one. A client that doesn't know a style draws `body`.
+`max-lines` is how many lines it may have, and what doesn't fit ends in "…". An older client shows all of them.
+
+The `style` of a `button` is `primary` (filled), `secondary`, `outlined` or `plain` (the default). A client that doesn't know
+one draws `plain`. How large the text is, and what shape the buttons have, is up to the theme that is built into the app.
 
 A `text` can have `b`, `i`, `s` (struck through), `code` and `link` in it, also inside each other. A `link` is a control like any other, except
 that only a tap triggers it. Space is dropped at both ends of the `text`, and kept between its parts. Any other tag in

@@ -96,8 +96,15 @@ const text: Component = (node) => {
   const element = h(tag, {
     class: `h-text h-text-${style}${weight && ` h-weight-${weight}`}${toneClass(node)}${node.isRow ? " h-pad" : ""}`,
   });
-  if (node.element.children.length) node.fillInline(element);
-  else element.textContent = node.text;
+  const lines = node.number("max-lines") ?? 0;
+  // Inside, or the first line too many would show in the padding.
+  const words = lines >= 1 ? h("span", { class: "h-lines" }) : element;
+  if (words !== element) {
+    words.style.setProperty("--h-lines", String(Math.floor(lines)));
+    element.append(words);
+  }
+  if (node.element.children.length) node.fillInline(words);
+  else words.textContent = node.text;
   return element;
 };
 
@@ -145,7 +152,7 @@ const empty: Component = (node) => {
 const button: Component = (node) => {
   const element = h("button", { type: "button", onclick: () => node.perform() });
   const update = () => {
-    const style = oneOf(node.string("style"), ["primary", "secondary"], "plain");
+    const style = oneOf(node.string("style"), ["primary", "secondary", "outlined"], "plain");
     const icon = node.icon("icon");
     const label = node.string("label") ?? "";
     const badge = node.string("badge");
