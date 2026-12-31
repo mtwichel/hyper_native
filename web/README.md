@@ -60,6 +60,11 @@ If the server gives a component something to do, all of it becomes a link or a b
 `mount(document.body, { registry, schemes: ["mailto", "webcal"] })` lets the server's `open="browser"` use
 these besides `http` and `https`. Schemes that run code, such as `javascript`, are never allowed.
 
+## What happens in it
+
+`mount(document.body, { registry, onEvent })` tells `onEvent` when a screen shows, a control is used and a request fails, for your own
+analytics. [What is in an event](../docs/events.md).
+
 ## Looks
 
 Set `--hyper-accent`, `--hyper-background` and the others at the top of `style.css` on `:root`. The

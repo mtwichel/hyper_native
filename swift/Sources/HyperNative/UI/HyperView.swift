@@ -24,12 +24,15 @@
     /// `push` is for notifications: it returns the device's token, and may ask for permission only when `mayAsk` is true.
     /// `controller` opens links from outside the app.
     ///
+    /// `onEvent` is told when a screen shows, a control is used and a request fails, for the app's own analytics.
+    /// Values of forms are never in it.
+    ///
     /// `schemes` is what `open="browser"` may open besides `http` and `https`, such as `["mailto", "webcal"]`.
     ///
     /// `authScheme` is where a page that `open="auth"` opened comes back to, by default the app's bundle ID.
     public init(
       url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil, push: PushToken? = nil,
-      controller: HyperController? = nil,
+      controller: HyperController? = nil, onEvent: OnEvent? = nil,
       transport: any Transport = HTTPTransport(), schemes: Set<String> = [],
       authScheme: String = Bundle.main.bundleIdentifier ?? ""
     ) {
@@ -42,7 +45,7 @@
       _app = State(
         initialValue: HyperApp(
           home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
-          device: { .current }, token: token, push: push, cache: .shared(for: url), schemes: schemes,
+          device: { .current }, token: token, push: push, onEvent: onEvent, cache: .shared(for: url), schemes: schemes,
           openExternally: { await Outside.open($0) },
           share: Outside.share, copy: Outside.copy,
           signIn: session.run))

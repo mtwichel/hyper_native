@@ -72,6 +72,7 @@ import dev.hypernative.core.CookieJar
 import dev.hypernative.core.Device
 import dev.hypernative.core.HttpTransport
 import dev.hypernative.core.HyperApp
+import dev.hypernative.core.HyperEvent
 import dev.hypernative.core.Layer
 import dev.hypernative.core.ScreenCache
 import dev.hypernative.core.Shared
@@ -145,6 +146,9 @@ private class HyperViewModel(
  *
  * [controller] opens links from outside the app.
  *
+ * [onEvent] is told when a screen shows, a control is used and a request fails, for the app's own analytics.
+ * Values of forms are never in it.
+ *
  * Cookies need nothing. The default [transport] keeps them in `CookieJar.shared`.
  *
  * [schemes] is what `open="browser"` may open besides `http` and `https`, such as `setOf("mailto", "webcal")`.
@@ -158,6 +162,7 @@ fun HyperView(
     schemes: Set<String> = emptySet(),
     controller: HyperController? = null,
     push: (suspend (mayAsk: Boolean) -> String?)? = null,
+    onEvent: ((HyperEvent) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -173,6 +178,7 @@ fun HyperView(
     // The newest one, since the first may hold on to an activity that has gone.
     model.session.app.token = token
     model.session.app.push = push
+    model.session.app.onEvent = onEvent
     model.openExternally = {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))

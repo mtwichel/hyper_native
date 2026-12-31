@@ -1,4 +1,5 @@
 import { HyperApp, type BearerToken, type PushToken } from "../core/app.ts";
+import type { HyperEvent } from "../core/events.ts";
 import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
 import type { HyperController } from "./controller.ts";
@@ -33,6 +34,8 @@ export interface MountOptions {
   push?: PushToken;
   /** For opening links from the page around the app. */
   controller?: HyperController;
+  /** Told when a screen shows, a control is used and a request fails, for the page's own analytics. Values of forms are never in it. */
+  onEvent?: (event: HyperEvent) => void;
   /** Replaces `fetch`. */
   transport?: Transport;
   /** Whether to show unknown components and protocol errors. By default, only on localhost. */
@@ -65,7 +68,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const colors = new PageColors();
   let isScheduled = false;
   const app = new HyperApp({
-    home, transport, token, push: options.push, themeStorage, isDebug, version: options.version, build: options.build,
+    home, transport, token, push: options.push, onEvent: options.onEvent, themeStorage, isDebug, version: options.version, build: options.build,
     inputs: registry.inputs, catalogs: registry.catalogs,
     schemes: options.schemes, openExternally, share, copy, shrink, signIn: (url) => redirect.run(url, save),
     onChange: () => {

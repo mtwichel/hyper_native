@@ -3,5 +3,6 @@ export { HyperController } from "./ui/controller.ts";
 export { Node, Registry, type Component, type Drawn } from "./ui/registry.ts";
 export { h, svgIcon } from "./ui/dom.ts";
 export type { BearerToken, PushToken } from "./core/app.ts";
+export type { HyperEvent } from "./core/events.ts";
 export type { HyperElement } from "./core/element.ts";
 export { fetchTransport, UnreachableError, type Request, type Response, type Transport } from "./core/transport.ts";

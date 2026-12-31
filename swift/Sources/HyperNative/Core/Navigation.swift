@@ -23,6 +23,8 @@ public final class Screen: Identifiable, Hashable {
     var etag: String?
     /// Whether it is a copy that the server has not confirmed.
     var isCopy = false
+    /// Of the answer, unless it is a copy.
+    var status: Int?
   }
   @ObservationIgnored var origin = Origin()
   /// Whether the content is still just as the server sent it.

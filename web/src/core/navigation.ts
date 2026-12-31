@@ -13,6 +13,8 @@ export class Screen {
   /** The cache groups the server put this screen in. */
   groups = new Set<string>();
   isStale = false;
+  /** Of the answer with the content. */
+  status?: number;
   /** When the content arrived, and the same if the server can't be reached for anything newer. */
   loadedAt?: Date;
   outdatedSince?: Date;

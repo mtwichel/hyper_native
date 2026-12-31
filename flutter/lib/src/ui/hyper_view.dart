@@ -32,6 +32,7 @@ class HyperView extends StatefulWidget {
     this.pickFile,
     this.push,
     this.controller,
+    this.onEvent,
     this.transport,
     this.schemes = const {},
     this.authScheme,
@@ -52,6 +53,10 @@ class HyperView extends StatefulWidget {
 
   /// Opens links from outside the app.
   final HyperController? controller;
+
+  /// Told when a screen shows, a control is used and a request fails, for the app's own analytics. Values of
+  /// forms are never in it.
+  final OnEvent? onEvent;
   final Transport? transport;
 
   /// What `open="browser"` may open besides `http` and `https`, such as `{'mailto', 'webcal'}`.
@@ -73,6 +78,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     transport: widget.transport ?? HttpTransport(),
     token: (isRejected) => widget.token?.call(isRejected),
     push: widget.push == null ? null : (mayAsk) => widget.push?.call(mayAsk),
+    onEvent: (event) => widget.onEvent?.call(event),
     cache: ScreenCache.shared(widget.url),
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,
