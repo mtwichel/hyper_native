@@ -206,16 +206,20 @@
     let element: Element?
     let screen: Screen
     @Environment(HyperApp.self) private var app
+    @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
       if let element {
-        content.searchable(
+        // Only the field is disabled, and not what it is on.
+        content.environment(\.isEnabled, isEnabled).searchable(
           text: Binding {
             app.value(of: element, on: screen)
           } set: {
             app.enter($0, into: element, on: screen, delay: Node.typingDelay)
           },
-          prompt: element["placeholder"].map { Text($0) })
+          prompt: element["placeholder"].map { Text($0) }
+        )
+        .disabled(element.isDisabled)
       } else {
         content
       }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/control.dart';
 import '../core/open_sections.dart';
 import '../core/slot.dart';
 import 'avatar_view.dart';
@@ -150,7 +151,7 @@ void registerCore(Registry registry) {
       handlesTaps: true,
       (context, node) => OverflowMenu(node.label, node.icon('icon') ?? Icons.adaptive.more, [
         for (final item in drawn(node.element.children)) node.at(item),
-      ]),
+      ], isEnabled: !node.isDisabled),
     )
     // Input
     ..component(
@@ -167,7 +168,10 @@ void registerCore(Registry registry) {
     ..input(
       'picker',
       initial: (picker) =>
-          picker.children.where((child) => child.tag == 'option').firstOrNull?['value'] ?? '',
+          picker.children
+              .where((child) => child.tag == 'option' && !child.isDisabled)
+              .firstOrNull?['value'] ??
+          '',
       (context, node) => PickerView(node),
     )
     ..input('multi-picker', (context, node) => MultiPickerView(node))

@@ -794,6 +794,7 @@ public final class HyperApp {
 
   /// Runs a control, asking its question first.
   func tap(_ element: Element, on screen: Screen) async {
+    if isDisabled(element, on: screen) { return }
     let control = guarded(element, on: screen)
     if control.question != nil, !isPreview {
       under(screen).confirming = control
@@ -802,9 +803,14 @@ public final class HyperApp {
     }
   }
 
+  /// Whether an element is off now, which an update may have changed since it was drawn.
+  func isDisabled(_ element: Element, on screen: Screen) -> Bool {
+    (screen.content?.first { $0.uid == element.uid } ?? element).isDisabled
+  }
+
   /// Stores what the user entered, and runs the input's control if it has one.
   func enter(_ value: String, into element: Element, on screen: Screen, delay: Duration = .zero) {
-    guard screen.drafts[element.uid] != value else { return }
+    guard screen.drafts[element.uid] != value, !isDisabled(element, on: screen) else { return }
     if let key = key(of: element, on: screen) { screen.edited.insert(key) }
     screen.drafts[element.uid] = value
     if element.request != nil, element.trigger == nil || element.trigger == .change {
@@ -847,6 +853,7 @@ public final class HyperApp {
 
   /// Stores a suggestion that the user chose, and runs its control if it has one.
   func choose(_ option: Option, for element: Element, on screen: Screen) {
+    if isDisabled(element, on: screen) { return }
     if let older = choices.removeValue(forKey: element.uid) { changes.removeValue(forKey: older)?.cancel() }
     fillIn(option.value, into: element, on: screen)
     guard let control = element.control(of: option) else { return }
@@ -866,7 +873,8 @@ public final class HyperApp {
   }
 
   func appear(_ element: Element, on screen: Screen) async {
-    guard screen.appeared.insert(element.uid).inserted else { return }
+    // It counts once it is no longer disabled.
+    guard !isDisabled(element, on: screen), screen.appeared.insert(element.uid).inserted else { return }
     await perform(element, on: screen)
   }
 
@@ -1004,6 +1012,7 @@ public final class HyperApp {
       leaving.go()
       return await settle()
     }
+    if isDisabled(element, on: screen) { return }
     let isAutomatic = isAutomatic ?? element.trigger?.isAutomatic ?? false
     func tellUsed(_ control: Element) {
       if !isAutomatic { self.tellUsed(element, control: control, on: screen) }
@@ -1039,6 +1048,7 @@ public final class HyperApp {
         log.error("No form to submit: \(id, privacy: .public)")
         return
       }
+      if form.isDisabled { return }
       // Sending a form makes the request for its last change pointless.
       changes.removeValue(forKey: form.uid)?.cancel()
       source = form
@@ -1060,7 +1070,7 @@ public final class HyperApp {
 
     // While a form is filled in, the names of its files are enough.
     let withFiles = method == "GET" || (replacesEarlier && source.tag == "form")
-      ? [] : fields(in: source).filter { $0.element.tag == "file-field" }
+      ? [] : sentFields(in: source).filter { $0.element.tag == "file-field" }
     if let task = withFiles.lazy.compactMap({ screen.shrinking[$0.key] }).first {
       if await task.value { await perform(element, on: screen, replacesEarlier: replacesEarlier, isAutomatic: isAutomatic) }
       return
@@ -1084,15 +1094,22 @@ public final class HyperApp {
       return
     }
 
-    if !replacesEarlier, screen.busy.contains(element.uid) { return }
+    // One that selects itself is never busy, so that the last of several taps counts.
+    let guess = element.selectsItself && !replacesEarlier
+      ? screen.guesses.start(screen.content?.first { $0.uid == element.uid } ?? element) : nil
+    if guess == nil {
+      if !replacesEarlier, screen.busy.contains(element.uid) { return }
+      screen.busy.insert(element.uid)
+    }
     tellUsed(control)
-    screen.busy.insert(element.uid)
     defer {
-      screen.busy.remove(element.uid)
+      if let guess { screen.guesses.end(guess) } else { screen.busy.remove(element.uid) }
       for field in withFiles { screen.progress[field.element.uid] = nil }
     }
-    let start = changeCount
     let shell = shellVersion
+    // The server gets one change after the other, so that it ends with the last too.
+    if method != "GET" { await guess?.turn() }
+    let start = changeCount
     let sent = entered(on: screen)
     do {
       var headers: [String: String] = [:]
@@ -1140,6 +1157,15 @@ public final class HyperApp {
       }
       if element["submit"] != nil, method != "GET", response.statusCode < 400 { markSaved(source, sent: sent, on: screen) }
       try Task.checkCancellation()
+      if let guess {
+        guard screen.guesses.counts(guess, isSuccess: response.statusCode < 400) else { return }
+        if response.statusCode < 400, var content = screen.content {
+          screen.guesses.confirm(guess, in: &content)
+          screen.content = content
+          screen.isUntouched = false
+        }
+        screen.guesses.end(guess)
+      }
       try await apply(
         data, response, method: method, sentAt: start, from: control, on: screen, sent: replacesEarlier ? sent : nil)
       if response.value(forHTTPHeaderField: "Hyper-Ask") == "push", let screen = visibleScreen {
@@ -1151,6 +1177,7 @@ public final class HyperApp {
       // A failed poll will try again by itself, and suggestions only help.
       if case .every = control.trigger { return }
       if control.fetchesSuggestions { return }
+      if let guess, !screen.guesses.counts(guess, isSuccess: false) { return }
       under(screen).errorMessage = describe(error)
     }
   }
@@ -1483,6 +1510,11 @@ public final class HyperApp {
     return found
   }
 
+  /// Those with a value to send. As in HTML, a disabled input has none.
+  func sentFields(in root: Element) -> [(element: Element, name: String, key: String)] {
+    fields(in: root).filter { !$0.element.isDisabled }
+  }
+
   private func entered(on screen: Screen) -> [String: String] {
     let inputs = screen.content.map { fields(in: $0) } ?? []
     return Dictionary(inputs.map { ($0.key, value(of: $0.element, on: screen)) }, uniquingKeysWith: { _, last in last })
@@ -1517,7 +1549,7 @@ public final class HyperApp {
   }
 
   private func submitted(by control: Element, on screen: Screen) -> [(name: String, value: String)] {
-    fields(in: control.tag == "form" ? control : control.withoutChildren)
+    sentFields(in: control.tag == "form" ? control : control.withoutChildren)
       .flatMap { $0.element.sent(as: $0.name, value: value(of: $0.element, on: screen)) }
   }
 

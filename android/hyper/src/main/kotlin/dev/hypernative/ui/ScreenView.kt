@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -130,7 +132,9 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         floatingActionButton = {
             if (floating != null) {
                 val node = Node(floating, screen, session)
-                ExtendedFloatingActionButton(onClick = node::perform) {
+                // It has no disabled state of its own.
+                val state = if (node.isDisabled) Modifier.dimmed(true).semantics { disabled() } else Modifier
+                ExtendedFloatingActionButton(onClick = node::perform, state) {
                     node.icon("icon")?.let { Icon(it, contentDescription = null, Modifier.padding(end = 12.dp)) }
                     Text(node.string("label").orEmpty())
                 }
@@ -222,17 +226,19 @@ private fun SearchField(node: Node) {
         leadingIcon = { Icon(icons.getValue("search"), contentDescription = null) },
         trailingIcon = {
             if (node.value.isNotEmpty()) {
-                IconButton(onClick = { node.value = "" }) {
+                IconButton(onClick = { node.value = "" }, enabled = !node.isDisabled) {
                     Icon(icons.getValue("close"), contentDescription = "Clear search")
                 }
             }
         },
+        enabled = !node.isDisabled,
         singleLine = true,
         shape = CircleShape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),

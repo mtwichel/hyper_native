@@ -677,15 +677,21 @@ export class HyperApp {
 
   /** Runs a control, asking its question first. */
   async tap(element: HyperElement, screen: Screen) {
+    if (this.isDisabled(element, screen)) return;
     const control = this.guarded(element, screen);
     if (!control.question || this.options.isPreview) return this.perform(element, screen);
     this.under(screen).confirming = control;
     this.changed();
   }
 
+  /** Whether an element is off now, which an update may have changed since it was drawn. */
+  private isDisabled(element: HyperElement, screen: Screen) {
+    return (screen.content?.first(({ uid }) => uid === element.uid) ?? element).isDisabled;
+  }
+
   /** Stores what the user entered, and runs the input's control if it has one, after `delay` ms. */
   enter(value: string, element: HyperElement, screen: Screen, delay = 0) {
-    if (screen.drafts.get(element.uid) === value) return;
+    if (this.isDisabled(element, screen) || screen.drafts.get(element.uid) === value) return;
     const key = this.keyOf(element, screen);
     if (key !== undefined) screen.edited.add(key);
     screen.drafts.set(element.uid, value);
@@ -701,6 +707,7 @@ export class HyperApp {
    * An image is made smaller first if it has to be.
    */
   pick(file: File | undefined, element: HyperElement, screen: Screen) {
+    if (this.isDisabled(element, screen)) return;
     const key = this.keyOf(element, screen);
     if (key !== undefined) screen.shrinking.delete(key);
     const pixels = Number(element.get("max-pixels"));
@@ -771,6 +778,7 @@ export class HyperApp {
 
   /** Stores a suggestion that the user chose, and runs its control if it has one. */
   choose(option: Option, element: HyperElement, screen: Screen) {
+    if (this.isDisabled(element, screen)) return;
     const older = this.choices.get(element.uid);
     if (older) this.forgetChange(older, screen);
     this.choices.delete(element.uid);
@@ -783,6 +791,7 @@ export class HyperApp {
 
   /** Stores a suggestion. That is no reason to ask for more of them. */
   fillIn(value: string, element: HyperElement, screen: Screen) {
+    if (this.isDisabled(element, screen)) return;
     if (!fetchesSuggestions(element)) return this.enter(value, element, screen);
     clearTimeout(this.delays.get(element.uid));
     this.delays.delete(element.uid);
@@ -795,7 +804,8 @@ export class HyperApp {
   }
 
   async appear(element: HyperElement, screen: Screen) {
-    if (screen.appeared.has(element.uid)) return;
+    // It counts once it is no longer disabled.
+    if (screen.appeared.has(element.uid) || this.isDisabled(element, screen)) return;
     screen.appeared.add(element.uid);
     await this.perform(element, screen);
   }
@@ -906,6 +916,7 @@ export class HyperApp {
     }
     // Its question was on the visible screen.
     if (this.accessory?.content?.first(({ uid }) => uid === element.uid)) screen = this.accessory;
+    if (this.isDisabled(element, screen)) return;
     const tellUsed = (control = element) => {
       if (!isAutomatic) this.tellUsed(element, control, screen);
     };
@@ -931,6 +942,7 @@ export class HyperApp {
     if (id !== undefined) {
       const form = this.formFor(id, element, screen);
       if (!form) return this.log(`No form to submit: ${id}`);
+      if (form.isDisabled) return;
       this.forgetChange(form, screen);
       source = form;
       if (!element.request) control = form;
@@ -946,7 +958,7 @@ export class HyperApp {
 
     // While a form is filled in, the names of its files are enough.
     const withFiles = method !== "GET" && !(replacesEarlier && source.tag === "form")
-      ? this.fields(source).filter(({ element }) => element.tag === "file-field") : [];
+      ? this.sentFields(source).filter(({ element }) => element.tag === "file-field") : [];
     const task = withFiles.map(({ key }) => screen.shrinking.get(key)).find(Boolean);
     if (task) return (await task) ? this.perform(element, screen, replacesEarlier, isAutomatic) : undefined;
 
@@ -969,14 +981,20 @@ export class HyperApp {
       return this.open(url, control.open ?? "push", screen, element.get("loading-title"));
     }
 
-    if (!replacesEarlier && screen.busy.has(element.uid)) return;
+    // One that selects itself is never busy, so that the last of several taps counts.
+    const guess = element.selectsItself && !replacesEarlier ? screen.guesses.start(screen.content?.first(({ uid }) => uid === element.uid) ?? element) : undefined;
+    if (!guess && !replacesEarlier && screen.busy.has(element.uid)) return;
     tellUsed(control);
     // A replaced request is ignored when its answer arrives.
     const change = (this.changes.get(element.uid) ?? 0) + 1;
-    const isLatest = () => change === this.changes.get(element.uid);
-    this.changes.set(element.uid, change);
-    screen.busy.add(element.uid);
+    const isLatest = (isSuccess = true) => (guess ? screen.guesses.counts(guess, isSuccess) : change === this.changes.get(element.uid));
+    if (!guess) {
+      this.changes.set(element.uid, change);
+      screen.busy.add(element.uid);
+    }
     this.changed();
+    // The server gets one change after the other, so that it ends with the last too.
+    if (guess && method !== "GET") await guess.turn;
     const start = this.changeCount;
     const sent = this.entered(screen);
     try {
@@ -1008,7 +1026,11 @@ export class HyperApp {
       }, headers);
       if (response.status < 400) for (const file of files) this.references.delete(file);
       if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
-      if (!isLatest()) return;
+      if (!isLatest(response.status < 400)) return;
+      if (guess) {
+        if (response.status < 400 && screen.content) screen.content = screen.guesses.confirm(guess, screen.content);
+        screen.guesses.end(guess);
+      }
       await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
       if (response.headers.get("hyper-ask") === "push" && this.visibleScreen) {
         await this.askForPush(HyperElement.parse("<button/>"), this.visibleScreen);
@@ -1016,9 +1038,10 @@ export class HyperApp {
     } catch (error) {
       const message = this.describe(error);
       // A failed poll will try again by itself, and suggestions only help.
-      if (isLatest() && typeof control.trigger !== "number" && !fetchesSuggestions(control)) this.under(screen).errorMessage = message;
+      if (isLatest(false) && typeof control.trigger !== "number" && !fetchesSuggestions(control)) this.under(screen).errorMessage = message;
     } finally {
-      if (isLatest()) {
+      if (guess) screen.guesses.end(guess);
+      else if (isLatest()) {
         this.changes.delete(element.uid);
         screen.busy.delete(element.uid);
       }
@@ -1323,6 +1346,11 @@ export class HyperApp {
     ];
   }
 
+  /** Those with a value to send. As in HTML, a disabled input has none. */
+  private sentFields(control: HyperElement) {
+    return this.fields(control).filter(({ element }) => !element.isDisabled);
+  }
+
   private entered(screen: Screen) {
     return new Map((screen.content ? this.fields(screen.content) : []).map(({ element, key }) => [key, this.value(element, screen)]));
   }
@@ -1371,7 +1399,7 @@ export class HyperApp {
   }
 
   private parts(control: HyperElement, screen: Screen): Part[] {
-    return this.fields(control).flatMap(({ element, name }): Part[] => {
+    return this.sentFields(control).flatMap(({ element, name }): Part[] => {
       const { uid } = element;
       if (element.tag !== "file-field") return sentBy(element, name, this.value(element, screen)).map(([name, value]) => ({ name, value, uid }));
       const file = screen.files.get(uid);
@@ -1418,7 +1446,7 @@ export class HyperApp {
   }
 
   private submitted(control: HyperElement, screen: Screen) {
-    const fields = this.fields(control.tag === "form" ? control : control.with({ children: [] }));
+    const fields = this.sentFields(control.tag === "form" ? control : control.with({ children: [] }));
     return new URLSearchParams(fields.flatMap(({ element, name }) => sentBy(element, name, this.value(element, screen))));
   }
 
@@ -1441,7 +1469,7 @@ export class HyperApp {
     const form = this.formFor("", input, screen);
     const button = form && screen.content?.first((element) => {
       const id = element.get("submit");
-      return id !== undefined && element.get("disabled") !== "true" && this.formFor(id, element, screen)?.uid === form.uid;
+      return id !== undefined && !element.isDisabled && this.formFor(id, element, screen)?.uid === form.uid;
     });
     if (button) void this.tap(button, screen);
   }

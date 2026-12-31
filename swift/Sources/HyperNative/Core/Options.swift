@@ -27,12 +27,29 @@ extension Element {
   /// The first few options that fit what was typed. Those from a `get` were chosen by the server.
   func suggestions(for text: String) -> [Option] {
     guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+    let options = children.filter { $0.tag == "option" && !$0.isDisabled }.map(\.asOption)
     return Array((fetchesSuggestions ? options : options.filter { $0.contains(text) }).prefix(5))
   }
 
   /// What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line.
   func values(of value: String) -> [String] {
     tag == "multi-picker" ? value.split(separator: "\n").map(String.init) : [value]
+  }
+
+  /// Whether the user may choose an option of a picker, or take it back, while the picker holds `value`.
+  func allows(_ option: String, in value: String) -> Bool {
+    if children.first(where: { $0.tag == "option" && $0["value"] == option })?.isDisabled == true { return false }
+    let chosen = values(of: value)
+    let isFull = self["max"].flatMap { Int($0) }.map { chosen.count >= $0 } ?? false
+    return tag != "multi-picker" || chosen.contains(option) || !isFull
+  }
+
+  /// What a picker holds after a tap on an option. Nil if that changes nothing.
+  func toggling(_ option: String, in value: String) -> String? {
+    guard allows(option, in: value) else { return nil }
+    if tag != "multi-picker" { return option == value ? nil : option }
+    let chosen = values(of: value)
+    return (chosen.contains(option) ? chosen.filter { $0 != option } : chosen + [option]).joined(separator: "\n")
   }
 
   /// The names and values that a request has for an input. With a `marker`, a `multi-picker` says that it was

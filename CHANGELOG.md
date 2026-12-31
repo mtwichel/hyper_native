@@ -13,6 +13,9 @@ that it may not know.
 
 - **Theme from the server:** `<app theme="/theme">` names a route whose `<theme>` replaces the app's colors, with no new build (#49)
 - **Video:** `<video>` plays a film or a silent, looping clip in all four clients
+- **Disabled:** `disabled` on every control and input (#68)
+- **Selected:** `selected` on `chip`, `card` and `item` (#69), and `select` with `group`, which shows the choice at the tap (#71)
+- **Chips and cards:** `style="chips"` and `style="cards"` on `picker` and `multi-picker`, whose options can have a `detail`, `icon` and `image` (#70)
 - **Later:** `trigger="after 20s"` (#61), and `<countdown>`, which acts when it runs out (#62)
 - **Reminders:** a control can have the device remind the user, with no push service (#64)
 - **Location:** `ask="location"` sends where the user is with a request, if they agree (#84)

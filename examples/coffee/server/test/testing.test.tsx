@@ -126,6 +126,39 @@ test("a form sends the values that are in it", async () => {
   await assert.rejects(user.tap("Later"), /is disabled/);
 });
 
+test("what is disabled can't be used, and its value is not sent", async () => {
+  const sent: string[][] = [];
+  const app = shop(() => (
+    <column>
+      <form id="order" post="/save">
+        <text-field name="a" label="A" value="1" />
+        <text-field name="b" label="B" value="2" disabled />
+        <picker name="size" label="Size">
+          <option value="s" label="Small" disabled />
+          <option value="m" label="Medium" />
+        </picker>
+        <button label="Save" submit="" />
+      </form>
+      <form id="off" post="/save" disabled><text-field name="c" value="3" /></form>
+      <button label="Send" submit="off" />
+      <button label="Live" get="/live" trigger="every 5s" target="this" disabled />
+    </column>
+  ));
+  app.post("/save", ({ form }) => {
+    sent.push([...form].map(([name, value]) => `${name}=${value}`));
+    return reply(undefined);
+  });
+  const user = await open(app);
+  await user.tap("Save");
+  assert.deepEqual(sent, [["a=1", "size=m"]]);
+  await assert.rejects(user.fill("B", "x"), /is disabled/);
+  await assert.rejects(user.fill("Size", "Small"), /is disabled/);
+  await assert.rejects(user.tap("Send"), /is disabled/);
+  await assert.rejects(user.submit("#off"), /is disabled/);
+  await assert.rejects(user.run("Live"), /is disabled/);
+  assert.equal(sent.length, 1);
+});
+
 test("files go with their form, and stay after a mistake", async () => {
   const got: string[] = [];
   const form = (error?: string) => (

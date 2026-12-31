@@ -258,11 +258,12 @@ class _Swipeable extends StatelessWidget {
     final end = actions(leading: false);
     return Semantics(
       customSemanticsActions: {
-        for (final action in [...start, ...end]) CustomSemanticsAction(label: action.label): action.perform,
+        for (final action in [...start, ...end])
+          if (!action.isDisabled) CustomSemanticsAction(label: action.label): action.perform,
       },
       child: Dismissible(
         key: ValueKey(row.uid),
-        direction: switch ((start.isEmpty, end.isEmpty)) {
+        direction: switch ((start.firstOrNull?.isDisabled ?? true, end.firstOrNull?.isDisabled ?? true)) {
           (false, false) => DismissDirection.horizontal,
           (false, true) => DismissDirection.startToEnd,
           (true, false) => DismissDirection.endToStart,

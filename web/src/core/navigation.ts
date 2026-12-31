@@ -1,4 +1,5 @@
 import { OpenSections } from "./open-sections.ts";
+import { Guesses } from "./guesses.ts";
 import type { HyperElement } from "./element.ts";
 import type { Timer } from "./timers.ts";
 
@@ -40,6 +41,8 @@ export class Screen {
   leaving?: { uid: number; go: () => void };
   /** Controls with a request running, by `uid`. */
   readonly busy = new Set<number>();
+  /** What controls with `select` show until they are answered. */
+  readonly guesses = new Guesses();
   /** Elements whose `appear` has already fired, by `uid`. */
   readonly appeared = new Set<number>();
   /** Which sections the user has opened and closed. */

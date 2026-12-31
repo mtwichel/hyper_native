@@ -108,7 +108,7 @@ current. The same works for React, Vue or Lit: render in `update`, and unmount i
 | Decimal | `double` | `float` | `number` | `number` |
 | Handle taps yourself | `handlesTaps: true` | `handlesTaps = true` | `handlesTaps: true` | `{ handlesTaps: true }` |
 
-All also have `text` and `isBusy`, and `children`, which on the web is `node.fill(container)`.
+All also have `text`, `isBusy`, `isDisabled` and `isSelected`, and `children`, which on the web is `node.fill(container)`.
 
 **A lazy layout**: in Compose, `node.Children()` draws all children at once. For your own row or grid that can be long, take them one by
 one, and only those in view are drawn: `LazyRow { items(node.children, key = { it.key }) { it.Content() } }`. In SwiftUI and Flutter,
@@ -134,6 +134,9 @@ one, and only those in view are drawn: `LazyRow { items(node.children, key = { i
 - `url` gives nothing unless the address is `http` or `https`. Show a placeholder then.
 - Use the delay for an input that asks the server on every change, such as a search. Without its own
   request it makes no difference.
+
+`disabled="true"` works without code: the component is dimmed and takes no tap. Read `isDisabled` only to draw it in
+another way.
 
 Handle taps yourself only when the component has
 several places to tap, and call `node.perform()` from them.

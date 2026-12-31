@@ -55,6 +55,8 @@ class _InlineTextState extends State<InlineText> {
         case 'code':
           // Apple's systems have no font of the first name.
           style = const TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Menlo', 'Consolas']);
+        case 'link' when element.isDisabled:
+          style = TextStyle(color: Theme.of(context).disabledColor);
         case 'link' when element.isTappable:
           final perform = node.at(element).perform;
           _recognizers.add(link = TapGestureRecognizer()..onTap = perform);

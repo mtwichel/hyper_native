@@ -21,10 +21,14 @@ class Registry {
   Registry({String? catalog}) : catalogs = ['core/1', ?catalog] {
     registerCore(this);
     _hasOwnGrid = false;
+    _isCore = false;
   }
+  bool _isCore = true;
 
   final List<String> catalogs;
-  final Map<String, ({bool handlesTaps, ComponentBuilder build})> _components = {};
+
+  /// Those that are core show by themselves that they are disabled.
+  final Map<String, ({bool handlesTaps, bool isCore, ComponentBuilder build})> _components = {};
   bool _hasOwnGrid = false;
 
   /// Whether the app has a `grid` of its own, which is then no list.
@@ -39,7 +43,7 @@ class Registry {
   /// If the server gives the element something to do, the whole widget becomes tappable. Pass
   /// [handlesTaps] to call [Node.perform] yourself instead.
   void component(String tag, ComponentBuilder build, {bool handlesTaps = false}) {
-    _components[tag] = (handlesTaps: handlesTaps, build: build);
+    _components[tag] = (handlesTaps: handlesTaps, isCore: _isCore, build: build);
     if (tag == 'grid') _hasOwnGrid = true;
   }
 
@@ -59,7 +63,7 @@ class Registry {
   /// A sound the server can name, such as `assets/paid.wav`. Use WAV, which every platform can play.
   void sound(String name, String asset) => sounds[name] = asset;
 
-  ({bool handlesTaps, ComponentBuilder build})? lookUp(String tag) => _components[tag];
+  ({bool handlesTaps, bool isCore, ComponentBuilder build})? lookUp(String tag) => _components[tag];
 
   /// The icon with a name, or a question mark if this version of the app lacks it.
   IconData? iconNamed(String? name) => name == null ? null : _icons[name] ?? Icons.help_outline;
@@ -109,6 +113,12 @@ class Node {
 
   /// Whether this element's request is running.
   bool get isBusy => _screen.busy.contains(element.uid);
+
+  /// Whether the server has turned this element off. It then looks so, and does nothing, without any code.
+  bool get isDisabled => element.isDisabled;
+
+  /// Whether this element is chosen, also if only the user has said so and the server has yet to answer.
+  bool get isSelected => _screen.guesses.isSelected(element);
 
   /// Runs what the server gave this element to do.
   void perform() => _scope.app.tap(element, _screen);

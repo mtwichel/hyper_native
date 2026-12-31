@@ -1,15 +1,17 @@
-import { contains, customValue, optionsOf, valuesOf } from "../core/options.ts";
+import { allows, contains, customValue, optionsOf, valuesOf } from "../core/options.ts";
+import { choices, hasChoices, optionContent, optionNodes } from "./choices.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { errorText, newId, typingDelay } from "./inputs.ts";
 import type { Component } from "./registry.ts";
 
 /** Chips for what is chosen, and a list that opens under them. */
 export const multiPicker: Component = (node) => {
+  if (hasChoices(node)) return choices(node);
   const chosen = () => valuesOf(node.element, node.value);
   const isFull = () => chosen().length >= (node.number("max") ?? Infinity);
   const choose = (value: string, isOn: boolean) => {
     const others = chosen().filter((each) => each !== value);
-    if (isOn && isFull()) return;
+    if (!allows(node.element, value, node.value)) return;
     node.enter((isOn ? [...others, value] : others).join("\n"), typingDelay);
     update();
   };
@@ -51,6 +53,7 @@ export const multiPicker: Component = (node) => {
 
   const update = () => {
     const options = optionsOf(node.element);
+    const nodes = optionNodes(node);
     const values = chosen();
     setText(label, node.string("label") ?? "");
     label.hidden = !node.string("label");
@@ -61,7 +64,8 @@ export const multiPicker: Component = (node) => {
       chipsShow = chipsNow;
       chips.replaceChildren(...values.map((value) => {
         const name = options.find((option) => option.value === value)?.label ?? value;
-        return h("button", { type: "button", class: "h-chip", "aria-label": `Remove ${name}`, onclick: () => choose(value, false) },
+        const disabled = !allows(node.element, value, node.value);
+        return h("button", { type: "button", class: "h-chip", disabled, "aria-label": `Remove ${name}`, onclick: () => choose(value, false) },
           name, node.context.registry.iconNamed("close"));
       }));
       if (hadFocus >= 0) ((chips.children[hadFocus] ?? chips.lastElementChild ?? open) as HTMLElement).focus();
@@ -80,17 +84,18 @@ export const multiPicker: Component = (node) => {
     setText(add, custom === undefined ? "" : `Add “${custom}”`);
 
     const shown = node.boolean("search") ? options.filter((option) => contains(option, field.value)) : options;
-    const listNow = JSON.stringify(shown);
+    const listNow = JSON.stringify([shown, nodes.map(({ element }) => element.uid)]);
     if (listNow !== listShows) {
       listShows = listNow;
-      list.replaceChildren(...shown.map(({ value, label }) => {
+      list.replaceChildren(...shown.map((option) => {
+        const { value } = option;
         const box: HTMLInputElement = h("input", { type: "checkbox", value, onchange: () => choose(value, box.checked) });
-        return h("label", {}, box, h("span", {}, label));
+        return h("label", {}, box, ...optionContent(nodes[options.indexOf(option)]!));
       }));
     }
     for (const box of list.querySelectorAll("input")) {
       box.checked = values.includes(box.value);
-      box.disabled = !box.checked && isFull();
+      box.disabled = !allows(node.element, box.value, node.value);
     }
     error.update();
   };

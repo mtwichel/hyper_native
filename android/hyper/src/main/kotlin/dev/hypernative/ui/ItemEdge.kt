@@ -11,7 +11,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -64,25 +63,20 @@ internal fun ItemEdge(elements: List<Element>, node: Node, modifier: Modifier = 
 @Composable
 internal fun CompactToggle(node: Node) = Switch(
     node.value == "true", onCheckedChange = { node.value = it.toString() },
-    Modifier.semantics { contentDescription = node.string("label").orEmpty() },
+    Modifier.semantics { contentDescription = node.string("label").orEmpty() }, enabled = !node.isDisabled,
 )
 
 @Composable
-internal fun CompactPicker(node: Node, options: List<Pair<String, String>>) {
+internal fun CompactPicker(node: Node) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        val current = options.find { it.first == node.value }?.second.orEmpty()
+        val current = node.options.find(node::isChosen)?.optionLabel.orEmpty()
         TextButton(
             onClick = { isOpen = true },
-            Modifier.semantics { contentDescription = "${node.string("label").orEmpty()}, $current" },
+            Modifier.semantics { contentDescription = "${node.string("label").orEmpty()}, $current" }, enabled = !node.isDisabled,
         ) { Text(current) }
         DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-            for ((value, text) in options) {
-                DropdownMenuItem(text = { Text(text) }, onClick = {
-                    node.value = value
-                    isOpen = false
-                })
-            }
+            OptionMenuItems(node) { isOpen = false }
         }
     }
 }

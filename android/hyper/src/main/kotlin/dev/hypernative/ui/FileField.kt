@@ -66,7 +66,7 @@ internal fun FileFieldView(node: Node) {
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth()
-                .clickable(role = Role.Button) {
+                .clickable(enabled = !node.isDisabled, role = Role.Button) {
                     if (hasImages || hasVideos) isChoosing = true else files.launch(types.toTypedArray())
                 }
                 .heightIn(min = 56.dp).padding(horizontal = 16.dp),
@@ -75,7 +75,7 @@ internal fun FileFieldView(node: Node) {
             InputLabel(node, Modifier.weight(1f))
             Box {
                 Text(
-                    node.value.ifEmpty { node.string("placeholder") ?: "Choose a file" }, Modifier.widthIn(max = 200.dp),
+                    node.value.ifEmpty { node.string("placeholder") ?: "Choose a file" }, Modifier.widthIn(max = 200.dp).dimmed(node.isDisabled),
                     color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 DropdownMenu(isChoosing, onDismissRequest = { isChoosing = false }) {
@@ -91,7 +91,7 @@ internal fun FileFieldView(node: Node) {
                 }
             }
             if (node.file != null && node.progress == null) {
-                IconButton(onClick = { node.pick(null) }) { Icon(node.iconNamed("close"), "Remove file") }
+                IconButton(onClick = { node.pick(null) }, enabled = !node.isDisabled) { Icon(node.iconNamed("close"), "Remove file") }
             }
         }
         node.progress?.let { sent ->

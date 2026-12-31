@@ -163,6 +163,21 @@ export class Node {
     return this.screen.busy.has(this.element.uid);
   }
 
+  /** Whether the server has turned this element off. It then looks so, and does nothing, without any code. */
+  get isDisabled() {
+    return this.element.isDisabled;
+  }
+
+  /** Whether this element is chosen, also if only the user has said so and the server has yet to answer. */
+  get isSelected() {
+    return this.screen.guesses.isSelected(this.element);
+  }
+
+  /** Whether it says so either way. */
+  get isSelectable() {
+    return this.element.get("selected") !== undefined || this.element.selectsItself;
+  }
+
   /** Runs what the server gave this element to do. */
   perform() {
     void this.context.app.tap(this.element, this.screen);

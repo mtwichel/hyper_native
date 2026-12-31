@@ -85,7 +85,7 @@
           }
         ) { InputLabel(node: node) }
       }
-      input("picker", default: { $0.children.first { $0.tag == "option" }?["value"] ?? "" }) { PickerView(node: $0) }
+      input("picker", default: { $0.children.first { $0.tag == "option" && !$0.isDisabled }?["value"] ?? "" }) { PickerView(node: $0) }
       input("multi-picker") { MultiPickerView(node: $0) }
       input("stepper", default: { $0["min"] ?? "0" }) { StepperView(node: $0) }
     }
@@ -228,7 +228,9 @@
             .accessibilityHidden(true)
         }
         VStack(alignment: .leading, spacing: 2) {
-          Text(node.string("title") ?? "").foregroundStyle(quiet ?? .primary)
+          Text(node.string("title") ?? "")
+            .fontWeight(node.isSelected ? .semibold : nil)
+            .foregroundStyle(node.isSelected ? node.accent : quiet ?? .primary)
           if let subtitle = node.string("subtitle") {
             Text(subtitle).textFont(.subheadline).foregroundStyle(quiet ?? .secondary)
           }
@@ -241,6 +243,7 @@
         if let detail = node.string("detail") {
           Text(detail).foregroundStyle(quiet ?? .secondary).monospacedDigit().accessibilityHidden(isTextHidden)
         }
+        if node.isSelected { Checkmark(node: node).foregroundStyle(node.accent) }
         if !trailing.drawn.isEmpty { ItemEdge(elements: trailing, node: node) }
         if node.isBusy {
           ProgressView()
@@ -281,7 +284,7 @@
         badged(
           styled
             .tinted(isDestructive ? danger : nil)
-            .disabled(node.bool("disabled") || node.isBusy))
+            .disabled(node.isBusy))
       }
     }
 
@@ -471,7 +474,14 @@
         }
       }
       let error = ErrorText(node: node)
-      switch node.string("style") {
+      switch node.ownStyle ?? node.string("style") {
+      case "menu" where node.ownStyle != nil:
+        VStack(alignment: .leading, spacing: 4) {
+          OptionMenu(node: node)
+          error.accessibilityHidden(true)
+        }
+      case let style? where node.ownStyle != nil:
+        ChoicesView(node: node, style: style)
       case "segmented":
         VStack(alignment: .leading, spacing: 6) {
           picker.pickerStyle(.segmented)

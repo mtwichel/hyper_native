@@ -4,6 +4,7 @@ description: Every built-in component of hyper_native, drawn live.
 ---
 
 import Gallery from "../src/components/Gallery.astro";
+import Preview from "../src/components/Preview.astro";
 
 These tags work in every client. The previews are live: each one is the real web client, drawing the markup that is shown
 with it. The SwiftUI, Compose and Flutter clients draw the same markup with their platform's own components, so there it looks
@@ -52,6 +53,7 @@ Most tags can carry a control: something that happens on a tap, a change or a ti
 | `callback` | For `open="auth"`, [what to ask for when the user is back](../protocol.md#signing-in-on-a-page). |
 | `ask` | With `push`, asks for permission to [show notifications](../push.md). With `location` or `precise-location`, sends [where the user is](../location.md) along with the request. |
 | `remind`, `forget` | Has the device [remind the user](../reminders.md) later, with `remind-at`, `remind-title`, `remind-message` and `remind-open`, or removes that reminder. |
+| `disabled` | With `true`, it looks disabled and [does nothing](../protocol.md#turning-something-off). |
 
 [The protocol](../protocol.md#controls) has the rules.
 
@@ -63,6 +65,21 @@ Most tags can carry a control: something that happens on a tap, a change or a ti
 | `label` | What it is for. It is read aloud, also where it isn't shown. |
 | `value` | What it starts with. |
 | `error` | What is wrong, shown below it. |
+| `disabled` | With `true`, it can't be changed, and its value is not sent with its form. |
+
+<Preview height={330} code={`
+  <form post="/trips/7">
+    <list>
+      <text-field name="place" label="Where to" value="Lisbon" disabled="true"/>
+      <stepper name="people" label="People" value="2" disabled="true"/>
+      <toggle name="flights" label="Find flights" value="true"/>
+      <item title="Hotel" detail="Sold out" icon="home" get="/hotel" disabled="true"/>
+      <button label="Save" style="primary" submit="true"/>
+    </list>
+  </form>
+`} />
+
+If the server needs the value all the same, put a [`hidden`](hidden.mdx) with the same name next to it.
 
 ## Tags for answers
 

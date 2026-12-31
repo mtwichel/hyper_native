@@ -52,6 +52,15 @@ extension Element {
   var asksForPush: Bool { attributes["ask"] == "push" }
   var trigger: Trigger? { attributes["trigger"].flatMap(Trigger.init) }
 
+  /// Whether the server has turned it off. That goes for nothing inside it.
+  var isDisabled: Bool { attributes["disabled"] == "true" }
+
+  /// Whether the server says that it is chosen.
+  var isSelected: Bool { attributes["selected"] == "true" }
+
+  /// Whether it shows that it is selected before the server has answered.
+  var selectsItself: Bool { attributes["select"] == "true" && request != nil }
+
   /// Whether a tap on this element does something.
   var isTappable: Bool {
     guard trigger == nil || trigger == .tap else { return false }

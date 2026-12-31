@@ -140,7 +140,19 @@ export interface Control {
   "remind-open"?: `/${string}`;
   /** The id of a reminder to remove, once the request has succeeded. */
   forget?: string;
+  /** Turns it off: it sends nothing, and looks and sounds so. An input's value is left out of its form. */
+  disabled?: boolean;
   children?: Child;
+}
+
+/** What can look chosen. */
+interface Selectable {
+  /** `"false"` tells a screen reader that it could be, but is not. The boolean `false` is not sent. */
+  selected?: "true" | "false" | boolean;
+  /** Shows it as selected from the tap on, or as not selected if it was, while its request runs. */
+  select?: boolean;
+  /** With `select`: of all on this screen with the same name, one is selected. */
+  group?: string;
 }
 
 type Request = "get" | "post" | "put" | "patch" | "delete";
@@ -226,7 +238,7 @@ export namespace JSX {
 
     column: Control & { spacing?: number; align?: "leading" | "center" | "trailing"; padding?: number };
     row: Control & { spacing?: number; align?: "top" | "center" | "bottom"; wrap?: boolean };
-    card: Control & { spacing?: number; padding?: number };
+    card: Control & Selectable & { spacing?: number; padding?: number };
     /** Cards that scroll sideways. Without an `item-width`, each is as wide as it needs to be, up to 280. */
     carousel: Control & { label?: string; "item-width"?: number; spacing?: number; padding?: number };
     list: Control;
@@ -281,13 +293,13 @@ export namespace JSX {
     avatar: Control & PictureSource & { name: string; size?: "small" | "medium" | "large" };
     "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
     /** With `tone="secondary"` it looks less important, such as a message that was read. */
-    item: Control & { title: string; subtitle?: string; detail?: string; icon?: string; tone?: "secondary" };
+    item: Control & Selectable & { title: string; subtitle?: string; detail?: string; icon?: string; tone?: "secondary" };
     /** What an `item` has in front, and at its end. */
     leading: { id?: string; children?: Child };
     trailing: { id?: string; children?: Child };
     /** `corner` is for one inside an `image`. */
     badge: Control & { tone?: Tone; corner?: "top-leading" | "top-trailing" | "bottom-leading" | "bottom-trailing" };
-    chip: Control & { icon?: string; tone?: Tone };
+    chip: Control & Selectable & { icon?: string; tone?: Tone };
     banner: Control & { tone?: Tone; title?: string; message?: string; icon?: string };
     progress: Control & { value?: number };
     /** The time left, which goes down by itself. At zero it sends its request, once. */
@@ -311,7 +323,6 @@ export namespace JSX {
       style?: "primary" | "secondary" | "plain";
       role?: "destructive";
       placement?: Placement;
-      disabled?: boolean;
     };
     menu: Control & { label: string; icon?: string; placement?: Placement };
     "swipe-actions": { edge?: "leading" | "trailing"; children?: Child };
@@ -322,7 +333,7 @@ export namespace JSX {
       guard?: string;
     };
     /** Sent with its form, and not shown. Users can still read and change it. */
-    hidden: { id?: string; name: string; value: string | number };
+    hidden: { id?: string; name: string; value: string | number; disabled?: boolean };
     "text-field": Field & TextHints & {
       /** A `phone` number is sent as `+12125550123`. The handler still has to check that it is complete. */
       kind?: "text" | "email" | "number" | "password" | "code" | "url" | "username" | "phone";
@@ -364,9 +375,11 @@ export namespace JSX {
     /** A header that the storage service needs. The app leaves out `Cookie` and `Authorization`. */
     header: { name: string; value: string };
     toggle: Field & { value?: boolean };
-    picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" };
+    picker: Field & { value?: string; style?: "menu" | "segmented" | "inline" | "chips" | "cards" };
     /** `value` is a list, or has one value on each line. */
     "multi-picker": Field & {
+      /** Shows every option, instead of a button that opens them. */
+      style?: "chips" | "cards";
       value?: string | string[];
       search?: boolean;
       custom?: boolean;
@@ -376,7 +389,15 @@ export namespace JSX {
       placeholder?: string;
     };
     /** Under a `text-field` it can have a request, which is sent when the user chooses it. */
-    option: Pick<Control, Request | Destination | "id" | "include"> & { value: string; label: string };
+    option: Pick<Control, Request | Destination | "id" | "include" | "disabled"> & {
+      value: string;
+      label: string;
+      /** A few more words, such as a price. */
+      detail?: string;
+      icon?: string;
+      /** The address of a picture, which comes before an icon. */
+      image?: string;
+    };
     stepper: Field & { value?: number; min?: number; max?: number };
   }
 }

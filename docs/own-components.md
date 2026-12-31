@@ -103,6 +103,11 @@ registry.input("star-rating", default: { _ in "0" }) { node in
 }
 ```
 
+## When it is disabled
+
+A component or an input with [`disabled="true"`](protocol.md#turning-something-off) looks disabled, says so to a screen
+reader and takes no tap. You write nothing for it. To draw it in your own way, read `node.isDisabled`.
+
 ## Icons
 
 Each client maps a name to a symbol of its platform:

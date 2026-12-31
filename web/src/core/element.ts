@@ -129,6 +129,21 @@ export class HyperElement {
     return this.request !== undefined || this.close !== undefined || this.isHandedOver || this.asksForPush || this.attributes.submit !== undefined;
   }
 
+  /** Whether the server has turned it off. That goes for nothing inside it. */
+  get isDisabled() {
+    return this.attributes.disabled === "true";
+  }
+
+  /** Whether the server says that it is chosen. */
+  get isSelected() {
+    return this.attributes.selected === "true";
+  }
+
+  /** Whether it shows that it is selected before the server has answered. */
+  get selectsItself() {
+    return this.attributes.select === "true" && this.request !== undefined;
+  }
+
   /** What to ask before this control runs. */
   get question(): { title: string; message?: string; button: string } | undefined {
     const { confirm, "confirm-title": title, "confirm-label": button = this.attributes.label ?? "OK" } = this.attributes;

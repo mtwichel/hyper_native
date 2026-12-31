@@ -201,7 +201,7 @@ export class TestClient {
       }
     }
     const control = this.current(what, isTappable, "can be tapped");
-    if (control.get("disabled") === "true") throw new Error(`${control.name} is disabled.`);
+    if (isDisabled(control)) throw new Error(`${control.name} is disabled.`);
     await this.ask(control, this.visible);
   }
 
@@ -209,6 +209,7 @@ export class TestClient {
   async run(what: Query | TestElement) {
     this.begin();
     const control = this.current(what, (element) => !!requestOf(element), "has a request");
+    if (isDisabled(control)) throw new Error(`${control.name} is disabled.`);
     await this.perform(control, this.visible);
   }
 
@@ -217,6 +218,7 @@ export class TestClient {
     this.begin();
     const screen = this.visible;
     const { element, key } = this.inputFor(input);
+    if (isDisabled(element)) throw new Error(`${element.name} is disabled.`);
     if (element.tag === "hidden") throw new Error(`${element.name} is hidden, so a user can't fill it in.`);
     if ((element.tag === "file-field") !== (entry === undefined || entry instanceof File)) {
       throw new Error(`${element.name} takes ${element.tag === "file-field" ? "a File" : "a value"}.`);
@@ -233,7 +235,7 @@ export class TestClient {
     const { trigger } = element.attributes;
     const form = this.formAround(element, screen);
     if (requestOf(element) && (trigger === undefined || trigger === "change")) await this.perform(element, screen, true);
-    if (!form || !requestOf(form) || form.get("trigger") !== "change") return;
+    if (!form || !requestOf(form) || isDisabled(form) || form.get("trigger") !== "change") return;
     const same = screen.content?.first((each) => each.tag === "form" && (each.uid === form.uid || keyOf(each) === keyOf(form)));
     if (same && this.fields(same).some((field) => field.key === key)) await this.perform(same, screen, true);
   }
@@ -243,9 +245,10 @@ export class TestClient {
     this.begin();
     const screen = this.visible;
     const form = this.current(what, ({ tag }) => tag === "form", "is a form");
+    if (isDisabled(form)) throw new Error(`${form.name} is disabled.`);
     const button = screen.content!.first((each) => {
       const id = each.get("submit");
-      return id !== undefined && !requestOf(each) && each.get("disabled") !== "true" && this.formFor(id, each, screen)?.uid === form.uid;
+      return id !== undefined && !requestOf(each) && !isDisabled(each) && this.formFor(id, each, screen)?.uid === form.uid;
     });
     await (button ? this.ask(button, screen) : this.perform(form, screen));
   }
@@ -521,6 +524,7 @@ export class TestClient {
     if (id !== undefined || element.get("include") === "form") {
       const form = this.formFor(id ?? "", element, screen);
       if (!form) throw new Error(`${element.name} is for the form ${JSON.stringify(id ?? "around it")}, which is not on ${pathOf(screen.url)}.`);
+      if (id !== undefined && isDisabled(form)) throw new Error(`${form.name} is disabled.`);
       source = form;
       if (id !== undefined && !requestOf(element)) control = form;
     }
@@ -552,7 +556,7 @@ export class TestClient {
 
   /** The values, or with files the parts. If the server refuses a file for a storage service, its answer to that. */
   private async bodyOf(source: TestElement, values: [string, string][], screen: Screen, isAsking: boolean) {
-    const fields = isAsking ? [] : this.fields(source).filter(({ element }) => element.tag === "file-field");
+    const fields = isAsking ? [] : this.sentFrom(source).filter(({ element }) => element.tag === "file-field");
     if (!fields.length) return new URLSearchParams(values);
     const names = new Set(fields.map(({ name }) => name));
     const parts: [string, string | File][] = values.filter(([name]) => !names.has(name));
@@ -715,7 +719,7 @@ export class TestClient {
   private isInput = ({ tag }: TestElement) => this.inputs.has(tag);
 
   private initial(element: TestElement) {
-    const first = element.tag === "picker" ? element.children.find(({ tag }) => tag === "option")?.get("value")
+    const first = element.tag === "picker" ? element.children.find((each) => each.tag === "option" && !isDisabled(each))?.get("value")
       : element.tag === "stepper" ? element.get("min") : undefined;
     return element.get("value") ?? first ?? this.inputs.get(element.tag) ?? "";
   }
@@ -754,9 +758,14 @@ export class TestClient {
     return content && search(content);
   }
 
+  /** The inputs whose values are sent. A disabled one's is not, as in HTML. */
+  private sentFrom(source: TestElement) {
+    return this.fields(source.tag === "form" ? source : source.with({ content: [] })).filter(({ element }) => !isDisabled(element));
+  }
+
   /** What is sent: every input of a form, or only the control itself if it is an input. */
   private submitted(source: TestElement, screen: Screen): [string, string][] {
-    const fields = source.tag === "form" ? this.fields(source) : this.fields(source.with({ content: [] }));
+    const fields = this.sentFrom(source);
     return fields.flatMap(({ element, name }): [string, string][] => {
       const value = this.valueOf(element, screen);
       if (element.tag !== "multi-picker") return [[name, value]];
@@ -857,6 +866,7 @@ function entered(element: TestElement, entry: string | number | boolean | string
   const options = element.children.filter(({ tag }) => tag === "option");
   const choose = (text: string) => {
     const option = options.find((each) => each.get("value") === text) ?? options.find((each) => each.get("label") === text);
+    if (option && isDisabled(option)) throw new Error(`${element.name} has ${JSON.stringify(text)}, but it is disabled.`);
     if (option) return option.get("value") ?? "";
     if (element.get("custom") === "true") return text;
     throw new Error(`${element.name} has no option ${JSON.stringify(text)}. It has ${options.map((each) => each.get("label")).join(", ")}.`);
@@ -874,5 +884,6 @@ function flatten(elements: readonly TestElement[], updates: TestElement[], conte
   }
 }
 
+const isDisabled = (element: TestElement) => element.get("disabled") === "true";
 const quotedList = (header: string | null) => new Set((header ?? "").split(",").map((part) => part.trim().replaceAll('"', "")).filter(Boolean));
 const idsIn = (element?: TestElement): string[] => (element ? [...(element.id ? [element.id] : []), ...element.children.flatMap(idsIn)] : []);

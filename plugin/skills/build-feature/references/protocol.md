@@ -263,6 +263,7 @@ A client from before this always shows the section open.
 | `share-url` `share-subject` | An address to share with that text or alone, and a subject for it. See [below](#sharing-and-copying). |
 | `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. `location` or `precise-location`: send [where the user is](#where-the-user-is) with the request. |
 | `remind`, `forget` | Set or remove a [reminder](#reminders) on the device, with the request. |
+| `disabled` | `true`: it does nothing for now. See [below](#turning-something-off). |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -271,6 +272,21 @@ response decide, using updates and headers.
 inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 
 **Swaps replace the whole target by default**, unlike htmx's `innerHTML`.
+
+### Turning something off
+
+`disabled="true"` works on every control and every input. The element looks disabled, a screen reader says so, and
+it sends nothing, however it would be run: by a tap, the keyboard, a change, a timer or a swipe. That goes for the
+app's own components too. An `<update>` can turn it off and on, also while a question is open or a change waits to
+be sent.
+
+- It says nothing about what is inside the element. A control in a disabled `card` still works.
+- A disabled button does not send its form. A disabled `form` is not sent by any button.
+- **The value of a disabled input is not sent**, as in HTML. Put a `<hidden>` with the same name next to it if the
+  server needs it.
+- An element with `trigger="appear"` sends its request once it is no longer disabled.
+
+It is there for the user, not for safety: check on the server that they may do what they ask for.
 
 ### Asking first
 
@@ -445,6 +461,8 @@ form around it.
 `<hidden name="version" value="7"/>` is sent with the form too, but takes no space. An `<update>` can change its
 value. Hidden is not secret: users can read it, and change it before it is sent. Check it like anything
 else they send.
+
+A [disabled](#turning-something-off) input is not sent.
 
 An input with its own request, such as a toggle that saves at once, sends just its own name
 and value.
@@ -690,6 +708,38 @@ const extras = form.has("extra-sent") ? form.getAll("extra") : undefined;   // [
 ```
 
 A client from before this never sends the marker. While there are any, also count a request with an `extra` in it.
+
+### Options with more to them
+
+An `option` of a `picker` or a `multi-picker` has a `value` and a `label`. It can also have a `detail`, which is a few more
+words, an `icon` or an `image`, and `disabled="true"`. With `style="chips"` or `style="cards"`, all options show at once:
+
+```xml
+<picker name="plan" label="Plan" value="year" style="cards">
+  <option value="year" label="Yearly" detail="€96, two months free" icon="heart"/>
+  <option value="month" label="Monthly" detail="€9.60 a month"/>
+  <option value="team" label="Team" detail="Coming soon" disabled="true"/>
+</picker>
+```
+
+- They are inputs like any other: the value is sent with the form, `trigger="change"` works, and one with its own `put`
+  saves itself.
+- In a `picker` one is chosen, and in a `multi-picker` any number up to `max`. For the keyboard and a screen reader they
+  are one group of radio buttons or checkboxes.
+- A `multi-picker` with these styles has no `search`, no `custom` and no button to open it.
+- A disabled option can't be chosen, and can't be taken back if it is. Without a `value`, a `picker` starts with the first
+  option that is not disabled. With `value=""`, chips and cards start with none.
+
+The other styles show what they can:
+
+| | `detail` | `icon` | `image` | `disabled` |
+| --- | --- | --- | --- | --- |
+| `chips`, `cards`, `inline`, the list of a `multi-picker` | yes | yes | yes, in place of the icon | yes |
+| `menu` | yes | not on the web | no | yes |
+| `segmented` | no | no | no | yes, but SwiftUI draws chips then |
+
+A client from before this draws `chips` and `cards` as a menu, or as a `multi-picker` with a button, without the extras.
+There a disabled option can be chosen, so check it on the server.
 
 ### Dates and times
 
@@ -1203,6 +1253,18 @@ them. Each can be a control, and then all of it reacts to a tap.
 <row wrap="true"><chip icon="check" tone="success">Paid</chip><chip get="/trips?with=ada">Ada</chip></row>
 ```
 
+A `chip`, a `card` or an `item` with `selected="true"` looks chosen: it gets the accent color, and a check for those who
+can't tell the colors apart. A screen reader says that it is selected. Use `selected="false"` on the others, so that it
+says that they are not. An `<update>` can change it, or
+[the tap itself](#selected-at-the-tap). A client from before this shows the element as it was.
+
+```xml
+<row wrap="true">
+  <chip id="s" selected="true" put="/size?value=s">Small</chip>
+  <chip id="m" selected="false" put="/size?value=m">Medium</chip>
+</row>
+```
+
 An `empty` says that there is nothing to show, in the middle of the space there is. What is inside it before the first
 `button` takes the icon's place, such as an `image` or a component of the app's own. The first `button` and
 all that follows it go below the words. With no icon and no picture, there is only text.
@@ -1264,6 +1326,33 @@ It shows all of its pins at first. An `<update>` can then add, move, remove and 
 left it. A pin without a valid `latitude` and `longitude` is left out.
 
 Clients have it in [a package of its own](https://mtwichel.github.io/hyper_native/map/), so an app may lack it.
+
+### Selected at the tap
+
+With `select="true"`, a control that has a request shows its choice at the tap, before the server has answered. With a
+`group` too, one of all those on the screen with the same `group` is selected, so the last one no longer is. Without a
+`group`, each tap turns it on or off.
+
+```xml
+<row wrap="true">
+  <chip id="s" group="size" select="true" selected="true" put="/size?value=s">Small</chip>
+  <chip id="m" group="size" select="true" selected="false" put="/size?value=m">Medium</chip>
+</row>
+<chip id="fav" select="true" selected="false" put="/favorites/7">Favorite</chip>
+```
+
+- It is a guess, and the server's answer always wins. What the answer says about `selected` is what is shown, also if it is
+  something else. With a 204, or an answer that says nothing about it, the choice stays.
+- After an error, what was selected before is back, and the user is told as after any other request.
+- With several quick taps, the last one counts. The server gets the changes one after the other, in the order of the taps.
+  A `GET`, such as one that filters a list, does not wait, and an answer that comes after that of a later tap is ignored.
+- Meanwhile the control does not look busy, and it can be tapped again.
+- The client knows an element by its `id`, or by the address of its request if it has none. So give it an `id` if the
+  answer may change that address, or if another one in the group has the same.
+- It does nothing for a `GET` that opens a screen, or for a button that only sends a form with `submit`. For a choice in a
+  form, use a [`picker`](#options-with-more-to-them).
+- A client from before this changes nothing until the server answers. So answer with the new `selected` of each element if
+  such clients are in use, or with the new screen.
 
 ### Unknown components
 

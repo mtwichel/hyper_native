@@ -14,6 +14,8 @@ import dev.hypernative.core.Screen
 import dev.hypernative.core.drawn
 import dev.hypernative.core.isTappable
 import dev.hypernative.core.keyed
+import dev.hypernative.core.isDisabled
+import dev.hypernative.core.selectsItself
 import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -25,7 +27,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * tell which components this version of the app has.
  */
 class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
-    internal class Component(val handlesTaps: Boolean, val content: @Composable (Node) -> Unit)
+    /** [isCore] is for those that show by themselves that they are disabled. */
+    internal class Component(val handlesTaps: Boolean, val isCore: Boolean, val content: @Composable (Node) -> Unit)
 
     internal val catalogs = listOfNotNull("core/1", catalog)
     internal val components = mutableMapOf<String, Component>()
@@ -38,9 +41,12 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
     internal var hasOwnGrid = false
         private set
 
+    private var isCore = true
+
     init {
         registerCore()
         hasOwnGrid = false
+        isCore = false
         build()
     }
 
@@ -51,7 +57,7 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
      * Pass [handlesTaps] to call [Node.perform] yourself instead.
      */
     fun component(tag: String, handlesTaps: Boolean = false, content: @Composable (Node) -> Unit) {
-        components[tag] = Component(handlesTaps, content)
+        components[tag] = Component(handlesTaps, isCore, content)
         if (tag == "grid") hasOwnGrid = true
     }
 
@@ -114,6 +120,15 @@ class Node internal constructor(
 
     /** Whether this element's request is running. */
     val isBusy: Boolean get() = element.uid in screen.busy
+
+    /** Whether the server has turned this element off. It then looks so, and does nothing, without any code. */
+    val isDisabled: Boolean get() = element.isDisabled
+
+    /** Whether this element is chosen, also if only the user has said so and the server has yet to answer. */
+    val isSelected: Boolean get() = screen.guesses.isSelected(element)
+
+    /** Whether it says so either way. */
+    internal val isSelectable: Boolean get() = element["selected"] != null || element.selectsItself
 
     /** Runs what the server gave this element to do. */
     fun perform() {

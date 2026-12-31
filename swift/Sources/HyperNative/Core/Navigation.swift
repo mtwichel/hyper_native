@@ -56,6 +56,8 @@ public final class Screen: Identifiable, Hashable {
   @ObservationIgnored var leaving: (uid: Int, go: @MainActor () -> Void)?
   /// Controls with a request running, by `uid`.
   var busy: Set<Int> = []
+  /// What controls with `select` show until they are answered.
+  var guesses = Guesses()
   /// Elements whose `appear` has already fired, by `uid`.
   @ObservationIgnored var appeared: Set<Int> = []
   /// Elements that do something when their time is up, by `uid`.

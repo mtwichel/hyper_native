@@ -3,7 +3,7 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `remind`, `forget`, `include`.
+`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `remind`, `forget`, `include`, `disabled`.
 
 `ask` is `push`, or `location` or `precise-location` to send where the user is along with the request.
 `remind` with `remind-at` and `remind-title` has the device remind the user later, and `forget` removes that.
@@ -35,7 +35,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | --- | --- |
 | `column` * | `spacing`, `align` (`leading`, `center`, `trailing`; also for the lines of `text` in it), `padding` |
 | `row` * | `spacing`, `align` (`top`, `center`, `bottom`), `wrap` (goes on below when it is full; a `spacer` then does nothing). Not for a `text-field`, which takes the full width. |
-| `card` * | `spacing`, `padding` (16 by default). Holds anything. As wide as it can be, so put it in a `column` with `padding`. |
+| `card` * | `spacing`, `padding` (16 by default), `selected`. Holds anything. As wide as it can be, so put it in a `column` with `padding`. |
 | `carousel` * | Any elements in a row that scrolls sideways. `item-width` (without it, each is as wide as it needs to be, up to 280), `spacing`, `padding` (at its two ends, for one that goes up to the edges of the screen), `label` (read aloud). It can be long, and can be anywhere. |
 | `list` * | Each child is a row, or a `section`. Put it directly in the `screen`, or in a `form` or `slot` there, not in a `column`. What is before and after it scrolls along, such as a header, and needs no padding. |
 | `grid` * | Cards in as many columns as fit, such as products. `min-item-width` (160), `spacing` (12). Put it where a `list` can be, not in a `column`. For the next page, make the last card `<card trigger="appear" get="/products?page=2" target="this"><progress/></card>`. |
@@ -55,16 +55,21 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `video` * | `src`, `poster` (shown until it plays, and nothing of the video loads before then), `label` (read aloud), `ratio` (16:9 by default), `shape` (`rounded`), `fit` (`contain`, `cover`), `autoplay` (without sound), `loop`, `controls="none"`. It plays only while the user can see it. With a request of its own it has no controls. MP4 with H.264 and AAC plays everywhere, from a server that answers range requests, such as a storage service. It carries no cookie or token, as an `image`. |
 | `avatar` * | `name` (its initials show without a picture, and it is read aloud), `src`, `asset`, `fallback-asset`, `fallback-icon` (as in `image`), `size` (`small`, `medium`, `large`) |
 | `avatar-stack` * | Holds `avatar`s. `max` (5 by default; the rest become "+3"), `size` for all of them |
-| `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`, `tone="secondary"` (its only one, for a row that matters less, such as a message that was read). Other children are ignored, except `leading`, `trailing` and `swipe-actions`. For more, register the whole row as a component. |
+| `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`, `tone="secondary"` (its only one, for a row that matters less, such as a message that was read), `selected`. Other children are ignored, except `leading`, `trailing` and `swipe-actions`. For more, register the whole row as a component. |
 | `leading`, `trailing` | In an `item`: any elements in front of it, or at its end, such as an avatar, a `badge` or a `button` with its own request |
 | `badge` * | Text inside, `tone`, `corner` (only in an `image`) |
-| `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
+| `chip` * | Text inside, `icon`, `tone`, `selected`. Larger than a `badge`, and fit to tap. |
 | `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
 | `countdown` | `seconds` that are left, `style` (`text`, `bar`), `total` seconds that fill the bar, `tone`, `label` for screen readers. Counts down by itself and at zero sends its request, once. The server has to check the time itself. |
 | `empty` * | `title`, `message`, `icon`. `button`s inside go below the words. An `image` or a component of yours before them takes the icon's place. |
 
 `tone` is `accent`, `secondary`, `success`, `warning` or `danger`.
+
+`selected` on a `chip`, `card` or `item` makes it look chosen. Set it to `"false"` on the others, for screen readers. JSX
+leaves out `false`, so write `selected={isChosen ? "true" : "false"}`. Add `select` to show the choice at the tap, before
+the answer, and a `group` if only one of them can be selected. An error takes it back. What you answer wins, and a 204
+keeps the choice.
 
 ## Actions
 
@@ -82,7 +87,8 @@ replace the form's.
 
 ## Inputs
 
-All have `name`, `label`, `error` and `value`. One with its own `post`, `put` or `patch` saves
+All have `name`, `label`, `error`, `value` and `disabled`. A disabled one is not sent: put a `hidden` with the same name
+next to it if the server needs its value. One with its own `post`, `put` or `patch` saves
 itself when it changes. With `include="form"` too, it sends the whole form instead, so that the server can work
 out other fields.
 
@@ -95,8 +101,8 @@ out other fields.
 | `date-field` * | `kind` (`date`, `time`, `datetime`), `min`, `max`, `placeholder`, `clearable`. Values are local, such as `2027-01-10T18:00`: the server applies the time zone. |
 | `file-field` * | `accept` (such as `image/*,.pdf`), `max-size` in bytes, `max-pixels` for the longest side of an image, which is made smaller before it is sent, `placeholder`. The handler gets `files`, each with `field`, `name`, `type` and `content`. Raise the server's limit of 1 MB with `new HyperServer({ maxBodyBytes })`. Not kept when the app closes. With `upload="/uploads"`, the file goes straight to a storage service: that route answers with `<upload url={signedUrl} ref={key}><header name="Content-Type" value={type} /></upload>`, and the form then has `ref` as its value. A Flutter app must pass a `pickFile` function to its `HyperView`. |
 | `toggle` * | |
-| `picker` * | `style` (`menu`, `segmented`, `inline`). Holds `option`s with a `value` and `label`. |
-| `multi-picker` * | `search`, `custom`, `max`, `placeholder`, `marker`. Holds `option`s. `value` is a list. Read what is sent with `form.getAll(name)`; it is empty when nothing is chosen. With `marker="extra-sent"`, `form.has("extra-sent")` tells that from a request without the picker. |
+| `picker` * | `style` (`menu`, `segmented`, `inline`, `chips`, `cards`). Holds `option`s with a `value` and `label`, and if needed a `detail`, an `icon` or `image`, and `disabled`. For a plan, a size or a time slot, `cards` and `chips` show all of that. |
+| `multi-picker` * | `style` (`chips`, `cards`, for all options at once), `search`, `custom`, `max`, `placeholder`, `marker`. Holds `option`s. `value` is a list. Read what is sent with `form.getAll(name)`; it is empty when nothing is chosen. With `marker="extra-sent"`, `form.has("extra-sent")` tells that from a request without the picker. |
 | `stepper` * | `min`, `max` |
 
 ## Maps

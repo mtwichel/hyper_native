@@ -1,5 +1,6 @@
 import { dateField } from "./date-field.ts";
 import { h, setAttribute, setText } from "./dom.ts";
+import { choices, hasChoices, optionContent, optionNodes } from "./choices.ts";
 import { multiPicker } from "./multi-picker.ts";
 import { fileField } from "./file-field.ts";
 import { formatPhone, sentPhone, shownPhone } from "../core/phone.ts";
@@ -117,27 +118,29 @@ const toggle: Component = (node) => {
 };
 
 const picker: Component = (node) => {
+  if (hasChoices(node)) return choices(node);
   const element = h("div", { class: "h-field h-pad" });
   const group = newId();
   let drawnFor: unknown;
   let show = () => {};
   const draw = () => {
     const options = node.element.children.filter((child) => child.tag === "option")
-      .map((option) => ({ value: option.get("value") ?? "", label: option.get("label") ?? "" }));
+      .map((option) => ({ value: option.get("value") ?? "", label: option.get("label") ?? "", detail: option.get("detail"), disabled: option.isDisabled }));
     const label = node.string("label") ?? "";
     const style = node.string("style");
     if (style !== "segmented" && style !== "inline") {
       const select = h("select", { class: "h-select", onchange: () => (node.value = select.value) },
-        ...options.map(({ value, label }) => h("option", { value }, label)));
+        ...options.map(({ value, label, detail, disabled }) => h("option", { value, disabled }, detail ? `${label} (${detail})` : label)));
       const error = errorText(node, select);
       error.update();
       show = () => setValue(select, node.value);
       element.replaceChildren(h("label", { class: "h-setting" }, h("span", { class: "h-grow" }, label), select), error.element);
       return;
     }
-    const inputs = options.map(({ value }) => h("input", { type: "radio", name: group, value, onchange: () => (node.value = value) }));
+    const inputs = options.map(({ value, disabled }) => h("input", { type: "radio", name: group, value, disabled, onchange: () => (node.value = value) }));
     const field = h("div", { class: `h-${style}`, role: "radiogroup", "aria-label": label },
-      ...options.map((option, index) => h("label", {}, inputs[index], h("span", {}, option.label))));
+      ...options.map((option, index) => h("label", {}, inputs[index],
+        ...(style === "inline" ? optionContent(optionNodes(node)[index]!) : [h("span", {}, option.label)]))));
     const error = errorText(node, field);
     error.update();
     show = () => inputs.forEach((input) => (input.checked = input.value === node.value));
@@ -205,7 +208,7 @@ export function registerInputs(registry: Registry) {
     .input("date-field", dateField)
     .input("file-field", fileField)
     .input("toggle", toggle, () => "false")
-    .input("picker", picker, (picker) => picker.children.find((child) => child.tag === "option")?.get("value") ?? "")
+    .input("picker", picker, (picker) => picker.children.find((child) => child.tag === "option" && !child.isDisabled)?.get("value") ?? "")
     .input("multi-picker", multiPicker)
     .input("stepper", stepper, (stepper) => stepper.get("min") ?? "0");
 }

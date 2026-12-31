@@ -107,6 +107,12 @@
     /// Whether this element's request is running.
     public var isBusy: Bool { screen.busy.contains(element.uid) }
 
+    /// Whether the server has turned this element off. It then looks so, and does nothing, without any code.
+    public var isDisabled: Bool { element.isDisabled }
+
+    /// Whether this element is chosen, also if only the user has said so and the server has yet to answer.
+    public var isSelected: Bool { screen.guesses.isSelected(element) }
+
     /// Runs what the server gave this element to do.
     public func perform() {
       Task { await app.tap(element, on: screen) }

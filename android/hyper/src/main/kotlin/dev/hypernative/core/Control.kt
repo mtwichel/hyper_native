@@ -63,6 +63,15 @@ internal val Element.copy get() = this["copy"]
 internal val Element.asksForPush get() = this["ask"] == "push"
 internal val Element.trigger get() = Trigger.of(this["trigger"])
 
+/** Whether the server has turned it off. That goes for nothing inside it. */
+internal val Element.isDisabled get() = this["disabled"] == "true"
+
+/** Whether the server says that it is chosen. */
+internal val Element.isSelected: Boolean get() = this["selected"] == "true"
+
+/** Whether it shows that it is selected before the server has answered. */
+internal val Element.selectsItself: Boolean get() = this["select"] == "true" && request != null
+
 /** Whether a tap on this element does something. */
 internal val Element.isTappable: Boolean
     get() = (trigger == null || trigger == Trigger.Tap) && tag != "form" && tag != "countdown" &&
