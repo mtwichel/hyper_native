@@ -1,5 +1,6 @@
 package dev.hypernative.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,7 +63,7 @@ internal fun TabShell(app: HyperApp, selected: AppTab? = null, choose: (AppTab) 
     Row {
         if (hasRail) {
             NavigationRail {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
                     for (tab in tabs) {
                         NavigationRailItem(
                             selected = tab === selected, onClick = { choose(tab) },
