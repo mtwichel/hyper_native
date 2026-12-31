@@ -821,6 +821,7 @@ registered for it. The `core` catalog has these.
 
 A `column` aligns what is in it, and also the lines of each `text` in it, to its `align`: `leading`
 (the default), `center` or `trailing`. The nearest `column`, `section`, `card` or `banner` counts, and all but the first are always leading.
+A `column` or an `item` in a `column` or `card` is as wide as that is. A `chip`, a `text`, or a `button` that is not `primary` keeps its own width.
 
 A `text` can have `b`, `i` and `link` in it, also inside each other. A `link` is a control like any other, except
 that only a tap triggers it. Space is dropped at both ends of the `text`, and kept between its parts. Any other tag in
@@ -886,6 +887,13 @@ front, and `<trailing>`, at the end. Any element can be in them, also a register
   <trailing><button label="Accept" post="/requests/zoe"/></trailing>
 </item>
 ```
+
+In a `list`, an `item` has the padding of a row. Anywhere else it has none at its sides: the `card`, `column` or
+screen it is in gives it that, so it lines up with what is above and below.
+
+With `tone="secondary"`, an `item` is quieter: a message that was read, or a person who can't be chosen. Its words and
+`icon` get that color, which can still be read, and what is in its slots keeps its own. It can be tapped as before.
+It has no other `tone`.
 
 A slot takes only the room it needs. An `image` in one is 40 wide, and the label of a `toggle`, `picker` or
 `stepper` is only read aloud, since the row says what it is for. Titles line up with those of rows with an

@@ -205,18 +205,19 @@
     private func row(isTextHidden: Bool) -> some View {
       let leading = edge("leading")
       let trailing = edge("trailing")
+      let quiet = node.string("tone") == "secondary" ? node.theme.quiet : nil
       return HStack(spacing: 12) {
         if !leading.drawn.isEmpty { ItemEdge(elements: leading, node: node).frame(minWidth: 24) }
         if let symbol = node.symbol("icon") {
           Image(systemName: symbol)
-            .foregroundStyle(node.theme.accent ?? .accentColor)
+            .foregroundStyle(quiet ?? node.theme.accent ?? .accentColor)
             .frame(width: 24)
             .accessibilityHidden(true)
         }
         VStack(alignment: .leading, spacing: 2) {
-          Text(node.string("title") ?? "")
+          Text(node.string("title") ?? "").foregroundStyle(quiet ?? .primary)
           if let subtitle = node.string("subtitle") {
-            Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+            Text(subtitle).font(.subheadline).foregroundStyle(quiet ?? .secondary)
           }
         }
         .accessibilityElement(children: .combine)
@@ -225,7 +226,7 @@
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         Spacer(minLength: 8)
         if let detail = node.string("detail") {
-          Text(detail).foregroundStyle(.secondary).monospacedDigit().accessibilityHidden(isTextHidden)
+          Text(detail).foregroundStyle(quiet ?? .secondary).monospacedDigit().accessibilityHidden(isTextHidden)
         }
         if !trailing.drawn.isEmpty { ItemEdge(elements: trailing, node: node) }
         if node.isBusy {
@@ -237,6 +238,16 @@
             .accessibilityHidden(true)
         }
       }
+      .frame(minHeight: leastHeight)
+    }
+
+    /// Outside a list, nothing else makes it tall enough for a finger.
+    private var leastHeight: CGFloat? {
+      #if os(iOS)
+        node.element.isTappable && !node.isRow ? 44 : nil
+      #else
+        nil
+      #endif
     }
   }
 

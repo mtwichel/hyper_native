@@ -15,6 +15,20 @@
       #expect(theme.tone(nil) == nil)
     }
 
+    @Test func aQuietItemCanBeRead() {
+      #expect(Theme(secondary: .mint).quiet == .mint)
+      // The darkest and lightest that a row can be behind it.
+      for (scheme, row) in [(ColorScheme.light, Float(0.92)), (.dark, 0.18)] {
+        var environment = EnvironmentValues()
+        environment.colorScheme = scheme
+        let color = Theme().quiet.resolve(in: environment)
+        func luminance(_ gray: Float) -> Float { pow((gray + 0.055) / 1.055, 2.4) }
+        let text = luminance(color.red * color.opacity + row * (1 - color.opacity))
+        let behind = luminance(row)
+        #expect((max(text, behind) + 0.05) / (min(text, behind) + 0.05) >= 4.5)
+      }
+    }
+
     @Test func aColorFollowsDarkMode() {
     #if os(iOS)
       let color = UIColor(Color(light: .white, dark: .black))

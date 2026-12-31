@@ -11,7 +11,7 @@ export const item: Component = (node) => {
   const subtitle = h("div", { class: "h-muted" });
   const text = h("div", { class: "h-item-text" }, title, subtitle);
   const trailing = h("div", { class: "h-edge" });
-  const element = h("div", { class: "h-item h-pad" }, leading, text, trailing);
+  const element = h("div", { class: `h-item${node.isRow ? " h-pad" : ""}` }, leading, text, trailing);
   let icon: Element | undefined;
   let detail: Element | undefined;
 
@@ -21,6 +21,7 @@ export const item: Component = (node) => {
     node.fill(edge, inside, `${tag}/`);
   };
   const update = () => {
+    element.classList.toggle("h-quiet", node.string("tone") === "secondary");
     for (const { tag } of node.element.children) {
       if (parts.has(tag) || tag === "leading" || tag === "trailing") continue;
       warn(node.context, `<item> ignores <${tag}>. Put it in <leading> or <trailing>, or register the whole row as a component.`);

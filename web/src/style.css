@@ -187,6 +187,7 @@
   /* Layout */
   .h-column { display: flex; flex-direction: column; gap: 8px; }
   .h-column > .h-progress, .h-column > .h-image, .h-column > .h-divider, .h-column > .h-line { align-self: stretch; }
+  .h-column > :is(.h-item, .h-column), .h-column > :is(.h-tap, .h-split):has(> :is(.h-item, .h-column)) { align-self: stretch; }
   .h-line { display: flex; }
   .h-line > * { min-width: 0; }
   .h-line.h-wrap { flex-wrap: wrap; }
@@ -250,7 +251,10 @@
   .h-avatars .h-avatar { box-sizing: content-box; border: 2px solid var(--hyper-surface); }
   .h-avatars .h-avatar + .h-avatar { margin-inline-start: calc(var(--h-size) / -4); }
   .h-item { display: flex; align-items: center; gap: 14px; }
+  /* Outside a list, what it is in has the padding at the sides. */
+  .h-item:not(.h-pad) { padding-block: 10px; }
   .h-item > .h-icon { color: var(--hyper-accent); }
+  .h-quiet > :is(.h-item-text, .h-icon) { color: var(--hyper-muted); }
   .h-item-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .h-item-text .h-muted { font-size: 14px; }
   .h-detail { text-align: end; }

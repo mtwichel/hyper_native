@@ -62,6 +62,55 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets("an item has a row's padding only in a list", (tester) async {
+    double left(String text) => tester.getTopLeft(find.text(text)).dx;
+    await pump(tester, '<item title="Bare"/><text>Beside</text>');
+    expect(left('Bare'), left('Beside'));
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, '''
+      <column padding="16">
+        <card><item title="Default" get="/zoe"/><text>Text</text></card>
+        <card padding="0"><item title="None"/></card>
+      </column>''');
+    expect(left('Default'), left('Text'));
+    expect(left('Default'), 32);
+    expect(left('None'), 16);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, '<text>Beside</text><list><item title="Row"/></list>');
+    expect(left('Row'), left('Beside') + 16);
+  });
+
+  testWidgets('an item and a column fill the column they are in', (tester) async {
+    await pump(tester, '''
+      <column padding="16">
+        <item title="Plain" detail="End"/>
+        <card padding="0"><item title="Tappable" get="/zoe"><trailing><button label="Go" post="/follow"/></trailing></item></card>
+        <column align="center"><text>Middle</text></column>
+      </column>''');
+    expect(tester.getTopRight(find.text('End')).dx, 800 - 16);
+    expect(tester.getTopRight(find.byType(TextButton)).dx, 800 - 16);
+    expect(tester.getSize(find.byType(InkWell).first).width, 800 - 32);
+    expect(tester.getCenter(find.text('Middle')).dx, 400);
+  });
+
+  testWidgets('a quiet item looks different, and can still be tapped', (tester) async {
+    await pump(tester, '''
+      <list>
+        <item title="Usual" icon="home"/>
+        <item title="Quiet" icon="bag" tone="secondary" get="/zoe"/>
+        <item title="Odd" tone="danger"/>
+      </list>''');
+    Color? color(String title) => tester.widget<Text>(find.text(title)).style?.color;
+    final scheme = Theme.of(tester.element(find.text('Quiet'))).colorScheme;
+    expect(color('Quiet'), scheme.onSurfaceVariant);
+    expect(tester.widget<Icon>(find.byIcon(Icons.shopping_bag_outlined)).color, scheme.onSurfaceVariant);
+    expect(color('Usual'), isNot(color('Quiet')));
+    expect(color('Odd'), color('Usual'));
+    await tester.tap(find.text('Quiet'));
+    await tester.pumpAndSettle();
+    expect(find.text('About Zoe'), findsOneWidget);
+  });
+
   testWidgets('any element fits', (tester) async {
     const elements = {
       'image': '<image src="/a.png"/>',

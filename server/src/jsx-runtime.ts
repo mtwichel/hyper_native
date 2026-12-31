@@ -209,7 +209,8 @@ export namespace JSX {
     };
     avatar: Control & { name: string; src?: string; size?: "small" | "medium" | "large" };
     "avatar-stack": Control & { max?: number; size?: "small" | "medium" | "large" };
-    item: Control & { title: string; subtitle?: string; detail?: string; icon?: string };
+    /** With `tone="secondary"` it looks less important, such as a message that was read. */
+    item: Control & { title: string; subtitle?: string; detail?: string; icon?: string; tone?: "secondary" };
     /** What an `item` has in front, and at its end. */
     leading: { id?: string; children?: Child };
     trailing: { id?: string; children?: Child };

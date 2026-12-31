@@ -50,6 +50,25 @@ test("a control at the edge works by itself, and stays when the row changes", as
   assert.equal(location.pathname, "/zoe");
 });
 
+test("an item has a row's padding only in a list", async () => {
+  await open('<item title="A"/><card><item title="B" get="/zoe"/></card><list><item title="C"/><card><item title="D"/></card></list>');
+  assert.deepEqual(all(".h-item.h-pad").map((item) => item.textContent), ["C"]);
+});
+
+test("a quiet item looks different, and can still be tapped", async () => {
+  server.on("POST /read", '<update target="#new" tone="secondary"/>');
+  await open('<list><item id="new" title="New" post="/read"/><item title="Read" tone="secondary" get="/zoe"/><item title="Odd" tone="danger"/></list>');
+  const quiet = () => all(".h-quiet").map((item) => item.textContent);
+  assert.deepEqual(quiet(), ["Read"]);
+  all(".h-tap")[0].click();
+  await wait(20);
+  assert.deepEqual(quiet(), ["New", "Read"]);
+  assert.equal(all(".h-spinner").length, 0);
+  all(".h-tap")[1].click();
+  await wait(20);
+  assert.equal(location.pathname, "/zoe");
+});
+
 test("other children are ignored, with one warning in a debug build", async () => {
   const content = '<item title="Zoe"><stray/><swipe-actions/></item><item title="Bo"><stray/></item>';
   await open(content, false);
