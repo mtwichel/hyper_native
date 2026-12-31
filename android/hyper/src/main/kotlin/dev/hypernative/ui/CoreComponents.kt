@@ -1,6 +1,5 @@
 package dev.hypernative.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,14 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -135,20 +131,10 @@ internal fun Registry.registerCore() {
     component("avatar") { AvatarView(it) }
     component("avatar-stack") { AvatarStackView(it) }
     component("item") { ItemView(it) }
-    component("badge") { node ->
-        val color = node.tone() ?: MaterialTheme.colorScheme.onSurfaceVariant
-        Text(
-            node.text,
-            Modifier.background(color.copy(alpha = 0.15f), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp),
-            color = color, style = MaterialTheme.typography.labelMedium,
-        )
-    }
+    component("badge") { BadgeView(it) }
     component("chip", handlesTaps = true) { ChipView(it) }
     component("banner") { BannerView(it) }
-    component("progress") { node ->
-        val value = node.float("value")
-        if (value == null) CircularProgressIndicator() else LinearProgressIndicator({ value.coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
-    }
+    component("progress") { ProgressComponent(it) }
     component("empty") { EmptyView(it) }
 
     // Actions

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/control.dart';
+import '../core/overlays.dart';
+import 'overlays.dart';
 import 'registry.dart';
 
 class ImageView extends StatelessWidget {
@@ -9,12 +11,12 @@ class ImageView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = node.string('label');
+    final label = pictureLabelOf(node.element);
     final isCircle = node.string('shape') == 'circle';
     final ratio = isCircle ? 1.0 : node.number('ratio') ?? 1;
     // An image that already does something can't also open.
     final isZoomable = node.boolean('zoom') && !node.element.isTappable;
-    return AspectRatio(
+    final picture = AspectRatio(
       aspectRatio: ratio > 0 ? ratio : 1,
       child: ClipRRect(
         borderRadius: switch (node.string('shape')) {
@@ -22,33 +24,48 @@ class ImageView extends StatelessWidget {
           'rounded' => BorderRadius.circular(12),
           _ => BorderRadius.zero,
         },
-        child: RemoteImage(
-          node.url('src'),
-          fit: node.string('fit') == 'contain' ? BoxFit.contain : BoxFit.cover,
-          label: isZoomable ? null : label,
-          placeholder: (context, {required hasFailed}) => _Placeholder(hasFailed: hasFailed, label: label),
-          picture: !isZoomable
-              ? null
-              : (context, picture) => Semantics(
-                  button: true,
-                  image: true,
-                  label: label ?? 'Image',
-                  onTapHint: 'open full screen',
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      picture,
-                      Material(
-                        type: MaterialType.transparency,
-                        child: InkWell(onTap: () => _open(context, node.url('src')!, label)),
-                      ),
-                    ],
+        child: _withProgress(
+          RemoteImage(
+            node.url('src'),
+            fit: node.string('fit') == 'contain' ? BoxFit.contain : BoxFit.cover,
+            label: isZoomable ? null : label,
+            placeholder: (context, {required hasFailed}) => _Placeholder(hasFailed: hasFailed, label: label),
+            picture: !isZoomable
+                ? null
+                : (context, picture) => Semantics(
+                    button: true,
+                    image: true,
+                    label: label ?? 'Image',
+                    onTapHint: 'open full screen',
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        picture,
+                        Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(onTap: () => _open(context, node.url('src')!, label)),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+          ),
         ),
       ),
     );
+    if (corners.every((corner) => badgesIn(corner, node.element).isEmpty)) return picture;
+    // Not in the picture, since a circle would cut them off.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        picture,
+        Positioned.fill(child: CornerBadges(node)),
+      ],
+    );
   }
+
+  Widget _withProgress(Widget picture) => progressBarOf(node.element) == null
+      ? picture
+      : Stack(fit: StackFit.expand, children: [picture, PictureProgress(node)]);
 
   static void _open(BuildContext context, Uri url, String? label) => showDialog<void>(
     context: context,

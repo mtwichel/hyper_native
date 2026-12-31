@@ -39,16 +39,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.hypernative.core.Corner
+import dev.hypernative.core.badges
 import dev.hypernative.core.isTappable
+import dev.hypernative.core.pictureLabel
 import java.net.URI
 
 @Composable
 internal fun ImageView(node: Node) {
+    val hasBadges = Corner.entries.any { node.element.badges(it).isNotEmpty() }
+    if (!hasBadges) return Picture(node)
+    // A circle would cut them off.
+    Box {
+        Picture(node)
+        CornerBadges(node, Modifier.matchParentSize())
+    }
+}
+
+@Composable
+private fun Picture(node: Node) {
     val url = remember(node.string("src"), node.screen.url) { node.url("src") }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val image = rememberRemoteImage(url, size)
     val bitmap = image.bitmap
-    val label = node.string("label")
+    val label = node.element.pictureLabel
     val isCircle = node.string("shape") == "circle"
     // An image that already does something can't also open.
     val isZoomable = node.bool("zoom") && !node.element.isTappable
@@ -81,6 +95,7 @@ internal fun ImageView(node: Node) {
         } else if (image.hasFailed) {
             Icon(brokenImage, contentDescription = null, tint = scheme.onSurfaceVariant)
         }
+        PictureProgress(node, Modifier.align(Alignment.BottomCenter))
     }
     if (isOpen && url != null) FullScreenImage(url, label) { isOpen = false }
 }

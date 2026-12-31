@@ -45,19 +45,10 @@
       component("avatar") { AvatarView(node: $0) }
       component("avatar-stack") { AvatarStackView(node: $0) }
       component("item") { ItemView(node: $0) }
-      component("badge") { node in
-        Text(node.text)
-          .textFont(.caption, weight: .semibold)
-          .padding(.horizontal, 8)
-          .padding(.vertical, 3)
-          .background((node.tone ?? node.theme.secondary ?? .secondary).opacity(0.15), in: .capsule)
-          .foregroundStyle(node.tone ?? node.theme.secondary ?? .secondary)
-      }
+      component("badge") { BadgeView(node: $0) }
       component("chip") { ChipView(node: $0) }
       component("banner") { BannerView(node: $0) }
-      component("progress") { node in
-        if let value = node.double("value") { ProgressView(value: min(max(value, 0), 1)) } else { ProgressView() }
-      }
+      component("progress") { ProgressComponent(node: $0) }
       component("empty") { EmptyStateView(node: $0) }
 
       // Actions

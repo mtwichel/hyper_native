@@ -5,7 +5,7 @@
     let node: Node
 
     private var isCircle: Bool { node.string("shape") == "circle" }
-    private var label: String? { node.string("label") }
+    private var label: String? { node.element.pictureLabel }
     /// An image that already does something can't also open.
     private var isZoomable: Bool { node.bool("zoom") && !node.element.isTappable }
 
@@ -39,12 +39,14 @@
               .accessibilityHidden(label == nil)
           }
         }
+        .overlay(alignment: .bottom) { PictureProgress(node: node) }
         .clipShape(shape)
         .contentShape(shape)
         .accessibilityElement(children: isZoomable ? .contain : .ignore)
         .accessibilityLabel(isZoomable ? "" : label ?? "")
         .accessibilityAddTraits(isZoomable ? [] : .isImage)
         .accessibilityHidden(label == nil && !isZoomable)
+        .overlay { CornerBadges(node: node) }
     }
 
     private func picture(_ image: Image) -> some View {

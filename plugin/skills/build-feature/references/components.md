@@ -42,12 +42,12 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `text` * | `style` (`title`, `headline`, `body`, `subheadline`, `caption`, `quote`), `weight` (`regular`, `semibold`, `bold`), `tone` |
 | `b`, `i`, `s`, `code`, `link` * | Only inside `text`, around some of its words: `<text>Read the <link get="/terms">Terms</link>.</text>`. In JSX, a line break before or after a tag drops the space there, so write `{" "}`. |
 | `icon` * | `name`, `size` (`small`, `medium`, `large`), `tone` |
-| `image` * | `src`, `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). |
+| `image` * | `src`, `label` (read aloud), `ratio` (width divided by height), `shape` (`rounded`, `circle`), `fit` (`cover`, `contain`), `zoom` (opens full screen). It carries no cookie or token, so a private one needs a [signed address](protocol.md#private-images). A `badge` inside is on top of it, in its `corner` (`top-leading`, `top-trailing`, `bottom-leading`, `bottom-trailing`), and a `progress` with a `value` along its lower edge, such as how much of a video was watched. |
 | `avatar` * | `name` (its initials show without a picture, and it is read aloud), `src`, `size` (`small`, `medium`, `large`) |
 | `avatar-stack` * | Holds `avatar`s. `max` (5 by default; the rest become "+3"), `size` for all of them |
 | `item` * | `title`, `subtitle`, `detail` (at the end of the row), `icon`, `tone="secondary"` (its only one, for a row that matters less, such as a message that was read). Other children are ignored, except `leading`, `trailing` and `swipe-actions`. For more, register the whole row as a component. |
 | `leading`, `trailing` | In an `item`: any elements in front of it, or at its end, such as an avatar, a `badge` or a `button` with its own request |
-| `badge` * | Text inside, `tone` |
+| `badge` * | Text inside, `tone`, `corner` (only in an `image`) |
 | `chip` * | Text inside, `icon`, `tone`. Larger than a `badge`, and fit to tap. |
 | `banner` * | `tone`, `title`, `message`, `icon`. A `button` inside is its action. |
 | `progress` * | `value` from 0 to 1. Without it, a spinner. |
