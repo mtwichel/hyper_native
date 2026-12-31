@@ -12,14 +12,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import dev.hypernative.core.Element
 import dev.hypernative.core.FakeServer
 import dev.hypernative.core.HyperApp
@@ -40,6 +47,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** Which views Compose really makes. LayoutViewTests.swift, carousel_test.dart and carousel.test.ts have the same. */
 @RunWith(RobolectricTestRunner::class)
@@ -56,6 +64,7 @@ class LayoutViewTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(activity).around(compose)
 
     private val drawn = mutableSetOf<String>()
+    private val server = FakeServer()
     private val screen = Screen(URI("http://shop.test/home"))
 
     private fun show(content: String) {
@@ -70,7 +79,7 @@ class LayoutViewTest {
             }
         }
         val app = HyperApp(
-            home = URI("http://shop.test/"), transport = FakeServer(), inputs = registry.inputs, catalogs = registry.catalogs,
+            home = URI("http://shop.test/"), transport = server, inputs = registry.inputs, catalogs = registry.catalogs,
             scope = CoroutineScope(Dispatchers.Unconfined), cache = ScreenCache(MemoryStorage()),
         )
         screen.content = Element.parse("<screen title='Home'>$content</screen>".toByteArray())
@@ -110,5 +119,44 @@ class LayoutViewTest {
         compose.onNodeWithText("wide").assertWidthIsEqualTo(280.dp)
         compose.onNodeWithText("own").assertWidthIsEqualTo(60.dp)
         compose.onNodeWithText("set").assertWidthIsEqualTo(120.dp)
+    }
+
+    /** How many probes are in each line, from the top. */
+    private fun lines() = compose.onAllNodes(SemanticsMatcher("a number") { node -> node.words?.toIntOrNull() != null })
+        .fetchSemanticsNodes().groupBy { it.positionInRoot.y }.toSortedMap().values.map { it.size }
+    private val SemanticsNode.words get() = config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text
+
+    @Test @Config(qualifiers = "w600dp-h500dp") fun `a grid between other things makes only the lines in view`() {
+        show("<text>Header</text><grid>${probes(0..999)}</grid><list><item title='A'/></list>")
+        assertEquals(3, lines().first())
+        assertTrue("$drawn", drawn.size in 9..60)
+        // Whole pixels, so one may have a little more.
+        assertEquals((600 - 32 - 24) / 3f, compose.onNodeWithText("0").getUnclippedBoundsInRoot().width.value, 1f)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h500dp") fun `a narrow grid has one column`() {
+        show("<grid>${probes(0..3)}</grid>")
+        assertEquals(listOf(1, 1, 1, 1), lines())
+    }
+
+    @Test @Config(qualifiers = "w600dp-h500dp", fontScale = 1.5f) fun `a grid has fewer columns with large text`() {
+        show("<grid>${probes(0..3)}</grid>")
+        assertEquals(listOf(2, 2), lines())
+    }
+
+    @Test @Config(qualifiers = "w600dp-h500dp") fun `a grid in a column has columns too`() {
+        show("<column><grid>${probes(0..3)}</grid></column>")
+        assertEquals(listOf(3, 1), lines())
+    }
+
+    @Test @Config(qualifiers = "w600dp-h500dp") fun `the last card of a grid loads more`() {
+        val last = "<probe name='last' get='/more' trigger='appear' target='#g' swap='append'/>"
+        server.on("GET /more", "<response>${probes(5..8)}</response>")
+        show("<grid id='g'>${probes(0..99)}$last</grid>")
+        assertEquals(emptyList<String>(), server.requests)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(33)
+        compose.waitForIdle()
+        assertEquals(listOf("GET /more"), server.requests)
+        assertTrue("8" in drawn)
     }
 }

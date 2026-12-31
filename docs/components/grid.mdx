@@ -1,0 +1,50 @@
+---
+title: grid
+description: Cards in as many columns as fit.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+From one column on a phone to many on a desktop. The cards share the width evenly.
+
+<Preview code={`
+  <grid min-item-width="130">
+    <card get="/products/1"><image src="/lake.svg" ratio="1.4" shape="rounded"/><text weight="semibold">Poster</text><text tone="secondary">$18</text></card>
+    <card get="/products/2"><image src="/lake.svg" ratio="1.4" shape="rounded"/><text weight="semibold">Postcard</text><text tone="secondary">$2</text></card>
+    <card get="/products/3"><image src="/lake.svg" ratio="1.4" shape="rounded"/><text weight="semibold">Print</text><text tone="secondary">$45</text></card>
+  </grid>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `min-item-width` | No card is narrower than this, 160 by default. It grows with the size of the user's text. |
+| `spacing` | The space between the cards, 12 by default. |
+
+Put it where a [`list`](list.mdx) can be: directly in the `screen`, or in a [`form`](form.mdx) or [`slot`](slot.mdx) there. The native
+clients then draw only what is in view. In a `column` or a `card` they draw all of it at once, which is fine only for a few.
+
+## Loading more
+
+The last card asks for the next ones when it scrolls into view, and they take its place.
+
+<Preview height={420} code={`
+  <screen title="Shop">
+    <grid min-item-width="130">
+      <card><text>Cup</text></card>
+      <card><text>Jug</text></card>
+      <card><text>Filter</text></card>
+      <card get="/products" trigger="appear" target="this"><progress/></card>
+    </grid>
+  </screen>
+`} answers={{ "GET /products": `
+  <response>
+    <card><text>Kettle</text></card>
+    <card><text>Scale</text></card>
+    <card><text>Grinder</text></card>
+  </response>
+` }} />
+
+It can be [a control](index.mdx#what-every-control-can-do), and a [`fallback`](index.mdx#tags-for-answers) in it, such as a `list`, is for apps that
+don't have it yet.
+
+[A grid in the protocol](../protocol.md#a-grid)

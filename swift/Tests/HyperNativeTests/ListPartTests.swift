@@ -9,7 +9,12 @@ struct ListPartTests {
   /// Each part as its kind and the keys in it.
   private func summary(_ screen: Element) -> [String] {
     screen.children.listParts.map { part in
-      let kind = if case .content = part.kind { "content" } else { "rows" }
+      let kind =
+        switch part.kind {
+        case .content: "content"
+        case .cards: "cards"
+        case .rows: "rows"
+        }
       return "\(kind) \(part.elements.map(\.key).joined(separator: " "))"
     }
   }
@@ -32,6 +37,21 @@ struct ListPartTests {
       "<screen><form id='f' get='/a' trigger='every 5s'><text/><slot id='s'><list id='l'><item/></list></slot></form><form><text/></form></screen>")
     #expect(summary(screen) == ["content #f/text/0", "rows #f/#l/item/0", "content form/1"])
     #expect(screen.children.takenApart.map(\.id) == ["f", "l"])
+  }
+
+  @Test func aGridHasCardsOfItsOwn() throws {
+    let screen = try parse(
+      "<screen><text/><form id='f'><grid id='g'><card/><slot id='s'><card/></slot></grid></form><list><item/></list></screen>")
+    #expect(summary(screen) == ["content text/0", "cards #f/#g/card/0 #f/#g/#s/card/0", "rows list/2/item/0"])
+    #expect(screen.children.takenApart.map(\.id) == ["f", "g", nil])
+  }
+
+  @Test func aGridHasAsManyColumnsAsFit() throws {
+    let grid = Grid(try parse("<grid/>"))
+    #expect([0, 331, 332, 700].map { grid.columns(in: $0, textScale: 1) } == [1, 1, 2, 4])
+    #expect(grid.columns(in: 700, textScale: 2) == 2)
+    #expect(Grid(try parse("<grid min-item-width='100' spacing='0'/>")).columns(in: 700, textScale: 1) == 7)
+    #expect(Grid(try parse("<grid min-item-width='900'/>")).columns(in: 700, textScale: 1) == 1)
   }
 
   @Test func aListInAColumnDoesNotCount() throws {

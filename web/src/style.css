@@ -156,6 +156,10 @@
     > :not(.h-list, .h-empty, :has(> .h-list, > .h-empty)) { margin-inline: 16px; }
   :is(.h-body, .h-body > .h-form):has(> :is(.h-list, .h-empty), > .h-form > :is(.h-list, .h-empty))
     > :is(.h-image, .h-divider, .h-progress, .h-field) { width: auto; }
+  .h-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--h-item)), 1fr)); }
+  .h-grid > * { min-width: 0; }
+  .h-grid > :is(.h-tap, .h-split) { display: grid; }
+  .h-grid:not(.h-body > *, .h-form > *) { align-self: stretch; padding: 0; }
   .h-app .h-group-header { padding: 0 14px 8px; font-size: 14px; font-weight: 600; color: var(--hyper-muted); }
   .h-app .h-group-footer { padding: 8px 14px 0; font-size: 13px; color: var(--hyper-muted); }
   .h-rows { list-style: none; border-radius: var(--hyper-radius); overflow: hidden; background: var(--hyper-surface); }

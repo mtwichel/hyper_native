@@ -172,6 +172,26 @@ The native clients then draw only the rows in view, however many there are. Anyw
 `<column>`, they draw every row at once and without swipe actions on iOS, and all clients warn in the log of a
 debug build.
 
+#### A grid
+
+A `<grid>` has cards in as many columns as fit. All that is said above of a list holds for it too: where it can be, its margins and those
+of what is beside it, and that the native clients draw only what is in view.
+
+```xml
+<screen title="Shop">
+  <grid id="products" min-item-width="150">
+    <card get="/products/1"><image src="/cup.jpg"/><text>Cup</text></card>
+    <card get="/products/2"><image src="/jug.jpg"/><text>Jug</text></card>
+    <card get="/products?page=2" trigger="appear" target="this"><progress/></card>
+  </grid>
+</screen>
+```
+
+No card is narrower than `min-item-width`, 160 by default, unless the screen is, and they share the width evenly. In the native clients that
+grows with the user's text size, so large text gets fewer and wider columns. In a browser, zooming does the same.
+More cards come as in a list: with a last card that is replaced once it appears, as here, or with `target="#products"`
+and `swap="append"` on it. A client from before this shows only its `<fallback>`, which can be a list.
+
 ## Controls
 
 | Attribute | Meaning |
@@ -923,7 +943,7 @@ In a browser, neither the web client nor the Flutter one keeps copies. Both alwa
 Built-in components and registered ones are the same thing: a tag, and a native view
 registered for it. The `core` catalog has these.
 
-- **Layout**: `column` `row` `card` `carousel` `list` `section` `slot` `spacer` `divider`
+- **Layout**: `column` `row` `card` `carousel` `list` `grid` `section` `slot` `spacer` `divider`
 - **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`

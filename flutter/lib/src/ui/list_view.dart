@@ -7,6 +7,7 @@ import '../core/navigation.dart';
 import '../core/slot.dart';
 import 'buttons.dart';
 import 'element_view.dart';
+import 'grid_view.dart';
 import 'registry.dart';
 import 'screen_view.dart';
 import 'warning.dart';
@@ -35,6 +36,22 @@ class _Row extends _Line {
   final bool isLast;
 }
 
+class _Cards extends _Line {
+  const _Cards(
+    super.key,
+    this.cards, {
+    required this.columns,
+    required this.spacing,
+    required this.followsRows,
+    required this.isLast,
+  });
+  final Cards cards;
+  final int columns;
+  final double spacing;
+  final bool followsRows;
+  final bool isLast;
+}
+
 /// In either mode, a row is lighter than what is behind it.
 Color rowColor(BuildContext context) {
   final ThemeData(:colorScheme, :brightness) = Theme.of(context);
@@ -43,13 +60,29 @@ Color rowColor(BuildContext context) {
       : colorScheme.surfaceContainerLowest;
 }
 
-List<_Line> _linesOf(List<Element> elements) {
+/// [width] is what a grid has.
+List<_Line> _linesOf(BuildContext context, List<Element> elements, {double width = 0}) {
   final lines = <_Line>[];
   for (final part in listParts(elements)) {
-    final followsRows = lines.isNotEmpty && lines.last is! _Content;
+    final followsRows = lines.isNotEmpty && (lines.last is _Row || lines.last is _Label);
     switch (part) {
       case ContentPart(:final key, :final element):
         lines.add(_Content(key, element, followsRows: followsRows));
+      case CardsPart(:final grid, :final cards):
+        final (:columns, lines: gridded) = gridLines(context, grid, cards, width);
+        for (final (index, cards) in gridded.indexed) {
+          lines.add(
+            _Cards(
+              // Its first card keeps a line in place when others are added below.
+              cards.first.$1,
+              cards,
+              columns: columns,
+              spacing: grid.spacing,
+              followsRows: followsRows && index == 0,
+              isLast: index == gridded.length - 1,
+            ),
+          );
+        }
       case GroupPart(:final key, :final section, :final rows):
         final header = section?['header'];
         // Without a header, an empty one keeps the groups apart.
@@ -74,14 +107,19 @@ class ScreenList extends StatelessWidget {
   final Screen screen;
 
   @override
-  Widget build(BuildContext context) {
-    final lines = _linesOf(elements);
+  // Around every list, so that nothing is drawn anew when a grid comes or goes.
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, constraints) => _build(context, constraints.maxWidth));
+
+  Widget _build(BuildContext context, double width) {
+    final padding =
+        EdgeInsets.fromLTRB(16, 4, 16, BottomSpace.of(context)) +
+        MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0);
+    final lines = _linesOf(context, elements, width: width - padding.horizontal);
     final indexes = {for (final (index, line) in lines.indexed) line.key: index};
     final Widget list = ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding:
-          EdgeInsets.fromLTRB(16, 4, 16, BottomSpace.of(context)) +
-          MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0),
+      padding: padding,
       itemCount: lines.length,
       findChildIndexCallback: (key) => indexes[(key as ValueKey<String>).value],
       itemBuilder: (context, index) => _LineView(lines[index], screen, key: ValueKey(lines[index].key)),
@@ -101,7 +139,8 @@ class MisplacedList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final line in _linesOf([node.element])) _LineView(line, node.screen, key: ValueKey(line.key)),
+        for (final line in _linesOf(context, [node.element]))
+          _LineView(line, node.screen, key: ValueKey(line.key)),
       ],
     );
   }
@@ -121,6 +160,10 @@ class _LineView extends StatelessWidget {
     ),
     final _Label label => _label(context, label),
     final _Row row => _row(context, row),
+    final _Cards line => Padding(
+      padding: EdgeInsets.only(top: line.followsRows ? 12 : 0, bottom: line.isLast ? 12 : line.spacing),
+      child: GridLine(line.cards, screen, columns: line.columns, spacing: line.spacing),
+    ),
   };
 
   Widget _label(BuildContext context, _Label label) {

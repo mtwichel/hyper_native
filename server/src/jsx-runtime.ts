@@ -201,6 +201,8 @@ export namespace JSX {
     /** Cards that scroll sideways. Without an `item-width`, each is as wide as it needs to be, up to 280. */
     carousel: Control & { label?: string; "item-width"?: number; spacing?: number; padding?: number };
     list: Control;
+    /** Cards in as many columns as fit, each at least `min-item-width` wide, which is 160 by default. */
+    grid: Control & { "min-item-width"?: number; spacing?: number };
     section: Control & { header?: string; footer?: string };
     /** A place to fill later. It draws only what is in it. */
     slot: { id: string; children?: Child };

@@ -9,6 +9,7 @@ import 'date_field.dart';
 import 'file_field.dart';
 import 'element_view.dart';
 import 'empty_view.dart';
+import 'grid_view.dart';
 import 'image_view.dart';
 import 'inline_text.dart';
 import 'inputs.dart';
@@ -82,6 +83,7 @@ void registerCore(Registry registry) {
     )
     // Those in a place where they can scroll are drawn by the screen.
     ..component('list', (context, node) => MisplacedList(node))
+    ..component('grid', (context, node) => MisplacedGrid(node))
     ..component('section', (context, node) {
       final text = Theme.of(context).textTheme;
       return Column(

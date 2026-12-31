@@ -10,7 +10,7 @@ view. All the sides must agree, so change them all in one go.
 
 ## First, is it needed?
 
-`column`, `row`, `carousel`, `list`, `item`, `badge`, `progress`, `image` and `text` with a `style` or `tone`
+`column`, `row`, `carousel`, `list`, `grid`, `item`, `badge`, `progress`, `image` and `text` with a `style` or `tone`
 cover a lot, and need no new app release. Add a component for a branded look, something
 interactive on the device such as a map or a slider, or an animation between states.
 

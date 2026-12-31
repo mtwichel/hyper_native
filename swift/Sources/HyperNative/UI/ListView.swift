@@ -22,6 +22,11 @@
             #if os(iOS)
               .listSectionSpacing(12)
             #endif
+          case .cards(let grid):
+            group(part, header: nil, footer: nil) { GridLines(grid: grid, cards: part.elements, screen: screen) }
+              #if os(iOS)
+                .listSectionSpacing(12)
+              #endif
           case .rows(let header, let footer):
             group(part, header: header, footer: footer) {
               ForEach(part.elements, id: \.key) { ListRow(element: $0.element, screen: screen) }

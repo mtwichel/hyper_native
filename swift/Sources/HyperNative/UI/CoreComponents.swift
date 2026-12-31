@@ -19,6 +19,7 @@
       }
       // Those in a place where they can scroll are drawn by the screen.
       component("list") { MisplacedList(node: $0) }
+      component("grid") { MisplacedGrid(node: $0) }
       component("section") { node in
         VStack(alignment: .leading, spacing: 8) {
           if let header = node.string("header") { Text(header).textFont(.headline) }

@@ -96,5 +96,52 @@
       XCTAssertEqual(try XCTUnwrap(log.frames["own"]).width, 60, accuracy: 1)
       XCTAssertEqual(try XCTUnwrap(log.frames["set"]).width, 120, accuracy: 1)
     }
+
+    // MARK: Grid
+
+    /// How many probes are in each line from the top, by where they are.
+    private func lines() -> [Int] {
+      let shown = log.frames.filter { Int($0.key) != nil }
+      return Dictionary(grouping: shown.values) { Int($0.minY.rounded()) }.sorted { $0.key < $1.key }.map(\.value.count)
+    }
+
+    func testAGridBetweenOtherThingsMakesOnlyTheLinesInView() async throws {
+      try await open("<text>Header</text><grid>\(probes(0..<1000))</grid><list><item title='A'/></list>")
+      XCTAssertEqual(lines().first, 3)
+      XCTAssertTrue(log.drawn.contains("8"))
+      XCTAssertLessThan(log.drawn.count, 100)
+      let widths = ["0", "1", "2"].compactMap { log.frames[$0]?.width }
+      XCTAssertEqual(widths.count, 3)
+      XCTAssertEqual(widths[0], widths[2], accuracy: 1)
+    }
+
+    func testTheColumnsOfAGridFollowItsWidth() async throws {
+      for (width, columns) in [(CGFloat(320), 1), (420, 2), (900, 5)] {
+        log.frames = [:]
+        try await open("<grid>\(probes(0..<7))</grid>", width: width)
+        XCTAssertEqual(lines().first, columns, "\(width)")
+        XCTAssertEqual(lines().reduce(0, +), 7)
+        window?.close()
+        controller = HyperController()
+      }
+    }
+
+    func testAGridInAColumnHasColumnsToo() async throws {
+      try await open("<column><grid>\(probes(0..<4))</grid><probe name='below'/></column>")
+      XCTAssertEqual(lines(), [3, 1])
+      XCTAssertGreaterThan(try XCTUnwrap(log.frames["below"]).minY, try XCTUnwrap(log.frames["3"]).minY)
+    }
+
+    func testTheLastCardOfAGridLoadsMore() async throws {
+      let last = "<probe name='last' get='/more' trigger='appear' target='#g' swap='append'/>"
+      server.on("GET /more", "<response>\(probes(5..<9))</response>")
+      try await open("<grid id='g'>\(probes(0..<4))\(last)</grid>")
+      await expect { self.log.drawn.contains("8") }
+      XCTAssertEqual(server.requests.filter { $0 == "GET /more" }.count, 1)
+      // Only once it is in view.
+      controller = HyperController()
+      try await open("<grid id='g'>\(probes(10..<400))\(last)</grid>")
+      XCTAssertEqual(server.requests.filter { $0 == "GET /more" }.count, 1)
+    }
   }
 #endif

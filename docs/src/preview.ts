@@ -23,7 +23,7 @@ const isApp = code.startsWith("<app");
 const isScreen = code.startsWith("<screen");
 document.body.classList.toggle("only-content", !isApp && !isScreen);
 const screen = isScreen ? code
-  : /^<(list|form|empty|slot)\b/.test(code) ? `<screen>${code}</screen>`
+  : /^<(list|grid|form|empty|slot)\b/.test(code) ? `<screen>${code}</screen>`
   : `<screen><column padding="16" spacing="12">${code}</column></screen>`;
 
 mount(document.body, { registry: new Registry(), url: `${base}/preview/`, transport: answer });

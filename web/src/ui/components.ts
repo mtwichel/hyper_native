@@ -3,6 +3,7 @@ import { avatar, avatarStack } from "./avatar.ts";
 import { banner, card, chip, toneClass } from "./card.ts";
 import { carousel } from "./carousel.ts";
 import { h, setAttribute, setText } from "./dom.ts";
+import { grid } from "./grid.ts";
 import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
 import { item } from "./item.ts";
@@ -176,6 +177,7 @@ export function registerCore(registry: Registry) {
     .component("column", stack("h-column", "start"))
     .component("row", stack("h-line", "center"))
     .component("list", list)
+    .component("grid", grid)
     .component("section", section)
     // Whatever draws elements puts what is in a slot in its place.
     .component("slot", container("div", "h-column"))

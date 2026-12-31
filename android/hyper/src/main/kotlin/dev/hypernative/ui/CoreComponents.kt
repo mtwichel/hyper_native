@@ -106,6 +106,7 @@ internal fun Registry.registerCore() {
     }
     // Those in a place where they can scroll are drawn by the screen.
     component("list") { MisplacedList(it) }
+    component("grid") { MisplacedGrid(it) }
     component("section") { node ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             node.string("header")?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
