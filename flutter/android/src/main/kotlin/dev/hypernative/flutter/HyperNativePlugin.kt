@@ -3,15 +3,19 @@ package dev.hypernative.flutter
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlin.concurrent.thread
 
-/** Opens a page for signing in. Everything else is in Dart. */
+/** Opens a page for signing in, and makes images smaller. Everything else is in Dart. */
 class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
+    private var system: MethodChannel? = null
     private var activity: Activity? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -29,12 +33,26 @@ class HyperNativePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
         deliver()
     }
 
+    private fun onSystemCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method != "shrink") return result.notImplemented()
+        val bytes = call.argument<ByteArray>("bytes")!!
+        val type = call.argument<String>("type")!!
+        val pixels = call.argument<Int>("pixels")!!
+        val main = Handler(Looper.getMainLooper())
+        thread {
+            val smaller = shrink(bytes, type, pixels)
+            main.post { result.success(smaller?.let { (bytes, type) -> mapOf("bytes" to bytes, "type" to type) }) }
+        }
+    }
+
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(binding.binaryMessenger, "dev.hypernative/sign_in").also { it.setMethodCallHandler(this) }
+        system = MethodChannel(binding.binaryMessenger, "dev.hypernative/system").also { it.setMethodCallHandler(::onSystemCall) }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel?.setMethodCallHandler(null)
+        system?.setMethodCallHandler(null)
         waiting = null
     }
 

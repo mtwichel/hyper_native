@@ -77,6 +77,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     schemes: widget.schemes,
     openExternally: openOutside,
     share: shareOutside,
+    shrink: shrinkImage,
     copy: _copy,
     signIn: _signIn.run,
   );

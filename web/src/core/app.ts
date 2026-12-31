@@ -5,7 +5,7 @@ import { deviceHeaders } from "./device.ts";
 import { Schemes } from "./links.ts";
 import { parseMessage, type Message } from "./message.ts";
 import { fetchesSuggestions, valuesOf } from "./options.ts";
-import { sizeText } from "./files.ts";
+import { canShrink, sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
 import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
@@ -41,6 +41,8 @@ export interface AppOptions {
   token?: BearerToken;
   /** Sends files to a storage service. */
   uploader?: Uploader;
+  /** Makes an image fit a number of pixels, or returns undefined to leave it as it is. */
+  shrink?: (file: File, pixels: number) => Promise<File | undefined>;
   push?: PushToken;
   isDebug?: boolean;
   /** What may be opened outside the app, besides `http` and `https`. */
@@ -566,18 +568,40 @@ export class HyperApp {
     if (form?.request && form.trigger === "change") this.schedule(form, screen, delay);
   }
 
-  /** Stores the file that the user chose, unless it is too large. Undefined takes it away again. */
+  /**
+   * Stores the file that the user chose, unless it is too large. Undefined takes it away again.
+   * An image is made smaller first if it has to be.
+   */
   pick(file: File | undefined, element: HyperElement, screen: Screen) {
+    const key = this.keyOf(element, screen);
+    if (key !== undefined) screen.shrinking.delete(key);
+    const pixels = Number(element.get("max-pixels"));
+    if (!file || key === undefined || !(pixels > 0) || !canShrink(file)) return void this.store(file, element, screen);
+    const task: Promise<boolean> = Promise.resolve(this.options.shrink?.(file, pixels)).then((smaller = file) => {
+      // The user has chosen again meanwhile.
+      if (screen.shrinking.get(key) !== task) return true;
+      screen.shrinking.delete(key);
+      // An answer may have replaced the input.
+      const field = screen.content && this.fields(screen.content).find((field) => field.key === key);
+      return !field || this.store(smaller, field.element, screen);
+    });
+    screen.shrinking.set(key, task);
+  }
+
+  /** False if the file is too large. */
+  private store(file: File | undefined, element: HyperElement, screen: Screen): boolean {
     const limit = Number(element.get("max-size") || Infinity);
     if (file && file.size > limit) {
       screen.errorMessage = `That file is too large. Choose one of at most ${sizeText(limit)}.`;
-      return this.changed();
+      this.changed();
+      return false;
     }
     // Another file can have the same name.
     screen.drafts.delete(element.uid);
     screen.files.delete(element.uid);
     if (file) screen.files.set(element.uid, file);
     this.enter(file?.name ?? this.initialValue(element), element, screen);
+    return true;
   }
 
   /** Runs an input's or a form's control after a change, unless another one follows within `delay` ms. */
@@ -738,10 +762,13 @@ export class HyperApp {
     const url = this.resolve(address, screen.url);
     if (!url) return this.log(`Not on this server: ${address}`);
 
-    const values = this.submitted(source, screen).toString();
     // While a form is filled in, the names of its files are enough.
     const withFiles = method !== "GET" && !(replacesEarlier && source.tag === "form")
       ? this.fields(source).filter(({ element }) => element.tag === "file-field") : [];
+    const task = withFiles.map(({ key }) => screen.shrinking.get(key)).find(Boolean);
+    if (task) return (await task) ? this.perform(element, screen, replacesEarlier) : undefined;
+
+    const values = this.submitted(source, screen).toString();
     if (method === "GET" && values) {
       url.hash = "";
       url.search += (url.search ? "&" : "?") + values;

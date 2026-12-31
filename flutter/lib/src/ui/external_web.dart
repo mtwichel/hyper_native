@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:math';
+import 'dart:typed_data';
 
+import '../core/files.dart';
 import '../core/message.dart';
 
 @JS('window')
@@ -33,6 +36,84 @@ extension type _Shared._(JSObject _) implements JSObject {
 
 extension type _Document(JSObject _) implements JSObject {
   external bool get hidden;
+  external JSObject createElement(String tag);
+}
+
+@JS('URL.createObjectURL')
+external String _createUrl(_Blob blob);
+@JS('URL.revokeObjectURL')
+external void _revokeUrl(String url);
+
+@JS('Blob')
+extension type _Blob._(JSObject _) implements JSObject {
+  external _Blob(JSArray<JSAny> parts, _BlobOptions options);
+  external JSPromise<JSArrayBuffer> arrayBuffer();
+}
+
+extension type _BlobOptions._(JSObject _) implements JSObject {
+  external factory _BlobOptions({String type});
+}
+
+extension type _Image(JSObject _) implements JSObject {
+  external set src(String url);
+  external int get naturalWidth;
+  external int get naturalHeight;
+  external JSPromise<JSAny?> decode();
+}
+
+extension type _Canvas(JSObject _) implements JSObject {
+  external set width(int width);
+  external set height(int height);
+  external _Drawing getContext(String kind);
+  external void toBlob(JSFunction done, String type, double quality);
+}
+
+extension type _Drawing(JSObject _) implements JSObject {
+  external set imageSmoothingQuality(String quality);
+  external void drawImage(_Image image, int x, int y, int width, int height);
+  external _Pixels getImageData(int x, int y, int width, int height);
+}
+
+extension type _Pixels(JSObject _) implements JSObject {
+  external JSUint8ClampedArray get data;
+}
+
+/// The same picture, with no side longer than [pixels]. Null if it is no larger, or can't be read here.
+Future<PickedFile?> shrinkImage(PickedFile file, int pixels) async {
+  // It has no pixels of its own.
+  if (file.type == 'image/svg+xml') return null;
+  final bytes = Uint8List.fromList(await file.read());
+  final url = _createUrl(_Blob([bytes.toJS].toJS, _BlobOptions(type: file.type)));
+  try {
+    final image = _Image(_window.document.createElement('img'))..src = url;
+    await image.decode().toDart;
+    // The browser has turned it the right way up already.
+    final scale = pixels / max(image.naturalWidth, image.naturalHeight);
+    if (scale >= 1) return null;
+    final width = max(1, (image.naturalWidth * scale).round());
+    final height = max(1, (image.naturalHeight * scale).round());
+    final canvas = _Canvas(_window.document.createElement('canvas'))
+      ..width = width
+      ..height = height;
+    final drawing = canvas.getContext('2d')
+      ..imageSmoothingQuality = 'high'
+      ..drawImage(image, 0, 0, width, height);
+    final colors = drawing.getImageData(0, 0, width, height).data.toDart;
+    var isPng = file.type == 'image/png';
+    for (var alpha = 3; alpha < colors.length && !isPng; alpha += 4) {
+      isPng = colors[alpha] < 255;
+    }
+    final type = isPng ? 'image/png' : 'image/jpeg';
+    final done = Completer<_Blob?>();
+    canvas.toBlob(((_Blob? blob) => done.complete(blob)).toJS, type, 0.85);
+    final blob = await done.future;
+    if (blob == null) return null;
+    return shrunk(file, type: type, bytes: (await blob.arrayBuffer().toDart).toDart.asUint8List());
+  } on Object {
+    return null;
+  } finally {
+    _revokeUrl(url);
+  }
 }
 
 /// Opens an address outside the app. Returns what to tell the user if that may not have worked.

@@ -111,10 +111,12 @@
     public var file: PickedFile? { screen.files[element.uid] }
 
     /// Chooses the file at a `file:` URL, of which the app makes a copy, unless it is larger than `max-size`.
+    /// An image is made to fit `max-pixels` first.
     public func pickFile(at url: URL) throws { pick(try PickedFile(copying: url)) }
 
     /// Nil takes the file away again.
-    func pick(_ file: PickedFile?) { app.pick(file, for: element, on: screen) }
+    @discardableResult
+    func pick(_ file: PickedFile?) -> Task<Bool, Never>? { app.pick(file, for: element, on: screen) }
 
     /// How much of the file has been sent, from 0 to 1. Nil while it is not being sent.
     public var progress: Double? { screen.progress[element.uid] }

@@ -16,14 +16,18 @@ public struct PickedFile: Sendable, Equatable {
 
   /// Copies a file that another app or the system may take away again.
   init(copying original: URL) throws {
-    let folder = Self.folder.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let copy = folder.appending(path: original.lastPathComponent)
+    let copy = try Self.newFolder().appending(path: original.lastPathComponent)
     try FileManager.default.copyItem(at: original, to: copy)
     self.init(
       name: original.lastPathComponent,
       type: UTType(filenameExtension: original.pathExtension)?.preferredMIMEType ?? "application/octet-stream",
       size: try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0, url: copy)
+  }
+
+  static func newFolder() throws -> URL {
+    let folder = folder.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
   }
 
   /// Empty at first, since nothing that was chosen outlives the app.
@@ -108,15 +112,39 @@ struct TooLarge: Error {}
 
 extension HyperApp {
   /// Stores the file that the user chose, unless it is too large. Nil takes it away again.
-  func pick(_ file: PickedFile?, for element: Element, on screen: Screen) {
+  /// An image is made smaller first if it has to be, which the task is for.
+  @discardableResult
+  func pick(_ file: PickedFile?, for element: Element, on screen: Screen) -> Task<Bool, Never>? {
+    let key = screen.content.flatMap { fields(in: $0).first { $0.element.uid == element.uid }?.key }
+    if let key { screen.shrinking.removeValue(forKey: key)?.cancel() }
+    guard let file, let key, file.canShrink, let pixels = element["max-pixels"].flatMap({ Int($0) }), pixels > 0 else {
+      store(file, for: element, on: screen)
+      return nil
+    }
+    let task = Task {
+      let smaller = await file.shrunk(to: pixels)
+      if Task.isCancelled { return true }
+      screen.shrinking[key] = nil
+      // An answer may have replaced the input meanwhile.
+      guard let field = screen.content.flatMap({ fields(in: $0).first { $0.key == key } }) else { return true }
+      return store(smaller ?? file, for: field.element, on: screen)
+    }
+    screen.shrinking[key] = task
+    return task
+  }
+
+  /// False if the file is too large.
+  @discardableResult
+  private func store(_ file: PickedFile?, for element: Element, on screen: Screen) -> Bool {
     if let file, let limit = element["max-size"].flatMap({ Int($0) }), file.size > limit {
       screen.errorMessage = "That file is too large. Choose one of at most \(sizeText(limit))."
-      return
+      return false
     }
     // Another file can have the same name.
     screen.drafts[element.uid] = nil
     screen.files[element.uid] = file
     enter(file?.name ?? initialValue(of: element), into: element, on: screen)
+    return true
   }
 
   func files(on screen: Screen) -> [String: PickedFile] {

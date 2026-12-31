@@ -49,6 +49,9 @@ class Screen extends ChangeNotifier {
   /// The files the user chose, by the input's `uid`. Its draft is the file's name.
   Map<int, PickedFile> files = {};
 
+  /// Images that are being made smaller, by field key. False once one turns out to be too large.
+  final Map<String, Future<bool>> shrinking = {};
+
   /// How much of them has been sent, from 0 to 1, by the input's `uid`.
   final Map<int, double> progress = {};
 

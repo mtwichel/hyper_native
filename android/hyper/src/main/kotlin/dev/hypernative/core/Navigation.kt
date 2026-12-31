@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.net.URI
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Deferred
 
 /** One live screen: what the server sent, and what the user has done to it since. */
 internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = null) {
@@ -53,6 +54,9 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
 
     /** The files the user chose, by the input's `uid`. Its draft is the file's name. */
     val files = mutableStateMapOf<Int, PickedFile>()
+
+    /** Images that are being made smaller, by field key. False once one turns out to be too large. */
+    val shrinking = mutableMapOf<String, Deferred<Boolean>>()
 
     /** How much of them has been sent, from 0 to 1, by the input's `uid`. */
     val progress = mutableStateMapOf<Int, Float>()

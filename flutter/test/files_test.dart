@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
 import 'package:hyper_native/src/core/files.dart';
 import 'package:hyper_native/src/core/hyper_app.dart';
 import 'package:hyper_native/src/core/navigation.dart';
 import 'package:hyper_native/src/core/screen_cache.dart';
+import 'package:hyper_native/src/ui/external.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import 'fake_server.dart';
@@ -42,14 +44,25 @@ final texts = [
 const photo =
     '--B\r\nContent-Disposition: form-data; name="photo"; filename="%22a.png"\r\nContent-Type: image/png\r\n\r\nabc\r\n';
 
-PickedFile file({String name = 'a.png', int size = 3}) =>
-    PickedFile(name: name, type: 'image/png', size: size, read: () async => utf8.encode('abc'));
+PickedFile file({String name = 'a.png', int size = 3, String type = 'image/png'}) =>
+    PickedFile(name: name, type: type, size: size, read: () async => utf8.encode('abc'));
 
 /// The same rules as files.test.ts, FileTests.swift and FileTest.kt.
 void main() {
   late FileServer server;
   late HyperApp app;
-  setUp(() => server = FileServer());
+  final asked = <String>[];
+  setUp(() {
+    server = FileServer();
+    asked.clear();
+  });
+
+  /// Stands in for the platform's own decoder, which these tests lack.
+  Future<PickedFile?> shrink(PickedFile file, int pixels) async {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    asked.add('${file.name} $pixels');
+    return file.size > 9000000 ? shrunk(file, type: 'image/jpeg', bytes: [1, 2, 3]) : null;
+  }
 
   Future<void> start(String screen) async {
     server.server
@@ -61,6 +74,7 @@ void main() {
       transport: server,
       inputs: Registry().inputs,
       catalogs: ['core/1'],
+      shrink: shrink,
     );
     await app.start();
   }
@@ -146,6 +160,75 @@ void main() {
     expect(app.guardQuestion([visible()]), 'Sure?');
     pick(null);
     expect(app.guardQuestion([visible()]), isNull);
+  });
+
+  test('a large image is made smaller, and stays the right way up', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('dev.hypernative/system');
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    // The plugin does the rest.
+    Object? answer = {
+      'bytes': Uint8List.fromList([1, 2]),
+      'type': 'image/jpeg',
+    };
+    Object? arguments;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      arguments = call.arguments;
+      return answer;
+    });
+    final small = await shrinkImage(file(name: 'IMG.1.HEIC', type: 'image/heic'), 1200);
+    expect(arguments, {'bytes': utf8.encode('abc'), 'type': 'image/heic', 'pixels': 1200});
+    expect(
+      [small?.name, small?.type, small?.size, await small?.read()],
+      [
+        'IMG.1.jpg',
+        'image/jpeg',
+        2,
+        [1, 2],
+      ],
+    );
+    String renamed(String name, String old, String type) => shrunk(
+      file(name: name, type: old),
+      type: type,
+      bytes: [],
+    ).name;
+    expect(renamed('a.jpeg', 'image/jpeg', 'image/jpeg'), 'a.jpeg');
+    expect(renamed('photo', 'image/webp', 'image/png'), 'photo.png');
+    answer = null;
+    expect(await shrinkImage(file(), 1200), isNull);
+    messenger.setMockMethodCallHandler(channel, null);
+    expect(await shrinkImage(file(), 1200), isNull, reason: 'a desktop has no plugin');
+  });
+
+  test('other files are sent as they are', () async {
+    await start(form('', 'max-pixels="10"'));
+    for (final chosen in [file(type: 'image/gif'), file(type: 'application/pdf'), file()]) {
+      pick(chosen);
+      await wait();
+      expect(visible().files.values, [chosen]);
+    }
+    expect(asked, ['a.png 10']);
+  });
+
+  test('a file is checked and sent only once it is smaller', () async {
+    await start(form('', 'max-pixels="10"'));
+    server.server.on('POST /send', '', status: 204);
+    pick(file(name: 'a.heic', size: 9000001, type: 'image/heic'));
+    expect(visible().files, isEmpty);
+    await send();
+    expect(visible().errorMessage, isNull);
+    expect(server.last, contains('filename="a.jpg"\r\nContent-Type: image/jpeg'));
+    // One that can't be made smaller is refused, and the form is not sent without it.
+    pick(file(size: 2500001));
+    await send();
+    expect(visible().errorMessage, 'That file is too large. Choose one of at most 2.5 MB.');
+    expect(server.server.requests, hasLength(3));
+    // The latest choice counts.
+    pick(file(name: 'b.jpg'));
+    pick(null);
+    await wait();
+    expect(visible().files, isEmpty);
   });
 
   testWidgets('the input asks the app for a file, and shows it', (tester) async {

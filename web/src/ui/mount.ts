@@ -10,6 +10,7 @@ import { avoidKeyboard } from "./keyboard.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
 import { copy, share } from "./share.ts";
+import { shrink } from "./shrink.ts";
 import { SignInRedirect } from "./sign-in.ts";
 import { Toast } from "./toast.ts";
 
@@ -47,7 +48,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const app = new HyperApp({
     home, transport, token, push: options.push, isDebug, version: options.version, build: options.build,
     inputs: registry.inputs, catalogs: registry.catalogs,
-    schemes: options.schemes, openExternally, share, copy, signIn: (url) => redirect.run(url, save),
+    schemes: options.schemes, openExternally, share, copy, shrink, signIn: (url) => redirect.run(url, save),
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
       if (isScheduled) return;
