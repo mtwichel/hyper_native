@@ -26,6 +26,8 @@ function textOf(element: Element): string {
   const texts = [...element.childNodes].map((node) => {
     if (node.nodeType === 3) return node.nodeValue ?? "";
     if (node.nodeType !== 1 || (node as Element).hasAttribute("data-control")) return "";
+    // The name of the picture has these already.
+    if ((node as Element).hasAttribute("data-overlay")) return "";
     return (node as Element).localName === "img" ? (node as HTMLImageElement).alt : textOf(node as Element);
   });
   return texts.map((text) => text.trim()).filter(Boolean).join(" ");

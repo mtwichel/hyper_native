@@ -1,4 +1,5 @@
 import { h, setAttribute, svgIcon } from "./dom.ts";
+import { overlays, pictureLabel } from "./overlays.ts";
 import type { Component } from "./registry.ts";
 
 /** From Material Icons by Google, under the Apache License 2.0. */
@@ -8,12 +9,13 @@ export const image: Component = (node) => {
   const picture = h("img", { loading: "lazy", decoding: "async" });
   const opener = h("button", { type: "button", class: "h-image-open", "data-control": "true", "aria-haspopup": "dialog", onclick: () => openFullScreen(picture) });
   const element = h("div", { class: "h-image" }, picture, svgIcon(broken), opener);
+  const updateOverlays = overlays(element);
   let state: "loading" | "loaded" | "failed" = "loading";
   const show = (next: typeof state) => {
     state = next;
     // An image that already does something can't also open.
     const isZoomable = node.boolean("zoom") && !node.element.isTappable;
-    const label = node.string("label") ?? "";
+    const label = pictureLabel(node.element) ?? "";
     for (const each of ["loading", "loaded", "failed"]) element.classList.toggle(`h-${each}`, each === state);
     opener.hidden = !isZoomable || state !== "loaded";
     setAttribute(opener, "aria-label", label || "Image");
@@ -34,6 +36,7 @@ export const image: Component = (node) => {
     else if (picture.getAttribute("src") !== source) state = "loading";
     setAttribute(picture, "src", source);
     show(state);
+    updateOverlays(node);
   };
   update();
   return { element, update };

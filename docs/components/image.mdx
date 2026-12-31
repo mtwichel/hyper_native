@@ -22,4 +22,25 @@ An `image` is as wide as it can be. A plain box shows while it loads, and one wi
 
 It can be [a control](index.mdx#what-every-control-can-do), and that comes before `zoom`.
 
+## On top of it
+
+A [`badge`](badge.mdx) inside is in a corner, and a [`progress`](progress.mdx) along the lower edge. Both can be read on any picture.
+
+<Preview code={`
+  <image src="/lake.svg" label="A lake at dusk" ratio="1.8" shape="rounded">
+    <badge corner="top-leading" tone="danger">Live</badge>
+    <badge>12:34</badge>
+    <progress value="0.4"/>
+  </image>
+`} />
+
+| On the `badge` | |
+| --- | --- |
+| `corner` | `top-leading`, `top-trailing`, `bottom-leading` or `bottom-trailing` (the default). |
+
+A `progress` here needs a `value`, and a `circle` has no edge for one. A screen reader reads both with the picture, after its `label`.
+They are part of it, so a control goes on the `image` and not on them.
+
+## Private pictures
+
 The request for a picture has no cookie or token, so a private one needs [a signed address](../protocol.md#private-images).

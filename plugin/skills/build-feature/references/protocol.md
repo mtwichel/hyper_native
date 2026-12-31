@@ -955,6 +955,19 @@ An `image` is as wide as it can be, and `ratio` is its width divided by its heig
 
 A plain box shows while it loads, and a box with a broken picture if it can't be loaded.
 
+A `badge` inside an `image` is on top of it, in its `corner`: `top-leading`, `top-trailing`, `bottom-leading`, or
+`bottom-trailing`, the default. A `progress` with a `value` is a bar along the lower edge, which a `circle` doesn't have. A client
+gives both a solid color behind them, so that they can be read on any picture. They are part of it: a screen reader reads them after
+the `label`, such as "Lisbon, 12:34, 40%", and a control goes on the `image` and not on what is inside. A client that
+doesn't know this shows only the picture.
+
+```xml
+<image src="/lisbon.jpg" label="Three days in Lisbon" ratio="1.78" get="/videos/7">
+  <badge>12:34</badge>
+  <progress value="0.4"/>
+</image>
+```
+
 An `avatar` shows the picture at `src`, or the initials of `name` while there is none. An `avatar-stack` holds
 avatars, and shows the first `max` of them, 5 by default, and then how many more there are. Its own `size`
 counts for all of them. A screen reader reads the stack as one thing, with every name in it, so a control goes on the

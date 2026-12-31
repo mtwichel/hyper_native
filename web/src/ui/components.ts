@@ -6,6 +6,7 @@ import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
 import { item } from "./item.ts";
 import { menuButton } from "./menu.ts";
+import { percentOf } from "./overlays.ts";
 import type { Component, Node, Registry } from "./registry.ts";
 import { drawn, keyed, type Keyed } from "./slot.ts";
 
@@ -104,9 +105,8 @@ const text: Component = (node) => {
 const spinner = () => h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });
 
 const progress: Component = (node) => {
-  const value = node.number("value");
-  if (value === undefined) return spinner();
-  const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
+  const percent = percentOf(node.element);
+  if (percent === undefined) return spinner();
   const bar = h("div", { class: "h-progress-value" });
   bar.style.width = `${percent}%`;
   return h("div", {

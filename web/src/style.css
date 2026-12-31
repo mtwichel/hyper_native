@@ -234,6 +234,31 @@
   .h-image.h-contain img { object-fit: contain; }
   .h-image.h-circle { border-radius: 50%; }
   .h-image.h-rounded { border-radius: var(--hyper-radius); }
+  /* So that a badge in a corner isn't cut off. */
+  .h-image.h-circle { overflow: visible; }
+  .h-image.h-circle img { border-radius: inherit; }
+  .h-corner { position: absolute; display: flex; gap: 4px; max-width: calc(100% - 16px); pointer-events: none; }
+  .h-corner:empty { display: none; }
+  .h-corner[data-overlay^=top] { top: 8px; }
+  .h-corner[data-overlay^=bottom] { bottom: 8px; }
+  .h-corner[data-overlay$=leading] { inset-inline-start: 8px; }
+  .h-corner[data-overlay$=trailing] { inset-inline-end: 8px; }
+  .h-image:has(> .h-image-progress:not(:empty)) > .h-corner[data-overlay^=bottom] { bottom: 12px; }
+  .h-image-progress { position: absolute; inset: auto 0 0; pointer-events: none; }
+  /* These can be read on any picture: black or white, whichever has more contrast with the color. */
+  .h-corner .h-badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; background: rgb(0 0 0 / .72); }
+  .h-image-progress .h-progress, .h-corner .h-badge[class*="h-tone-"] {
+    --h-on: light-dark(#fff, #000);
+    @supports (color: lab(from red l a b)) { --h-on: lab(from var(--h-tone) calc((49.44 - l) * 1000) 0 0); }
+  }
+  .h-corner .h-badge[class*="h-tone-"] { color: var(--h-on); background: var(--h-tone); }
+  .h-corner .h-tone-accent { --h-tone: var(--hyper-accent); }
+  .h-corner .h-tone-secondary { --h-tone: var(--hyper-muted); }
+  .h-corner .h-tone-success { --h-tone: var(--hyper-success); }
+  .h-corner .h-tone-warning { --h-tone: var(--hyper-warning); }
+  .h-corner .h-tone-danger { --h-tone: var(--hyper-danger); }
+  .h-image-progress .h-progress { --h-tone: var(--hyper-accent); height: 4px; border-radius: 0; background: var(--h-on); }
+  .h-image-progress .h-progress-value { border-radius: 0; }
   /* Not hidden, or a lazy image would never load. */
   .h-image:not(.h-loaded) img { opacity: 0; }
   .h-image > .h-icon { position: absolute; inset: 0; margin: auto; color: var(--hyper-muted); }

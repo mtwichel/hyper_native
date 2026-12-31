@@ -218,6 +218,7 @@ export namespace JSX {
     code: { children?: Child };
     link: Control & { trigger?: "tap" };
     icon: Control & { name: string; size?: "small" | "medium" | "large"; tone?: Tone };
+    /** A `badge` inside is in a corner of it, and a `progress` with a `value` along its lower edge. */
     image: Control & {
       src: string;
       label?: string;
@@ -233,7 +234,8 @@ export namespace JSX {
     /** What an `item` has in front, and at its end. */
     leading: { id?: string; children?: Child };
     trailing: { id?: string; children?: Child };
-    badge: Control & { tone?: Tone };
+    /** `corner` is for one inside an `image`. */
+    badge: Control & { tone?: Tone; corner?: "top-leading" | "top-trailing" | "bottom-leading" | "bottom-trailing" };
     chip: Control & { icon?: string; tone?: Tone };
     banner: Control & { tone?: Tone; title?: string; message?: string; icon?: string };
     progress: Control & { value?: number };
