@@ -47,6 +47,8 @@
     let kind: CodeKind
     let rows: [[Bool]]
 
+    private static let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+
     /// Nil if the value doesn't fit in this kind of code. A barcode holds printable ASCII only.
     init?(_ kind: CodeKind, _ value: String) {
       if value.isEmpty { return nil }
@@ -57,8 +59,7 @@
       guard let image = filter?.outputImage else { return nil }
       let (width, height) = (Int(image.extent.width), Int(image.extent.height))
       var bytes = [UInt8](repeating: 255, count: width * height * 4)
-      CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
-        .render(image, toBitmap: &bytes, rowBytes: width * 4, bounds: image.extent, format: .RGBA8, colorSpace: nil)
+      Self.context.render(image, toBitmap: &bytes, rowBytes: width * 4, bounds: image.extent, format: .RGBA8, colorSpace: nil)
       let pixels = (0..<height).map { y in (0..<width).map { x in bytes[(y * width + x) * 4] < 128 } }
       // Without the margins that it comes with.
       let dark = pixels.filter { $0.contains(true) }

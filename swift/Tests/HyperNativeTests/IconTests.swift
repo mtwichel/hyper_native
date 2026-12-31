@@ -5,7 +5,8 @@
 
   /// The web client's icons.test.ts compares the names with those of the others.
   @MainActor struct IconTests {
-    @Test func everyBuiltInIconIsASymbol() {
+    /// Not on the main actor, which other tests need meanwhile.
+    @Test nonisolated func everyBuiltInIconIsASymbol() {
       for (name, symbol) in coreIcons {
         #if os(iOS)
           #expect(UIImage(systemName: symbol) != nil, "\(name)")

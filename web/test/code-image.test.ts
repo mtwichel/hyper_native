@@ -50,7 +50,7 @@ test("a QR code can be read back", async () => {
 });
 
 test("a barcode can be read back", async () => {
-  for (const value of ["7", "123", "1234567890", "Gift-123456", "a1234567b", "~ }{|\"<"]) {
+  for (const value of ["7", "123", "1234567890", "Gift-123456", "a1234567b", "12345", "~ }{|\"<"]) {
     await show(`<code-image kind="code-128" value="${escape(value)}"/>`);
     assert.equal(scan(host.querySelector(".h-code-code-128 svg")!), value);
     stop();
