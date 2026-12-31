@@ -12,7 +12,8 @@ class TextHints {
   String? get kind => isArea ? null : _node.string('kind');
 
   /// Not a name or address of some kind, which would be spoiled by corrections.
-  bool get _isProse => !const {'email', 'number', 'password', 'code', 'url', 'username', 'phone'}.contains(kind);
+  bool get _isProse =>
+      !const {'email', 'number', 'password', 'code', 'url', 'username', 'phone'}.contains(kind);
 
   TextInputType get keyboard => switch (kind) {
     'email' => TextInputType.emailAddress,

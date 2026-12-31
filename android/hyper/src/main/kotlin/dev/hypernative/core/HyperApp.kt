@@ -59,6 +59,8 @@ internal class HyperApp(
     /** Opens a page for signing in. Without an address, waits for the one that [save] told about. */
     private val signIn: suspend (URI?) -> SignIn.Result = { SignIn.Result.Failed },
     private val device: () -> Device = { Device() },
+    /** Whether there is no server. Then nothing is asked, and no screen opens. */
+    private val isPreview: Boolean = false,
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -159,6 +161,14 @@ internal class HyperApp(
             loadShell(found)
             cover.cancel()
         }
+    }
+
+    /** Shows markup that came from no server, which is a `<screen>` or what one can hold. */
+    fun preview(markup: String) {
+        val root = Element.parse("<screen>$markup</screen>".toByteArray())
+        val screen = Screen(home)
+        single = Layer(screen)
+        show(root.children.firstOrNull()?.takeIf { it.tag == "screen" } ?: root, screen, Screen.Origin(), changeCount, isLoad = true)
     }
 
     /** Fetches the shell. If a copy of it is showing already, the user keeps their place. */
@@ -704,8 +714,9 @@ internal class HyperApp(
     /** Runs a control, asking its question first. */
     fun tap(element: Element, screen: Screen): Job {
         val control = guarded(element, screen)
-        if (control.question != null) screen.confirming = control
-        return scope.launch { if (control.question == null) perform(element, screen) }
+        val asks = control.question != null && !isPreview
+        if (asks) screen.confirming = control
+        return scope.launch { if (!asks) perform(element, screen) }
     }
 
     fun confirm(element: Element, screen: Screen): Job {
@@ -1205,6 +1216,10 @@ internal class HyperApp(
     }
 
     private suspend fun open(url: URI, style: OpenStyle, from: Screen, title: String?) {
+        if (isPreview) {
+            send("GET", url, kind = "screen")
+            return
+        }
         place(style, from, url, title)?.let { load(it) }
     }
 

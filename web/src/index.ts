@@ -5,3 +5,5 @@ export { h, svgIcon } from "./ui/dom.ts";
 export type { BearerToken, PushToken } from "./core/app.ts";
 export type { HyperElement } from "./core/element.ts";
 export { fetchTransport, UnreachableError, type Request, type Response, type Transport } from "./core/transport.ts";
+export { preview, type PreviewOptions } from "./ui/preview.ts";
+export { SentRequests } from "./core/sent-requests.ts";

@@ -72,6 +72,8 @@ public final class HyperApp {
   @ObservationIgnored private var changedGroups: [String: Int] = [:]
   /// The change that made everything out of date.
   @ObservationIgnored private var expiry = 0
+  /// Whether there is no server. Then nothing is asked, and no screen opens.
+  @ObservationIgnored private let isPreview: Bool
   @ObservationIgnored private let log = Logger(subsystem: "HyperNative", category: "protocol")
 
   /// `inputs` maps each input's tag to the value it has when the server gave none.
@@ -86,8 +88,9 @@ public final class HyperApp {
     uploader: @escaping Uploader = uploadFile, schemes: Set<String> = [],
     openExternally: @escaping @MainActor (URL) async -> Bool,
     share: @escaping @MainActor (Shared) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
-    signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed }
+    signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed }, isPreview: Bool = false
   ) {
+    self.isPreview = isPreview
     self.cache = cache
     self.patience = patience
     self.uploader = uploader
@@ -288,6 +291,20 @@ public final class HyperApp {
     let theme = shell["theme"].flatMap { resolve($0, from: base) }
     if theme != themeURL { findTheme(theme) }
     await settle()
+  }
+
+  /// Shows markup that came from no server, which is a `<screen>` or what one can hold.
+  func preview(_ markup: String) throws {
+    var root = try Element.parse(Data("<screen>\(markup)</screen>".utf8))
+    if let only = root.children.first, only.tag == "screen" { root = only }
+    let screen = Screen(url: home)
+    single = Layer(root: screen)
+    show(root, on: screen, from: Screen.Origin(), asOf: changeCount, isLoad: true)
+  }
+
+  /// Waits for the requests of inputs that save themselves.
+  func finishChanges() async {
+    for change in changes.values { await change.value }
   }
 
   // MARK: The theme
@@ -697,7 +714,7 @@ public final class HyperApp {
   /// Runs a control, asking its question first.
   func tap(_ element: Element, on screen: Screen) async {
     let control = guarded(element, on: screen)
-    if control.question != nil {
+    if control.question != nil, !isPreview {
       screen.confirming = control
     } else {
       await perform(element, on: screen)
@@ -1224,6 +1241,10 @@ public final class HyperApp {
   }
 
   private func open(_ url: URL, as style: OpenStyle, from screen: Screen, title: String?) async {
+    if isPreview {
+      _ = try? await send("GET", url, kind: "screen")
+      return
+    }
     guard let destination = place(style, from: screen, url: url, title: title) else { return }
     await load(destination)
   }

@@ -59,6 +59,8 @@ export interface AppOptions {
   copy?: (text: string) => Promise<boolean>;
   /** Opens a page for signing in. Without an address, waits for the one that `save` told about. */
   signIn?: (url?: URL) => Promise<SignInResult>;
+  /** Whether there is no server. Then nothing is asked, and no screen opens. */
+  isPreview?: boolean;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -418,6 +420,16 @@ export class HyperApp {
     }
   }
 
+  /** Shows markup that came from no server, which is a `<screen>` or what one can hold. */
+  preview(markup: string) {
+    const root = HyperElement.parse(`<screen>${markup}</screen>`);
+    const { home } = this.options;
+    const screen = new Screen(home);
+    this.single = new Layer(screen);
+    const shown = root.children[0]?.tag === "screen" ? root.children[0] : root;
+    this.display(shown, screen, { status: 200, url: home, headers: new Headers(), body: "" }, this.changeCount, true);
+  }
+
   /** `start` is the `changeCount` when the request was sent. `isLoad` keeps what the user has typed. */
   private display(root: HyperElement, screen: Screen, response: Response, start: number, isLoad: boolean) {
     const typed = new Map<string, string>();
@@ -605,7 +617,7 @@ export class HyperApp {
   /** Runs a control, asking its question first. */
   async tap(element: HyperElement, screen: Screen) {
     const control = this.guarded(element, screen);
-    if (!control.question) return this.perform(element, screen);
+    if (!control.question || this.options.isPreview) return this.perform(element, screen);
     screen.confirming = control;
     this.changed();
   }
@@ -1112,6 +1124,7 @@ export class HyperApp {
   }
 
   private async open(url: URL, style: OpenStyle, from: Screen, title?: string) {
+    if (this.options.isPreview) return void (await this.send("GET", url, "screen"));
     const destination = this.make(style, from, url, title);
     if (destination) await this.load(destination);
   }

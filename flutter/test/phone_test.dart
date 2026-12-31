@@ -12,7 +12,9 @@ import 'fake_server.dart';
 /// PhoneTests.swift, PhoneTest.kt and phone.test.ts have the same, with the same cases.
 void main() {
   final cases = jsonDecode(File('../web/test/phone-cases.json').readAsStringSync()) as Map<String, dynamic>;
-  List<List<String>> rows(String name) => [for (final row in cases[name] as List) (row as List).cast<String>()];
+  List<List<String>> rows(String name) => [
+    for (final row in cases[name] as List) (row as List).cast<String>(),
+  ];
 
   test('a number is formatted for its country, and sent in one form', () {
     for (final [country, marked, looks, sent] in rows('typed')) {
@@ -38,7 +40,23 @@ void main() {
       return seed % below;
     }
 
-    const pieces = ['0', '1', '2', '5', '7', '9', '44', '+', '+1', ' ', '-', '(0)', 'a', '555-0123', '\u0665'];
+    const pieces = [
+      '0',
+      '1',
+      '2',
+      '5',
+      '7',
+      '9',
+      '44',
+      '+',
+      '+1',
+      ' ',
+      '-',
+      '(0)',
+      'a',
+      '555-0123',
+      '\u0665',
+    ];
     for (final country in ['US', 'GB', 'DE', 'BR', 'JP', 'AU', 'XX', '']) {
       var (text, cursor) = ('', 0);
       // What was typed, never formatted.

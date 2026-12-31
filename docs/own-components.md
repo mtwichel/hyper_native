@@ -88,6 +88,114 @@ registry.icon('plane', Icons.flight);
 
 On Android and the web, an icon is the path data of a 24 by 24 drawing.
 
+## See it while you write it
+
+`HyperPreview` draws a piece of markup with your registry and theme. It needs no server, and no other part of the app.
+
+In Xcode:
+
+```swift
+#Preview {
+  HyperPreview(#"<drink-card name="Latte" price="$4.50"/>"#, registry: .coffee, theme: .coffee)
+}
+```
+
+In Android Studio, with the usual `ui-tooling-preview` and `ui-tooling`. The theme is the `MaterialTheme` around it:
+
+```kotlin
+@Preview
+@Composable
+fun DrinkCardPreview() = CoffeeTheme {
+    HyperPreview("""<drink-card name="Latte" price="$4.50"/>""", coffeeRegistry)
+}
+```
+
+In Flutter, it is a widget for a widget preview, or for any screen of yours. The theme is the one around it:
+
+```dart
+@Preview()
+Widget drinkCard() => HyperPreview(r'<drink-card name="Latte" price="$4.50"/>', registry: registry);
+```
+
+On the web, `preview` draws in an element of any page, such as a story in Storybook. The theme is the page's style sheet:
+
+```ts
+const stop = preview(host, '<drink-card name="Latte" price="$4.50"/>', { registry });
+```
+
+The markup is one or more elements, or a whole `<screen>`. Rows are drawn as in the app only in a `<screen>` with a `<list>`.
+Markup that can't be read shows what is wrong with it. On the web it is an error.
+
+## Test it
+
+The controls in a preview work, but nothing is sent. `SentRequests` has what would have been, as `GET /menu?page=2` or
+`POST /bag size=large`. No screen opens, and a `confirm` counts as agreed to. What a control opens outside the app, shares or
+copies is left out.
+
+A test can also compare pictures, with the platform's own tools or any library for it.
+
+**SwiftUI.** SwiftUI has no taps in unit tests. `tap` does what a tap on the element with that `id` does, and `enter` fills in the
+input with that `name`. They don't press your view itself. For that, use a UI test.
+
+```swift
+@Test @MainActor func drinkCard() async throws {
+  let sent = SentRequests()
+  let preview = HyperPreview(
+    #"<drink-card id="latte" name="Latte" post="/bag"/>"#, registry: .coffee, theme: .coffee, sent: sent)
+  try await preview.tap("latte")
+  #expect(sent.requests == ["POST /bag"])
+
+  // Compare it with one that you have saved.
+  let picture = ImageRenderer(content: preview).cgImage
+}
+```
+
+**Compose**, on a device, or on your computer with Robolectric:
+
+```kotlin
+@get:Rule val compose = createComposeRule()
+
+@Test fun drinkCard() {
+    val sent = SentRequests()
+    compose.setContent {
+        CoffeeTheme { HyperPreview("""<drink-card name="Latte" post="/bag"/>""", coffeeRegistry, sent = sent) }
+    }
+    compose.onNodeWithText("Latte").performClick()
+    compose.waitForIdle()
+    assertEquals(listOf("POST /bag"), sent.requests)
+
+    val picture = compose.onRoot().captureToImage()
+}
+```
+
+**Flutter**
+
+```dart
+testWidgets('a drink card', (tester) async {
+  final sent = SentRequests();
+  await tester.pumpWidget(MaterialApp(
+    theme: coffeeTheme,
+    home: HyperPreview('<drink-card name="Latte" post="/bag"/>', registry: registry, sent: sent),
+  ));
+  await tester.tap(find.text('Latte'));
+  await tester.pumpAndSettle();
+  expect(sent.requests, ['POST /bag']);
+
+  await expectLater(find.byType(HyperPreview), matchesGoldenFile('drink_card.png'));
+});
+```
+
+**Web**, in a browser or with jsdom. A picture needs a browser, such as Playwright's.
+
+```ts
+const sent = new SentRequests();
+const stop = preview(document.body, '<drink-card name="Latte" post="/bag"/>', { registry, sent });
+document.querySelector<HTMLElement>("[role=button]")!.click();
+await new Promise((done) => setTimeout(done));
+assert.deepEqual(sent.requests, ["POST /bag"]);
+stop();
+```
+
 ## Apps that don't have it yet
 
 An app that is installed can meet a newer server. Say what it should show instead:
