@@ -9,7 +9,7 @@
         "source": "git-subdir",
         "url": "https://github.com/mtwichel/hyper_native.git",
         "path": "plugin",
-        "ref": "v0.1.0"
+        "ref": "v0.2.0"
       },
       "description": "Start, build, extend and debug server-driven native apps with hyper_native"
     }

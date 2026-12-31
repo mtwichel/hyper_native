@@ -56,7 +56,7 @@ and knows how to build screens, add native components, and check its work in the
 plugin comes from the latest release, not from `main`. The same without Claude:
 
 ```bash
-git clone --depth 1 --branch v0.1.0 https://github.com/mtwichel/hyper_native.git
+git clone --depth 1 --branch v0.2.0 https://github.com/mtwichel/hyper_native.git
 node hyper_native/plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" --id com.example.tripnotes --clients ios,android,flutter
 ```
 
@@ -67,10 +67,10 @@ To add a package to a project you have, take the version from the latest
 
 | | |
 | --- | --- |
-| Server | `npm install https://github.com/mtwichel/hyper_native/releases/download/v0.1.0/hyper-native-0.1.0.tgz` |
+| Server | `npm install https://github.com/mtwichel/hyper_native/releases/download/v0.2.0/hyper-native-0.2.0.tgz` |
 | SwiftUI | Add the package `https://github.com/mtwichel/hyper_native`, product `HyperNative` |
-| Compose | `io.github.mtwichel:hyper-native:0.1.0`, from the Maven repository `https://raw.githubusercontent.com/mtwichel/hyper_native/maven` |
-| Flutter | `git: { url: https://github.com/mtwichel/hyper_native.git, path: flutter, ref: v0.1.0 }` |
+| Compose | `io.github.mtwichel:hyper-native:0.2.0`, from the Maven repository `https://raw.githubusercontent.com/mtwichel/hyper_native/maven` |
+| Flutter | `git: { url: https://github.com/mtwichel/hyper_native.git, path: flutter, ref: v0.2.0 }` |
 | Web, from 0.2.0 | `npm install https://github.com/mtwichel/hyper_native/releases/download/v0.2.0/hyper-native-web-0.2.0.tgz` |
 
 ## What is here
