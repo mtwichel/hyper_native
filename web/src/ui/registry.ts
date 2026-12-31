@@ -26,6 +26,7 @@ export class Registry {
   readonly catalogs: string[];
   /** Each input's value when the server gave none. */
   readonly inputs = new Map<string, (element: HyperElement) => string>();
+  readonly sounds = new Map<string, string>();
   private components = new Map<string, { draw: Component; handlesTaps: boolean }>();
   private icons = new Map(Object.entries(coreIcons));
 
@@ -62,6 +63,12 @@ export class Registry {
   /** `path` is the path data of a 24 by 24 SVG. */
   icon(name: string, path: string) {
     this.icons.set(name, path);
+    return this;
+  }
+
+  /** A sound the server can name. `url` is that of the file. */
+  sound(name: string, url: string) {
+    this.sounds.set(name, url);
     return this;
   }
 

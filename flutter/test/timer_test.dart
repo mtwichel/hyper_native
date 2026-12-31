@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
 import 'package:hyper_native/src/core/control.dart';
-import 'package:hyper_native/src/core/element.dart';
 import 'package:hyper_native/src/core/hyper_app.dart';
 import 'package:hyper_native/src/core/navigation.dart';
 import 'package:hyper_native/src/core/screen_cache.dart';

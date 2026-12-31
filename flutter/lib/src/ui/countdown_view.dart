@@ -53,7 +53,10 @@ class _CountdownViewState extends State<CountdownView> {
     final Widget child;
     if (node.string('style') == 'bar') {
       final total = node.number('total') ?? whole.inMilliseconds / 1000;
-      child = LinearProgressIndicator(value: total > 0 ? (left.seconds / total).clamp(0, 1) : 0, color: color);
+      child = LinearProgressIndicator(
+        value: total > 0 ? (left.seconds / total).clamp(0, 1) : 0,
+        color: color,
+      );
     } else {
       child = Text(
         left.clock,

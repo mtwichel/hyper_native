@@ -15,6 +15,7 @@ import 'screen_cache.dart';
 import 'server_theme.dart';
 import 'shared.dart';
 import 'sign_in.dart';
+import 'signal.dart';
 import 'swap.dart';
 import 'transport.dart';
 import 'uploads.dart';
@@ -50,6 +51,7 @@ class HyperApp extends ChangeNotifier {
     this.share,
     this.copy,
     this.signIn,
+    this.signal,
     Set<String> schemes = const {},
     this.token,
     this.push,
@@ -89,6 +91,9 @@ class HyperApp extends ChangeNotifier {
 
   /// Opens a page for signing in. Without an address, waits for the one that [save] told about.
   final Future<SignInResult> Function(Uri? page)? signIn;
+
+  /// Lets the user feel or hear something.
+  final void Function(Signal signal)? signal;
   SignIn? _signingIn;
   final Schemes _schemes;
   final BearerToken? token;
@@ -1294,6 +1299,7 @@ class HyperApp extends ChangeNotifier {
     final message = Message.parse(response.headers['nav-message']);
     var isNothing = false;
     final files = succeeded && sent == null ? <String, PickedFile>{} : _filesOn(screen);
+    if (parseSignal(response) case final asked?) signal?.call(asked);
 
     if (response.status == 413 && !_isMarkup(response)) throw _TooLarge();
     if (response.body.isEmpty) {

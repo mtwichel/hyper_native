@@ -1,7 +1,7 @@
 # Patterns
 
 Each has the view, then the route. `reply(markup, options)` adds a `status`, `groups`,
-`invalidates`, `close`, `tab`, `open` or `message` to an answer. `reply(undefined, …)` sends no markup.
+`invalidates`, `close`, `tab`, `open`, `message`, `haptic` or `sound` to an answer. `reply(undefined, …)` sends no markup.
 
 ## A list, and a screen for each row
 
@@ -116,6 +116,8 @@ don't fit on every client.
 
 `confirm-title` and `confirm-label` make a fuller question. To say what happened afterwards, or why it was refused, add
 `message: { text: "Trip deleted", tone: "success" }` to the reply. It outlives the screen.
+Add `haptic: "success"` (or `"warning"`, `"error"`) or `sound: "paid"`, a sound the app has registered, only on top of
+something that can be seen.
 
 Inside an `<item>`, the same button goes in `<swipe-actions>`, usually without `confirm`. From
 the trip's own screen the reply also needs `close: "screen"`, since that screen is about

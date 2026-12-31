@@ -67,6 +67,10 @@ export interface ReplyOptions {
   open?: `${"push" | "sheet" | "cover" | "replace"} /${string}` | `browser ${string}` | `auth /${string} ${string}`;
   /** Shown briefly, whatever the status and wherever the user ends up. */
   message?: Message;
+  /** What a device that can does to the user's hand. It must never be the only sign of something. */
+  haptic?: "success" | "warning" | "error";
+  /** The name of a sound that is built into the app. The same goes for it. An app without it plays nothing. */
+  sound?: string;
   /** Asks for permission to show notifications, after everything else. */
   ask?: "push";
   /** Cookies to set, by name. Null deletes one. */
@@ -265,6 +269,8 @@ export class HyperServer<User = undefined> extends Routes<User> {
     if (result.tab) sent["Nav-Tab"] = result.tab;
     if (result.open) sent["Nav-Open"] = headerSafe(result.open);
     if (result.message) sent["Nav-Message"] = messageHeader(result.message);
+    if (result.haptic) sent["Hyper-Haptic"] = result.haptic;
+    if (result.sound) sent["Hyper-Sound"] = headerSafe(result.sound);
     if (result.ask) sent["Hyper-Ask"] = result.ask;
     // A proxy, as every host has, says what the app used to reach it.
     const isSecure = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() === "https";

@@ -14,6 +14,10 @@ public class HyperNativePlugin: NSObject, FlutterPlugin, ASWebAuthenticationPres
       if call.method == "share", let arguments = call.arguments as? [String: Any] {
         return result(share(arguments) ? nil : FlutterError(code: "failed", message: nil, details: nil))
       }
+      if call.method == "sound", let asset = (call.arguments as? [String: Any])?["asset"] as? String {
+        Bundle.main.path(forResource: registrar.lookupKey(forAsset: asset), ofType: nil).map(playSound)
+        return result(nil)
+      }
       guard call.method == "shrink", let arguments = call.arguments as? [String: Any],
         let bytes = (arguments["bytes"] as? FlutterStandardTypedData)?.data, let type = arguments["type"] as? String,
         let pixels = arguments["pixels"] as? Int

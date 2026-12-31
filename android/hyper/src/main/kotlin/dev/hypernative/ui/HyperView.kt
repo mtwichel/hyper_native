@@ -75,6 +75,7 @@ import dev.hypernative.core.HyperApp
 import dev.hypernative.core.Layer
 import dev.hypernative.core.ScreenCache
 import dev.hypernative.core.Shared
+import dev.hypernative.core.Signal
 import dev.hypernative.core.Transport
 import java.net.URI
 import kotlin.time.Duration.Companion.milliseconds
@@ -95,11 +96,13 @@ private class HyperViewModel(
     schemes: Set<String>,
     copy: (String) -> Boolean,
     device: () -> Device,
+    private val sounds: Sounds,
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Boolean = { false }
     var share: (Shared) -> Unit = {}
     var openSignIn: (URI) -> Unit = {}
+    var vibrate: (Signal.Haptic) -> Unit = {}
     private var leftAt: Long? = null
 
     val session = Session(
@@ -109,6 +112,10 @@ private class HyperViewModel(
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
             token = token, push = push, cache = cache, schemes = schemes, share = { share(it) }, copy = copy,
             signIn = { page -> signIn(page) { openSignIn(it) } }, device = device,
+            signal = { signal ->
+                signal.haptic?.let { vibrate(it) }
+                signal.sound?.let(sounds::play)
+            },
         ),
         registry,
         isDebug,
@@ -121,6 +128,8 @@ private class HyperViewModel(
     }
 
     fun start() = viewModelScope.launch { session.app.start() }
+
+    override fun onCleared() = sounds.release()
 
     fun leave() {
         leftAt = SystemClock.elapsedRealtime()
@@ -168,7 +177,8 @@ fun HyperView(
         val cache = ScreenCache.shared(context.applicationContext, url)
         HyperViewModel(
             url, registry, sender, token, push, isDebug, cache, schemes, copier(context.applicationContext),
-            Device.reader(context.applicationContext), createSavedStateHandle(),
+            Device.reader(context.applicationContext), Sounds(context.applicationContext, registry.sounds),
+            createSavedStateHandle(),
         )
     }
     // The newest one, since the first may hold on to an activity that has gone.
@@ -187,6 +197,8 @@ fun HyperView(
     }
     model.share = { share(context, it) }
     model.openSignIn = { openSignIn(context, it) }
+    val view = LocalView.current
+    model.vibrate = { view.give(it) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }

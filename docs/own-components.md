@@ -88,6 +88,29 @@ registry.icon('plane', Icons.flight);
 
 On Android and the web, an icon is the path data of a 24 by 24 drawing.
 
+## Sounds
+
+The server can name a sound in an answer, `reply(…, { sound: "paid" })`, if it is built into the app:
+
+```swift
+registry.sound("paid", Bundle.main.url(forResource: "paid", withExtension: "wav")!)
+```
+
+```kotlin
+sound("paid", R.raw.paid)
+```
+
+```dart
+registry.sound('paid', 'assets/paid.wav');
+```
+
+```ts
+registry.sound("paid", "/sounds/paid.wav");
+```
+
+Use a short WAV file, which plays everywhere. An app without the sound does nothing, so [show it as
+well](protocol.md#something-to-feel-or-hear).
+
 ## Apps that don't have it yet
 
 An app that is installed can meet a newer server. Say what it should show instead:

@@ -60,6 +60,7 @@ internal class HyperApp(
     /** Opens a page for signing in. Without an address, waits for the one that [save] told about. */
     private val signIn: suspend (URI?) -> SignIn.Result = { SignIn.Result.Failed },
     private val device: () -> Device = { Device() },
+    private val signal: (Signal) -> Unit = {},
 ) {
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
@@ -1077,6 +1078,7 @@ internal class HyperApp(
         val message = Message.of(response.headers["nav-message"])
         var isNothing = false
         val files = if (succeeded && sent == null) emptyMap() else filesOn(screen)
+        Signal.of(response)?.let(signal)
 
         if (response.status == 413 && !response.isMarkup) throw TooLarge()
         if (response.body.isEmpty()) {

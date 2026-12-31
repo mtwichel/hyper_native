@@ -21,6 +21,7 @@ class Registry {
   final List<String> catalogs;
   final Map<String, ({bool handlesTaps, ComponentBuilder build})> _components = {};
   final Map<String, String Function(Element)> inputs = {'search': (_) => '', 'hidden': (_) => ''};
+  final Map<String, String> sounds = {};
   final Map<String, IconData> _icons = {
     'add': Icons.add,
     'back': Icons.arrow_back,
@@ -60,6 +61,9 @@ class Registry {
   }
 
   void icon(String name, IconData icon) => _icons[name] = icon;
+
+  /// A sound the server can name, such as `assets/paid.wav`. Use WAV, which every platform can play.
+  void sound(String name, String asset) => sounds[name] = asset;
 
   ({bool handlesTaps, ComponentBuilder build})? lookUp(String tag) => _components[tag];
 

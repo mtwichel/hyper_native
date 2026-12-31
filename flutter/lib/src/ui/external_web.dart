@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:math';
-import 'dart:typed_data';
+import 'dart:ui_web' show assetManager;
+
+import 'package:flutter/foundation.dart';
 
 import '../core/files.dart';
 import '../core/message.dart';
@@ -167,4 +169,50 @@ Future<bool> shareOutside(Shared shared) async {
     // The user changed their mind.
     return '$error'.contains('AbortError');
   }
+}
+
+@JS('AudioContext')
+extension type _Audio._(JSObject _) implements JSObject {
+  external _Audio();
+  external String get state;
+  external JSPromise<JSAny?> resume();
+  external JSPromise<JSObject> decodeAudioData(JSArrayBuffer bytes);
+  external _Source createBufferSource();
+  external JSObject get destination;
+}
+
+extension type _Source(JSObject _) implements JSObject {
+  external set buffer(JSObject buffer);
+  external void connect(JSObject to);
+  external void start();
+}
+
+@JS('fetch')
+external JSPromise<_Fetched> _fetch(String url);
+
+extension type _Fetched(JSObject _) implements JSObject {
+  external JSPromise<JSArrayBuffer> arrayBuffer();
+}
+
+final _audio = _Audio();
+final _sounds = <String, Future<JSObject>>{};
+
+/// Plays a sound of the app's, on top of any music. A browser allows that once the user has done something.
+Future<void> playSound(String asset) async {
+  try {
+    final buffer = await (_sounds[asset] ??= _load(asset));
+    if (_audio.state != 'running') await _audio.resume().toDart.timeout(const Duration(seconds: 1));
+    _audio.createBufferSource()
+      ..buffer = buffer
+      ..connect(_audio.destination)
+      ..start();
+  } on Object catch (error) {
+    _sounds.remove(asset);
+    debugPrint('HyperNative: $error');
+  }
+}
+
+Future<JSObject> _load(String asset) async {
+  final answer = await _fetch(assetManager.getAssetUrl(asset)).toDart;
+  return _audio.decodeAudioData(await answer.arrayBuffer().toDart).toDart;
 }

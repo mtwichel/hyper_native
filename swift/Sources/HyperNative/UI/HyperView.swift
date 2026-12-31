@@ -45,7 +45,7 @@
           device: { .current }, token: token, push: push, cache: .shared(for: url), schemes: schemes,
           openExternally: { await Outside.open($0) },
           share: Outside.share, copy: Outside.copy,
-          signIn: session.run))
+          signIn: session.run, signal: Signals(sounds: registry.sounds).give))
       app.components = Set(registry.components.keys)
     }
 

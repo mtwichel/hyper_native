@@ -66,3 +66,14 @@ Future<bool> shareOutside(Shared shared) async {
     return false;
   }
 }
+
+/// Plays a sound of the app's as the system does its own: silent when the phone is, and on top of any music.
+Future<void> playSound(String asset) async {
+  try {
+    await _system.invokeMethod<void>('sound', {'asset': asset});
+  } on MissingPluginException {
+    // Such as on a desktop.
+  } on PlatformException catch (error) {
+    debugPrint('HyperNative: $error');
+  }
+}

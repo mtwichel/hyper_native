@@ -1,5 +1,6 @@
 package dev.hypernative.ui
 
+import androidx.annotation.RawRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -26,6 +27,7 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
     internal val components = mutableMapOf<String, Component>()
     internal val inputs = mutableMapOf<String, (Element) -> String>("search" to { "" }, "hidden" to { "" })
     internal val icons = coreIcons.toMutableMap()
+    internal val sounds = mutableMapOf<String, Int>()
 
     init {
         registerCore()
@@ -50,6 +52,11 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
 
     fun icon(name: String, image: ImageVector) {
         icons[name] = image
+    }
+
+    /** A sound the server can name, such as `R.raw.paid`. */
+    fun sound(name: String, @RawRes resource: Int) {
+        sounds[name] = resource
     }
 }
 

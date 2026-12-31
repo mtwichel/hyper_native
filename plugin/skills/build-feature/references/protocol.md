@@ -645,6 +645,7 @@ A link says how it opens. The response can then move the user, using headers:
 | `Nav-Tab: orders` | Switch to a tab. |
 | `Nav-Open: push /orders/7` | Then open a URL, in any `open` style. |
 | `Nav-Open: browser https://…` | The same, [outside the app](#leaving-the-app), such as to connect an account. The same schemes are allowed. |
+| `Hyper-Haptic`, `Hyper-Sound` | Let the user [feel or hear](#something-to-feel-or-hear) that something happened. |
 | `Hyper-Ask: push` | Last, ask for permission to show [notifications](#notifications). |
 
 They always run in that order: updates, close, tab, open. "Place order" in a sheet can
@@ -674,6 +675,28 @@ header can't carry every character by itself. The TypeScript server encodes it.
 It is for what the user may miss without harm. What they have to act on belongs on a screen, such as an
 `error` on the field it is about. Like the other `Nav-` headers, it counts in the answer to a control,
 not in one that only loads a screen.
+
+### Something to feel or hear
+
+```
+Hyper-Haptic: success
+Hyper-Sound: paid
+```
+
+An answer to a control can let the phone tap the user's hand, for a payment that went through or a ticket that was
+refused. `Hyper-Haptic` is `success`, `warning` or `error`. `Hyper-Sound` names a sound that is built into the app, which the
+app registers [as it does an icon](own-components.md#sounds). They come once, when the answer arrives, with any status.
+
+**Neither may be the only sign of something.** Many devices do nothing, the user may have turned them off, and not everyone
+feels or hears them. Also show it, such as with a [message](#a-brief-message). A client that doesn't know the header or the name does nothing.
+
+| | Haptic | Sound |
+| --- | --- | --- |
+| iPhone | The system's three patterns, unless turned off in Settings. iPad has none. | As an alert: not in silent mode, and mixed with any music. |
+| Mac | Nothing. | As an alert, at the alert volume. |
+| Android | The system's confirm and reject, and a long press for a warning. Before Android 11 all are simpler. Not if touch feedback is off. | As a system sound: not when the phone is silent or vibrates, and mixed with any music. |
+| Browser | A short vibration on Android, not in Firefox, and nothing in Safari or on a computer. | Once the user has tapped or typed on the page. On top of music, and in Safari, where it can tell, not in silent mode. |
+| Flutter | On Android 11 and later and on iPhone as above, in a browser maybe a plain vibration, and nothing on a desktop. | On Android and iPhone as above. In a browser, except that Safari may stay silent. Nothing on a desktop. |
 
 ### Back
 

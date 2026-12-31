@@ -4,6 +4,7 @@ import {
 import { deviceHeaders } from "./device.ts";
 import { Schemes } from "./links.ts";
 import { parseMessage, type Message } from "./message.ts";
+import { parseSignal, type Signal } from "./signal.ts";
 import { controlOf, fetchesSuggestions, sentBy, type Option } from "./options.ts";
 import { canShrink, sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
@@ -61,6 +62,8 @@ export interface AppOptions {
   copy?: (text: string) => Promise<boolean>;
   /** Opens a page for signing in. Without an address, waits for the one that `save` told about. */
   signIn?: (url?: URL) => Promise<SignInResult>;
+  /** Lets the user feel or hear something. */
+  signal?: (signal: Signal) => void;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -984,6 +987,9 @@ export class HyperApp {
     const message = parseMessage(response.headers.get("nav-message"));
     let isNothing = false;
     const files = succeeded && !sent ? new Map<string, File>() : this.filesOn(screen);
+
+    const signal = parseSignal(response.headers);
+    if (signal) this.options.signal?.(signal);
 
     if (response.status === 413 && !isMarkup(response)) throw new TooLargeError("Status 413");
     if (response.body) {

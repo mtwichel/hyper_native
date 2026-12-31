@@ -16,6 +16,7 @@ import 'registry.dart';
 import 'screen_view.dart';
 import 'server_colors.dart';
 import 'sign_in.dart';
+import 'signals.dart';
 
 /// A whole app, driven by the server at [url].
 ///
@@ -84,6 +85,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     shrink: shrinkImage,
     copy: _copy,
     signIn: _signIn.run,
+    signal: (signal) => unawaited(giveSignal(signal, widget.registry.sounds)),
   );
   late final SignInPage _signIn = SignInPage(scheme: widget.authScheme, save: () => _app.save());
 

@@ -60,6 +60,7 @@ public final class HyperApp {
   @ObservationIgnored private let share: @MainActor (Shared) -> Void
   @ObservationIgnored private let copy: @MainActor (String) -> Void
   @ObservationIgnored private let signIn: @MainActor (URL) async -> SignIn.Result
+  @ObservationIgnored private let signal: @MainActor (Signal) -> Void
   @ObservationIgnored private var latestSignIn = 0
   @ObservationIgnored private var saved: Data?
   /// An address to open, until the server has answered it with something else than a way to sign in.
@@ -89,7 +90,8 @@ public final class HyperApp {
     uploader: @escaping Uploader = uploadFile, schemes: Set<String> = [],
     openExternally: @escaping @MainActor (URL) async -> Bool,
     share: @escaping @MainActor (Shared) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
-    signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed }
+    signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed },
+    signal: @escaping @MainActor (Signal) -> Void = { _ in }
   ) {
     self.cache = cache
     self.patience = patience
@@ -106,6 +108,7 @@ public final class HyperApp {
     self.share = share
     self.copy = copy
     self.signIn = signIn
+    self.signal = signal
   }
 
   // MARK: What is live
@@ -1081,6 +1084,7 @@ public final class HyperApp {
     let message = Message(header: response.value(forHTTPHeaderField: "Nav-Message"))
     var isNothing = false
     let files = response.statusCode < 400 && sent == nil ? [:] : files(on: screen)
+    if let signal = Signal(response) { self.signal(signal) }
 
     if response.statusCode == 413, !response.isMarkup { throw TooLarge() }
     if data.isEmpty {

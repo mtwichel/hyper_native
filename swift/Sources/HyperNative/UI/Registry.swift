@@ -13,6 +13,7 @@
     private(set) var components: [String: Component] = [:]
     private(set) var inputs: [String: @Sendable (Element) -> String] = ["search": { _ in "" }, "hidden": { _ in "" }]
     private(set) var icons: [String: String] = coreIcons
+    private(set) var sounds: [String: URL] = [:]
     /// From `HyperView`, so that whatever draws has it.
     var theme = Theme()
 
@@ -45,6 +46,11 @@
     /// Maps an icon name to an SF Symbol.
     public mutating func icon(_ name: String, systemName: String) {
       icons[name] = systemName
+    }
+
+    /// A sound the server can name, in a file of your app: WAV, AIFF or CAF, of at most 30 seconds.
+    public mutating func sound(_ name: String, _ file: URL) {
+      sounds[name] = file
     }
 
     private static let coreIcons = [
