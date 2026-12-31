@@ -187,6 +187,7 @@
   /* Layout */
   .h-column { display: flex; flex-direction: column; gap: 8px; }
   .h-column > .h-progress, .h-column > .h-image, .h-column > .h-divider, .h-column > .h-line { align-self: stretch; }
+  .h-column > :is(.h-item, .h-column), .h-column > :is(.h-tap, .h-split):has(> :is(.h-item, .h-column)) { align-self: stretch; }
   .h-line { display: flex; }
   .h-line > * { min-width: 0; }
   .h-line.h-wrap { flex-wrap: wrap; }

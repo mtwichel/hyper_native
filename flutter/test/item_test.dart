@@ -80,6 +80,19 @@ void main() {
     expect(left('Row'), left('Beside') + 16);
   });
 
+  testWidgets('an item and a column fill the column they are in', (tester) async {
+    await pump(tester, '''
+      <column padding="16">
+        <item title="Plain" detail="End"/>
+        <card padding="0"><item title="Tappable" get="/zoe"><trailing><button label="Go" post="/follow"/></trailing></item></card>
+        <column align="center"><text>Middle</text></column>
+      </column>''');
+    expect(tester.getTopRight(find.text('End')).dx, 800 - 16);
+    expect(tester.getTopRight(find.byType(TextButton)).dx, 800 - 16);
+    expect(tester.getSize(find.byType(InkWell).first).width, 800 - 32);
+    expect(tester.getCenter(find.text('Middle')).dx, 400);
+  });
+
   testWidgets('any element fits', (tester) async {
     const elements = {
       'image': '<image src="/a.png"/>',

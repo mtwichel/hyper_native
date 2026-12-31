@@ -821,6 +821,7 @@ registered for it. The `core` catalog has these.
 
 A `column` aligns what is in it, and also the lines of each `text` in it, to its `align`: `leading`
 (the default), `center` or `trailing`. The nearest `column`, `section`, `card` or `banner` counts, and all but the first are always leading.
+A `column` or an `item` in a `column` or `card` is as wide as that is. A `chip`, a `text`, or a `button` that is not `primary` keeps its own width.
 
 A `text` can have `b`, `i` and `link` in it, also inside each other. A `link` is a control like any other, except
 that only a tap triggers it. Space is dropped at both ends of the `text`, and kept between its parts. Any other tag in
