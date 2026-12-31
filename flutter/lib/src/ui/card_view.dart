@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/control.dart';
+import 'buttons.dart';
 import 'core_components.dart';
 import 'element_view.dart';
 import 'list_view.dart';
@@ -72,8 +73,8 @@ class ChipView extends StatelessWidget {
         null => null,
       },
       tapEnabled: isTappable,
-      isEnabled: !node.isBusy,
-      onPressed: isTappable && !node.isBusy ? node.perform : null,
+      isEnabled: node.isEnabled,
+      onPressed: isTappable && node.isEnabled ? node.perform : null,
       labelStyle: textTheme.labelLarge?.copyWith(color: color),
       backgroundColor: (tone ?? colorScheme.onSurfaceVariant).withValues(alpha: 0.15),
       side: BorderSide.none,

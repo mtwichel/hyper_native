@@ -54,7 +54,7 @@ internal fun DateFieldView(node: Node) {
 
     Row(
         Modifier.fillMaxWidth()
-            .clickable(role = Role.Button) {
+            .clickable(enabled = !node.isDisabled, role = Role.Button) {
                 val start = clamp(value ?: kind.parse(kind.format(LocalDateTime.now()))!!)
                 if (kind.hasDate) date = start else time = start
             }
@@ -62,9 +62,9 @@ internal fun DateFieldView(node: Node) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         InputLabel(node, Modifier.weight(1f))
-        Text(value?.let { shown(kind, it) } ?: node.string("placeholder") ?: "Choose", color = MaterialTheme.colorScheme.primary)
+        Text(value?.let { shown(kind, it) } ?: node.string("placeholder") ?: "Choose", Modifier.dimmed(node.isDisabled), color = MaterialTheme.colorScheme.primary)
         if (value != null && node.bool("clearable")) {
-            IconButton(onClick = { node.value = "" }) {
+            IconButton(onClick = { node.value = "" }, enabled = !node.isDisabled) {
                 Icon(node.session.registry.icons.getValue("close"), "Clear ${node.string("label").orEmpty()}")
             }
         }

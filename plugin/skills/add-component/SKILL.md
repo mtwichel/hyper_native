@@ -103,7 +103,7 @@ current. The same works for React, Vue or Lit: render in `update`, and unmount i
 | Decimal | `double` | `float` | `number` | `number` |
 | Handle taps yourself | `handlesTaps: true` | `handlesTaps = true` | `handlesTaps: true` | `{ handlesTaps: true }` |
 
-All also have `text` and `isBusy`, and `children`, which on the web is `node.fill(container)`.
+All also have `text`, `isBusy` and `isDisabled`, and `children`, which on the web is `node.fill(container)`.
 
 **Icons, addresses, typing and rows** work as in the built-in components:
 
@@ -120,6 +120,9 @@ All also have `text` and `isBusy`, and `children`, which on the web is `node.fil
 - `url` gives nothing unless the address is `http` or `https`. Show a placeholder then.
 - Use the delay for an input that asks the server on every change, such as a search. Without its own
   request it makes no difference.
+
+`disabled="true"` works without code: the component is dimmed and takes no tap. Read `isDisabled` only to draw it in
+another way.
 
 Handle taps yourself only when the component has
 several places to tap, and call `node.perform()` from them.

@@ -6,6 +6,7 @@ import '../core/options.dart';
 import 'core_components.dart';
 import 'input_error.dart';
 import 'item.dart';
+import 'nested.dart';
 import 'registry.dart';
 import 'suggestions.dart';
 import 'text_hints.dart';
@@ -54,6 +55,7 @@ class _TextFieldViewState extends State<TextFieldView> {
           : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: TextField(
         controller: _controller,
+        enabled: !node.isDisabled,
         onChanged: (text) {
           setState(() => _isSuggesting = true);
           node.enter(text, delay: Node.typingDelay);
@@ -117,7 +119,7 @@ class ToggleView extends StatelessWidget {
           title: Text(node.string('label') ?? ''),
           subtitle: ErrorText.of(node),
           value: node.value == 'true',
-          onChanged: (isOn) => node.value = '$isOn',
+          onChanged: node.isDisabled ? null : (isOn) => node.value = '$isOn',
         );
 }
 
@@ -127,7 +129,7 @@ class PickerView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final ThemeData(:textTheme) = Theme.of(context);
     final label = node.string('label') ?? '';
     final options = [
       for (final option in node.element.children)
@@ -148,7 +150,7 @@ class PickerView extends StatelessWidget {
                   ],
                   selected: {node.value},
                   showSelectedIcon: false,
-                  onSelectionChanged: (selected) => node.value = selected.single,
+                  onSelectionChanged: node.isDisabled ? null : (selected) => node.value = selected.single,
                 ),
                 ?ErrorText.of(node),
               ],
@@ -165,9 +167,13 @@ class PickerView extends StatelessWidget {
               if (label.isNotEmpty)
                 Padding(
                   padding: rowPadding,
-                  child: Text(label, style: textTheme.titleSmall),
+                  child: Dimmed(
+                    isDisabled: node.isDisabled,
+                    child: Text(label, style: textTheme.titleSmall),
+                  ),
                 ),
-              for (final (value, text) in options) RadioListTile<String>(value: value, title: Text(text)),
+              for (final (value, text) in options)
+                RadioListTile<String>(value: value, enabled: !node.isDisabled, title: Text(text)),
               if (ErrorText.of(node) case final error?) Padding(padding: rowPadding, child: error),
             ],
           ),
@@ -176,6 +182,7 @@ class PickerView extends StatelessWidget {
         final current = options.where((option) => option.$1 == node.value).firstOrNull?.$2 ?? '';
         return PopupMenuButton<String>(
           tooltip: '',
+          enabled: !node.isDisabled,
           useRootNavigator: true,
           initialValue: node.value,
           // Under the value, which is at the end of the row.
@@ -190,13 +197,17 @@ class PickerView extends StatelessWidget {
                   child: Text(
                     current,
                     semanticsLabel: '$label, $current',
-                    style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary),
+                    style: textTheme.bodyLarge?.copyWith(color: valueColor(context, node)),
                   ),
                 )
               : ListTile(
+                  enabled: !node.isDisabled,
                   title: Text(label),
                   subtitle: ErrorText.of(node),
-                  trailing: Text(current, style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary)),
+                  trailing: Text(
+                    current,
+                    style: textTheme.bodyLarge?.copyWith(color: valueColor(context, node)),
+                  ),
                 ),
         );
     }
@@ -216,7 +227,9 @@ class StepperView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton.filledTonal(
-          onPressed: value > (node.integer('min') ?? 0) ? () => node.value = '${value - 1}' : null,
+          onPressed: !node.isDisabled && value > (node.integer('min') ?? 0)
+              ? () => node.value = '${value - 1}'
+              : null,
           tooltip: 'Decrease $label',
           icon: const Icon(Icons.remove),
         ),
@@ -225,7 +238,9 @@ class StepperView extends StatelessWidget {
           child: Text('$value', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
         ),
         IconButton.filledTonal(
-          onPressed: max == null || value < max ? () => node.value = '${value + 1}' : null,
+          onPressed: !node.isDisabled && (max == null || value < max)
+              ? () => node.value = '${value + 1}'
+              : null,
           tooltip: 'Increase $label',
           icon: const Icon(Icons.add),
         ),
@@ -233,6 +248,7 @@ class StepperView extends StatelessWidget {
     );
     if (isCompact(context)) return steps;
     return ListTile(
+      enabled: !node.isDisabled,
       title: Text(label),
       subtitle: ErrorText.of(node),
       contentPadding: const EdgeInsets.only(left: 16, right: 8),

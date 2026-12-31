@@ -189,6 +189,7 @@ debug build.
 | `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
 | `share-url` `share-subject` | An address to share with that text or alone, and a subject for it. See [below](#sharing-and-copying). |
 | `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
+| `disabled` | `true`: it does nothing for now. See [below](#turning-something-off). |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -197,6 +198,21 @@ response decide, using updates and headers.
 inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 
 **Swaps replace the whole target by default**, unlike htmx's `innerHTML`.
+
+### Turning something off
+
+`disabled="true"` works on every control and every input. The element looks disabled, a screen reader says so, and
+it sends nothing, however it would be run: by a tap, the keyboard, a change, a timer or a swipe. That goes for the
+app's own components too. An `<update>` can turn it off and on, also while a question is open or a change waits to
+be sent.
+
+- It says nothing about what is inside the element. A control in a disabled `card` still works.
+- A disabled button does not send its form. A disabled `form` is not sent by any button.
+- **The value of a disabled input is not sent**, as in HTML. Put a `<hidden>` with the same name next to it if the
+  server needs it.
+- An element with `trigger="appear"` sends its request once it is no longer disabled.
+
+It is there for the user, not for safety: check on the server that they may do what they ask for.
 
 ### Asking first
 
@@ -349,6 +365,8 @@ form around it.
 `<hidden name="version" value="7"/>` is sent with the form too, but takes no space. An `<update>` can change its
 value. Hidden is not secret: users can read it, and change it before it is sent. Check it like anything
 else they send.
+
+A [disabled](#turning-something-off) input is not sent.
 
 An input with its own request, such as a toggle that saves at once, sends just its own name
 and value.

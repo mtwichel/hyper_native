@@ -50,6 +50,9 @@ extension Element {
   var asksForPush: Bool { attributes["ask"] == "push" }
   var trigger: Trigger? { attributes["trigger"].flatMap(Trigger.init) }
 
+  /// Whether the server has turned it off. That goes for nothing inside it.
+  var isDisabled: Bool { attributes["disabled"] == "true" }
+
   /// Whether a tap on this element does something.
   var isTappable: Bool {
     guard trigger == nil || trigger == .tap else { return false }

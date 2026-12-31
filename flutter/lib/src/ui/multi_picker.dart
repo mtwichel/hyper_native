@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import '../core/options.dart';
 import 'core_components.dart';
 import 'input_error.dart';
+import 'nested.dart';
 import 'registry.dart';
 
 extension on Node {
@@ -68,13 +69,16 @@ class _MultiPickerViewState extends State<MultiPickerView> with AutomaticKeepAli
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MergeSemantics(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (node.string('label') case final label?)
-                  Text(label, style: Theme.of(context).textTheme.bodyLarge),
-                ?ErrorText.of(node),
-              ],
+            child: Dimmed(
+              isDisabled: node.isDisabled,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (node.string('label') case final label?)
+                    Text(label, style: Theme.of(context).textTheme.bodyLarge),
+                  ?ErrorText.of(node),
+                ],
+              ),
             ),
           ),
           Wrap(
@@ -84,13 +88,17 @@ class _MultiPickerViewState extends State<MultiPickerView> with AutomaticKeepAli
                 if (options.where((option) => option.value == value).firstOrNull?.label ?? value
                     case final label)
                   InputChip(
+                    isEnabled: !node.isDisabled,
                     label: Text(label),
                     onDeleted: () => node.choose(value, isOn: false),
                     deleteButtonTooltipMessage: 'Remove $label',
                   ),
             ],
           ),
-          TextButton(onPressed: _open, child: Text(node.string('placeholder') ?? 'Choose')),
+          TextButton(
+            onPressed: node.isDisabled ? null : _open,
+            child: Text(node.string('placeholder') ?? 'Choose'),
+          ),
         ],
       ),
     );

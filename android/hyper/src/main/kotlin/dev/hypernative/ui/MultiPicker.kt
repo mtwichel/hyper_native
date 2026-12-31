@@ -61,13 +61,13 @@ internal fun MultiPickerView(node: Node) {
             for (value in node.chosen) {
                 val label = node.element.options.find { it.value == value }?.label ?: value
                 InputChip(
-                    selected = true, onClick = { node.choose(value, false) }, label = { Text(label) },
+                    selected = true, enabled = !node.isDisabled, onClick = { node.choose(value, false) }, label = { Text(label) },
                     modifier = Modifier.semantics { contentDescription = "Remove $label" },
                     trailingIcon = { Icon(node.session.registry.icons.getValue("close"), contentDescription = null) },
                 )
             }
         }
-        TextButton(onClick = { isOpen = true }) { Text(node.string("placeholder") ?: "Choose") }
+        TextButton(onClick = { isOpen = true }, enabled = !node.isDisabled) { Text(node.string("placeholder") ?: "Choose") }
     }
     if (isOpen) {
         // The keyboard makes the list behind this one shorter, which could end the row that this belongs to.

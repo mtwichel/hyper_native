@@ -281,7 +281,7 @@
         badged(
           styled
             .tinted(isDestructive ? danger : nil)
-            .disabled(node.bool("disabled") || node.isBusy))
+            .disabled(node.isBusy))
       }
     }
 

@@ -6,7 +6,7 @@ import 'item.dart';
 import 'registry.dart';
 
 extension ButtonState on Node {
-  bool get isEnabled => !boolean('disabled') && !isBusy;
+  bool get isEnabled => !isDisabled && !isBusy;
   bool get isDestructive => string('role') == 'destructive';
   String get label => string('label') ?? '';
 }
@@ -24,7 +24,7 @@ class ToolbarButton extends StatelessWidget {
     if (node.element.tag == 'menu') {
       return OverflowMenu(node.label, icon ?? Icons.adaptive.more, [
         for (final item in drawn(node.element.children)) node.at(item),
-      ]);
+      ], isEnabled: !node.isDisabled);
     }
     if (node.element.tag != 'button') return ElementView(node.element, node.screen);
     if (icon == null) {
@@ -48,15 +48,17 @@ class ToolbarButton extends StatelessWidget {
 }
 
 class OverflowMenu extends StatelessWidget {
-  const OverflowMenu(this.label, this.icon, this.items, {super.key});
+  const OverflowMenu(this.label, this.icon, this.items, {super.key, this.isEnabled = true});
   final String label;
   final IconData icon;
   final List<Node> items;
+  final bool isEnabled;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<Node>(
     tooltip: label,
     icon: Icon(icon),
+    enabled: isEnabled,
     // Where the back button closes it.
     useRootNavigator: true,
     onSelected: (item) => item.perform(),

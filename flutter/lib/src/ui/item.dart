@@ -145,7 +145,10 @@ class CompactToggle extends StatelessWidget {
   Widget build(BuildContext context) => MergeSemantics(
     child: Semantics(
       label: node.string('label'),
-      child: Switch.adaptive(value: node.value == 'true', onChanged: (isOn) => node.value = '$isOn'),
+      child: Switch.adaptive(
+        value: node.value == 'true',
+        onChanged: node.isDisabled ? null : (isOn) => node.value = '$isOn',
+      ),
     ),
   );
 }

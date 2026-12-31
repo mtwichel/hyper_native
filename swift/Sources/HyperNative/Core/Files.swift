@@ -115,6 +115,7 @@ extension HyperApp {
   /// An image is made smaller first if it has to be, which the task is for.
   @discardableResult
   func pick(_ file: PickedFile?, for element: Element, on screen: Screen) -> Task<Bool, Never>? {
+    if isDisabled(element, on: screen) { return nil }
     let key = screen.content.flatMap { fields(in: $0).first { $0.element.uid == element.uid }?.key }
     if let key { screen.shrinking.removeValue(forKey: key)?.cancel() }
     guard let file, let key, file.canShrink, let pixels = element["max-pixels"].flatMap({ Int($0) }), pixels > 0 else {
@@ -166,7 +167,7 @@ extension HyperApp {
   }
 
   func parts(of source: Element, on screen: Screen) -> [RequestBody.Part] {
-    fields(in: source).flatMap { element, name, _ -> [RequestBody.Part] in
+    sentFields(in: source).flatMap { element, name, _ -> [RequestBody.Part] in
       let uid = element.uid
       if element.tag == "file-field" {
         return screen.files[uid].map { [.init(name: name, file: $0, upload: element["upload"], uid: uid)] } ?? []

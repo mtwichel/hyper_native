@@ -64,7 +64,7 @@ internal fun ItemEdge(elements: List<Element>, node: Node, modifier: Modifier = 
 @Composable
 internal fun CompactToggle(node: Node) = Switch(
     node.value == "true", onCheckedChange = { node.value = it.toString() },
-    Modifier.semantics { contentDescription = node.string("label").orEmpty() },
+    Modifier.semantics { contentDescription = node.string("label").orEmpty() }, enabled = !node.isDisabled,
 )
 
 @Composable
@@ -74,7 +74,7 @@ internal fun CompactPicker(node: Node, options: List<Pair<String, String>>) {
         val current = options.find { it.first == node.value }?.second.orEmpty()
         TextButton(
             onClick = { isOpen = true },
-            Modifier.semantics { contentDescription = "${node.string("label").orEmpty()}, $current" },
+            Modifier.semantics { contentDescription = "${node.string("label").orEmpty()}, $current" }, enabled = !node.isDisabled,
         ) { Text(current) }
         DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
             for ((value, text) in options) {

@@ -168,6 +168,12 @@
   .h-app :is(.h-tap, .h-behind):focus-visible { outline-offset: -3px; border-radius: var(--hyper-radius); }
   @media (hover: hover) { .h-tap:hover, .h-behind:hover { background: color-mix(in srgb, var(--hyper-text) 4%, transparent); } }
   .h-tap:active, .h-behind:active { background: color-mix(in srgb, var(--hyper-text) 8%, transparent); }
+  /* What is disabled. The controls inside a split one may still work. */
+  .h-app :is(.h-disabled, .h-disabled:not(.h-split) *, .h-behind:disabled) { cursor: default; }
+  .h-app :is(.h-tap.h-disabled, .h-behind:disabled) { background: none; }
+  .h-app :is(.h-tap.h-disabled > .h-card, .h-behind:disabled + .h-card) { background: var(--hyper-surface); }
+  .h-app :is(.h-disabled:not(.h-split, :disabled), .h-split.h-disabled > :not(.h-behind)) { opacity: .45; }
+  .h-app .h-disabled :is(:disabled, .h-options label) { opacity: 1; }
   /* A control with others inside lies behind what it shows, and only those others are above it. */
   .h-split { position: relative; }
   .h-behind { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }

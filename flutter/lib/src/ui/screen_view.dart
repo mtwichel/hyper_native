@@ -12,6 +12,7 @@ import 'buttons.dart';
 import 'element_view.dart';
 import 'message_view.dart';
 import 'list_view.dart';
+import 'nested.dart';
 import 'registry.dart';
 
 class ScreenView extends StatefulWidget {
@@ -222,12 +223,16 @@ class _ScreenViewState extends State<ScreenView> {
           : body,
       floatingActionButton: floating == null
           ? null
-          : FloatingActionButton.extended(
-              // Screens move on their own. The button would otherwise fly between them.
-              heroTag: null,
-              onPressed: floating.isBusy ? null : floating.perform,
-              icon: floating.element['icon'] == null ? null : Icon(floating.icon('icon')),
-              label: Text(floating.string('label') ?? ''),
+          : Dimmed(
+              // It has no disabled look of its own.
+              isDisabled: floating.isDisabled,
+              child: FloatingActionButton.extended(
+                // Screens move on their own. The button would otherwise fly between them.
+                heroTag: null,
+                onPressed: floating.isEnabled ? floating.perform : null,
+                icon: floating.element['icon'] == null ? null : Icon(floating.icon('icon')),
+                label: Text(floating.string('label') ?? ''),
+              ),
             ),
       bottomNavigationBar: bottom.isEmpty || floating != null
           ? null
@@ -332,6 +337,7 @@ class _SearchFieldState extends State<_SearchField> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: SearchBar(
         controller: _controller,
+        enabled: !widget.node.isDisabled,
         hintText: widget.node.string('placeholder'),
         elevation: const WidgetStatePropertyAll(0),
         leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search)),
@@ -340,7 +346,7 @@ class _SearchFieldState extends State<_SearchField> {
         trailing: [
           if (widget.node.value.isNotEmpty)
             IconButton(
-              onPressed: () => widget.node.value = '',
+              onPressed: widget.node.isDisabled ? null : () => widget.node.value = '',
               tooltip: 'Clear search',
               icon: const Icon(Icons.close),
             ),

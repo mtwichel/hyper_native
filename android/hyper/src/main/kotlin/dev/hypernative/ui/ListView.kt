@@ -184,15 +184,15 @@ private fun Swipeable(row: Element, screen: Screen, shape: Shape, content: @Comp
             }
         },
         modifier = Modifier.semantics {
-            customActions = (start + end).map { action ->
+            customActions = (start + end).filter { !it.isDisabled }.map { action ->
                 CustomAccessibilityAction(action.string("label").orEmpty()) {
                     action.perform()
                     true
                 }
             }
         },
-        enableDismissFromStartToEnd = start.isNotEmpty(),
-        enableDismissFromEndToStart = end.isNotEmpty(),
+        enableDismissFromStartToEnd = start.firstOrNull()?.isDisabled == false,
+        enableDismissFromEndToStart = end.firstOrNull()?.isDisabled == false,
         onDismiss = { direction ->
             (if (direction == SwipeToDismissBoxValue.StartToEnd) start else end).first().perform()
             // The row leaves only when the server says so.

@@ -703,6 +703,7 @@ internal class HyperApp(
 
     /** Runs a control, asking its question first. */
     fun tap(element: Element, screen: Screen): Job {
+        if (isDisabled(element, screen)) return scope.launch { }
         val control = guarded(element, screen)
         if (control.question != null) screen.confirming = control
         return scope.launch { if (control.question == null) perform(element, screen) }
@@ -713,9 +714,13 @@ internal class HyperApp(
         return scope.launch { perform(element, screen) }
     }
 
+    /** Whether an element is off now, which an update may have changed since it was drawn. */
+    private fun isDisabled(element: Element, screen: Screen) =
+        (screen.content?.first { it.uid == element.uid } ?: element).isDisabled
+
     /** Stores what the user entered, and runs the input's control if it has one. */
     fun enter(value: String, element: Element, screen: Screen, delay: Duration = Duration.ZERO) {
-        if (screen.drafts[element.uid] == value) return
+        if (screen.drafts[element.uid] == value || isDisabled(element, screen)) return
         keyOf(element, screen)?.let { screen.edited += it }
         screen.drafts[element.uid] = value
         if (element.request != null && (element.trigger == null || element.trigger == Trigger.Change)) {
@@ -729,6 +734,7 @@ internal class HyperApp(
      * An image is made smaller first if it has to be.
      */
     fun pick(file: PickedFile?, element: Element, screen: Screen) {
+        if (isDisabled(element, screen)) return
         val key = keyOf(element, screen)
         screen.shrinking -= key.orEmpty()
         val pixels = element["max-pixels"]?.toIntOrNull() ?: 0
@@ -794,6 +800,7 @@ internal class HyperApp(
 
     /** Stores a suggestion that the user chose, and runs its control if it has one. */
     fun choose(option: Option, element: Element, screen: Screen) {
+        if (isDisabled(element, screen)) return
         choices.remove(element.uid)?.let { changes.remove(it)?.cancel() }
         fillIn(option.value, element, screen)
         val control = element.controlOf(option) ?: return
@@ -812,6 +819,8 @@ internal class HyperApp(
     }
 
     fun appear(element: Element, screen: Screen) {
+        // It counts once it is no longer disabled.
+        if (isDisabled(element, screen)) return
         if (screen.appeared.add(element.uid)) scope.launch { perform(element, screen) }
     }
 
@@ -884,6 +893,7 @@ internal class HyperApp(
             go()
             return settle()
         }
+        if (isDisabled(element, screen)) return
         element.close?.let {
             // Someone who has just answered its own question is not asked another.
             val closing = if (element.question == null) closedBy(it, screen) else emptyList()
@@ -907,6 +917,7 @@ internal class HyperApp(
         val id = element["submit"]
         if (id != null) {
             source = formFor(id, element, screen) ?: return log("No form to submit: $id")
+            if (source.isDisabled) return
             // Sending a form makes the request for its last change pointless.
             changes.remove(source.uid)?.cancel()
             if (element.request == null) control = source
@@ -921,7 +932,7 @@ internal class HyperApp(
 
         // While a form is filled in, the names of its files are enough.
         val withFiles = if (method == "GET" || (replacesEarlier && source.tag == "form")) emptyList()
-        else fields(source).filter { it.element.tag == "file-field" }
+        else sentFields(source).filter { it.element.tag == "file-field" }
         withFiles.firstNotNullOfOrNull { screen.shrinking[it.key] }?.let {
             return if (it.await()) perform(element, screen, replacesEarlier) else Unit
         }
@@ -1291,6 +1302,9 @@ internal class HyperApp(
         }
     }
 
+    /** Those with a value to send. As in HTML, a disabled input has none. */
+    private fun sentFields(root: Element) = fields(root).filter { !it.element.isDisabled }
+
     private fun inputsOf(screen: Screen) = screen.content?.let { fields(it) }.orEmpty()
 
     /** Input that an answer must not replace. [uids] are the inputs from before the answer. */
@@ -1328,7 +1342,7 @@ internal class HyperApp(
         screen.drafts += kept.mapValues { it.value.name }
     }
 
-    private fun parts(source: Element, screen: Screen): List<Part> = fields(source).flatMap { field ->
+    private fun parts(source: Element, screen: Screen): List<Part> = sentFields(source).flatMap { field ->
         val (element, name) = field.element to field.name
         val uid = element.uid
         if (element.tag == "file-field") listOfNotNull(screen.files[uid]).map { Part(name, null, it, element["upload"], uid) }
@@ -1367,7 +1381,7 @@ internal class HyperApp(
     }
 
     private fun submitted(control: Element, screen: Screen): List<Pair<String, String>> =
-        fields(if (control.tag == "form") control else control.with(children = emptyList()))
+        sentFields(if (control.tag == "form") control else control.with(children = emptyList()))
             .flatMap { it.element.sentAs(it.name, value(it.element, screen)) }
 
     /** The form with an id, or the closest one around an element when [id] is empty or "true". */

@@ -86,6 +86,8 @@ class View {
   private oldValue?: string;
   private oldFile?: File;
   private oldProgress?: number;
+  /** The parts of the page that are off only because the element is. */
+  private turnedOff: Switchable[] = [];
   private triggered?: number;
   private timer?: ReturnType<typeof setTimeout>;
   private observer?: IntersectionObserver;
@@ -117,10 +119,12 @@ class View {
     }
     this.node.element = element;
     this.remember();
+    for (const part of this.turnedOff) part.disabled = false;
     const { update } = this.drawn;
     if (update && this.neededWrapper === this.wrapperKind) {
       this.children.pass(() => update(this.node));
       this.updateWrapper();
+      this.updateDisabled();
     } else {
       const old = this.inner;
       const focused = old.contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined;
@@ -175,6 +179,7 @@ class View {
     this.updateWrapper();
     this.inner = this.wrapper ?? this.drawn.element;
     setAttribute(this.inner, "data-control", kind !== "" || (!this.isInline && this.component?.handlesTaps));
+    this.updateDisabled();
   }
 
   private get component() {
@@ -189,8 +194,8 @@ class View {
     return this.link ? "a" : "div";
   }
   private get link(): URL | undefined {
-    const { request, open, close } = this.element;
-    if (close || this.element.isHandedOver || this.element.isSignIn || this.element.get("submit") !== undefined || request?.method !== "GET") return;
+    const { request, open, close, isDisabled } = this.element;
+    if (isDisabled || close || this.element.isHandedOver || this.element.isSignIn || this.element.get("submit") !== undefined || request?.method !== "GET") return;
     if (open === "browser") return this.context.app.external(request.address, this.screen.url);
     if (open === "replace" || (!open && this.element.get("target") !== undefined)) return;
     return this.context.app.resolve(request.address, this.screen.url);
@@ -233,6 +238,21 @@ class View {
     setAttribute(this.tap, "href", this.link?.href);
     setAttribute(this.tap, "aria-busy", this.node.isBusy && "true");
     if (this.tap !== this.wrapper) setAttribute(this.tap, "aria-label", nameOf(this.element, this.drawn.element));
+  }
+
+  /** Turns off everything the user can reach in it, but not the controls inside that are elements of their own. */
+  private updateDisabled() {
+    const { inner, tap } = this;
+    const isControl = inner.hasAttribute("data-control");
+    const isOff = this.node.isDisabled && isControl;
+    const found = isOff ? [inner, ...inner.querySelectorAll("button, input, select, textarea")] : [];
+    this.turnedOff = found.filter((each): each is Switchable =>
+      "disabled" in each && !each.disabled && each.closest("[data-control]") === inner);
+    for (const part of this.turnedOff) part.disabled = true;
+    if (tap?.getAttribute("role") === "button") setAttribute(tap, "tabindex", isOff ? undefined : 0);
+    if (!isControl) return;
+    inner.classList.toggle("h-disabled", isOff);
+    setAttribute(inner, "aria-disabled", isOff && !("disabled" in inner) && tap === this.wrapper && "true");
   }
 
   /** On a touch screen, swiping reveals these. With a mouse they are always there. */
@@ -280,6 +300,8 @@ class View {
     }, every);
   }
 }
+
+type Switchable = Element & { disabled: boolean };
 
 const focusable = "a[href], button, input, select, textarea, [tabindex]";
 

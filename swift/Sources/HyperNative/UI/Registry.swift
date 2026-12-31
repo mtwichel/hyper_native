@@ -92,6 +92,9 @@
     /// Whether this element's request is running.
     public var isBusy: Bool { screen.busy.contains(element.uid) }
 
+    /// Whether the server has turned this element off. It then looks so, and does nothing, without any code.
+    public var isDisabled: Bool { element.isDisabled }
+
     /// Runs what the server gave this element to do.
     public func perform() {
       Task { await app.tap(element, on: screen) }

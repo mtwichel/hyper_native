@@ -22,3 +22,7 @@ class ErrorText extends StatelessWidget {
     );
   }
 }
+
+/// What an input shows for its value.
+Color valueColor(BuildContext context, Node node) =>
+    node.isDisabled ? Theme.of(context).disabledColor : Theme.of(context).colorScheme.primary;

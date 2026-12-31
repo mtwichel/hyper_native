@@ -146,7 +146,7 @@ void registerCore(Registry registry) {
       handlesTaps: true,
       (context, node) => OverflowMenu(node.label, node.icon('icon') ?? Icons.adaptive.more, [
         for (final item in drawn(node.element.children)) node.at(item),
-      ]),
+      ], isEnabled: !node.isDisabled),
     )
     // Input
     ..component(

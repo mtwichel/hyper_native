@@ -832,6 +832,7 @@ class HyperApp extends ChangeNotifier {
 
   /// Runs a control, asking its question first.
   Future<void> tap(Element element, Screen screen) async {
+    if (_isDisabled(element, screen)) return;
     final control = _guarded(element, screen);
     if (control.question != null) {
       screen.update(() => screen.confirming = control);
@@ -840,9 +841,13 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
+  /// Whether an element is off now, which an update may have changed since it was drawn.
+  bool _isDisabled(Element element, Screen screen) =>
+      (screen.content?.first((each) => each.uid == element.uid) ?? element).isDisabled;
+
   /// Stores what the user entered, and runs the input's control if it has one.
   void enter(String value, Element element, Screen screen, {Duration delay = Duration.zero}) {
-    if (screen.drafts[element.uid] == value) return;
+    if (screen.drafts[element.uid] == value || _isDisabled(element, screen)) return;
     if (_keyOf(element, screen) case final key?) screen.edited.add(key);
     screen.update(() => screen.drafts[element.uid] = value);
     final trigger = element.trigger;
@@ -856,6 +861,7 @@ class HyperApp extends ChangeNotifier {
   /// Stores the file that the user chose, unless it is too large. Null takes it away again.
   /// An image is made smaller first if it has to be.
   void pick(PickedFile? file, Element element, Screen screen) {
+    if (_isDisabled(element, screen)) return;
     final key = _keyOf(element, screen);
     unawaited(screen.shrinking.remove(key));
     final pixels = int.tryParse(element['max-pixels'] ?? '') ?? 0;
@@ -930,6 +936,7 @@ class HyperApp extends ChangeNotifier {
 
   /// Stores a suggestion that the user chose, and runs its control if it has one.
   void choose(Option option, Element element, Screen screen) {
+    if (_isDisabled(element, screen)) return;
     if (_choices.remove(element.uid) case final older?) _forgetChange(older, screen);
     fillIn(option.value, element, screen);
     final control = element.controlOf(option);
@@ -940,6 +947,7 @@ class HyperApp extends ChangeNotifier {
 
   /// Stores a suggestion. That is no reason to ask for more of them.
   void fillIn(String value, Element element, Screen screen) {
+    if (_isDisabled(element, screen)) return;
     if (!element.fetchesSuggestions) return enter(value, element, screen);
     _delays.remove(element.uid)?.cancel();
     if (_keyOf(element, screen) case final key?) screen.edited.add(key);
@@ -949,6 +957,8 @@ class HyperApp extends ChangeNotifier {
   }
 
   Future<void> appear(Element element, Screen screen) async {
+    // It counts once it is no longer disabled.
+    if (_isDisabled(element, screen)) return;
     if (screen.appeared.add(element.uid)) await perform(element, screen);
   }
 
@@ -1065,6 +1075,7 @@ class HyperApp extends ChangeNotifier {
       leaving.go();
       return _settle();
     }
+    if (_isDisabled(element, screen)) return;
     if (element.close case final scope?) {
       // Someone who has just answered its own question is not asked another.
       final closing = element.question == null ? _closedBy(scope, screen) : const <Screen>[];
@@ -1080,6 +1091,7 @@ class HyperApp extends ChangeNotifier {
     if (element['submit'] case final id?) {
       final form = _formFor(id, element, screen);
       if (form == null) return _log('No form to submit: $id');
+      if (form.isDisabled) return;
       _forgetChange(form, screen);
       source = form;
       if (element.request == null) control = form;
@@ -1098,7 +1110,7 @@ class HyperApp extends ChangeNotifier {
     // While a form is filled in, the names of its files are enough.
     final withFiles = [
       if (method != 'GET' && !(replacesEarlier && source.tag == 'form'))
-        for (final field in _fields(source))
+        for (final field in _sentFields(source))
           if (field.element.tag == 'file-field') field,
     ];
     for (final field in withFiles) {
@@ -1549,6 +1561,10 @@ class HyperApp extends ChangeNotifier {
     }
   }
 
+  /// Those with a value to send. As in HTML, a disabled input has none.
+  Iterable<({Element element, String name, String key})> _sentFields(Element root) =>
+      _fields(root).where((field) => !field.element.isDisabled);
+
   Iterable<({Element element, String name, String key})> _inputsOf(Screen screen) =>
       screen.content == null ? const [] : _fields(screen.content!);
 
@@ -1592,7 +1608,7 @@ class HyperApp extends ChangeNotifier {
   }
 
   List<Part> _parts(Element source, Screen screen) => [
-    for (final (:element, :name, key: _) in _fields(source))
+    for (final (:element, :name, key: _) in _sentFields(source))
       if (element.tag != 'file-field')
         for (final (name, value) in element.sentAs(name, value(element, screen)))
           Part(name, element.uid, text: value)
@@ -1631,7 +1647,7 @@ class HyperApp extends ChangeNotifier {
   }
 
   List<(String, String)> _submitted(Element control, Screen screen) => [
-    for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
+    for (final field in _sentFields(control.tag == 'form' ? control : control.copyWith(children: const [])))
       ...field.element.sentAs(field.name, value(field.element, screen)),
   ];
 

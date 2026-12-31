@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/control.dart';
 import '../core/element.dart';
 import '../core/files.dart';
 import '../core/hyper_app.dart';
@@ -16,10 +17,14 @@ class Registry {
   /// tell which components this version of the app has.
   Registry({String? catalog}) : catalogs = ['core/1', ?catalog] {
     registerCore(this);
+    _isCore = false;
   }
+  bool _isCore = true;
 
   final List<String> catalogs;
-  final Map<String, ({bool handlesTaps, ComponentBuilder build})> _components = {};
+
+  /// Those that are core show by themselves that they are disabled.
+  final Map<String, ({bool handlesTaps, bool isCore, ComponentBuilder build})> _components = {};
   final Map<String, String Function(Element)> inputs = {'search': (_) => '', 'hidden': (_) => ''};
   final Map<String, IconData> _icons = {
     'add': Icons.add,
@@ -49,7 +54,7 @@ class Registry {
   /// If the server gives the element something to do, the whole widget becomes tappable. Pass
   /// [handlesTaps] to call [Node.perform] yourself instead.
   void component(String tag, ComponentBuilder build, {bool handlesTaps = false}) =>
-      _components[tag] = (handlesTaps: handlesTaps, build: build);
+      _components[tag] = (handlesTaps: handlesTaps, isCore: _isCore, build: build);
 
   /// Draws a tag that has a value, sent with the form it is in. Use [Node.value].
   ///
@@ -61,7 +66,7 @@ class Registry {
 
   void icon(String name, IconData icon) => _icons[name] = icon;
 
-  ({bool handlesTaps, ComponentBuilder build})? lookUp(String tag) => _components[tag];
+  ({bool handlesTaps, bool isCore, ComponentBuilder build})? lookUp(String tag) => _components[tag];
 
   /// The icon with a name, or a question mark if this version of the app lacks it.
   IconData? iconNamed(String? name) => name == null ? null : _icons[name] ?? Icons.help_outline;
@@ -101,6 +106,9 @@ class Node {
 
   /// Whether this element's request is running.
   bool get isBusy => _screen.busy.contains(element.uid);
+
+  /// Whether the server has turned this element off. It then looks so, and does nothing, without any code.
+  bool get isDisabled => element.isDisabled;
 
   /// Runs what the server gave this element to do.
   void perform() => _scope.app.tap(element, _screen);

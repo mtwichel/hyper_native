@@ -56,8 +56,8 @@ internal fun ChipView(node: Node) {
     val scheme = MaterialTheme.colorScheme
     val tone = node.tone()
     val tappable = if (!node.element.isTappable) Modifier else {
-        Modifier.minimumInteractiveComponentSize().clip(CircleShape)
-            .clickable(enabled = !node.isBusy, role = Role.Button, onClick = node::perform)
+        Modifier.minimumInteractiveComponentSize().dimmed(node.isDisabled).clip(CircleShape)
+            .clickable(enabled = !node.isBusy && !node.isDisabled, role = Role.Button, onClick = node::perform)
     }
     Row(
         tappable.background((tone ?: scheme.onSurfaceVariant).copy(alpha = 0.15f), CircleShape)

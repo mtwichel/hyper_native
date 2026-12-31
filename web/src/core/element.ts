@@ -126,6 +126,11 @@ export class HyperElement {
     return this.request !== undefined || this.close !== undefined || this.isHandedOver || this.asksForPush || this.attributes.submit !== undefined;
   }
 
+  /** Whether the server has turned it off. That goes for nothing inside it. */
+  get isDisabled() {
+    return this.attributes.disabled === "true";
+  }
+
   /** What to ask before this control runs. */
   get question(): { title: string; message?: string; button: string } | undefined {
     const { confirm, "confirm-title": title, "confirm-label": button = this.attributes.label ?? "OK" } = this.attributes;

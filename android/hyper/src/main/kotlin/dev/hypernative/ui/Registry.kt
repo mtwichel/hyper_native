@@ -9,6 +9,7 @@ import dev.hypernative.core.Option
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.PickedFile
 import dev.hypernative.core.Screen
+import dev.hypernative.core.isDisabled
 import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -20,15 +21,19 @@ import kotlin.time.Duration.Companion.milliseconds
  * tell which components this version of the app has.
  */
 class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
-    internal class Component(val handlesTaps: Boolean, val content: @Composable (Node) -> Unit)
+    /** [isCore] is for those that show by themselves that they are disabled. */
+    internal class Component(val handlesTaps: Boolean, val isCore: Boolean, val content: @Composable (Node) -> Unit)
 
     internal val catalogs = listOfNotNull("core/1", catalog)
     internal val components = mutableMapOf<String, Component>()
     internal val inputs = mutableMapOf<String, (Element) -> String>("search" to { "" }, "hidden" to { "" })
     internal val icons = coreIcons.toMutableMap()
 
+    private var isCore = true
+
     init {
         registerCore()
+        isCore = false
         build()
     }
 
@@ -39,7 +44,7 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
      * Pass [handlesTaps] to call [Node.perform] yourself instead.
      */
     fun component(tag: String, handlesTaps: Boolean = false, content: @Composable (Node) -> Unit) {
-        components[tag] = Component(handlesTaps, content)
+        components[tag] = Component(handlesTaps, isCore, content)
     }
 
     /** Draws a tag that has a value, sent with the form it is in. Use [Node.value]. */
@@ -83,6 +88,9 @@ class Node internal constructor(
 
     /** Whether this element's request is running. */
     val isBusy: Boolean get() = element.uid in screen.busy
+
+    /** Whether the server has turned this element off. It then looks so, and does nothing, without any code. */
+    val isDisabled: Boolean get() = element.isDisabled
 
     /** Runs what the server gave this element to do. */
     fun perform() {

@@ -3,7 +3,7 @@
 The types are in `node_modules/hyper-native/jsx-runtime.d.ts`, so `npm run check` catches a wrong
 name or value. A false or undefined attribute is not sent. Every tag marked * can also carry a
 control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `trigger`,
-`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `include`.
+`confirm` (with `confirm-title`, `confirm-label`), `loading-title`, `close`, `guard`, `share`, `share-url`, `share-subject`, `copy`, `ask`, `include`, `disabled`.
 
 `open="browser"` takes `http`, `https`, and the schemes that every client lists in `schemes`, such as `mailto`,
 `sms`, `webcal` or `geo`. Adding one needs a new build.
@@ -71,7 +71,8 @@ replace the form's.
 
 ## Inputs
 
-All have `name`, `label`, `error` and `value`. One with its own `post`, `put` or `patch` saves
+All have `name`, `label`, `error`, `value` and `disabled`. A disabled one is not sent: put a `hidden` with the same name
+next to it if the server needs its value. One with its own `post`, `put` or `patch` saves
 itself when it changes. With `include="form"` too, it sends the whole form instead, so that the server can work
 out other fields.
 

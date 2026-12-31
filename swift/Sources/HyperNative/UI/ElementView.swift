@@ -39,7 +39,7 @@
     @ViewBuilder private func tappable(_ component: Registry.Component, _ node: Node) -> some View {
       if element.isTappable || component.handlesTaps {
         control(component, node)
-          .modifier(OwnTaps(isDisabled: node.isBusy || node.bool("disabled")))
+          .modifier(OwnTaps(isDisabled: node.isBusy || node.isDisabled))
       } else {
         component.view(node)
       }
@@ -48,7 +48,7 @@
     @ViewBuilder private func control(_ component: Registry.Component, _ node: Node) -> some View {
       let handlesTaps = { registry?.components[$0]?.handlesTaps }
       if element.isTappable, !component.handlesTaps, element.holdsControl(handlesTaps) {
-        TapArea(name: element.spokenName(handlesTaps), isBusy: node.isBusy, action: node.perform) {
+        TapArea(name: element.spokenName(handlesTaps), isBusy: node.isBusy, isDisabled: node.isDisabled, action: node.perform) {
           component.view(node)
         }
       } else if element.isTappable, !component.handlesTaps {
@@ -56,8 +56,12 @@
           component.view(node).contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .disabled(node.isDisabled)
       } else {
+        // The system dims its buttons, but not the text of its fields.
         component.view(node)
+          .opacity(node.isDisabled && registry?.inputs[element.tag] != nil ? 0.5 : 1)
+          .disabled(node.isDisabled)
       }
     }
   }
@@ -72,6 +76,7 @@
       case .appear:
         // Not tied to the view, which the response usually replaces.
         content.onAppear { Task { await app.appear(element, on: screen) } }
+          .onChange(of: element.isDisabled) { Task { await app.appear(element, on: screen) } }
       case .every(let seconds):
         content.task(id: element.uid) {
           while true {

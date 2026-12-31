@@ -36,9 +36,9 @@ internal fun ToolbarButton(element: Element, screen: Screen, closes: Boolean = f
     val node = Node(element, screen, session)
     val label = node.string("label").orEmpty()
     val icon = node.icon("icon") ?: if (closes) session.registry.icons["close"] else null
-    val isEnabled = !node.bool("disabled") && !node.isBusy
+    val isEnabled = !node.isDisabled && !node.isBusy
     when {
-        element.tag == "menu" -> OverflowMenu(label, icon ?: session.registry.icons.getValue("more"), element.children, screen)
+        element.tag == "menu" -> OverflowMenu(label, icon ?: session.registry.icons.getValue("more"), element.children, screen, !node.isDisabled)
         element.tag != "button" -> ElementView(element, screen)
         icon == null -> TextButton(onClick = node::perform, enabled = isEnabled) { Text(label) }
         else -> IconButton(onClick = node::perform, enabled = isEnabled) {
@@ -50,11 +50,11 @@ internal fun ToolbarButton(element: Element, screen: Screen, closes: Boolean = f
 }
 
 @Composable
-internal fun OverflowMenu(label: String, icon: ImageVector, items: List<Element>, screen: Screen) {
+internal fun OverflowMenu(label: String, icon: ImageVector, items: List<Element>, screen: Screen, isEnabled: Boolean = true) {
     val session = LocalSession.current
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { isOpen = true }) { Icon(icon, contentDescription = label) }
+        IconButton(onClick = { isOpen = true }, enabled = isEnabled) { Icon(icon, contentDescription = label) }
         DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
             // A menu inside a menu becomes part of it.
             for (item in items.drawn().flatMap { if (it.tag == "menu") it.children.drawn() else listOf(it) }) {
@@ -67,7 +67,7 @@ internal fun OverflowMenu(label: String, icon: ImageVector, items: List<Element>
                         node.perform()
                     },
                     leadingIcon = node.icon("icon")?.let { { Icon(it, contentDescription = null, tint = color) } },
-                    enabled = !node.bool("disabled") && !node.isBusy,
+                    enabled = !node.isDisabled && !node.isBusy,
                 )
             }
         }
@@ -76,7 +76,7 @@ internal fun OverflowMenu(label: String, icon: ImageVector, items: List<Element>
 
 @Composable
 internal fun ButtonView(node: Node) {
-    val isEnabled = !node.bool("disabled") && !node.isBusy
+    val isEnabled = !node.isDisabled && !node.isBusy
     val isDestructive = node.string("role") == "destructive"
     val scheme = MaterialTheme.colorScheme
     val label: @Composable () -> Unit = {

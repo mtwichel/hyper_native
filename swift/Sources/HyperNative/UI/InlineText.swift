@@ -28,15 +28,16 @@
     }
 
     private static func words(
-      of element: Element, style: InlinePresentationIntent, code: Font?, link: Int?, links: inout [Element]
+      of element: Element, style: InlinePresentationIntent, code: Font?, link: Int?, isDisabled: Bool = false, links: inout [Element]
     ) -> AttributedString {
       var (style, link) = (style, link)
+      let isDisabled = isDisabled || (element.tag == "link" && element.isDisabled)
       switch element.tag {
       case "b": style.insert(.stronglyEmphasized)
       case "i": style.insert(.emphasized)
       case "s": style.insert(.strikethrough)
       case "code": style.insert(.code)
-      case "link" where element.isTappable:
+      case "link" where element.isTappable && !element.isDisabled:
         link = links.count
         links.append(element)
       default: break
@@ -45,6 +46,7 @@
         var words = AttributedString(element.text)
         if !style.isEmpty { words.inlinePresentationIntent = style }
         if style.contains(.code), let code { words.font = code }
+        if isDisabled { words.foregroundColor = .secondary }
         if let link {
           words.link = URL(string: "hyper-link:/\(link)")
           words.underlineStyle = .single
@@ -52,7 +54,7 @@
         return words
       }
       return element.children.reduce(into: AttributedString()) {
-        $0 += Self.words(of: $1, style: style, code: code, link: link, links: &links)
+        $0 += Self.words(of: $1, style: style, code: code, link: link, isDisabled: isDisabled, links: &links)
       }
     }
   }

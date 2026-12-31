@@ -68,6 +68,9 @@ extension Control on Element {
   bool get asksForPush => this['ask'] == 'push';
   Trigger? get trigger => Trigger.parse(this['trigger']);
 
+  /// Whether the server has turned it off. That goes for nothing inside it.
+  bool get isDisabled => this['disabled'] == 'true';
+
   /// Whether a tap on this element does something.
   bool get isTappable =>
       (trigger == null || trigger is TapTrigger) &&
