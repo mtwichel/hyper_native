@@ -30,6 +30,7 @@
       // Whatever draws elements puts what is in a slot in its place.
       component("slot") { $0.children }
       component("card") { CardView(node: $0) }
+      component("carousel") { CarouselView(node: $0) }
       component("spacer") { _ in Spacer() }
       component("divider") { _ in Divider() }
 

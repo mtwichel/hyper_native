@@ -200,6 +200,13 @@
   .h-app .h-split:has(> .h-card) > .h-behind:focus-visible { outline-offset: 2px; }
   @media (hover: hover) { :is(.h-tap:hover > .h-card, .h-behind:hover + .h-card) { background: color-mix(in srgb, var(--hyper-text) 4%, var(--hyper-surface)); } }
   :is(.h-tap:active > .h-card, .h-behind:active + .h-card) { background: color-mix(in srgb, var(--hyper-text) 8%, var(--hyper-surface)); }
+  /* The padding is for the outline of what has the focus, which would be cut off. */
+  .h-carousel { display: flex; min-width: 0; margin-block: -4px; padding-block: 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; --h-align: start; }
+  .h-carousel.h-pad { margin-block: 0; padding-block: 10px; }
+  .h-carousel > * { flex: none; width: var(--h-item, auto); max-width: var(--h-item, 280px); }
+  .h-column > .h-carousel { align-self: stretch; }
+  .h-line > .h-carousel { flex: 1; }
+  @media (hover: none) { .h-carousel { scrollbar-width: none; } }
   .h-spacer { flex: 1; min-width: 8px; min-height: 8px; }
   .h-divider { width: 100%; height: 1px; margin: 0; border: 0; background: var(--hyper-line); }
 

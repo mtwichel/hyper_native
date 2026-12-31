@@ -18,6 +18,7 @@ const groups: Record<string, [page: string, name: string, code: string][]> = {
     ["column", "column", `<text style="headline">Lisbon</text><text>Three days by the river.</text><text tone="secondary">May 3 to 9</text>`],
     ["row", "row", `<row><icon name="card" tone="accent"/><text>Total</text><spacer/><text weight="semibold">$12.50</text></row>`],
     ["card", "card", `<card><text style="headline">Lisbon</text><text tone="secondary">With Ada and Alan</text><progress value="0.6"/></card>`],
+    ["carousel", "carousel", `<carousel label="Trips" item-width="150"><card><text style="headline">Lisbon</text><text tone="secondary">May</text></card><card><text style="headline">Kyoto</text><text tone="secondary">October</text></card><card><text style="headline">Oslo</text><text tone="secondary">December</text></card></carousel>`],
     ["list", "list", `<list><item title="Passport" icon="check"/><item title="Sunscreen" icon="bag"/></list>`],
     ["section", "section", `<list><section header="Stay" footer="Breakfast is included."><item title="Casa do Bairro"/></section></list>`],
     ["slot", "slot", `<button label="Fill the slot" get="/slot" target="#slot" swap="inner"/><slot id="slot"/>`],

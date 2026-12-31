@@ -198,6 +198,8 @@ export namespace JSX {
     column: Control & { spacing?: number; align?: "leading" | "center" | "trailing"; padding?: number };
     row: Control & { spacing?: number; align?: "top" | "center" | "bottom"; wrap?: boolean };
     card: Control & { spacing?: number; padding?: number };
+    /** Cards that scroll sideways. Without an `item-width`, each is as wide as it needs to be, up to 280. */
+    carousel: Control & { label?: string; "item-width"?: number; spacing?: number; padding?: number };
     list: Control;
     section: Control & { header?: string; footer?: string };
     /** A place to fill later. It draws only what is in it. */

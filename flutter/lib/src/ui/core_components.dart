@@ -4,6 +4,7 @@ import '../core/slot.dart';
 import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
+import 'carousel_view.dart';
 import 'date_field.dart';
 import 'file_field.dart';
 import 'element_view.dart';
@@ -96,6 +97,7 @@ void registerCore(Registry registry) {
     // Whatever draws elements puts what is in a slot in its place.
     ..component('slot', (context, node) => Column(children: node.children))
     ..component('card', (context, node) => CardView(node))
+    ..component('carousel', (context, node) => CarouselRow(node))
     ..component('spacer', (context, node) => const SizedBox.square(dimension: 8))
     ..component('divider', (context, node) => const Divider(height: 1))
     // Content

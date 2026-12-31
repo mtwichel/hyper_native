@@ -1,6 +1,7 @@
 import type { HyperElement } from "../core/element.ts";
 import { avatar, avatarStack } from "./avatar.ts";
 import { banner, card, chip, toneClass } from "./card.ts";
+import { carousel } from "./carousel.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { image } from "./image.ts";
 import { registerInputs } from "./inputs.ts";
@@ -179,6 +180,7 @@ export function registerCore(registry: Registry) {
     // Whatever draws elements puts what is in a slot in its place.
     .component("slot", container("div", "h-column"))
     .component("card", card)
+    .component("carousel", carousel)
     .component("spacer", () => h("div", { class: "h-spacer" }))
     .component("divider", () => h("hr", { class: "h-divider" }))
     // Content

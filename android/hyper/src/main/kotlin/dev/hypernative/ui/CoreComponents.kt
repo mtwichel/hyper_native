@@ -116,6 +116,7 @@ internal fun Registry.registerCore() {
     // Whatever draws elements puts what is in a slot in its place.
     component("slot") { it.Children() }
     component("card") { CardView(it) }
+    component("carousel") { CarouselView(it) }
     component("spacer") { Spacer(Modifier.size(8.dp)) }
     component("divider") { HorizontalDivider() }
 

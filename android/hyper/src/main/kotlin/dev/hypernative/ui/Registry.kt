@@ -9,6 +9,7 @@ import dev.hypernative.core.Option
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.PickedFile
 import dev.hypernative.core.Screen
+import dev.hypernative.core.keyed
 import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -92,6 +93,13 @@ class Node internal constructor(
     /** The native views for the elements inside this one. */
     @Composable
     fun Children() = CompositionLocalProvider(LocalIsRow provides false) { Elements(element.children, screen) }
+
+    /**
+     * The same one by one, for a lazy layout of your own, which then draws only those in view:
+     *
+     * `LazyRow { items(node.children, key = { it.key }) { it.Content() } }`
+     */
+    val children: List<Child> get() = element.children.keyed().map { (key, element) -> Child(key, element, screen) }
 
     /** An input's value, as the server will get it. */
     var value: String

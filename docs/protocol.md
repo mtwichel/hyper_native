@@ -923,7 +923,7 @@ In a browser, neither the web client nor the Flutter one keeps copies. Both alwa
 Built-in components and registered ones are the same thing: a tag, and a native view
 registered for it. The `core` catalog has these.
 
-- **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
+- **Layout**: `column` `row` `card` `carousel` `list` `section` `slot` `spacer` `divider`
 - **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
@@ -968,6 +968,20 @@ stack and not on an avatar inside.
 ```
 
 A `row` with `wrap="true"` goes on below when it is full. A `spacer` in it does nothing.
+
+A `carousel` puts any elements in a row that scrolls sideways, such as cards or components of the app's own. The native clients draw only
+those in view, so it can be long. It can be anywhere, also in a `list` or between two.
+
+```xml
+<carousel label="New drinks" item-width="200">
+  <card get="/menu/latte"><text style="headline">Latte</text></card>
+  <card get="/menu/mocha"><text style="headline">Mocha</text></card>
+</carousel>
+```
+
+With `item-width`, every one of them is that wide. Without it, each is as wide as it needs to be, up to 280. `label` says what they
+are, and is only read aloud. In a `<screen>` with no margins of its own, `padding` keeps the first and the last from the edges, and the others
+scroll up to them. A swap with `append` adds to it. A client from before this shows only its `<fallback>`.
 
 A `card` puts what is in it on a surface of its own. A `banner` is a notice with a `tone`, `title`, `message` and
 `icon`, and a `button` inside is its action. A `chip` is a small label with text inside, and an `icon` and a `tone` if it needs

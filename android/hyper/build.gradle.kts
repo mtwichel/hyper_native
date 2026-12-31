@@ -13,6 +13,8 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 26 }
     publishing { singleVariant("release") { withSourcesJar() } }
+    // Some tests draw the real views.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
 dependencies {
@@ -24,6 +26,8 @@ dependencies {
     testImplementation(libs.junit)
     // Android has its own, which unit tests on a computer lack.
     testImplementation(libs.json)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test)
 }
 
 publishing {
