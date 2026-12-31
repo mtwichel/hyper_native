@@ -4,7 +4,8 @@ description: Register a native view, and let the server use it by name.
 ---
 
 [The built-in components](components/index.mdx) and your own are the same thing: a tag, and a native view that is registered for it.
-Add one for a branded look, for something that runs on the device such as a map, or for an animation.
+Add one for a branded look, for something that runs on the device such as a slider, or for an animation.
+[Pins on a map](map.md) are ready to use, in a package of their own.
 
 The server names it, and says what is in it:
 

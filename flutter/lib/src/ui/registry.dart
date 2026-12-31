@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/control.dart';
 import '../core/element.dart';
 import '../core/files.dart';
 import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/options.dart';
+import '../core/slot.dart';
 import 'core_components.dart';
 import 'element_view.dart';
 
@@ -104,6 +106,16 @@ class Node {
 
   /// Runs what the server gave this element to do.
   void perform() => _scope.app.tap(element, _screen);
+
+  /// Whether a tap on it does something.
+  bool get isTappable => element.isTappable;
+
+  /// The elements with a tag inside this one, also in a `slot`, for a component that draws them itself, such
+  /// as the pins of a map. Each can do what the server gave it.
+  List<Node> nodes(String tag) => [
+    for (final child in drawn(element.children))
+      if (child.tag == tag) at(child),
+  ];
 
   /// The widgets for the elements inside this one.
   List<Widget> get children => [

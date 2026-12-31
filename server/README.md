@@ -43,4 +43,7 @@ has the rules.
 `<app theme="/theme">` names a route that answers with a `<theme>`, whose colors replace the app's own. Give its `reply` a
 `cache` too, so that it has an `ETag`. With `auth`, add it to `app.public`.
 
+`import "hyper-native/map"` adds the types of `<map>` and `<pin>`, for apps with
+[the map package](https://mtwichel.github.io/hyper_native/map/).
+
 Set `"jsx": "react-jsx"` and `"jsxImportSource": "hyper-native"` in `tsconfig.json`.

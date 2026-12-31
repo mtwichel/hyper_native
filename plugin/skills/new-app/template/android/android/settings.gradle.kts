@@ -13,7 +13,7 @@ dependencyResolutionManagement {
         // hyper_native is not on Maven Central yet.
         exclusiveContent {
             forRepository { maven("__MAVEN__") }
-            filter { includeModule("io.github.mtwichel", "hyper-native") }
+            filter { includeGroup("io.github.mtwichel") }
         }
         mavenCentral()
     }

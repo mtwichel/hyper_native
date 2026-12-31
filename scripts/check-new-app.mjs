@@ -23,6 +23,8 @@ const versions = {
   web: JSON.parse(read("web/package.json")).version,
   flutter: /^version: (.+)$/m.exec(read("flutter/pubspec.yaml"))[1],
   android: /^hyper\.version=(.+)$/m.exec(read("android/gradle.properties"))[1],
+  "map for the web": JSON.parse(read("map/web/package.json")).version,
+  "map for Flutter": /^version: (.+)$/m.exec(read("map/flutter/pubspec.yaml"))[1],
   marketplace: JSON.parse(read(".claude-plugin/marketplace.json")).plugins[0].source.ref.slice(1),
 };
 for (const [name, other] of Object.entries(versions)) assert.equal(other, version, `${name} is not at the plugin's version`);
