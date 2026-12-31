@@ -83,7 +83,7 @@ out other fields.
 | `file-field` * | `accept` (such as `image/*,.pdf`), `max-size` in bytes, `placeholder`. The handler gets `files`, each with `field`, `name`, `type` and `content`. Raise the server's limit of 1 MB with `new HyperServer({ maxBodyBytes })`. Not kept when the app closes. With `upload="/uploads"`, the file goes straight to a storage service: that route answers with `<upload url={signedUrl} ref={key}><header name="Content-Type" value={type} /></upload>`, and the form then has `ref` as its value. A Flutter app must pass a `pickFile` function to its `HyperView`. |
 | `toggle` * | |
 | `picker` * | `style` (`menu`, `segmented`, `inline`). Holds `option`s with a `value` and `label`. |
-| `multi-picker` * | `search`, `custom`, `max`, `placeholder`. Holds `option`s. `value` is a list. Read what is sent with `form.getAll(name)`; it is empty when nothing is chosen. |
+| `multi-picker` * | `search`, `custom`, `max`, `placeholder`, `marker`. Holds `option`s. `value` is a list. Read what is sent with `form.getAll(name)`; it is empty when nothing is chosen. With `marker="extra-sent"`, `form.has("extra-sent")` tells that from a request without the picker. |
 | `stepper` * | `min`, `max` |
 
 ## Icons

@@ -492,6 +492,16 @@ most that can be chosen. The server must check both, since anyone can send anyth
 the order they were chosen: `extra=oat&extra=cinnamon`. When nothing is chosen, nothing is sent, as with checkboxes in HTML.
 That goes for one that saves itself too: its request then has an empty body.
 
+A handler that gets only part of a form can't tell from that whether the user removed every choice or the picker was not on
+that screen. With `marker="extra-sent"`, every request that has the picker's value also has `extra-sent=true`, whether the
+picker is in a form or saves itself:
+
+```ts
+const extras = form.has("extra-sent") ? form.getAll("extra") : undefined;   // [] when the user removed them all
+```
+
+A client from before this never sends the marker. While there are any, also count a request with an `extra` in it.
+
 ### Dates and times
 
 ```xml

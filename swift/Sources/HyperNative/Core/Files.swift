@@ -143,7 +143,7 @@ extension HyperApp {
       if element.tag == "file-field" {
         return screen.files[uid].map { [.init(name: name, file: $0, upload: element["upload"], uid: uid)] } ?? []
       }
-      return element.values(of: value(of: element, on: screen)).map { .init(name: name, text: $0, uid: uid) }
+      return element.sent(as: name, value: value(of: element, on: screen)).map { .init(name: $0.name, text: $0.value, uid: uid) }
     }
   }
 }

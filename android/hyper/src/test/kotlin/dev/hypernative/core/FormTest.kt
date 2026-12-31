@@ -22,7 +22,7 @@ class FormTest {
         server.on("GET /form", screen)
         app = HyperApp(
             home = URI("http://shop.test/"), transport = server,
-            inputs = mapOf("text-field" to { "" }, "toggle" to { "false" }, "hidden" to { "" }),
+            inputs = mapOf("text-field" to { "" }, "toggle" to { "false" }, "hidden" to { "" }, "multi-picker" to { "" }),
             catalogs = listOf("core/1"), scope = this, cache = ScreenCache(MemoryStorage()),
         )
         app.start()
@@ -317,5 +317,15 @@ class FormTest {
         for (name in listOf("a", "b", "c")) app.enter("1", named(name), visible)
         tap("go")
         assertEquals(listOf("10", "1", ""), values("a", "b", "c"))
+    }
+
+    @Test fun aMultiPickerWithAMarkerSaysThatItWasSentAlsoWhenNothingIsChosen() = test("""<screen><form id="f" post="/send"><multi-picker name="x" value="oat" marker="x-sent"/></form><button id="send" submit="f"/>
+    <multi-picker name="y" value="a" marker="y-sent" post="/save"/></screen>""") {
+        tap("send")
+        app.enter("", named("x"), visible)
+        app.enter("", named("y"), visible)
+        delay(30)
+        tap("send")
+        assertEquals(listOf("POST /send x-sent=true&x=oat", "POST /save y-sent=true", "POST /send x-sent=true"), server.requests.drop(2))
     }
 }

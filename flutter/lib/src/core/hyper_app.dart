@@ -1499,7 +1499,8 @@ class HyperApp extends ChangeNotifier {
   List<Part> _parts(Element source, Screen screen) => [
     for (final (:element, :name, key: _) in _fields(source))
       if (element.tag != 'file-field')
-        for (final value in element.valuesOf(value(element, screen))) Part(name, element.uid, text: value)
+        for (final (name, value) in element.sentAs(name, value(element, screen)))
+          Part(name, element.uid, text: value)
       else if (screen.files[element.uid] case final file?)
         Part(name, element.uid, file: file, upload: element['upload']),
   ];
@@ -1536,7 +1537,7 @@ class HyperApp extends ChangeNotifier {
 
   List<(String, String)> _submitted(Element control, Screen screen) => [
     for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
-      for (final value in field.element.valuesOf(value(field.element, screen))) (field.name, value),
+      ...field.element.sentAs(field.name, value(field.element, screen)),
   ];
 
   /// The form with an id, or the closest one around an element when [id] is empty or "true".

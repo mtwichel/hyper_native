@@ -15,7 +15,7 @@ final class FormTests {
     server.on("GET /form", screen)
     app = HyperApp(
       home: URL(string: "http://shop.test/")!, transport: server,
-      inputs: ["text-field": { _ in "" }, "toggle": { _ in "false" }, "hidden": { _ in "" }],
+      inputs: ["text-field": { _ in "" }, "toggle": { _ in "false" }, "hidden": { _ in "" }, "multi-picker": { _ in "" }],
       catalogs: ["core/1"], cache: ScreenCache(storage: MemoryStorage()), openExternally: { _ in true })
     await app.start()
   }
@@ -373,5 +373,18 @@ final class FormTests {
     for name in ["a", "b", "c"] { try enter("1", name) }
     try await tap("go")
     #expect(try values("a", "b", "c") == ["10", "1", ""])
+  }
+
+  @Test func aMultiPickerWithAMarkerSaysThatItWasSentAlsoWhenNothingIsChosen() async throws {
+    await start("""
+      <screen><form id="f" post="/send"><multi-picker name="x" value="oat" marker="x-sent"/></form><button id="send" submit="f"/>
+      <multi-picker name="y" value="a" marker="y-sent" post="/save"/></screen>
+      """)
+    try await tap("send")
+    try enter("", "x")
+    try enter("", "y")
+    try await wait(50)
+    try await tap("send")
+    #expect(server.requests.dropFirst(2) == ["POST /send x-sent=true&x=oat", "POST /save y-sent=true", "POST /send x-sent=true"])
   }
 }

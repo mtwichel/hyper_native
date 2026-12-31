@@ -4,7 +4,7 @@ import {
 import { deviceHeaders } from "./device.ts";
 import { Schemes } from "./links.ts";
 import { parseMessage, type Message } from "./message.ts";
-import { controlOf, fetchesSuggestions, valuesOf, type Option } from "./options.ts";
+import { controlOf, fetchesSuggestions, sentBy, type Option } from "./options.ts";
 import { sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
@@ -1152,7 +1152,7 @@ export class HyperApp {
   private parts(control: HyperElement, screen: Screen): Part[] {
     return this.fields(control).flatMap(({ element, name }): Part[] => {
       const { uid } = element;
-      if (element.tag !== "file-field") return valuesOf(element, this.value(element, screen)).map((value) => ({ name, value, uid }));
+      if (element.tag !== "file-field") return sentBy(element, name, this.value(element, screen)).map(([name, value]) => ({ name, value, uid }));
       const file = screen.files.get(uid);
       return file ? [{ name, value: file, upload: element.get("upload"), uid }] : [];
     });
@@ -1194,7 +1194,7 @@ export class HyperApp {
 
   private submitted(control: HyperElement, screen: Screen) {
     const fields = this.fields(control.tag === "form" ? control : control.with({ children: [] }));
-    return new URLSearchParams(fields.flatMap(({ element, name }) => valuesOf(element, this.value(element, screen)).map((value) => [name, value])));
+    return new URLSearchParams(fields.flatMap(({ element, name }) => sentBy(element, name, this.value(element, screen))));
   }
 
   /** The form with an id, or the closest one around an element when `id` is empty or "true". */

@@ -35,6 +35,13 @@ extension Element {
     tag == "multi-picker" ? value.split(separator: "\n").map(String.init) : [value]
   }
 
+  /// The names and values that a request has for an input. With a `marker`, a `multi-picker` says that it was
+  /// there, even if it is empty.
+  func sent(as name: String, value: String) -> [(name: String, value: String)] {
+    let marker = tag == "multi-picker" ? self["marker"] ?? "" : ""
+    return (marker.isEmpty ? [] : [(marker, "true")]) + values(of: value).map { (name, $0) }
+  }
+
   /// What the user typed, if it may be added to a `multi-picker` as a value of their own.
   func customValue(_ text: String, chosen: [String]) -> String? {
     let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -1235,7 +1235,7 @@ internal class HyperApp(
         val (element, name) = field.element to field.name
         val uid = element.uid
         if (element.tag == "file-field") listOfNotNull(screen.files[uid]).map { Part(name, null, it, element["upload"], uid) }
-        else element.valuesOf(value(element, screen)).map { Part(name, it, null, null, uid) }
+        else element.sentAs(name, value(element, screen)).map { (name, value) -> Part(name, value, null, null, uid) }
     }
 
     /**
@@ -1271,7 +1271,7 @@ internal class HyperApp(
 
     private fun submitted(control: Element, screen: Screen): List<Pair<String, String>> =
         fields(if (control.tag == "form") control else control.with(children = emptyList()))
-            .flatMap { field -> field.element.valuesOf(value(field.element, screen)).map { field.name to it } }
+            .flatMap { it.element.sentAs(it.name, value(it.element, screen)) }
 
     /** The form with an id, or the closest one around an element when [id] is empty or "true". */
     private fun formFor(id: String, element: Element, screen: Screen): Element? {

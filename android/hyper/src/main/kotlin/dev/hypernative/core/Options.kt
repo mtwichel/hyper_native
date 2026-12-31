@@ -27,6 +27,15 @@ internal fun Element.suggestions(text: String): List<Option> = when {
 internal fun Element.valuesOf(value: String): List<String> =
     if (tag == "multi-picker") value.split("\n").filter { it.isNotEmpty() } else listOf(value)
 
+/**
+ * The names and values that a request has for an input. With a `marker`, a `multi-picker` says that it was there,
+ * even if it is empty.
+ */
+internal fun Element.sentAs(name: String, value: String): List<Pair<String, String>> {
+    val marker = this["marker"].takeIf { tag == "multi-picker" && !it.isNullOrEmpty() }
+    return listOfNotNull(marker?.let { it to "true" }) + valuesOf(value).map { name to it }
+}
+
 /** What the user typed, if it may be added to a `multi-picker` as a value of their own. */
 internal fun Element.customValue(text: String, chosen: List<String>): String? {
     val known = options.flatMap { listOf(it.value, it.label) } + chosen

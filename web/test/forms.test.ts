@@ -307,6 +307,17 @@ test("an update with a value replaces what was typed, and any other keeps it", a
   assert.deepEqual(values("a", "b", "c"), ["10", "1", ""]);
 });
 
+test("a multi-picker with a marker says that it was sent, also when nothing is chosen", async () => {
+  await start(`<screen><form id="f" post="/send"><multi-picker name="x" value="oat" marker="x-sent"/></form><button id="send" submit="f"/>
+    <multi-picker name="y" value="a" marker="y-sent" post="/save"/></screen>`);
+  await tap("send");
+  app.enter("", named("x"), visible());
+  app.enter("", named("y"), visible());
+  await wait(10);
+  await tap("send");
+  assert.deepEqual(server.requests.slice(2), ["POST /send x-sent=true&x=oat", "POST /save y-sent=true", "POST /send x-sent=true"]);
+});
+
 test("every kind of input counts as a change, and a multi-picker sends each of its values", async () => {
   const inputs = `<text-area id="text" name="text"/><date-field id="date" name="date"/>
     <multi-picker id="many" name="many" value="a" post="/ask" include="form"><option value="a" label="A"/><option value="b" label="B"/></multi-picker>`;

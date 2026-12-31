@@ -278,6 +278,8 @@ export namespace JSX {
       value?: string | string[];
       search?: boolean;
       custom?: boolean;
+      /** The name of a field that is sent as `true` with the choices, also when there are none. */
+      marker?: string;
       max?: number;
       placeholder?: string;
     };

@@ -376,4 +376,21 @@ void main() {
     await tap('go');
     expect(values(['a', 'b', 'c']), ['10', '1', '']);
   });
+
+  test('a multi-picker with a marker says that it was sent, also when nothing is chosen', () async {
+    await start('''
+    <screen><form id="f" post="/send"><multi-picker name="x" value="oat" marker="x-sent"/></form><button id="send" submit="f"/>
+    <multi-picker name="y" value="a" marker="y-sent" post="/save"/></screen>''');
+    await tap('send');
+    app
+      ..enter('', named('x'), visible())
+      ..enter('', named('y'), visible());
+    await wait(20);
+    await tap('send');
+    expect(server.requests.skip(2), [
+      'POST /send x-sent=true&x=oat',
+      'POST /save y-sent=true',
+      'POST /send x-sent=true',
+    ]);
+  });
 }

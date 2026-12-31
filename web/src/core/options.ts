@@ -36,6 +36,12 @@ export function suggestions(element: HyperElement, text: string): Option[] {
 export const valuesOf = (element: HyperElement, value: string): string[] =>
   element.tag === "multi-picker" ? value.split("\n").filter(Boolean) : [value];
 
+/** The names and values that a request has for an input. With a `marker`, a `multi-picker` says that it was there, even if it is empty. */
+export function sentBy(element: HyperElement, name: string, value: string): [name: string, value: string][] {
+  const marker = element.tag === "multi-picker" && element.get("marker");
+  return [...(marker ? [marker] : []).map((each): [string, string] => [each, "true"]), ...valuesOf(element, value).map((each): [string, string] => [name, each])];
+}
+
 /** What the user typed, if it may be added to a `multi-picker` as a value of their own. */
 export function customValue(element: HyperElement, text: string, chosen: readonly string[]): string | undefined {
   const typed = text.trim();

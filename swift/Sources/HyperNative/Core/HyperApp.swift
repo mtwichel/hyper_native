@@ -1287,7 +1287,7 @@ public final class HyperApp {
 
   private func submitted(by control: Element, on screen: Screen) -> [(name: String, value: String)] {
     fields(in: control.tag == "form" ? control : control.withoutChildren)
-      .flatMap { field in field.element.values(of: value(of: field.element, on: screen)).map { (field.name, $0) } }
+      .flatMap { $0.element.sent(as: $0.name, value: value(of: $0.element, on: screen)) }
   }
 
   /// The form with an id, or the closest one around an element when `id` is empty or "true".

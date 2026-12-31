@@ -35,6 +35,13 @@ extension Choices on Element {
   List<String> valuesOf(String value) =>
       tag == 'multi-picker' ? value.split('\n').where((line) => line.isNotEmpty).toList() : [value];
 
+  /// The names and values that a request has for an input. With a `marker`, a `multi-picker` says that it was
+  /// there, even if it is empty.
+  List<(String, String)> sentAs(String name, String value) => [
+    if (this['marker'] case final marker? when tag == 'multi-picker' && marker.isNotEmpty) (marker, 'true'),
+    for (final each in valuesOf(value)) (name, each),
+  ];
+
   /// What the user typed, if it may be added to a `multi-picker` as a value of their own.
   String? customValue(String text, List<String> chosen) {
     final typed = text.trim();
