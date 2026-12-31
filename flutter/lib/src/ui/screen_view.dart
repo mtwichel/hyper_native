@@ -12,6 +12,7 @@ import 'buttons.dart';
 import 'element_view.dart';
 import 'message_view.dart';
 import 'list_view.dart';
+import 'main_actions.dart';
 import 'registry.dart';
 import 'screen_bar.dart';
 
@@ -168,12 +169,26 @@ class _ScreenViewState extends State<ScreenView> {
     // One main action floats, as Android's own apps have it. Anything more needs a bar.
     final bottom = placed({'bottom'});
     final floating = bottom.length == 1 && bottom.single['style'] == 'primary' ? node(bottom.single) : null;
+    final floats = [
+      for (final item in placed({'floating'})) node(item),
+    ];
+    final pinned = [
+      for (final item in placed({'pinned'})) node(item),
+    ];
+    final bar = bottom.isEmpty || floating != null
+        ? null
+        : BottomAppBar(child: Row(children: [for (final item in bottom) ToolbarButton(node(item))]));
 
     final loaded = switch (_screen) {
       Screen(content: final content?) => RefreshIndicator.adaptive(
         onRefresh: () => scope.app.load(_screen),
         edgeOffset: hasPicture ? MediaQuery.paddingOf(context).top : 0,
-        child: _Body(content, _screen, hasFloatingButton: floating != null, reachesTop: hasPicture),
+        child: _Body(
+          content,
+          _screen,
+          floatingButtons: floats.length + (floating == null ? 0 : 1),
+          reachesTop: hasPicture,
+        ),
       ),
       Screen(phase: Phase.failed, :final failure) => LoadFailure(
         failure ?? '',
@@ -237,7 +252,9 @@ class _ScreenViewState extends State<ScreenView> {
               body: body,
             )
           : body,
-      floatingActionButton: floating == null
+      floatingActionButton: floats.isNotEmpty
+          ? FloatingActions([...floats, ?floating])
+          : floating == null
           ? null
           : FloatingActionButton.extended(
               // Screens move on their own. The button would otherwise fly between them.
@@ -246,9 +263,7 @@ class _ScreenViewState extends State<ScreenView> {
               icon: floating.element['icon'] == null ? null : Icon(floating.icon('icon')),
               label: Text(floating.string('label') ?? ''),
             ),
-      bottomNavigationBar: bottom.isEmpty || floating != null
-          ? null
-          : BottomAppBar(child: Row(children: [for (final item in bottom) ToolbarButton(node(item))])),
+      bottomNavigationBar: pinned.isEmpty ? bar : PinnedActions(pinned, bar: bar),
     );
   }
 }
@@ -286,15 +301,15 @@ class _OutdatedNotice extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body(this.content, this.screen, {required this.hasFloatingButton, required this.reachesTop});
+  const _Body(this.content, this.screen, {required this.floatingButtons, required this.reachesTop});
   final Element content;
   final Screen screen;
-  final bool hasFloatingButton;
+  final int floatingButtons;
   final bool reachesTop;
 
   @override
   Widget build(BuildContext context) => BottomSpace(
-    hasFloatingButton ? 88 : 16,
+    16 + 72.0 * floatingButtons,
     child: ScreenList(content.children, screen, reachesTop: reachesTop),
   );
 }

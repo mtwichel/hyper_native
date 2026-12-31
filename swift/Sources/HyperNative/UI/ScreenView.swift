@@ -34,6 +34,9 @@
           #endif
           toolbar
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          MainActions(floating: items("floating"), pinned: items("pinned"), screen: screen)
+        }
         #if os(iOS)
           // The two would overlap, so bottom actions take the tab bar's place, as in Mail.
           .toolbarVisibility(items("bottom").isEmpty ? .automatic : .hidden, for: .tabBar)

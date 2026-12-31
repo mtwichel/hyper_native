@@ -270,6 +270,7 @@
     @Environment(\.isInSwipe) private var isInSwipe
     @Environment(\.isWholeRow) private var isWholeRow
     @Environment(\.isCompact) private var isCompact
+    @Environment(\.mainActionPlace) private var place
 
     private var isDestructive: Bool { node.string("role") == "destructive" }
 
@@ -296,7 +297,7 @@
 
     /// In a list, `badge` makes a view as wide as the row, even without one to show.
     @ViewBuilder private func badged(_ button: some View) -> some View {
-      if let badge = node.string("badge") {
+      if place == nil, let badge = node.string("badge") {
         if isCompact {
           HStack(spacing: 4) {
             button
@@ -315,6 +316,8 @@
       let hasRole = isDestructive && (node.theme.danger == nil || isInToolbar)
       let button = button(role: hasRole ? .destructive : nil)
       switch node.string("style") {
+      case let style where place != nil:
+        button.mainActionStyle(isSecondary: style == "secondary", place: place!)
       case "primary" where isInToolbar || isCompact:
         button.buttonStyle(.borderedProminent)
       case "primary":
@@ -330,7 +333,9 @@
     private func button(role: ButtonRole?) -> some View {
       Button(role: role, action: node.perform) {
         let label = node.string("label") ?? ""
-        if let symbol = node.symbol("icon") {
+        if let place {
+          MainActionLabel(node: node, place: place)
+        } else if let symbol = node.symbol("icon") {
           Label(label, systemImage: symbol).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
             .contentShape(.rect)
         } else if node.string("style") == "primary", !isInToolbar, !isCompact {

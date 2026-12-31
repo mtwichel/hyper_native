@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -139,6 +140,10 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
     val bottom = placed("bottom")
     val floating = bottom.singleOrNull()?.takeIf { it["style"] == "primary" }
 
+    val floats = placed("floating")
+    val pinned = placed("pinned")
+    val hasMainActions = floats.isNotEmpty() || pinned.isNotEmpty()
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrolling.nestedScrollConnection),
         // Opaque, since the back gesture shows two screens at once.
@@ -161,12 +166,15 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             }
         },
         bottomBar = {
-            if (bottom.isNotEmpty() && floating == null) {
-                BottomAppBar { bottom.forEach { ToolbarButton(it, screen) } }
+            val bar: (@Composable () -> Unit)? = if (bottom.isEmpty() || floating != null) null else {
+                { BottomAppBar { bottom.forEach { ToolbarButton(it, screen) } } }
             }
+            if (hasMainActions) PinnedActions(pinned, screen, bar) else bar?.invoke()
         },
         floatingActionButton = {
-            if (floating != null) {
+            if (floats.isNotEmpty()) {
+                FloatingActions(floats + listOfNotNull(floating), screen)
+            } else if (floating != null) {
                 val node = Node(floating, screen, session)
                 ExtendedFloatingActionButton(onClick = node::perform) {
                     node.icon("icon")?.let { Icon(it, contentDescription = null, Modifier.padding(end = 12.dp)) }
@@ -182,7 +190,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             padding.calculateStartPadding(direction), padding.calculateTopPadding() - top,
             padding.calculateEndPadding(direction), padding.calculateBottomPadding(),
         )
-        Column(Modifier.fillMaxSize().padding(inner).imePadding()) {
+        Column(Modifier.fillMaxSize().padding(inner).then(if (hasMainActions) Modifier.consumeWindowInsets(inner) else Modifier).imePadding()) {
             screen.outdatedSince?.let { Box(Modifier.padding(top = top)) { OutdatedNotice(it) } }
             val phase = screen.phase
             when {
@@ -192,7 +200,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
                         Indicator(refreshing, screen.isRefreshing, Modifier.align(Alignment.TopCenter).padding(top = top))
                     },
                 ) {
-                    CompositionLocalProvider(LocalBottomSpace provides if (floating != null) 88.dp else 16.dp) {
+                    CompositionLocalProvider(LocalBottomSpace provides 16.dp + 72.dp * (floats.size + if (floating != null) 1 else 0)) {
                         ListView(content.children, screen, list, reachesTop)
                     }
                 }

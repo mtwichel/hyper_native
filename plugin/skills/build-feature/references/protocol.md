@@ -117,7 +117,7 @@ A client from before this shows its own colors.
 
 `<toolbar>` and `<search>` belong to the native navigation bar. Everything else is
 content. Toolbar items take a `placement`, which says what the item is for, not where it
-goes: `primary`, `secondary`, `cancel`, `confirm`, `leading`, `bottom` or `title`.
+goes: `primary`, `secondary`, `cancel`, `confirm`, `leading`, `bottom`, `floating`, `pinned` or `title`.
 
 Because a placement is only a purpose, each platform draws it its own way:
 
@@ -146,7 +146,26 @@ Closing the window or quitting asks nothing about unsaved changes.
 - **The web** has a bar as wide as the screen, in which a `style="primary"` button takes all the room that is
   left. The tabs stay too.
 
-For one wide button on every platform, put it in the content instead.
+For a main action that is always in reach together with the tabs, use `floating` or `pinned` instead:
+
+```xml
+<toolbar>
+  <button placement="pinned" label="Checkout" badge="3" submit="bag"/>
+</toolbar>
+```
+
+| | `floating` | `pinned` |
+| --- | --- | --- |
+| **iOS** and **Mac** | A capsule in the corner | A button as wide as the screen, on the color of the page |
+| **Android** and **Flutter** | An extended floating button in the corner | A button as wide as the screen, on the color of the page |
+| **Web** | A round button in the corner | A button as wide as the content |
+
+Both are above the tab bar, which stays, and above a `bottom` bar. When the keyboard opens they move up with it. The content
+scrolls under them, and its end can always be scrolled out from there. They look like a `primary` button
+unless they have `style="secondary"`, and take whatever a `<button>` does: an `icon`, a `badge`, `role="destructive"`,
+`disabled`, or a `submit` for a form of the screen. More than one are above each other. Only a `<button>` goes there.
+
+A client from before these placements shows no such button, so give an app that is already out another way to do the same.
 
 Don't put a `<menu>` in `secondary`, since that is already a menu.
 

@@ -159,7 +159,8 @@ interface TextHints {
   autocorrect?: "on" | "off";
 }
 
-type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
+/** `floating` and `pinned` are for a main action, and keep the tab bar. */
+type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "floating" | "pinned" | "title";
 /** What a `<theme>` can color: behind a screen, behind a row, and what `tone` names. */
 export type ThemeColor = "background" | "row" | Tone;
 export type Tone = "accent" | "secondary" | "success" | "warning" | "danger";

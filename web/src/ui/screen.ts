@@ -24,6 +24,8 @@ export class ScreenView {
   private notice = h("p", { class: "h-notice", role: "status" });
   private body = h("div", { class: "h-body" });
   private status = h("div", { class: "h-status" });
+  private floating = h("div", { class: "h-floating" });
+  private pinned = h("div", { class: "h-pinned" });
   private bottom = h("footer", { class: "h-bottom" });
   private scroller: HTMLElement;
   private children: Children;
@@ -51,7 +53,7 @@ export class ScreenView {
       this.title, this.customTitle,
       h("div", { class: "h-bar-end" }, this.actions, this.more));
     this.element = h("section", { class: "h-screen" }, this.bar,
-      this.scroller, this.bottom);
+      this.scroller, this.floating, this.pinned, this.bottom);
     this.update();
   }
 
@@ -69,6 +71,7 @@ export class ScreenView {
     const items = (content?.children ?? []).filter((child) => child.tag === "toolbar").flatMap((toolbar) => drawn(toolbar.children));
     const placed = (...placements: string[]) => items.filter((item) => placements.includes(item.get("placement") ?? "primary"));
     const [leading, title, bottom] = [placed("cancel", "leading"), placed("title").slice(0, 1), placed("bottom")];
+    const [floating, pinned] = [placed("floating"), placed("pinned")];
     const search = content?.children.find((child) => child.tag === "search");
     this.secondary = placed("secondary");
 
@@ -77,6 +80,8 @@ export class ScreenView {
       this.children.fill(this.leading, leading, { prefix: "leading/" });
       this.children.fill(this.actions, placed("primary", "confirm"), { prefix: "actions/" });
       this.children.fill(this.customTitle, title, { prefix: "title/" });
+      this.children.fill(this.floating, floating, { prefix: "floating/" });
+      this.children.fill(this.pinned, pinned, { prefix: "pinned/" });
       this.children.fill(this.bottom, bottom, { prefix: "bottom/" });
       this.children.fill(this.search, search ? [search] : [], { prefix: "search/", hasParts: true });
       this.children.fill(this.body, content?.children ?? []);
@@ -89,6 +94,9 @@ export class ScreenView {
     this.back.hidden = leading.length > 0 || !(layer.path.includes(screen) || layer.parent);
     this.more.hidden = this.secondary.length === 0;
     this.search.hidden = !search;
+    this.floating.hidden = floating.length === 0;
+    this.pinned.hidden = pinned.length === 0;
+    this.body.style.setProperty("--h-floating", `${floating.length * 64}px`);
     this.bottom.hidden = bottom.length === 0;
     this.body.hidden = !content;
     this.customTitle.hidden = title.length === 0;
@@ -105,9 +113,9 @@ export class ScreenView {
     this.ask();
   }
 
-  /** How much the bottom bar covers. */
+  /** How much the buttons at the bottom cover. */
   get bottomHeight() {
-    return this.bottom.offsetHeight;
+    return this.bottom.offsetHeight + this.pinned.offsetHeight + this.floating.childElementCount * 64;
   }
 
   focus() {
@@ -148,7 +156,7 @@ export class ScreenView {
     if (errorMessage) {
       this.element.querySelector(":scope > .h-toast")?.remove();
       const toast = h("div", { class: "h-toast", role: "alert" }, errorMessage);
-      toast.style.bottom = `${this.bottom.offsetHeight + 20}px`;
+      toast.style.bottom = `${this.bottomHeight + 20}px`;
       this.element.append(toast);
       setTimeout(() => toast.remove(), 5000);
     }
