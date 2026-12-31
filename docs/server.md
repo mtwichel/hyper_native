@@ -21,3 +21,19 @@ handler gets it decoded in `params`. The first route that matches wins.
 None of these is logged as an error.
 
 **A slash at the end makes another path.** `/orders/` is a 404 if only `/orders` has a route, as is `/orders//7`.
+
+## Headers
+
+`reply` has options for the headers that the protocol knows, such as `cache`, `cookies` and `close`. `headers` is for
+all others:
+
+```tsx
+app.get("/recovery-code", ({ user }) =>
+  reply(<RecoveryScreen user={user} />, { headers: { "Cache-Control": "no-store", Link: ["</a>; rel=next", "</b>; rel=prev"] } }));
+```
+
+- **A header that the library sets itself is replaced by yours**, whatever the case of its name: `Cache-Control`, `Content-Type`, a `Nav-` header.
+  With `cache`, an `ETag` of yours also decides whether the answer is a 304. Only `Set-Cookie` is different: yours is sent as well as those in `cookies`.
+- They are sent with every status, a 304 included, and also when there is no markup.
+- A line break, or anything else that a header can't carry, is percent-encoded. So a value from a user can't
+  add a header of its own. A name with something like that in it is an error.

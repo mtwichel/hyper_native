@@ -71,6 +71,11 @@ export interface ReplyOptions {
   ask?: "push";
   /** Cookies to set, by name. Null deletes one. */
   cookies?: Record<string, Cookie | null>;
+  /**
+   * Any other headers. One that the library sets too, such as `Cache-Control`, replaces that, except
+   * `Set-Cookie`, which adds to `cookies`. What a header can't carry, such as a line break, is percent-encoded.
+   */
+  headers?: Record<string, string | string[]>;
 }
 
 export interface Reply extends ReplyOptions {
@@ -255,9 +260,9 @@ export class HyperServer<User = undefined> extends Routes<User> {
     if (result.cache && method === "GET" && status === 200 && xml !== undefined) {
       const { maxAge = 0, staleWhileRevalidate = 0, staleIfError = 0 } = result.cache;
       sent["Cache-Control"] = `private, max-age=${maxAge}, stale-while-revalidate=${staleWhileRevalidate}, stale-if-error=${staleIfError}`;
-      const tag = `"${createHash("sha256").update(xml).digest("base64url").slice(0, 22)}"`;
+      const tag = ownTag(result) ?? `"${createHash("sha256").update(xml).digest("base64url").slice(0, 22)}"`;
       sent.ETag = tag;
-      isUnchanged = (headers["if-none-match"] ?? "").split(",").some((each) => each.trim().replace(/^W\//, "") === tag);
+      isUnchanged = (headers["if-none-match"] ?? "").split(",").some((each) => each.trim().replace(/^W\//, "") === tag.replace(/^W\//, ""));
     }
     if (result.groups) sent["Cache-Groups"] = quoted(result.groups);
     if (result.invalidates) sent["Cache-Group-Invalidation"] = quoted(result.invalidates);
@@ -270,13 +275,14 @@ export class HyperServer<User = undefined> extends Routes<User> {
     const isSecure = headers["x-forwarded-proto"]?.toString().split(",")[0].trim() === "https";
     const cookies = Object.entries(result.cookies ?? {});
     if (cookies.length) sent["Set-Cookie"] = cookies.map(([name, cookie]) => serializeCookie(name, cookie, isSecure));
+    if (result.markup && !isUnchanged) sent["Content-Type"] = contentType;
+    // HTTP asks for this with a 401.
+    if (status === 401) sent["WWW-Authenticate"] = "Bearer";
+    addHeaders(sent, result.headers);
     if (isUnchanged) {
       console.log(`${sentMethod} ${url.pathname}${url.search} 304`);
       return { status: 304, headers: sent };
     }
-    if (result.markup) sent["Content-Type"] = contentType;
-    // HTTP asks for this with a 401.
-    if (status === 401) sent["WWW-Authenticate"] = "Bearer";
     console.log(`${sentMethod} ${url.pathname}${url.search} ${status}`);
     return { status, headers: sent, body: xml };
   }
@@ -350,5 +356,17 @@ const asReply = (answer: Markup | Reply): Reply => (answer instanceof Markup ? {
 
 /** Encodes what a header can't carry, as a browser does with an address. */
 const headerSafe = (text: string) => text.replace(/[^\x20-\x7e]+/g, (part) => encodeURIComponent(Buffer.from(part).toString()));
+
+const ownTag = ({ headers = {} }: Reply) => Object.entries(headers).find(([name]) => name.toLowerCase() === "etag")?.[1].toString();
+
+/** Those of a reply win, except that no cookie is lost. */
+function addHeaders(sent: RawResponse["headers"], own: ReplyOptions["headers"] = {}) {
+  for (const [name, value] of Object.entries(own)) {
+    if (!/^[\w!#$%&'*+.^`|~-]+$/.test(name)) throw new Error(`Not a header name: ${name}`);
+    const old = Object.keys(sent).find((each) => each.toLowerCase() === name.toLowerCase()) ?? name;
+    const values = [value].flat().map(headerSafe);
+    sent[old] = old.toLowerCase() === "set-cookie" ? [sent[old] ?? [], values].flat() : Array.isArray(value) ? values : values[0];
+  }
+}
 
 const quoted = (names: string[]) => names.map((name) => JSON.stringify(name)).join(", ");
