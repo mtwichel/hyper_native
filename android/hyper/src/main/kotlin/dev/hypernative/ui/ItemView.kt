@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.hypernative.core.isTappable
@@ -32,6 +33,7 @@ internal fun ItemView(node: Node) {
     val leading = edge("leading")
     val trailing = edge("trailing")
     val scheme = MaterialTheme.colorScheme
+    val isQuiet = node.string("tone") == "secondary"
     Row(
         // Outside a list, what it is in has the padding at the sides.
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = if (node.isRow) 16.dp else 0.dp)
@@ -44,11 +46,14 @@ internal fun ItemView(node: Node) {
             Spacer(Modifier.width(16.dp))
         }
         node.icon("icon")?.let {
-            Icon(it, contentDescription = null, tint = scheme.primary)
+            Icon(it, contentDescription = null, tint = if (isQuiet) scheme.onSurfaceVariant else scheme.primary)
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-            Text(node.string("title").orEmpty(), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                node.string("title").orEmpty(), style = MaterialTheme.typography.bodyLarge,
+                color = if (isQuiet) scheme.onSurfaceVariant else Color.Unspecified,
+            )
             node.string("subtitle")?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             }

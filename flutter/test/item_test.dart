@@ -93,6 +93,24 @@ void main() {
     expect(tester.getCenter(find.text('Middle')).dx, 400);
   });
 
+  testWidgets('a quiet item looks different, and can still be tapped', (tester) async {
+    await pump(tester, '''
+      <list>
+        <item title="Usual" icon="home"/>
+        <item title="Quiet" icon="bag" tone="secondary" get="/zoe"/>
+        <item title="Odd" tone="danger"/>
+      </list>''');
+    Color? color(String title) => tester.widget<Text>(find.text(title)).style?.color;
+    final scheme = Theme.of(tester.element(find.text('Quiet'))).colorScheme;
+    expect(color('Quiet'), scheme.onSurfaceVariant);
+    expect(tester.widget<Icon>(find.byIcon(Icons.shopping_bag_outlined)).color, scheme.onSurfaceVariant);
+    expect(color('Usual'), isNot(color('Quiet')));
+    expect(color('Odd'), color('Usual'));
+    await tester.tap(find.text('Quiet'));
+    await tester.pumpAndSettle();
+    expect(find.text('About Zoe'), findsOneWidget);
+  });
+
   testWidgets('any element fits', (tester) async {
     const elements = {
       'image': '<image src="/a.png"/>',

@@ -32,6 +32,9 @@
       self.titleFont = titleFont
     }
 
+    /// For an item that matters less. The system's own secondary color is too light to read as a title.
+    var quiet: Color { secondary ?? Color(light: .black.opacity(0.62), dark: .white.opacity(0.62)) }
+
     func tone(_ name: String?) -> Color? {
       switch name {
       case "accent": accent ?? .accentColor

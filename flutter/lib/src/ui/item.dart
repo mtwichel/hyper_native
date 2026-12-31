@@ -32,6 +32,7 @@ class ItemComponent extends StatelessWidget {
     _warn();
     final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
     final muted = textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant);
+    final quiet = node.string('tone') == 'secondary' ? colorScheme.onSurfaceVariant : null;
     final leading = _edge('leading');
     final trailing = _edge('trailing');
     final row = ConstrainedBox(
@@ -44,7 +45,7 @@ class ItemComponent extends StatelessWidget {
           children: [
             if (leading.isNotEmpty)
               ConstrainedBox(constraints: const BoxConstraints(minWidth: 24), child: ItemEdge(leading, node)),
-            if (node.icon('icon') case final icon?) Icon(icon, color: colorScheme.primary),
+            if (node.icon('icon') case final icon?) Icon(icon, color: quiet ?? colorScheme.primary),
             Expanded(
               child: Padding(
                 padding: EdgeInsets.symmetric(vertical: rowPadding.top),
@@ -52,7 +53,7 @@ class ItemComponent extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(node.string('title') ?? '', style: textTheme.bodyLarge),
+                    Text(node.string('title') ?? '', style: textTheme.bodyLarge?.copyWith(color: quiet)),
                     if (node.string('subtitle') case final subtitle?) Text(subtitle, style: muted),
                   ],
                 ),

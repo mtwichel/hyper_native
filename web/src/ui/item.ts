@@ -21,6 +21,7 @@ export const item: Component = (node) => {
     node.fill(edge, inside, `${tag}/`);
   };
   const update = () => {
+    element.classList.toggle("h-quiet", node.string("tone") === "secondary");
     for (const { tag } of node.element.children) {
       if (parts.has(tag) || tag === "leading" || tag === "trailing") continue;
       warn(node.context, `<item> ignores <${tag}>. Put it in <leading> or <trailing>, or register the whole row as a component.`);

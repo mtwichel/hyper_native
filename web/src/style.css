@@ -254,6 +254,7 @@
   /* Outside a list, what it is in has the padding at the sides. */
   .h-item:not(.h-pad) { padding-block: 10px; }
   .h-item > .h-icon { color: var(--hyper-accent); }
+  .h-quiet > :is(.h-item-text, .h-icon) { color: var(--hyper-muted); }
   .h-item-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .h-item-text .h-muted { font-size: 14px; }
   .h-detail { text-align: end; }
