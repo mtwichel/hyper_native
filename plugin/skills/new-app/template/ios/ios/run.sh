@@ -1,11 +1,22 @@
 #!/bin/sh
 # Builds the app and opens it in the simulator named by the first argument
-# ("iPhone 17" by default). Start the server first: npm run dev
+# ("iPhone 17" by default), or on this Mac with --mac. Start the server first: npm run dev
 # Set SERVER=https://…/ to use another server.
 set -e
 cd "$(dirname "$0")"
 
 server=${SERVER:-http://localhost:__PORT__/}
+if [ "$1" = --mac ]; then
+  build() {
+    xcodebuild -project __TARGET__.xcodeproj -scheme __TARGET__ -destination "platform=macOS,arch=$(uname -m)" SERVER_URL="$server" "$@"
+  }
+  build -quiet build
+  products=$(build -showBuildSettings 2>/dev/null | sed -n 's/^ *BUILT_PRODUCTS_DIR = //p' | head -1)
+  pkill -f "$products/__TARGET__.app/Contents/MacOS/" || true
+  open -n "$products/__TARGET__.app"
+  exit
+fi
+
 name=${1:-iPhone 17}
 devices=$(xcrun simctl list devices available | grep -F "    $name (") || {
   echo "No simulator named $name" >&2

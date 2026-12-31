@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   struct ScreenView: View {
@@ -17,19 +17,28 @@
         }
         .modifier(MessageOverlay(screen: screen))
         .navigationTitle(screen.title)
-        .navigationBarTitleDisplayMode(titleDisplay)
+        #if os(iOS)
+          .navigationBarTitleDisplayMode(titleDisplay)
+        #endif
         // The native one, and the swipe, would go back without asking.
         .navigationBarBackButtonHidden(asksToGoBack)
         .toolbar {
           if asksToGoBack {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: Self.leading) {
               Button("Back", systemImage: "chevron.backward") { app.pop(screen) }
             }
           }
+          #if os(macOS)
+            if lacksClose { ToolbarItem(placement: .cancellationAction) { Button("Close") { app.closeSheet(with: screen) } } }
+          #endif
           toolbar
         }
-        // The two would overlap, so bottom actions take the tab bar's place, as in Mail.
-        .toolbarVisibility(items("bottom").isEmpty ? .automatic : .hidden, for: .tabBar)
+        #if os(iOS)
+          // The two would overlap, so bottom actions take the tab bar's place, as in Mail.
+          .toolbarVisibility(items("bottom").isEmpty ? .automatic : .hidden, for: .tabBar)
+        #else
+          .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        #endif
         .modifier(Search(element: child("search"), screen: screen))
         .alert(
           screen.confirming?.question?.title ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming
@@ -72,6 +81,7 @@
       }
     }
 
+  #if os(iOS)
     private var titleDisplay: NavigationBarItem.TitleDisplayMode {
       // Most pushed screens turn out to be inline, so guess that until one arrives.
       switch screen.content == nil && isPushed ? "inline" : screen.content?["title-display"] {
@@ -80,6 +90,35 @@
       default: .automatic
       }
     }
+
+    private static let leading = ToolbarItemPlacement.topBarLeading
+  #else
+    private static let leading = ToolbarItemPlacement.navigation
+
+    /// On iOS a sheet can always be swiped away. Here only a button closes it.
+    private var lacksClose: Bool {
+      guard app.isInSheet(screen), !isPushed, screen.content != nil || screen.phase != .idle else { return false }
+      let buttons = (screen.content?.children ?? []).filter { $0.tag == "toolbar" }.flatMap(\.children).drawn
+      return !buttons.contains { $0["close"] != nil || $0["placement"] == "cancel" }
+    }
+
+    /// Its window has no place for these.
+    @ViewBuilder private var bottomBar: some View {
+      let items = items("bottom")
+      if !items.isEmpty {
+        VStack(spacing: 0) {
+          Divider()
+          HStack {
+            Spacer()
+            Elements(elements: items, screen: screen).environment(\.isInToolbar, true)
+          }
+          .controlSize(.large)
+          .padding(12)
+        }
+        .background(.bar)
+      }
+    }
+  #endif
 
     private func child(_ tag: String) -> Element? {
       screen.content?.children.first { $0.tag == tag }
@@ -100,10 +139,16 @@
 
     // MARK: Toolbar
 
-    private static let placements: [String: ToolbarItemPlacement] = [
-      "primary": .primaryAction, "secondary": .secondaryAction, "cancel": .cancellationAction,
-      "confirm": .confirmationAction, "leading": .topBarLeading, "bottom": .bottomBar, "title": .principal,
-    ]
+    private static let placements: [String: ToolbarItemPlacement] = {
+      var placements: [String: ToolbarItemPlacement] = [
+        "primary": .primaryAction, "secondary": .secondaryAction, "cancel": .cancellationAction,
+        "confirm": .confirmationAction, "leading": leading, "title": .principal,
+      ]
+      #if os(iOS)
+        placements["bottom"] = .bottomBar
+      #endif
+      return placements
+    }()
 
     private func items(_ placement: String) -> [Element] {
       (screen.content?.children ?? []).filter { $0.tag == "toolbar" }.flatMap(\.children).drawn

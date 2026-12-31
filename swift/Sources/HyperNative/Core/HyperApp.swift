@@ -355,7 +355,7 @@ public final class HyperApp {
 
   /// Everything the server may have made an answer for. A copy for another is not shown.
   private var reader: String {
-    let headers = device().headers(platform: "ios", canPush: push != nil).sorted { $0.key < $1.key }
+    let headers = device().headers(platform: Device.platform, canPush: push != nil).sorted { $0.key < $1.key }
     return ([catalogs] + headers.map(\.value)).joined(separator: "\n")
   }
 
@@ -731,6 +731,12 @@ public final class HyperApp {
     guard let layer = layer(of: screen), let index = layer.path.firstIndex(of: screen) else { return }
     setPath(Array(layer.path[..<index]), of: layer)
   }
+
+  /// For the button that a sheet on the Mac gets.
+  @discardableResult
+  func closeSheet(with screen: Screen) -> Task<Void, Never>? { layer(of: screen)?.parent.map(dismiss) }
+
+  func isInSheet(_ screen: Screen) -> Bool { layer(of: screen)?.style == .sheet }
 
   /// For native gestures: swiping a sheet down.
   @discardableResult
@@ -1277,9 +1283,9 @@ public final class HyperApp {
     request.httpMethod = method
     request.setValue("application/vnd.hyper+xml", forHTTPHeaderField: "Accept")
     request.setValue(kind, forHTTPHeaderField: "Hyper-Request")
-    request.setValue("ios", forHTTPHeaderField: "Hyper-Platform")
+    request.setValue(Device.platform, forHTTPHeaderField: "Hyper-Platform")
     request.setValue(catalogs, forHTTPHeaderField: "Hyper-Catalogs")
-    for (name, value) in device().headers(platform: "ios", canPush: push != nil) { request.setValue(value, forHTTPHeaderField: name) }
+    for (name, value) in device().headers(platform: Device.platform, canPush: push != nil) { request.setValue(value, forHTTPHeaderField: name) }
     if let body {
       request.setValue(body.type, forHTTPHeaderField: "Content-Type")
       request.httpBody = body.data

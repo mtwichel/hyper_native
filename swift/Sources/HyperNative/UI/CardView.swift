@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   struct WrappingRow: View {
@@ -28,7 +28,7 @@
         .environment(\.textAlignment, .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(node.double("padding") ?? 16)
-        .background(node.theme.row ?? Color(.secondarySystemBackground), in: .rect(cornerRadius: 16))
+        .background(node.theme.row ?? .card, in: .rect(cornerRadius: 16))
     }
   }
 

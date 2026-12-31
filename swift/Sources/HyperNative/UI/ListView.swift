@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   /// A screen with a list: its rows, and what is before and after them. Sections and rows are given to
@@ -13,30 +13,62 @@
         ForEach(elements.listParts, id: \.key) { part in
           switch part.kind {
           case .content:
-            Section {
+            group(part, header: nil, footer: nil) {
               ContentBesideList(part: part, screen: screen)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
-            .listSectionSpacing(12)
+            #if os(iOS)
+              .listSectionSpacing(12)
+            #endif
           case .rows(let header, let footer):
-            Section {
+            group(part, header: header, footer: footer) {
               ForEach(part.elements, id: \.key) { ListRow(element: $0.element, screen: screen) }
-            } header: {
-              if let header { Text(header) }
-            } footer: {
-              if let footer { Text(footer) }
             }
           }
         }
       }
-      .listStyle(.insetGrouped)
+      #if os(iOS)
+        .listStyle(.insetGrouped)
+      #else
+        .listStyle(.inset)
+      #endif
       .refreshable { await Task { await app.load(screen) }.value }
       .background {
         ForEach(elements.takenApart, id: \.uid) {
           Color.clear.modifier(Triggers(element: $0, screen: screen))
         }
+      }
+    }
+
+    @ViewBuilder private func group(
+      _ part: ListPart, header: String?, footer: String?, @ViewBuilder rows: () -> some View
+    ) -> some View {
+      #if os(macOS)
+        // In a sheet, the Mac leaves room above the first section's rows, so that one isn't a section.
+        if part.key == elements.listParts.first?.key {
+          if let header {
+            Text(header).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+              .accessibilityAddTraits(.isHeader)
+          }
+          rows()
+          if let footer {
+            Text(footer).font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden)
+          }
+        } else {
+          section(header: header, footer: footer, rows: rows)
+        }
+      #else
+        section(header: header, footer: footer, rows: rows)
+      #endif
+    }
+
+    private func section(header: String?, footer: String?, @ViewBuilder rows: () -> some View) -> some View {
+      Section(content: rows) {
+        if let header { Text(header) }
+      } footer: {
+        if let footer { Text(footer) }
       }
     }
   }
@@ -65,12 +97,22 @@
         .listRowBackground(registry?.theme.row)
         .swipeActions(edge: .trailing) { actions(trailing: true) }
         .swipeActions(edge: .leading) { actions(trailing: false) }
+        #if os(macOS)
+          // A mouse can't swipe.
+          .contextMenu {
+            Elements(elements: swipeActions(trailing: false) + swipeActions(trailing: true), screen: screen)
+              .environment(\.isInToolbar, true)
+          }
+        #endif
     }
 
     private func actions(trailing: Bool) -> some View {
-      let groups = element.children.filter { $0.tag == "swipe-actions" && ($0["edge"] != "leading") == trailing }
-      return Elements(elements: groups.flatMap(\.children), screen: screen)
+      Elements(elements: swipeActions(trailing: trailing), screen: screen)
         .environment(\.isInSwipe, true)
+    }
+
+    private func swipeActions(trailing: Bool) -> [Element] {
+      element.children.filter { $0.tag == "swipe-actions" && ($0["edge"] != "leading") == trailing }.flatMap(\.children)
     }
   }
 
@@ -96,7 +138,7 @@
                 }
               }
               .frame(maxWidth: .infinity, alignment: .leading)
-              .background(node.theme.row ?? Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 10))
+              .background(node.theme.row ?? .groupedRow, in: .rect(cornerRadius: 10))
               if let footer { Text(footer).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16) }
             }
           }

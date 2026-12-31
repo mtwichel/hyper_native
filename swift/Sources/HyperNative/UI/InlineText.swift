@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   /// The words of a `text` that has markup in it: `b`, `i` and `link`. Any other tag shows only its words.

@@ -1,4 +1,3 @@
-// The views are iOS only, so these need a simulator or Mac Catalyst.
 #if os(iOS)
   import SwiftUI
   import Testing

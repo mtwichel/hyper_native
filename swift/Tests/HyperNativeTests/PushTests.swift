@@ -120,11 +120,11 @@ final class PushTests {
 
   @Test func onlyAnAppWithAPushFunctionSaysThatItCan() async {
     await app.start()
-    #expect(log.headers.first?["Hyper-Client"] == "ios; push")
+    #expect(log.headers.first?["Hyper-Client"] == "\(Device.platform); push")
     app = newApp(canPush: false)
     await app.start()
     await perform("<button ask=\"push\"/>")
-    #expect(log.headers.last?["Hyper-Client"] == "ios")
+    #expect(log.headers.last?["Hyper-Client"] == Device.platform)
     #expect(posts.isEmpty)
   }
 }

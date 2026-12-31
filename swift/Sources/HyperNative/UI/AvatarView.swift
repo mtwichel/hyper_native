@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   struct AvatarView: View {
@@ -88,7 +88,7 @@
         .foregroundStyle(accent)
         .frame(width: size, height: size)
         .background(accent.opacity(0.15), in: .circle)
-        .background(registry?.theme.row ?? Color(.systemBackground), in: .circle)
+        .background(registry?.theme.row ?? .page, in: .circle)
     }
   }
 
@@ -97,7 +97,7 @@
     @Environment(\.registry) private var registry
 
     func body(content: Content) -> some View {
-      content.padding(2).background(registry?.theme.row ?? Color(.systemBackground), in: .circle)
+      content.padding(2).background(registry?.theme.row ?? .page, in: .circle)
     }
   }
 #endif

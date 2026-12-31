@@ -15,7 +15,7 @@ Take them from the request where you can. Ask once, for only what is missing:
 - **Name**, such as Trip Notes. Letters, digits and spaces.
 - **App id**, such as `com.example.tripnotes`. It is hard to change after an app is in a store,
   so never invent a real company's domain. For an experiment, `com.example.…` is fine.
-- **Clients**: `ios` (SwiftUI), `android` (Compose), `flutter` (both systems, Material look),
+- **Clients**: `ios` (SwiftUI, for iPhone, iPad and Mac), `android` (Compose), `flutter` (both systems, Material look),
   `web` (any browser, phone or desktop, with no framework).
   Native clients look most at home. Flutter is one app to maintain. Start with one unless the
   user wants more, since adding another later needs no server change.
@@ -81,7 +81,7 @@ Leave out what should look as the system has it. Which value colors what:
 | `tone="secondary"` | `secondary` | `onSurfaceVariant` | `--hyper-muted` |
 | `tone="success"`, `warning` | `success`, `warning` | Fixed | `--hyper-success`, `--hyper-warning` |
 | `tone="danger"` | `danger` | `error` | `--hyper-danger` |
-| Titles of screens | `titleFont`, whose size is ignored | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font`, for all text |
+| Titles of screens | `titleFont`, whose size is ignored. A Mac has its own. | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font`, for all text |
 
 On Android and Flutter also set `onPrimary`, `primaryContainer`, `onSurface` and the other `surface…`
 colors, since bars, menus and inputs use them.

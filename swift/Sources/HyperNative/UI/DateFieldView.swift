@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   struct DateFieldView: View {
@@ -81,10 +81,21 @@
             .environment(\.timeZone, .gmt)
             .padding(.horizontal)
           // The calendar has no look for a time alone.
-          if components == .hourAndMinute { picker.datePickerStyle(.wheel) } else { picker.datePickerStyle(.graphical) }
+          if components == .hourAndMinute {
+            #if os(iOS)
+              picker.datePickerStyle(.wheel)
+            #else
+              picker.datePickerStyle(.stepperField).padding(.top)
+            #endif
+          } else {
+            picker.datePickerStyle(.graphical)
+              #if os(macOS)
+                .padding(.vertical)
+              #endif
+          }
         }
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
           ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
           ToolbarItem(placement: .confirmationAction) {
@@ -96,6 +107,7 @@
         }
       }
       .presentationDetents(components == .hourAndMinute ? [.medium] : [.large])
+      .sheetSize(width: 320, height: components == .hourAndMinute ? 140 : 240)
     }
   }
 #endif

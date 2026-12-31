@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   extension Node {
@@ -30,7 +30,7 @@
               .compactMap { $0 }.joined(separator: ", "))
         ErrorText(node: node).accessibilityHidden(true)
       }
-      .sheet(isPresented: $isOpen) { MultiPickerList(node: node) }
+      .sheet(isPresented: $isOpen) { MultiPickerList(node: node).sheetSize() }
     }
 
     private func chip(_ value: String) -> some View {
@@ -44,7 +44,7 @@
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 32)
-        .background(Color(.secondarySystemFill), in: .capsule)
+        .background(Color.quietFill, in: .capsule)
         .contentShape(.capsule)
       }
       .buttonStyle(.borderless)
@@ -64,7 +64,7 @@
           if node.bool("search") || node.bool("custom") {
             list
               .searchable(
-                text: $text, placement: .navigationBarDrawer(displayMode: .always),
+                text: $text, placement: searchPlacement,
                 prompt: node.bool("search") ? "Search" : "Add"
               )
               .onSubmit(of: .search, add)
@@ -73,11 +73,19 @@
           }
         }
         .navigationTitle(node.string("label") ?? "")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
           ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
         }
       }
+    }
+
+    private var searchPlacement: SearchFieldPlacement {
+      #if os(iOS)
+        .navigationBarDrawer(displayMode: .always)
+      #else
+        .automatic
+      #endif
     }
 
     private var list: some View {

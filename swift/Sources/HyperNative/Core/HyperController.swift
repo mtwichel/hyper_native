@@ -6,7 +6,7 @@ import Foundation
 /// several windows, it is about the one that was used last.
 @MainActor
 public final class HyperController {
-  private weak var app: HyperApp?
+  private(set) weak var app: HyperApp?
   private var link: String?
 
   public init() {}

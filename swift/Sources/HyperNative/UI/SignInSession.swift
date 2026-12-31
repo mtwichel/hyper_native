@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import AuthenticationServices
 
   /// The system's browser for signing in. iOS gives what it returns only to the session that opened it.

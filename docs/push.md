@@ -73,6 +73,8 @@ export async function notify(userId: string, message: { title: string; body: str
 
 ## SwiftUI
 
+This is for iPhone and iPad. A Mac app needs an `NSApplicationDelegate` instead, which hasn't been tried.
+
 Add the package `https://github.com/firebase/firebase-ios-sdk` with the product `FirebaseMessaging`, and
 `GoogleService-Info.plist` to the target. Under Signing & Capabilities add Push Notifications, which needs a paid developer
 account. Upload an APNs key in the Firebase console, under Cloud Messaging.

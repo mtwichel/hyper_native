@@ -1,12 +1,14 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   /// Keeps a sheet with unsaved changes open when the user swipes it down, and asks first.
+  /// A sheet on the Mac only closes through the app, which asks by itself.
   struct GuardedSheet: ViewModifier {
     let layer: Layer
     @Environment(HyperApp.self) private var app
 
     func body(content: Content) -> some View {
+    #if os(iOS)
       let isGuarded = app.guardQuestion(closing: layer.stack.flatMap(\.screens)) != nil
       content
         .interactiveDismissDisabled(isGuarded)
@@ -15,9 +17,13 @@
             if let parent = layer.parent, parent.presented === layer { app.dismiss(over: parent) }
           }
         }
+    #else
+      content
+    #endif
     }
   }
 
+#if os(iOS)
   /// SwiftUI can refuse a swipe, but does not say that there was one. UIKit does.
   private struct DismissAttempt: UIViewControllerRepresentable {
     let action: () -> Void
@@ -64,4 +70,5 @@
       nonisolated override func forwardingTarget(for selector: Selector!) -> Any? { original }
     }
   }
+#endif
 #endif

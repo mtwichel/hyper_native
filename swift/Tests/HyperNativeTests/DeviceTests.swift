@@ -38,7 +38,7 @@ final class DeviceTests {
     await app.perform(try! Element.parse(Data("<button post=\"/x\"/>".utf8)), on: app.visibleScreen!)
     #expect(log.headers.count == 3)
     for headers in log.headers {
-      #expect(headers["Hyper-Client"] == "ios; version=\"2.1.0\"; build=\"45\"")
+      #expect(headers["Hyper-Client"] == "\(Device.platform); version=\"2.1.0\"; build=\"45\"")
       #expect(headers["Hyper-Time-Zone"] == "Europe/Paris")
       #expect(headers["Accept-Language"] == "fr-CA, en;q=0.9")
     }

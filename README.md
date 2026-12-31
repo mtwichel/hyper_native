@@ -82,12 +82,12 @@ To add a package to a project you have, take the version from the latest
 | [`docs/links.md`](docs/links.md) | How a link to your domain opens the right screen in the installed app. |
 | [`docs/push.md`](docs/push.md) | Push notifications, with a complete Firebase setup. |
 | `server/` | A small TypeScript server library with type-checked JSX. Any language that can write XML would do. |
-| `swift/` | The SwiftUI client. It never mentions coffee. iOS 18 and later, no dependencies. |
+| `swift/` | The SwiftUI client. It never mentions coffee. iOS 18 and macOS 15 or later, no dependencies. |
 | `android/` | The Jetpack Compose client, with the same rules and the same tests. Android 8 and later. |
 | `flutter/` | The Flutter client, with Material widgets on both iOS and Android, and the same tests again. |
 | [`web/`](web/README.md) | The web client, for phones and desktops: plain TypeScript, no framework, no dependencies, and the same tests. |
 | `plugin/` | The Claude Code plugin, with the templates for new apps. |
-| `examples/coffee/` | A coffee shop: one server, and an iOS, an Android, a Flutter and a web app that are each only a URL and four components. |
+| `examples/coffee/` | A coffee shop: one server, and an iPhone, iPad and Mac app, an Android, a Flutter and a web app that are each only a URL and four components. |
 
 ## Looks
 
@@ -151,6 +151,10 @@ The web app is now at http://localhost:4100. For the others, in another terminal
 ```
 
 ```bash
+./examples/coffee/ios/run.sh --mac
+```
+
+```bash
 ./examples/coffee/android/run.sh
 ```
 
@@ -209,7 +213,7 @@ give any of the three scripts `--railway` first to use it instead of localhost:
 npm test & swift test & (cd android && ./gradlew :hyper:testDebugUnitTest) & (cd flutter && flutter test) & wait
 ```
 
-`swift test` leaves out what needs iOS. This runs that too, on the Mac and without a simulator:
+`swift test` runs the views as a Mac app has them. This runs them as iOS does, on the Mac and without a simulator:
 
 ```bash
 xcodebuild test -scheme HyperNative -destination 'platform=macOS,variant=Mac Catalyst'

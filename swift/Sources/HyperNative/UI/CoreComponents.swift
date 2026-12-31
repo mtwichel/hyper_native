@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   extension Registry {
@@ -87,18 +87,7 @@
       }
       input("picker", default: { $0.children.first { $0.tag == "option" }?["value"] ?? "" }) { PickerView(node: $0) }
       input("multi-picker") { MultiPickerView(node: $0) }
-      input("stepper", default: { $0["min"] ?? "0" }) { node in
-        let value = Int(node.value.wrappedValue) ?? 0
-        Stepper(
-          value: Binding {
-            value
-          } set: {
-            node.value.wrappedValue = String($0)
-          }, in: node.stepperRange
-        ) {
-          LabeledContent { Text("\(value)") } label: { InputLabel(node: node) }
-        }
-      }
+      input("stepper", default: { $0["min"] ?? "0" }) { StepperView(node: $0) }
     }
   }
 
@@ -267,9 +256,18 @@
       } else {
         badged(
           styled
-            .tinted(isDestructive ? node.theme.danger : nil)
+            .tinted(isDestructive ? danger : nil)
             .disabled(node.bool("disabled") || node.isBusy))
       }
+    }
+
+    private var danger: Color? {
+      #if os(macOS)
+        // There the role has a color only in menus.
+        node.theme.tone("danger")
+      #else
+        node.theme.danger
+      #endif
     }
 
     /// In a list, `badge` makes a view as wide as the row, even without one to show.
@@ -356,6 +354,9 @@
             TextField(node.string("placeholder") ?? "", text: text)
           }
         }
+        #if os(macOS)
+          .modifier(FieldBorder(isArea: isArea))
+        #endif
         .textHints(node, isArea: isArea, focus: $focus)
         .accessibilityLabel(node.spokenLabel)
         if !suggestions.isEmpty {
@@ -369,6 +370,59 @@
       .onChange(of: focus) { if focus == nil { isSuggesting = false } }
     }
   }
+
+  private struct StepperView: View {
+    let node: Node
+    @Environment(\.isCompact) private var isCompact
+
+    var body: some View {
+      let value = Int(node.value.wrappedValue) ?? 0
+      let count = Binding {
+        value
+      } set: {
+        node.value.wrappedValue = String($0)
+      }
+      #if os(macOS)
+        if isCompact {
+          Stepper(node.string("label") ?? "", value: count, in: node.stepperRange)
+        } else {
+          // Otherwise the number is at the other end of the row.
+          LabeledContent {
+            HStack(spacing: 6) {
+              Text("\(value)").monospacedDigit()
+              Stepper(node.spokenLabel, value: count, in: node.stepperRange).labelsHidden()
+            }
+          } label: {
+            InputLabel(node: node)
+          }
+        }
+      #else
+        Stepper(value: count, in: node.stepperRange) {
+          LabeledContent { Text("\(value)") } label: { InputLabel(node: node) }
+        }
+      #endif
+    }
+  }
+
+#if os(macOS)
+  /// In a list the Mac would show no field, only its text.
+  private struct FieldBorder: ViewModifier {
+    let isArea: Bool
+
+    func body(content: Content) -> some View {
+      if isArea {
+        // The system's border has room for one line only.
+        content
+          .textFieldStyle(.plain)
+          .padding(6)
+          .background(Color.quietFill.opacity(0.5), in: .rect(cornerRadius: 6))
+          .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.separator) }
+      } else {
+        content.textFieldStyle(.roundedBorder)
+      }
+    }
+  }
+#endif
 
   private struct PickerView: View {
     let node: Node
@@ -391,8 +445,14 @@
         picker.pickerStyle(.inline)
         error
       default:
+        let menu = picker.pickerStyle(.menu).accessibilityLabel(node.spokenLabel)
         VStack(alignment: .leading, spacing: 4) {
-          picker.pickerStyle(.menu).accessibilityLabel(node.spokenLabel)
+          #if os(macOS)
+            // Alone it would be as wide as the row.
+            LabeledContent { menu.labelsHidden().fixedSize() } label: { Text(node.string("label") ?? "") }
+          #else
+            menu
+          #endif
           error.accessibilityHidden(true)
         }
       }

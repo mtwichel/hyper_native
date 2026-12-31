@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   /// Draws elements in order. Ids keep a view's identity, and so its animations, across swaps.

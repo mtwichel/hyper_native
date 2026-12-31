@@ -1,7 +1,7 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
-  /// What an app can make its own, in one place. Whatever is left out looks as iOS has it.
+  /// What an app can make its own, in one place. Whatever is left out looks as the system has it.
   public struct Theme {
     /// Buttons, icons, links and `tone="accent"`. Without one, the app's own accent color.
     public var accent: Color?
@@ -15,11 +15,12 @@
     public var warning: Color?
     public var danger: Color?
     /// For the titles of screens. They keep the sizes of iOS, whatever size it has.
-    public var titleFont: UIFont?
+    /// The Mac draws titles in its own font, so there it does nothing.
+    public var titleFont: PlatformFont?
 
     public init(
       accent: Color? = nil, background: Color? = nil, row: Color? = nil, secondary: Color? = nil,
-      success: Color? = nil, warning: Color? = nil, danger: Color? = nil, titleFont: UIFont? = nil
+      success: Color? = nil, warning: Color? = nil, danger: Color? = nil, titleFont: PlatformFont? = nil
     ) {
       self.accent = accent
       self.background = background
@@ -46,7 +47,14 @@
   extension Color {
     /// A color that follows dark mode.
     public init(light: Color, dark: Color) {
-      self.init(uiColor: UIColor { UIColor($0.userInterfaceStyle == .dark ? dark : light) })
+      #if os(iOS)
+        self.init(uiColor: UIColor { UIColor($0.userInterfaceStyle == .dark ? dark : light) })
+      #else
+        self.init(
+          nsColor: NSColor(name: nil) {
+            NSColor($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
+          })
+      #endif
     }
   }
 
@@ -61,11 +69,16 @@
         .background { color?.ignoresSafeArea() }
     }
 
-    @ViewBuilder func titleFont(_ font: UIFont?) -> some View {
-      if let font { background { TitleFont(font: font).accessibilityHidden(true) } } else { self }
+    @ViewBuilder func titleFont(_ font: PlatformFont?) -> some View {
+      #if os(iOS)
+        if let font { background { TitleFont(font: font).accessibilityHidden(true) } } else { self }
+      #else
+        self
+      #endif
     }
   }
 
+#if os(iOS)
   /// SwiftUI can't set the font of a large title. This sets it on the navigation bar that the screen
   /// is in, and not on `UINavigationBar.appearance()`, which would change the rest of the app.
   private struct TitleFont: UIViewControllerRepresentable {
@@ -81,7 +94,7 @@
     }
 
     final class Finder: UIViewController {
-      var font: UIFont?
+      var font: PlatformFont?
 
       override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)
@@ -112,4 +125,5 @@
       }
     }
   }
+#endif
 #endif

@@ -9,6 +9,14 @@ struct Device: Equatable {
   /// Best first, such as `fr-CA`.
   var languages: [String] = []
 
+  static var platform: String {
+    #if os(macOS)
+      "macos"
+    #else
+      "ios"
+    #endif
+  }
+
   static var current: Device {
     let info = Bundle.main.infoDictionary
     return Device(

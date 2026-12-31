@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   extension EnvironmentValues {
@@ -12,7 +12,11 @@
     @State private var app: HyperApp
     /// Outlives the process, so the user returns to the same place after iOS ends the app.
     @SceneStorage private var saved: Data?
-    @Environment(\.scenePhase) private var phase
+    #if os(iOS)
+      @Environment(\.scenePhase) private var phase
+    #else
+      @Environment(\.controlActiveState) private var windowState
+    #endif
     @State private var leftAt: ContinuousClock.Instant?
 
     /// `theme` sets colors and the title font. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
@@ -39,8 +43,8 @@
         initialValue: HyperApp(
           home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
           device: { .current }, token: token, push: push, cache: .shared(for: url), schemes: schemes,
-          openExternally: { await UIApplication.shared.open($0) },
-          share: Outside.share, copy: { UIPasteboard.general.string = $0 },
+          openExternally: { await Outside.open($0) },
+          share: Outside.share, copy: Outside.copy,
           signIn: session.run))
     }
 
@@ -63,15 +67,32 @@
       .environment(\.registry, registry)
       .onAppear { controller?.attach(app) }
       .task { if app.tabs.isEmpty, app.single == nil { await app.start(restoring: saved) } }
-      .onChange(of: phase) {
-        if phase != .active { saved = app.save() }
-        if phase == .background { leftAt = .now }
-        if phase == .active { controller?.attach(app) }
-        if phase == .active, let leftAt {
-          self.leftAt = nil
-          Task { await app.comeBack(after: .now - leftAt) }
+      #if os(iOS)
+        .onChange(of: phase) {
+          if phase != .active { saved = app.save() }
+          if phase == .background { leftAt = .now }
+          if phase == .active { controller?.attach(app) }
+          if phase == .active { comeBack() }
         }
-      }
+      #else
+        .background { Shortcuts(app: app) }
+        // The phase says nothing of the user going to another app.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+          saved = app.save()
+          leftAt = .now
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in comeBack() }
+        // When the app quits it is too late.
+        .onChange(of: app.visibleScreen) { saved = app.save() }
+        // Links go to the window that was used last.
+        .onChange(of: windowState) { if windowState == .key { controller?.attach(app) } }
+      #endif
+    }
+
+    private func comeBack() {
+      guard let leftAt else { return }
+      self.leftAt = nil
+      Task { await app.comeBack(after: .now - leftAt) }
     }
 
     private var tabs: some View {
@@ -88,18 +109,52 @@
             systemImage: registry.icons[tab.element["icon"] ?? ""] ?? "questionmark.square.dashed",
             value: tab.id
           ) {
-            LayerView(layer: tab.layer)
+            LayerView(layer: tab.layer, opensSheets: Self.tabsOpenSheets)
           }
           .badge(tab.element["badge"].map { Text($0) })
         }
       }
       // Tabs on iPhone, and tabs that can turn into a sidebar on iPad.
       .tabViewStyle(.sidebarAdaptable)
+      .modifier(Sheets(layer: Self.tabsOpenSheets ? nil : app.tabs.first { $0.id == app.selectedTab }?.layer))
+    }
+
+    /// On the Mac, SwiftUI opens no sheet from a stack in a tab view with a sidebar once the stack has
+    /// more than one screen. The tab view itself can.
+    private static var tabsOpenSheets: Bool {
+      #if os(iOS)
+        true
+      #else
+        false
+      #endif
     }
   }
 
+#if os(macOS)
+  /// What a pull and a swipe do on iOS.
+  private struct Shortcuts: View {
+    let app: HyperApp
+
+    var body: some View {
+      Group {
+        Button("Reload") {
+          if let screen = app.visibleScreen { Task { await app.load(screen) } }
+        }
+        .keyboardShortcut("r")
+        Button("Back") {
+          if let screen = app.visibleScreen { app.pop(screen) }
+        }
+        .keyboardShortcut("[")
+      }
+      .opacity(0)
+      .accessibilityHidden(true)
+    }
+  }
+#endif
+
   struct LayerView: View {
     let layer: Layer
+    var opensSheets = true
     @Environment(HyperApp.self) private var app
 
     var body: some View {
@@ -115,16 +170,32 @@
         ScreenView(screen: layer.root)
           .navigationDestination(for: Screen.self) { ScreenView(screen: $0, isPushed: true) }
       }
-      .sheet(item: presented(.sheet)) { LayerView(layer: $0).modifier(GuardedSheet(layer: $0)) }
-      .fullScreenCover(item: presented(.cover)) { LayerView(layer: $0) }
+      .modifier(Sheets(layer: opensSheets ? layer : nil))
+    }
+  }
+
+  /// Opens what is on top of a layer.
+  private struct Sheets: ViewModifier {
+    let layer: Layer?
+    @Environment(HyperApp.self) private var app
+
+    func body(content: Content) -> some View {
+      #if os(iOS)
+        content
+          .sheet(item: presented { $0 == .sheet }) { LayerView(layer: $0).modifier(GuardedSheet(layer: $0)) }
+          .fullScreenCover(item: presented { $0 == .cover }) { LayerView(layer: $0) }
+      #else
+        // Nothing covers a whole window on the Mac.
+        content.sheet(item: presented { _ in true }) { LayerView(layer: $0).sheetSize() }
+      #endif
     }
 
-    private func presented(_ style: Layer.Style) -> Binding<Layer?> {
+    private func presented(_ matches: @escaping (Layer.Style) -> Bool) -> Binding<Layer?> {
       Binding {
-        layer.presented?.style == style ? layer.presented : nil
+        layer?.presented.flatMap { matches($0.style) ? $0 : nil }
       } set: { new in
         // SwiftUI may also write this after the server has already opened another sheet.
-        if new == nil, layer.presented?.style == style { app.dismiss(over: layer) }
+        if new == nil, let layer, let presented = layer.presented, matches(presented.style) { app.dismiss(over: layer) }
       }
     }
   }

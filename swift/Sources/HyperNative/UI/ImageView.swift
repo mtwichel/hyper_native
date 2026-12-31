@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   struct ImageView: View {
@@ -87,7 +87,7 @@
     let hasFailed: Bool
 
     var body: some View {
-      Color(.secondarySystemFill).overlay {
+      Color.quietFill.overlay {
         if hasFailed { Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary) }
       }
     }
@@ -106,7 +106,11 @@
         .buttonStyle(.plain)
         .accessibilityLabel(label ?? "Image")
         .accessibilityHint("Opens full screen")
-        .fullScreenCover(isPresented: $isOpen) { FullScreenImage(image: image, label: label) }
+        #if os(iOS)
+          .fullScreenCover(isPresented: $isOpen) { FullScreenImage(image: image, label: label) }
+        #else
+          .sheet(isPresented: $isOpen) { FullScreenImage(image: image, label: label).sheetSize(width: 720, height: 540) }
+        #endif
     }
   }
 
@@ -122,19 +126,25 @@
           .accessibilityLabel(label ?? "Image")
       }
       .ignoresSafeArea()
-      .background(Color(.systemBackground))
+      .background(Color.page)
       .overlay(alignment: .topTrailing) {
         Button("Close", systemImage: "xmark") { dismiss() }
+          .keyboardShortcut(.cancelAction)
           .labelStyle(.iconOnly)
           .buttonStyle(.bordered)
           .buttonBorderShape(.circle)
           .controlSize(.large)
+          #if os(macOS)
+            // Otherwise it can't be seen on a light picture.
+            .background(.regularMaterial, in: .circle)
+          #endif
           .padding()
       }
       .accessibilityAction(.escape) { dismiss() }
     }
   }
 
+#if os(iOS)
   /// Pinching, dragging and double taps, as UIKit has them.
   private struct ZoomArea<Content: View>: UIViewRepresentable {
     @ViewBuilder let content: Content
@@ -181,4 +191,37 @@
       }
     }
   }
+#else
+  /// Pinching, scrolling and double clicks, as AppKit has them.
+  private struct ZoomArea<Content: View>: NSViewRepresentable {
+    @ViewBuilder let content: Content
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+      let view = NSScrollView()
+      view.drawsBackground = false
+      view.allowsMagnification = true
+      view.maxMagnification = 5
+      let picture = NSHostingView(rootView: content)
+      picture.sizingOptions = []
+      picture.autoresizingMask = [.width, .height]
+      picture.frame = view.bounds
+      view.documentView = picture
+      let click = NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.doubleClicked))
+      click.numberOfClicksRequired = 2
+      view.addGestureRecognizer(click)
+      return view
+    }
+
+    func updateNSView(_ view: NSScrollView, context: Context) {}
+
+    @MainActor final class Coordinator: NSObject {
+      @objc func doubleClicked(_ click: NSClickGestureRecognizer) {
+        guard let view = click.view as? NSScrollView, let picture = view.documentView else { return }
+        view.animator().setMagnification(view.magnification > 1 ? 1 : 2.5, centeredAt: click.location(in: picture))
+      }
+    }
+  }
+#endif
 #endif

@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   extension View {
@@ -20,9 +20,11 @@
 
     func body(content: Content) -> some View {
       content
-        .keyboardType(keyboard)
         .textContentType(contentType)
-        .textInputAutocapitalization(capitalization)
+        #if os(iOS)
+          .keyboardType(keyboard)
+          .textInputAutocapitalization(capitalization)
+        #endif
         .autocorrectionDisabled(node.string("autocorrect").map { $0 == "off" } ?? !isProse)
         .focused(focus, equals: .field)
         .onAppear {
@@ -32,6 +34,7 @@
         }
     }
 
+  #if os(iOS)
     private var keyboard: UIKeyboardType {
       switch kind {
       case "email": .emailAddress
@@ -42,16 +45,6 @@
       }
     }
 
-    private var contentType: UITextContentType? {
-      switch kind {
-      case "email": .emailAddress
-      case "code": .oneTimeCode
-      case "url": .URL
-      case "username": .username
-      default: nil
-      }
-    }
-
     private var capitalization: TextInputAutocapitalization {
       switch node.string("autocapitalize") {
       case "none": .never
@@ -59,6 +52,21 @@
       case "words": .words
       case "characters": .characters
       default: isProse ? .sentences : .never
+      }
+    }
+
+    private typealias ContentType = UITextContentType
+  #else
+    private typealias ContentType = NSTextContentType
+  #endif
+
+    private var contentType: ContentType? {
+      switch kind {
+      case "email": .emailAddress
+      case "code": .oneTimeCode
+      case "url": .URL
+      case "username": .username
+      default: nil
       }
     }
   }

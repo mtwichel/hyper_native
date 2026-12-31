@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
 
   /// Shows the app's brief message on the screen that is visible, whichever that is by now.

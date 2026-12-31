@@ -2,7 +2,7 @@ import type { IncomingHttpHeaders } from "node:http";
 
 /** What an app says about itself and the phone or browser it runs on. Nothing here has been checked. */
 export interface Device {
-  /** The system: `ios`, `android` or `web`. */
+  /** The system: `ios`, `macos`, `android` or `web`. */
   platform?: string;
   /** The app's version, such as `2.1.0`. */
   version?: string;

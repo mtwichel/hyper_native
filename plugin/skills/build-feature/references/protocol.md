@@ -81,10 +81,16 @@ Because a placement is only a purpose, each platform draws it its own way:
 The Flutter client looks like the Android column on both systems, except that `cancel` is a
 text button on iOS.
 
+On a Mac, SwiftUI puts a screen's buttons in the window's toolbar and a sheet's at its bottom. A sheet without
+a `cancel` button or one that closes it gets a Close button, since it can't be swiped away. The actions of a swipe are in the
+menu of a right-click. ⌘R asks for the screen again, and ⌘[ goes back.
+Closing the window or quitting asks nothing about unsaved changes.
+
 `bottom` differs the most:
 
 - **iOS** draws buttons of their own size in the middle of the toolbar, also with `style="primary"`, which only
   fills them with color. The toolbar takes the place of the tab bar for as long as the screen shows.
+- **On a Mac** there is a bar below the content, with buttons of their own size at its end.
 - **Android** and **Flutter** draw one lone `style="primary"` button as a floating one in the corner. Otherwise there
   is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tab
   bar stays below it.
@@ -910,7 +916,7 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | --- | --- |
 | `Accept` | `application/vnd.hyper+xml` |
 | `Hyper-Request` | `app`, `screen`, `fragment` or `upload` |
-| `Hyper-Platform` | `ios`, `android` or `web`: the system, whichever client runs on it |
+| `Hyper-Platform` | `ios`, `macos`, `android` or `web`: the system, whichever client runs on it |
 | `Hyper-Client` | `ios; version="2.1.0"; build="45"; push`: the system again, the app's own version, and whether it can have notifications |
 | `Hyper-Time-Zone` | `Europe/Paris` |
 | `Accept-Language` | `fr-CA, en;q=0.9`: the user's languages, best first |
@@ -942,7 +948,7 @@ Answer an app that is too old with another shell. It has nowhere else to go, and
 opens the store:
 
 ```tsx
-const oldest: Record<string, number> = { ios: 40, android: 38 };
+const oldest: Record<string, number> = { ios: 40, macos: 40, android: 38 };
 /** False for an app that doesn't say, so that a mistake here locks nobody out. */
 const isTooOld = ({ platform = "", build }: Device) => Number(build) < oldest[platform];
 
@@ -952,7 +958,7 @@ app.public.get("/update", ({ device }) => (
   <screen title="Time to update">
     <empty title="This version no longer works" message="The new one is in the store." icon="info" />
     <button label="Update" style="primary" open="browser"
-      get={device.platform === "ios" ? "https://apps.apple.com/app/id123" : "https://play.google.com/store/apps/details?id=com.example.shop"} />
+      get={device.platform === "android" ? "https://play.google.com/store/apps/details?id=com.example.shop" : "https://apps.apple.com/app/id123"} />
   </screen>
 ));
 ```

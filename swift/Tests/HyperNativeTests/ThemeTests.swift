@@ -1,5 +1,4 @@
-// The views are iOS only, so these need a simulator or Mac Catalyst.
-#if os(iOS)
+#if os(iOS) || os(macOS)
   import SwiftUI
   import Testing
   @testable import HyperNative
@@ -17,12 +16,23 @@
     }
 
     @Test func aColorFollowsDarkMode() {
+    #if os(iOS)
       let color = UIColor(Color(light: .white, dark: .black))
       let light = color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
       let dark = color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
       var (white, black) = (CGFloat.zero, CGFloat.zero)
       light.getRed(&white, green: nil, blue: nil, alpha: nil)
       dark.getRed(&black, green: nil, blue: nil, alpha: nil)
+    #else
+      let color = NSColor(Color(light: .white, dark: .black))
+      var (white, black) = (CGFloat.zero, CGFloat.zero)
+      NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+        white = color.usingColorSpace(.sRGB)!.redComponent
+      }
+      NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
+        black = color.usingColorSpace(.sRGB)!.redComponent
+      }
+    #endif
       #expect(white > 0.99)
       #expect(black < 0.01)
     }
