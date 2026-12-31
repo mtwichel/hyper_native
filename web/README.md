@@ -65,4 +65,7 @@ these besides `http` and `https`. Schemes that run code, such as `javascript`, a
 Set `--hyper-accent`, `--hyper-background` and the others at the top of `style.css` on `:root`. The
 library's own rules are in the cascade layer `hyper`, so any rule of yours outside a layer wins.
 
+The server can replace the colors with a [`<theme>`](../docs/protocol.md#the-theme). They are set on the `<html>` element itself, where they win
+over your style sheet, and are kept in `localStorage`.
+
 Browsers from 2024 or later: Chrome 125, Safari 17.5, Firefox 126.

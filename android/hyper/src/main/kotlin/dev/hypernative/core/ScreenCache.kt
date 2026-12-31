@@ -111,11 +111,17 @@ internal class ScreenCache(
             if (!isOpen) {
                 isOpen = true
                 if (data != null) read(data)
-                storage.keepOnly(copies.values.mapTo(mutableSetOf(INDEX)) { it.file })
+                storage.keepOnly(copies.values.mapTo(mutableSetOf(INDEX, THEME)) { it.file })
             }
         }
         keepFor(reader)
         remove { it.isOver(now()) }
+    }
+
+    suspend fun theme(): SavedTheme? = storage.read(THEME)?.let { SavedTheme.of(String(it)) }
+
+    fun keepTheme(theme: SavedTheme?) {
+        if (theme == null) storage.delete(listOf(THEME)) else storage.write(THEME, theme.toJson().toByteArray())
     }
 
     /** Forgets everything made for another [reader]: other components, or another time zone or language. */
@@ -205,7 +211,7 @@ internal class ScreenCache(
         copies = emptyMap()
         hasToken = false
         save()
-        storage.keepOnly(setOf(INDEX))
+        storage.keepOnly(setOf(INDEX, THEME))
     }
 
     private fun remove(isGone: (Copy) -> Boolean) {
@@ -253,6 +259,9 @@ internal class ScreenCache(
 
     companion object {
         private const val INDEX = "index.json"
+
+        /** Not a copy: it has no times, and stays when the copies are cleared. */
+        private const val THEME = "theme.json"
         private val shared = mutableMapOf<String, ScreenCache>()
 
         /** The one for an app's server, which all its views use. */

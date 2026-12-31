@@ -72,6 +72,10 @@ HyperView(
     bodyFont: UIFont(name: "Georgia", size: 17)))
 ```
 
+The server can replace the colors, and only those, without a new build: `<app theme="/theme">` and a route that answers
+`<theme><color name="accent" value="#7b4f2e" dark="#f0bd95" /></theme>`. "The theme" in the protocol has the rules. Build
+the app's usual look into the clients all the same, since that is what a first launch shows.
+
 Leave out what should look as the system has it. Which value colors what:
 
 | | iOS | Android and Flutter | Web |
@@ -80,7 +84,7 @@ Leave out what should look as the system has it. Which value colors what:
 | Row of a list | `row` | `surfaceContainerLowest`, in dark mode `surfaceContainerHigh` | `--hyper-surface` |
 | Accent | `accent` | `primary` | `--hyper-accent` |
 | `tone="secondary"` | `secondary` | `onSurfaceVariant` | `--hyper-muted` |
-| `tone="success"`, `warning` | `success`, `warning` | Fixed | `--hyper-success`, `--hyper-warning` |
+| `tone="success"`, `warning` | `success`, `warning` | Fixed, unless the server sends them | `--hyper-success`, `--hyper-warning` |
 | `tone="danger"` | `danger` | `error` | `--hyper-danger` |
 | Titles of screens | `titleFont`, whose size is ignored. A Mac has its own. | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font`, for all text |
 | Other text | `bodyFont`, whose size is ignored. Bars and menus keep the system's, and so do filled buttons on a Mac. | The rest of the `typography` or `textTheme` | `--hyper-font` |

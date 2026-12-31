@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'cache_storage.dart';
+import 'server_theme.dart';
 import 'transport.dart';
 
 /// How a [Copy] may be used now.
@@ -120,6 +121,9 @@ class ScreenCache {
   static final _shared = <Uri, ScreenCache>{};
   static const _indexFile = 'index.json';
 
+  /// Not a copy: it has no times, and stays when the copies are cleared.
+  static const _themeFile = 'theme.json';
+
   final CacheStorage _storage;
   final int _limit;
   final DateTime Function() now;
@@ -149,12 +153,20 @@ class ScreenCache {
       if (!_isOpen) {
         _isOpen = true;
         if (data != null) _read(data);
-        _storage.keepOnly({_indexFile, for (final copy in _copies.values) copy.file});
+        _storage.keepOnly({_indexFile, _themeFile, for (final copy in _copies.values) copy.file});
       }
     }
     keepFor(reader);
     _remove((copy) => copy.isOver(now()));
   }
+
+  Future<SavedTheme?> theme() async {
+    final data = await _storage.read(_themeFile);
+    return data == null ? null : SavedTheme.decode(data);
+  }
+
+  void keepTheme(SavedTheme? theme) =>
+      theme == null ? _storage.delete([_themeFile]) : _storage.write(_themeFile, theme.encode());
 
   /// Forgets everything made for another [reader]: other components, or another time zone or language.
   void keepFor(String reader) {
@@ -271,7 +283,7 @@ class ScreenCache {
     _copies = {};
     _hasToken = false;
     _save();
-    _storage.keepOnly({_indexFile});
+    _storage.keepOnly({_indexFile, _themeFile});
   }
 
   void _remove(bool Function(Copy) isGone) {

@@ -33,6 +33,7 @@ The root element of a response says what it is.
 | Root | Meaning |
 | --- | --- |
 | `<app>` | The shell: tabs, or a single stack. Fetched once, at launch. |
+| `<theme>` | [Colors](#the-theme) that replace the app's own. |
 | `<screen>` | One full screen. |
 | `<response>` | A fragment plus any number of `<update>`s. |
 | `<update>` | One out-of-band change. |
@@ -56,6 +57,49 @@ Every tab needs an `id` of its own and an `href` on this server. Any other is le
 The first tab is the one that shows. To begin somewhere else, such as with a welcome after signing in, name
 the screen: `<app start="/welcome">`. It opens as [an address](#opening-an-address) does. It is left out when
 there is something better to show: an address that was opened, or the place that the user returns to.
+
+### The theme
+
+An app is built with a look of its own. The server can change its colors without a new build, as a page
+does with a style sheet. The shell says where they are:
+
+```xml
+<app theme="/theme">...</app>
+```
+
+```xml
+<theme>
+  <color name="accent" value="#7b4f2e" dark="#f0bd95"/>
+  <color name="background" value="#f7f2ee" dark="#171310"/>
+</theme>
+```
+
+| `name` | Colors |
+| --- | --- |
+| `accent` | Buttons, links, and `tone="accent"` |
+| `background` | What is behind every screen |
+| `row` | What is behind a row of a list |
+| `secondary` `success` `warning` `danger` | The `tone` of that name |
+
+`value` and `dark` are `#rrggbb`, and `dark` is for dark mode. Without it, `value` counts in both.
+
+- **What is left out stays as the app was built.** So does a color that can't be read, and a client ignores a name it doesn't know.
+- The client asks at every launch, and whenever an `<app>` replaces the shell. It never waits for the answer: the app shows
+  in the colors it has, and changes when the new ones arrive.
+- It saves the last theme, and the next launch begins with that, also without a connection. This is not one of the
+  [copies](#the-on-device-cache): `Cache-Control` doesn't matter, and signing out doesn't delete it. With an
+  `ETag` the server can answer 304. The web client saves it too, but the Flutter one in a browser does not.
+- **A new theme replaces the last one whole.** The two are not merged, so one that no longer names `accent` gives the app its own accent back.
+- An `<app>` without `theme` drops the saved one. So name it in every `<app>`, also the one that leads to signing in, and let
+  someone who is not signed in ask for it.
+- If the answer is an error or not a `<theme>`, the last theme stays.
+- The address must be on this server.
+
+Text on a `background` or `row` keeps the system's color, black or white by the mode, so choose ones it can be read on.
+Compose and Flutter also derive what Material pairs with `accent` and `danger`, such as the text on a filled button. Fonts
+stay in the app.
+
+A client from before this shows its own colors.
 
 ### A screen
 
@@ -677,7 +721,7 @@ typed, as in [Reopening](#reopening). That lasts until they close the browser's 
 `SameSite=Lax` or `Strict`, so that no other site can send a form in the user's name. The TypeScript server's
 cookies are `Lax` unless you say otherwise.
 
-The client must come from the same origin as the server. It keeps no [copies](#the-on-device-cache),
+The client must come from the same origin as the server. It keeps no [copies](#the-on-device-cache) of screens,
 and so needs a connection to open.
 
 ## Signing in
@@ -994,7 +1038,7 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | Header | Example |
 | --- | --- |
 | `Accept` | `application/vnd.hyper+xml` |
-| `Hyper-Request` | `app`, `screen`, `fragment` or `upload` |
+| `Hyper-Request` | `app`, `screen`, `fragment`, `theme` or `upload` |
 | `Hyper-Platform` | `ios`, `macos`, `android` or `web`: the system, whichever client runs on it |
 | `Hyper-Client` | `ios; version="2.1.0"; build="45"; push`: the system again, the app's own version, and whether it can have notifications |
 | `Hyper-Time-Zone` | `Europe/Paris` |

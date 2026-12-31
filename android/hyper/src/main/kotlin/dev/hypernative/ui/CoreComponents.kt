@@ -176,8 +176,8 @@ internal fun Registry.registerCore() {
 internal fun Node.tone(): Color? = when (string("tone")) {
     "accent" -> MaterialTheme.colorScheme.primary
     "secondary" -> MaterialTheme.colorScheme.onSurfaceVariant
-    "success" -> Color(0xFF2E7D32)
-    "warning" -> Color(0xFFB26A00)
+    "success" -> LocalServerTones.current.success ?: Color(0xFF2E7D32)
+    "warning" -> LocalServerTones.current.warning ?: Color(0xFFB26A00)
     "danger" -> MaterialTheme.colorScheme.error
     else -> null
 }

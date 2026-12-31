@@ -15,6 +15,7 @@ import 'item.dart';
 import 'list_view.dart';
 import 'multi_picker.dart';
 import 'registry.dart';
+import 'server_colors.dart';
 
 const rowPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 10);
 
@@ -177,11 +178,12 @@ Widget _padRow(BuildContext context, Widget child) =>
 Color? toneOf(BuildContext context, Node node) {
   final ThemeData(:colorScheme, :brightness) = Theme.of(context);
   final isDark = brightness == Brightness.dark;
+  final tones = Theme.of(context).extension<ServerTones>();
   return switch (node.string('tone')) {
     'accent' => colorScheme.primary,
     'secondary' => colorScheme.onSurfaceVariant,
-    'success' => isDark ? Colors.green.shade300 : Colors.green.shade800,
-    'warning' => isDark ? Colors.orange.shade300 : Colors.orange.shade900,
+    'success' => tones?.success ?? (isDark ? Colors.green.shade300 : Colors.green.shade800),
+    'warning' => tones?.warning ?? (isDark ? Colors.orange.shade300 : Colors.orange.shade900),
     'danger' => colorScheme.error,
     _ => null,
   };

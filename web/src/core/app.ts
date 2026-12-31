@@ -9,6 +9,7 @@ import { canShrink, sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
 import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
+import { parseTheme, type ServerTheme } from "./theme.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
 const mimeType = "application/vnd.hyper+xml";
@@ -44,6 +45,8 @@ export interface AppOptions {
   /** Makes an image fit a number of pixels, or returns undefined to leave it as it is. */
   shrink?: (file: File, pixels: number) => Promise<File | undefined>;
   push?: PushToken;
+  /** Where the last `<theme>` is kept, for the next time the page opens. */
+  themeStorage?: { read(): string | null; write(markup: string | undefined): void };
   isDebug?: boolean;
   /** What may be opened outside the app, besides `http` and `https`. */
   schemes?: readonly string[];
@@ -95,6 +98,9 @@ export class HyperApp {
   /** The latest thing to tell the user briefly. Each one is a new object. */
   message?: Message;
 
+  /** What the server has changed about the app's own theme. A new object each time. */
+  theme: ServerTheme = new Map();
+
   private options: AppOptions;
   private schemes: Schemes;
   private saved?: string;
@@ -119,6 +125,8 @@ export class HyperApp {
   /** Where this shell takes the token for notifications, and the one it has. */
   private pushTo?: URL;
   private pushToken?: string;
+  /** How many themes were asked for. */
+  private themeCount = 0;
 
   constructor(options: AppOptions) {
     this.options = options;
@@ -172,6 +180,7 @@ export class HyperApp {
     const waiting = link ?? this.resolve(this.readSaved()?.link, this.options.home);
     if (waiting) this.link = { url: waiting, isRefused: false };
     this.shellError = undefined;
+    if (!this.themeCount) this.showSavedTheme();
     this.changed();
     try {
       const response = await this.send("GET", this.options.home, "app");
@@ -236,8 +245,42 @@ export class HyperApp {
     this.pushTo = this.resolve(shell.get("push"), base);
     this.pushToken = undefined;
     this.refreshPush();
+    this.findTheme(this.resolve(shell.get("theme"), base));
     this.changed();
     if (isJson(waiting)) void this.signIn({ callback: String(waiting.callback), state: String(waiting.state) });
+  }
+
+  // The theme
+
+  /** Fetches the theme at `url` behind what shows. Undefined goes back to the app's own. */
+  private findTheme(url: URL | undefined) {
+    const count = ++this.themeCount;
+    if (url) return void this.loadTheme(url, count).catch((error) => this.log(`No new theme: ${error}`));
+    this.theme = new Map();
+    this.options.themeStorage?.write(undefined);
+  }
+
+  /** If anything is wrong with the answer, the last theme stays. */
+  private async loadTheme(url: URL, count: number) {
+    const response = await this.send("GET", url, "theme");
+    // Another shell may have come in the meantime, for another user.
+    if (count !== this.themeCount) return;
+    if (response.status !== 200) throw new Error(`Status ${response.status}`);
+    const root = this.document(response);
+    if (root.tag !== "theme") throw new ProtocolError(`${url} did not answer with a <theme>.`);
+    this.theme = parseTheme(root);
+    this.options.themeStorage?.write(response.body);
+    this.changed();
+  }
+
+  private showSavedTheme() {
+    const saved = this.options.themeStorage?.read();
+    if (!saved) return;
+    try {
+      this.theme = parseTheme(HyperElement.parse(saved));
+    } catch (error) {
+      this.log(error);
+    }
   }
 
   /** Shows the screen at an address: in the tab that starts there, or on top of the closest one. */

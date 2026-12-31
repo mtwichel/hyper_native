@@ -17,6 +17,7 @@ export function coffeeApp(store: Store) {
 
   // In no group: a copy that the next launch replaces anyway is better than none.
   app.get("/", () => reply(<views.Shell store={store} />, { cache: usual }));
+  app.get("/theme", () => reply(<views.Theme />, { cache: usual }));
 
   // Menu. "bag-count" is for every screen with the bag button, since its badge is in the copy too.
   app.get("/menu", () => reply(<views.MenuScreen store={store} />, { groups: ["menu", "bag-count"], cache: usual }));

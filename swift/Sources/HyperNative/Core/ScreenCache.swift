@@ -80,6 +80,8 @@ final class ScreenCache {
 
   private static var shared: [URL: ScreenCache] = [:]
   private static let indexFile = "index.json"
+  /// Not a copy: it has no times, and stays when the copies are cleared.
+  private static let themeFile = "theme.json"
 
   private let storage: any CacheStorage
   private let limit: Int
@@ -118,11 +120,23 @@ final class ScreenCache {
       if !isOpen {
         isOpen = true
         index = data.flatMap { try? JSONDecoder().decode(Index.self, from: $0) } ?? Index()
-        storage.keepOnly(Set(index.copies.values.map(\.file)).union([Self.indexFile]))
+        storage.keepOnly(Set(index.copies.values.map(\.file)).union([Self.indexFile, Self.themeFile]))
       }
     }
     keep(for: reader)
     remove { $0.isOver(at: self.now()) }
+  }
+
+  func theme() async -> SavedTheme? {
+    await storage.read(Self.themeFile).flatMap { try? JSONDecoder().decode(SavedTheme.self, from: $0) }
+  }
+
+  func keep(_ theme: SavedTheme?) {
+    if let data = theme.flatMap({ try? JSONEncoder().encode($0) }) {
+      storage.write(Self.themeFile, data)
+    } else {
+      storage.delete([Self.themeFile])
+    }
   }
 
   /// Forgets everything made for another `reader`: other components, or another time zone or language.
@@ -232,7 +246,7 @@ final class ScreenCache {
     changed = [:]
     index = Index(reader: index.reader)
     save()
-    storage.keepOnly([Self.indexFile])
+    storage.keepOnly([Self.indexFile, Self.themeFile])
   }
 
   private func remove(where isGone: (Copy) -> Bool) {
