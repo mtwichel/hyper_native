@@ -63,6 +63,9 @@ that it may not know.
 - **Flutter uses `appBarTheme.backgroundColor`** (#72), which had no effect before. *What to do:* look at your bars if your theme has it.
 - **A `picker` without a `value` starts with the first option that is not disabled** (#68). *What to do:* nothing, unless your own
   component has an option with `disabled`.
+- **On iPhone a `card` on the page of a list is white, or dark gray in dark mode.** Before, it had the color of the page and couldn't be
+  seen. *What to do:* nothing. A `row` color in your theme still counts.
+- **On the web a `form` fills the width of the column it is in.** *What to do:* remove CSS that stretched it.
 - **The server's log has no query** (#52). *What to do:* if you need it, give the server a `log` of your own, and keep secrets out.
 - **`onError` also gets errors from middleware** (#54). Its request may have no user yet. *What to do:* handle that.
 - **Middleware that changes `headers.cookie` no longer changes `cookies`,** which are read first. *What to do:* use `request.values`.

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyper_native/hyper_native.dart';
+import 'package:hyper_native/src/ui/buttons.dart';
 import 'package:hyper_native/src/ui/image_view.dart';
 import 'package:material_ui/material_ui.dart' hide Element;
 
@@ -69,6 +70,10 @@ void main() {
       find.descendant(of: find.byType(BackButton), matching: find.byType(Material)).first,
     );
     expect(pill.color!.withValues(alpha: 1), blue);
+    final share = tester.widget<Material>(
+      find.descendant(of: find.byType(ToolbarButton), matching: find.byType(Material)).first,
+    );
+    expect(share.color!.withValues(alpha: 1), blue);
 
     await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -900));
     await tester.pumpAndSettle();
@@ -83,6 +88,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Words'), findsNothing);
     expect(find.text('Go'), findsOneWidget);
+  });
+
+  testWidgets('content begins right below a large title', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 90);
+    addTearDown(tester.view.reset);
+    final server = FakeServer()
+      ..on('GET /', '<app href="/home"/>')
+      ..on('GET /home', '<screen title="Shop" title-display="large"><text>Words</text></screen>');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HyperView(
+          url: Uri.parse('http://shop.test/'),
+          registry: Registry(catalog: 'test/1'),
+          transport: server,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final bar = tester.getBottomLeft(find.byType(AppBar).first).dy;
+    expect(tester.getTopLeft(find.text('Words')).dy, lessThan(bar + 20));
   });
 
   testWidgets('without a picture, content stays in the safe area', (tester) async {

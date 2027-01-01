@@ -265,7 +265,8 @@ class _ScreenViewState extends State<ScreenView> {
                   bottom: searchBar,
                 ),
               ],
-              body: body,
+              // The large bar is below the status bar already.
+              body: MediaQuery.removePadding(context: context, removeTop: true, child: body),
             )
           : body,
       floatingActionButton: floats.isNotEmpty

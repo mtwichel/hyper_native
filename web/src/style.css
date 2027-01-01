@@ -510,6 +510,7 @@
 
   /* Inputs */
   .h-form { display: flex; flex-direction: column; gap: 12px; }
+  .h-column > .h-form { align-self: stretch; }
   .h-field { width: 100%; }
   .h-field > label { display: block; }
   .h-app .h-field > .h-setting { display: flex; align-items: center; gap: 12px; min-height: 32px; }

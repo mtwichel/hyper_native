@@ -5,9 +5,7 @@ import 'element.dart';
 
 /// What a control with `select` expects the server to answer.
 class Guess {
-  Guess(this._group, this._key, {required bool isOn, Future<void>? turn})
-    : _isOn = isOn,
-      turn = turn ?? Future.value();
+  Guess(this._group, this._key, {required this._isOn, Future<void>? turn}) : turn = turn ?? Future.value();
   final String? _group;
 
   /// What the selected element still has after the server has replaced it: its id, or the address it asks.

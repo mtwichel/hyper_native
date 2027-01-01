@@ -141,4 +141,12 @@ void main() {
     await tap(tester, 'Item');
     expect(tester.getRect(place), const Rect.fromLTRB(0, 740, 400, 800));
   });
+
+  testWidgets('the tabs below it have the room for the home indicator', (tester) async {
+    server.on('GET /', shell(player));
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    await pump(tester);
+    final tabs = tester.getTopLeft(find.byType(NavigationBar)).dy;
+    expect(tabs - tester.getBottomLeft(find.byType(_Player)).dy, 0);
+  });
 }

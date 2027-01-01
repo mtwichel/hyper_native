@@ -130,11 +130,18 @@ class BarButton extends StatelessWidget {
     final off = onBar.withValues(alpha: 0.5);
     return TextButtonTheme(
       data: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: onBar, disabledForegroundColor: off),
+        // Keeps what is behind a button on a picture.
+        style: TextButton.styleFrom(
+          foregroundColor: onBar,
+          disabledForegroundColor: off,
+        ).merge(TextButtonTheme.of(context).style),
       ),
       child: IconButtonTheme(
         data: IconButtonThemeData(
-          style: IconButton.styleFrom(foregroundColor: onBar, disabledForegroundColor: off),
+          style: IconButton.styleFrom(
+            foregroundColor: onBar,
+            disabledForegroundColor: off,
+          ).merge(IconButtonTheme.of(context).style),
         ),
         child: child,
       ),

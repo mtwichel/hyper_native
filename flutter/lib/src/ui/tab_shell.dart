@@ -68,28 +68,31 @@ class TabShell extends StatelessWidget {
           Expanded(
             key: const ValueKey('content'),
             // The rail has left room for the camera already.
-            child: MediaQuery.removePadding(
-              context: context,
-              removeLeft: isLarge && !isRightToLeft,
-              removeRight: isLarge && isRightToLeft,
-              child: ListenableBuilder(
-                listenable: app.accessory ?? app,
-                builder: (context, _) {
-                  final accessory = app.accessory;
-                  final isEmpty = drawn(accessory?.content?.children ?? const []).isEmpty;
-                  return Column(
-                    children: [
-                      Expanded(
-                        child: MediaQuery.removePadding(
-                          context: context,
-                          removeBottom: !isEmpty,
-                          child: content,
+            child: Builder(
+              // Inside the scaffold, where the bar at the bottom has left room for what is below it.
+              builder: (context) => MediaQuery.removePadding(
+                context: context,
+                removeLeft: isLarge && !isRightToLeft,
+                removeRight: isLarge && isRightToLeft,
+                child: ListenableBuilder(
+                  listenable: app.accessory ?? app,
+                  builder: (context, _) {
+                    final accessory = app.accessory;
+                    final isEmpty = drawn(accessory?.content?.children ?? const []).isEmpty;
+                    return Column(
+                      children: [
+                        Expanded(
+                          child: MediaQuery.removePadding(
+                            context: context,
+                            removeBottom: !isEmpty,
+                            child: content,
+                          ),
                         ),
-                      ),
-                      if (!isEmpty) _Accessory(accessory!, key: ObjectKey(accessory)),
-                    ],
-                  );
-                },
+                        if (!isEmpty) _Accessory(accessory!, key: ObjectKey(accessory)),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),
