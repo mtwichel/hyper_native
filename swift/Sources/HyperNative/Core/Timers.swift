@@ -66,9 +66,5 @@ struct TimeLeft: Equatable {
   }
 
   /// The same to read aloud, such as `1 minute 30 seconds`. With hours, the seconds don't matter.
-  var spoken: String {
-    let parts = [(hours, "hour"), (minutes, "minute"), (hours > 0 ? 0 : seconds % 60, "second")]
-    let words = parts.filter { $0.0 > 0 }.map { "\($0) \($1)\($0 == 1 ? "" : "s")" }
-    return words.isEmpty ? "0 seconds" : words.joined(separator: " ")
-  }
+  func spoken(_ words: Words) -> String { words.duration(hours, minutes, hours > 0 ? 0 : seconds % 60) }
 }

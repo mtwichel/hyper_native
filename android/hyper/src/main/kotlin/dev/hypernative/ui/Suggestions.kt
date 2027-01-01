@@ -22,10 +22,11 @@ import dev.hypernative.core.Option
 /** The options under a text field that fit what the user types. */
 @Composable
 internal fun Suggestions(suggestions: List<Option>, onChoose: (Option) -> Unit) {
+    val count = words.suggestions(suggestions.size)
     Column(
         Modifier.fillMaxWidth().semantics {
             liveRegion = LiveRegionMode.Polite
-            contentDescription = if (suggestions.size == 1) "1 suggestion" else "${suggestions.size} suggestions"
+            contentDescription = count
         },
     ) {
         for (option in suggestions) {

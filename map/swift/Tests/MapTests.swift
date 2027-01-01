@@ -32,8 +32,9 @@
 
     private let server = Server()
 
-    private func node(_ xml: String) throws -> Node {
-      let registry = Registry()
+    private func node(_ xml: String, words: Words = Words()) throws -> Node {
+      var registry = Registry()
+      registry.words = words
       let cache = ScreenCache(storage: Storage())
       let app = HyperApp(
         home: URL(string: "http://shop.test/")!, transport: server, inputs: registry.inputs, catalogs: registry.catalogs,
@@ -57,6 +58,12 @@
       XCTAssertEqual(pins.map(\.isSelected), [true, false])
       XCTAssertEqual(pins.map(\.node.isTappable), [true, false])
       XCTAssertEqual(Set(pins.map(\.id)).count, 2)
+    }
+
+    func testAPinWithoutATitleHasTheAppsWord() throws {
+      let map = #"<map><pin latitude="1" longitude="1"/></map>"#
+      XCTAssertEqual(Pin.all(in: try node(map)).map(\.title), ["Pin"])
+      XCTAssertEqual(Pin.all(in: try node(map, words: Words { $0.pin = "Nadel" })).map(\.title), ["Nadel"])
     }
 
     func testAllPinsFit() throws {

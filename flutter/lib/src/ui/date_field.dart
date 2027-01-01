@@ -59,7 +59,7 @@ class _DateFieldViewState extends State<DateFieldView> {
         final label = node.string('label') ?? '';
         final words = MaterialLocalizations.of(context);
         final text = value == null
-            ? node.string('placeholder') ?? 'Choose'
+            ? node.string('placeholder') ?? node.words.choose
             : [
                 if (kind.hasDate) words.formatShortDate(value),
                 if (kind.hasTime)
@@ -80,7 +80,7 @@ class _DateFieldViewState extends State<DateFieldView> {
               if (value != null && node.boolean('clearable'))
                 IconButton(
                   onPressed: node.isDisabled ? null : () => node.value = '',
-                  tooltip: 'Clear $label',
+                  tooltip: node.words.clear(label),
                   icon: const Icon(Icons.close),
                 ),
             ],

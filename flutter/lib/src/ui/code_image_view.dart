@@ -68,8 +68,8 @@ class _CodeImageViewState extends State<CodeImageView> {
       label: label.isNotEmpty
           ? label
           : isBarcode
-          ? 'Barcode'
-          : 'QR code',
+          ? widget.node.words.barcode
+          : widget.node.words.qrCode,
       image: true,
       excludeSemantics: true,
       child: Align(

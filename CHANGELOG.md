@@ -36,6 +36,8 @@ that it may not know.
 - **Something that stays:** `<accessory>` in `<app>` is by the tabs on every screen, such as a player (#63)
 - **Maps:** `<map>` with pins that can be tapped, in a package of its own for each client (#87)
 - **Payments:** a guide with an example for Stripe (#88)
+- **The client's own words:** `words` beside the theme replaces what the client says by itself, also to a screen reader, such as in the
+  user's language (#67)
 - **Server without a port:** `app.fetch(request)` answers a standard `Request`, such as inside a Hono app (#54)
 - **Not found:** `notFound` answers an address without a route, and a route can return `notFound()` (#82)
 - **Log:** `log` replaces the server's log or turns it off (#52)
@@ -66,6 +68,8 @@ that it may not know.
 - **On iPhone a `card` on the page of a list is white, or dark gray in dark mode.** Before, it had the color of the page and couldn't be
   seen. *What to do:* nothing. A `row` color in your theme still counts.
 - **On the web a `form` fills the width of the column it is in.** *What to do:* remove CSS that stretched it.
+- **SwiftUI no longer looks up its own "Back", "Cancel", "Try again" and such in your app's string catalog** (#67). *What to do:* if you
+  translated them there, pass them as `words`.
 - **The server's log has no query** (#52). *What to do:* if you need it, give the server a `log` of your own, and keep secrets out.
 - **`onError` also gets errors from middleware** (#54). Its request may have no user yet. *What to do:* handle that.
 - **Middleware that changes `headers.cookie` no longer changes `cookies`,** which are read first. *What to do:* use `request.values`.

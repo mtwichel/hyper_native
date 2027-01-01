@@ -69,6 +69,7 @@ private fun Picture(node: Node) {
     val hasFailed = picture == null && image.hasFailed
     val standIn = node.image("fallback-asset")?.let { painterResource(it) }.takeIf { hasFailed }
     val label = node.element.pictureLabel
+    val words = node.words
     val isCircle = node.string("shape") == "circle"
     // An image that already does something can't also open.
     val isZoomable = node.bool("zoom") && !node.element.isTappable
@@ -82,13 +83,13 @@ private fun Picture(node: Node) {
             .onSizeChanged { size = it }
             .then(
                 if (isZoomable && picture != null) {
-                    Modifier.clickable(onClickLabel = "Open full screen", role = Role.Button) { isOpen = true }
+                    Modifier.clickable(onClickLabel = words.openFullScreen, role = Role.Button) { isOpen = true }
                 } else {
                     Modifier
                 },
             )
             .semantics {
-                if (label != null || isZoomable) contentDescription = label ?: "Image"
+                if (label != null || isZoomable) contentDescription = label ?: words.image
                 if (label != null && !isZoomable) role = Role.Image
             },
         contentAlignment = Alignment.Center,
@@ -132,7 +133,7 @@ private fun FullScreenImage(asset: Int?, url: URI?, label: String?, onClose: () 
         ) {
             pictureOf(asset, image)?.let {
                 Image(
-                    it, contentDescription = label ?: "Image",
+                    it, contentDescription = label ?: words.image,
                     Modifier.fillMaxSize().graphicsLayer {
                         scaleX = zoom.scale
                         scaleY = zoom.scale
@@ -142,7 +143,7 @@ private fun FullScreenImage(asset: Int?, url: URI?, label: String?, onClose: () 
                 )
             }
             FilledTonalIconButton(onClose, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp)) {
-                Icon(coreIcons.getValue("close"), contentDescription = "Close")
+                Icon(coreIcons.getValue("close"), contentDescription = words.close)
             }
         }
     }

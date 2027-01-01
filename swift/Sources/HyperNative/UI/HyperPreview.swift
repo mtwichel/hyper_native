@@ -21,6 +21,7 @@
         app = HyperApp(
           home: URL(string: "https://preview.invalid/")!, transport: NoServer(sent: sent), inputs: registry.inputs,
           catalogs: registry.catalogs, cache: ScreenCache(storage: NoStorage()), openExternally: { _ in true }, isPreview: true)
+        app.words = registry.words
         do {
           try app.preview(markup)
           error = nil
@@ -35,9 +36,12 @@
     /// The first one, which has what the user entered.
     @State private var kept: Model
 
-    public init(_ markup: String, registry: Registry, theme: Theme = Theme(), sent: SentRequests = SentRequests()) {
+    public init(
+      _ markup: String, registry: Registry, theme: Theme = Theme(), words: Words = Words(), sent: SentRequests = SentRequests()
+    ) {
       var registry = registry
       registry.theme = theme
+      registry.words = words
       self.registry = registry
       model = Model(markup, registry, sent)
       _kept = State(initialValue: model)
@@ -45,6 +49,7 @@
 
     public var body: some View {
       let model = kept.markup == model.markup ? kept : model
+      let _ = model.app.words = registry.words
       Group {
         if let error = model.error {
           Text(error).font(.caption.monospaced()).foregroundStyle(.red)

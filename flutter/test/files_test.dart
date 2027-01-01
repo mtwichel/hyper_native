@@ -110,7 +110,8 @@ void main() {
     expect(visible().files, isEmpty);
     pick(file(size: 2500000));
     expect(visible().files, hasLength(1));
-    expect([5000000, 1500, 12].map(sizeText), ['5 MB', '1.5 KB', '12 bytes']);
+    final sizes = [5000000, 1500, 12].map((size) => sizeText(size, const HyperWords()));
+    expect(sizes, ['5 MB', '1.5 KB', '12 bytes']);
   });
 
   test('a 413 has a message of its own, and keeps the form', () async {

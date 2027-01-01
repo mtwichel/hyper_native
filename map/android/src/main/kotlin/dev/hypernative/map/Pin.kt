@@ -10,7 +10,7 @@ import kotlin.math.tan
 
 /** A place that the server named, and where that is on a map whose sides are 1. */
 internal class Pin(val key: String, val node: Node, val x: Double, val y: Double) {
-    val title = node.string("title") ?: "Pin"
+    val title = node.string("title") ?: node.words.pin
     val isSelected = node.bool("selected")
 }
 

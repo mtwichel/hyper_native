@@ -1,4 +1,5 @@
 import type { HyperElement } from "./element.ts";
+import type { Words } from "./words.ts";
 
 /** When something on a screen is due, in milliseconds. */
 export interface Timer {
@@ -59,9 +60,7 @@ export function clockText(seconds: number) {
 }
 
 /** The same to read aloud, such as `1 minute 30 seconds`. With hours, the seconds don't matter. */
-export function spokenTime(seconds: number) {
+export function spokenTime(seconds: number, words: Words) {
   const [hours, minutes] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
-  const parts: [number, string][] = [[hours, "hour"], [minutes, "minute"], [hours ? 0 : seconds % 60, "second"]];
-  const words = parts.filter(([count]) => count).map(([count, unit]) => `${count} ${unit}${count === 1 ? "" : "s"}`);
-  return words.join(" ") || "0 seconds";
+  return words.duration(hours, minutes, hours ? 0 : seconds % 60);
 }

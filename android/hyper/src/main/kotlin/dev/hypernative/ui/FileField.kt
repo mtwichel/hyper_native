@@ -52,7 +52,7 @@ internal fun FileFieldView(node: Node) {
     val onPick = { uri: Uri? ->
         if (uri != null) scope.launch {
             val file = runCatching { withContext(Dispatchers.IO) { context.describe(uri) } }.getOrNull()
-            if (file != null) current.pick(file) else current.screen.errorMessage = "That file could not be opened. Please try again."
+            if (file != null) current.pick(file) else current.screen.errorMessage = current.words.fileNotOpened
         }
     }
     val photos = rememberLauncherForActivityResult(PickVisualMedia()) { onPick(it) }
@@ -75,23 +75,23 @@ internal fun FileFieldView(node: Node) {
             InputLabel(node, Modifier.weight(1f))
             Box {
                 Text(
-                    node.value.ifEmpty { node.string("placeholder") ?: "Choose a file" }, Modifier.widthIn(max = 200.dp).dimmed(node.isDisabled),
+                    node.value.ifEmpty { node.string("placeholder") ?: node.words.chooseFile }, Modifier.widthIn(max = 200.dp).dimmed(node.isDisabled),
                     color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 DropdownMenu(isChoosing, onDismissRequest = { isChoosing = false }) {
-                    DropdownMenuItem(text = { Text("Photo library") }, onClick = {
+                    DropdownMenuItem(text = { Text(node.words.photoLibrary) }, onClick = {
                         isChoosing = false
                         val kind = if (!hasVideos) PickVisualMedia.ImageOnly else if (!hasImages) PickVisualMedia.VideoOnly else PickVisualMedia.ImageAndVideo
                         photos.launch(PickVisualMediaRequest(kind))
                     })
-                    DropdownMenuItem(text = { Text("Files") }, onClick = {
+                    DropdownMenuItem(text = { Text(node.words.files) }, onClick = {
                         isChoosing = false
                         files.launch(types.toTypedArray())
                     })
                 }
             }
             if (node.file != null && node.progress == null) {
-                IconButton(onClick = { node.pick(null) }, enabled = !node.isDisabled) { Icon(node.iconNamed("close"), "Remove file") }
+                IconButton(onClick = { node.pick(null) }, enabled = !node.isDisabled) { Icon(node.iconNamed("close"), node.words.removeFile) }
             }
         }
         node.progress?.let { sent ->

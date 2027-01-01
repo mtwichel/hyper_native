@@ -17,7 +17,7 @@ List<Pin> pinsOf(Node map) {
             _ => '$index',
           },
           node: node,
-          title: node.string('title') ?? 'Pin',
+          title: node.string('title') ?? node.words.pin,
           place: LatLng(latitude, longitude),
           isSelected: node.boolean('selected'),
         ),

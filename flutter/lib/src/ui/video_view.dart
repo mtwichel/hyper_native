@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import '../core/control.dart';
 import '../core/hyper_app.dart';
 import '../core/playback.dart';
+import '../core/words.dart';
 import 'image_view.dart';
 import 'registry.dart';
 
@@ -184,7 +185,12 @@ class _VideoState extends State<_Video> with AutomaticKeepAliveClientMixin {
             children: [
               _Picture(controller, fit: BoxFit.contain),
               SafeArea(
-                child: _Controls(controller, isFullScreen: true, onFullScreen: () => Navigator.pop(context)),
+                child: _Controls(
+                  controller,
+                  node.words,
+                  isFullScreen: true,
+                  onFullScreen: () => Navigator.pop(context),
+                ),
               ),
             ],
           ),
@@ -238,11 +244,16 @@ class _VideoState extends State<_Video> with AutomaticKeepAliveClientMixin {
                         if (controller != null && _hasStarted)
                           _Controls(
                             controller,
+                            node.words,
                             isFullScreen: false,
                             onFullScreen: () => unawaited(_openFullScreen()),
                           )
                         else
-                          _PlayButton(isBusy: controller?.value.isPlaying ?? false, onPlay: _play),
+                          _PlayButton(
+                            node.words.play,
+                            isBusy: controller?.value.isPlaying ?? false,
+                            onPlay: _play,
+                          ),
                     ],
                   ),
           ),
@@ -272,14 +283,15 @@ class _Picture extends StatelessWidget {
 }
 
 class _PlayButton extends StatelessWidget {
-  const _PlayButton({required this.isBusy, required this.onPlay});
+  const _PlayButton(this.label, {required this.isBusy, required this.onPlay});
+  final String label;
   final bool isBusy;
   final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: 'Play',
+    label: label,
     child: Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -302,8 +314,9 @@ class _PlayButton extends StatelessWidget {
 
 /// What the plugin leaves to the app. They disappear while the video plays, and a tap brings them back.
 class _Controls extends StatefulWidget {
-  const _Controls(this.controller, {required this.isFullScreen, required this.onFullScreen});
+  const _Controls(this.controller, this.words, {required this.isFullScreen, required this.onFullScreen});
   final VideoPlayerController controller;
+  final HyperWords words;
   final bool isFullScreen;
   final VoidCallback onFullScreen;
 
@@ -317,6 +330,7 @@ class _ControlsState extends State<_Controls> {
   double? _dragged;
   bool _wasPlaying = false;
   VideoPlayerController get _controller => widget.controller;
+  HyperWords get _words => widget.words;
 
   @override
   void initState() {
@@ -375,7 +389,7 @@ class _ControlsState extends State<_Controls> {
             children: [
               Semantics(
                 button: true,
-                label: _isShown ? 'Hide controls' : 'Show controls',
+                label: _isShown ? _words.hideControls : _words.showControls,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _isShown && value.isPlaying ? setState(() => _isShown = false) : _show(),
@@ -398,7 +412,7 @@ class _ControlsState extends State<_Controls> {
                       children: [
                         IconButton(
                           onPressed: () => _toggle(value),
-                          tooltip: value.isPlaying ? 'Pause' : 'Play',
+                          tooltip: value.isPlaying ? _words.pause : _words.play,
                           icon: Icon(value.isPlaying ? Icons.pause : Icons.play_arrow),
                         ),
                         Expanded(
@@ -426,12 +440,12 @@ class _ControlsState extends State<_Controls> {
                             unawaited(_controller.setVolume(value.volume == 0 ? 1 : 0));
                             _show();
                           },
-                          tooltip: value.volume == 0 ? 'Turn sound on' : 'Turn sound off',
+                          tooltip: value.volume == 0 ? _words.soundOn : _words.soundOff,
                           icon: Icon(value.volume == 0 ? Icons.volume_off : Icons.volume_up),
                         ),
                         IconButton(
                           onPressed: widget.onFullScreen,
-                          tooltip: widget.isFullScreen ? 'Leave full screen' : 'Full screen',
+                          tooltip: widget.isFullScreen ? _words.leaveFullScreen : _words.fullScreen,
                           icon: Icon(widget.isFullScreen ? Icons.fullscreen_exit : Icons.fullscreen),
                         ),
                       ],

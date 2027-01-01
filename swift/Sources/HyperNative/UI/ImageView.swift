@@ -120,12 +120,13 @@
     let label: String?
     @ViewBuilder let content: Label
     @State private var isOpen = false
+    @Environment(\.words) private var words
 
     var body: some View {
       Button { isOpen = true } label: { content }
         .buttonStyle(.plain)
-        .accessibilityLabel(label ?? "Image")
-        .accessibilityHint("Opens full screen")
+        .accessibilityLabel(label ?? words.image)
+        .accessibilityHint(words.openFullScreen)
         #if os(iOS)
           .fullScreenCover(isPresented: $isOpen) { FullScreenImage(image: image, label: label) }
         #else
@@ -138,17 +139,18 @@
     let image: Image
     let label: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) private var words
 
     var body: some View {
       ZoomArea {
         image.resizable().scaledToFit()
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .accessibilityLabel(label ?? "Image")
+          .accessibilityLabel(label ?? words.image)
       }
       .ignoresSafeArea()
       .background(Color.page)
       .overlay(alignment: .topTrailing) {
-        Button("Close", systemImage: "xmark") { dismiss() }
+        Button(words.close, systemImage: "xmark") { dismiss() }
           .keyboardShortcut(.cancelAction)
           .labelStyle(.iconOnly)
           .buttonStyle(.bordered)

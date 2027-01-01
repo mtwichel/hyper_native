@@ -76,7 +76,7 @@ class _MapViewState extends State<MapView> {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: node.string('label') ?? 'Map',
+      label: node.string('label') ?? node.words.map,
       child: AspectRatio(
         aspectRatio: ratio > 0 ? ratio : 1.5,
         child: ClipRRect(

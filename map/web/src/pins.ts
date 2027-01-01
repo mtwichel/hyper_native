@@ -20,6 +20,6 @@ export function pinsOf(map: Node): Pin[] {
     const { id } = node.element;
     const isNew = id !== undefined && !seen.has(id);
     if (isNew) seen.add(id);
-    return [{ key: isNew ? `#${id}` : String(index), node, title: node.string("title") ?? "Pin", latitude, longitude, isSelected: node.boolean("selected") }];
+    return [{ key: isNew ? `#${id}` : String(index), node, title: node.string("title") ?? node.words.pin, latitude, longitude, isSelected: node.boolean("selected") }];
   });
 }

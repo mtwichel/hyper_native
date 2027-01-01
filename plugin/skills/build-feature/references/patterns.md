@@ -174,6 +174,9 @@ app.get("/trips/:id", ({ params, device }) => {
 `device` also has the `platform`, `version` and `build`, and any of them can be undefined. For a screen that makes
 people update the app, see "Making people update" in the protocol.
 
+What the client says by itself, such as that the server can't be reached, is English until the app passes `words` to
+`HyperView`, or to `mount` on the web. [This guide](https://github.com/mtwichel/hyper_native/blob/main/docs/words.md) lists them all.
+
 ## A link that opens a screen
 
 Every screen's URL works as a link, on the web at once. Two attributes say where it goes: `<screen tab="orders">` for the tab

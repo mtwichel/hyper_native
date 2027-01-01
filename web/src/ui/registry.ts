@@ -2,6 +2,7 @@ import type { HyperApp } from "../core/app.ts";
 import type { HyperElement } from "../core/element.ts";
 import type { Screen } from "../core/navigation.ts";
 import type { Option } from "../core/options.ts";
+import type { Words } from "../core/words.ts";
 import { registerCore } from "./components.ts";
 import { svgIcon } from "./dom.ts";
 import { coreIcons } from "./icons.ts";
@@ -106,6 +107,8 @@ export interface Context {
   app: HyperApp;
   registry: Registry;
   isDebug: boolean;
+  /** Of the words that the page is drawn with. What is drawn is drawn again when it changes. */
+  wordsKey: string;
   /** Run after every change of what is on the page, such as of the screen in front. */
   watchers: Set<() => void>;
 }
@@ -120,6 +123,11 @@ export class Node {
     readonly isRow = false,
     private children?: Children,
   ) {}
+
+  /** What the client itself says, such as `words.retry`, in the words that the app gave to `mount`. */
+  get words(): Words {
+    return this.context.app.words;
+  }
 
   string(name: string): string | undefined {
     return this.element.get(name);

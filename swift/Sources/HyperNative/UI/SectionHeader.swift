@@ -6,6 +6,7 @@
     let text: String
     let section: Element?
     let screen: Screen
+    @Environment(\.words) private var words
 
     var body: some View {
       if let section, section.isCollapsible {
@@ -23,7 +24,7 @@
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+        .accessibilityValue(isOpen ? words.expanded : words.collapsed)
         .accessibilityAddTraits(.isHeader)
       } else {
         Text(text)

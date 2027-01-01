@@ -24,7 +24,7 @@ export const countdown: Component = (node) => {
     bar.hidden = !isBar;
     setText(text, clockText(seconds));
     value.style.width = `${total > 0 ? Math.min(1, seconds / total) * 100 : 0}%`;
-    setAttribute(element, "aria-label", `${node.string("label") ?? "Time left"}: ${spokenTime(seconds)}`);
+    setAttribute(element, "aria-label", `${node.string("label") ?? node.words.timeLeft}: ${spokenTime(seconds, node.words)}`);
     // When the next second begins.
     if (end !== undefined && seconds > 0) timer = setTimeout(update, Math.max(50, time - (seconds - 1) * 1000));
   };

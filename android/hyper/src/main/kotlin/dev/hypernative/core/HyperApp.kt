@@ -68,7 +68,11 @@ internal class HyperApp(
     private val locate: suspend (isPrecise: Boolean) -> Location = { Location.Unavailable },
     /** Null in an app that can't remind the user. */
     private val reminders: ReminderCenter? = null,
+    words: HyperWords = HyperWords(),
 ) {
+    /** What the client says by itself. The app may replace it at any time. */
+    var words by mutableStateOf(words)
+
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
 
@@ -843,7 +847,7 @@ internal class HyperApp(
     private fun store(file: PickedFile?, element: Element, screen: Screen): Boolean {
         val limit = element["max-size"]?.toLongOrNull()
         if (file != null && limit != null && file.size > limit) {
-            under(screen).errorMessage = "That file is too large. Choose one of at most ${sizeText(limit)}."
+            under(screen).errorMessage = words.fileTooLarge(sizeText(limit, words))
             return false
         }
         // Another file can have the same name.
@@ -962,7 +966,7 @@ internal class HyperApp(
         val scope = element.guard
         if (scope == null || element.question != null) return element
         val question = guardQuestion(listOf(under(screen)) + closedBy(scope, screen)) ?: return element
-        return element.with(element.attributes + mapOf("confirm" to question, "confirm-label" to "Discard", "role" to "destructive"))
+        return element.with(element.attributes + mapOf("confirm" to question, "confirm-label" to words.discard, "role" to "destructive"))
     }
 
     /** Closes screens for the user, who is asked first if that loses anything. */
@@ -973,7 +977,7 @@ internal class HyperApp(
             go()
             return scope.launch { settle() }
         }
-        val button = element("button", mapOf("label" to "Discard", "role" to "destructive", "confirm" to question))
+        val button = element("button", mapOf("label" to words.discard, "role" to "destructive", "confirm" to question))
         screen.leaving = button.uid to go
         screen.confirming = button
         return scope.launch { }
@@ -1020,7 +1024,7 @@ internal class HyperApp(
             return
         }
         element.copy?.let {
-            if (copy(it)) say(Message("Copied"))
+            if (copy(it)) say(Message(words.copied))
             return
         }
         if (element.asksForPush) return askForPush(element, screen)
@@ -1345,9 +1349,9 @@ internal class HyperApp(
     }
 
     private suspend fun finish(started: SignIn, result: SignIn.Result, screen: Screen?) {
-        if (result == SignIn.Result.Failed) return say(Message("Couldn't open the page to sign in.", Message.Tone.Danger))
+        if (result == SignIn.Result.Failed) return say(Message(words.signInNotOpened, Message.Tone.Danger))
         // Without one, it is someone else's link, which could sign this user in to their account.
-        val url = started.answer(result) ?: return say(Message("Signing in didn't work. Please try again.", Message.Tone.Danger))
+        val url = started.answer(result) ?: return say(Message(words.signInFailed, Message.Tone.Danger))
         val from = screen?.takeIf { layerOf(it) != null } ?.let(::under) ?: visibleScreen ?: return
         val start = changeCount
         try {
@@ -1370,7 +1374,7 @@ internal class HyperApp(
         if (url == null) {
             if (isDebug) log("Not an allowed scheme: $address")
         } else if (!openExternally(url)) {
-            say(Message("No app on this device can open this."))
+            say(Message(words.noApp))
         }
     }
 
@@ -1673,11 +1677,10 @@ internal class HyperApp(
         log((error.cause ?: error).toString())
         return when {
             error is ProtocolException && isDebug -> error.message.orEmpty()
-            error is Outage && error.cause is IOException ->
-                "Can't reach the server. Check your connection and try again."
-            error is UploadException -> "The file could not be uploaded. Please try again."
-            error is TooLarge -> "That is too large to send."
-            else -> "Something went wrong. Please try again."
+            error is Outage && error.cause is IOException -> words.unreachable
+            error is UploadException -> words.uploadFailed
+            error is TooLarge -> words.tooLarge
+            else -> words.somethingWrong
         }
     }
 }

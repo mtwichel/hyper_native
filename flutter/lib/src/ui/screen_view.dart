@@ -90,7 +90,7 @@ class _ScreenViewState extends State<ScreenView> {
   }
 
   Future<void> _confirm(Element element) async {
-    final app = HyperScope.of(context).app;
+    final HyperScope(:app, :words) = HyperScope.of(context);
     final question = element.question!;
     final isConfirmed = await showDialog<bool>(
       context: context,
@@ -98,13 +98,13 @@ class _ScreenViewState extends State<ScreenView> {
         title: Text(question.title),
         content: question.message == null ? null : Text(question.message!),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(words.cancel)),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: element['role'] == 'destructive'
                 ? TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error)
                 : null,
-            child: Text(question.button),
+            child: Text(question.button ?? words.ok),
           ),
         ],
       ),
@@ -167,7 +167,7 @@ class _ScreenViewState extends State<ScreenView> {
     final actions = [
       for (final item in placed({'primary', 'confirm'})) ToolbarButton(node(item)),
       if (secondary.isNotEmpty)
-        OverflowMenu('More', Icons.adaptive.more, [for (final item in secondary) node(item)]),
+        OverflowMenu(scope.words.more, Icons.adaptive.more, [for (final item in secondary) node(item)]),
     ];
 
     final search = content?.children.where((child) => child.tag == 'search').firstOrNull;
@@ -303,17 +303,17 @@ class _OutdatedNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final words = MaterialLocalizations.of(context);
+    final dates = MaterialLocalizations.of(context);
     final is24 = MediaQuery.alwaysUse24HourFormatOf(context);
-    final time = words.formatTimeOfDay(TimeOfDay.fromDateTime(since), alwaysUse24HourFormat: is24);
+    final time = dates.formatTimeOfDay(TimeOfDay.fromDateTime(since), alwaysUse24HourFormat: is24);
     final isToday = DateUtils.isSameDay(since, DateTime.now());
-    final when = isToday ? time : '${words.formatShortMonthDay(since)}, $time';
+    final when = isToday ? time : '${dates.formatShortMonthDay(since)}, $time';
     return Container(
       width: double.infinity,
       color: theme.colorScheme.surfaceContainerHigh,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Text(
-        "Can't reach the server. Showing what was here at $when.",
+        HyperScope.of(context).words.showingOld(when),
         textAlign: TextAlign.center,
         style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
@@ -388,7 +388,7 @@ class _SearchFieldState extends State<_SearchField> {
           if (widget.node.value.isNotEmpty)
             IconButton(
               onPressed: widget.node.isDisabled ? null : () => widget.node.value = '',
-              tooltip: 'Clear search',
+              tooltip: widget.node.words.clearSearch,
               icon: const Icon(Icons.close),
             ),
         ],
@@ -412,6 +412,7 @@ class LoadFailure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final words = HyperScope.of(context).words;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -419,13 +420,13 @@ class LoadFailure extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 12,
           children: [
-            Text("Couldn't load this", style: theme.textTheme.titleLarge),
+            Text(words.loadFailed, style: theme.textTheme.titleLarge),
             Text(
               message,
               textAlign: TextAlign.center,
               style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
             ),
-            FilledButton(onPressed: retry, child: const Text('Try again')),
+            FilledButton(onPressed: retry, child: Text(words.retry)),
           ],
         ),
       ),

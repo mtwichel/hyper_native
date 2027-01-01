@@ -31,7 +31,8 @@ struct Message: Identifiable, Equatable {
 struct Question {
   let title: String
   let message: String?
-  let button: String
+  /// Nil if the client has to name it.
+  let button: String?
 }
 
 extension Element {
@@ -41,7 +42,7 @@ extension Element {
     return Question(
       title: title.isEmpty ? text : title,
       message: title.isEmpty || attributes["confirm"] == nil ? nil : text,
-      button: attributes["confirm-label"] ?? attributes["label"] ?? "OK")
+      button: attributes["confirm-label"] ?? attributes["label"])
   }
 }
 

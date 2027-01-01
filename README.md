@@ -116,6 +116,9 @@ app.get("/theme", () => reply(<theme><color name="accent" value="#7b4f2e" dark="
 [Which value colors what](https://mtwichel.github.io/hyper_native/looks/#which-value-colors-what), such as `surfaceContainerLow` for
 the page on Android.
 
+The client says a few things by itself, such as that it can't reach the server. Those are English until your app
+[gives its own words](https://mtwichel.github.io/hyper_native/words/).
+
 ## Opening at once, and offline
 
 Give a screen `cache` times in its `reply`, and the app keeps a copy on the device: the screen opens

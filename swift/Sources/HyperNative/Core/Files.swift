@@ -39,8 +39,9 @@ public struct PickedFile: Sendable, Equatable {
 }
 
 /// A size as people write it. Rounded down, so that nothing larger is promised.
-func sizeText(_ bytes: Int) -> String {
-  let (unit, name) = bytes >= 1_000_000 ? (1_000_000, "MB") : bytes >= 1000 ? (1000, "KB") : (1, "bytes")
+func sizeText(_ bytes: Int, _ words: Words) -> String {
+  if bytes < 1000 { return words.bytes(bytes) }
+  let (unit, name) = bytes >= 1_000_000 ? (1_000_000, "MB") : (1000, "KB")
   let tenths = bytes * 10 / unit
   return "\(tenths / 10)\(tenths % 10 == 0 ? "" : ".\(tenths % 10)") \(name)"
 }
@@ -138,7 +139,7 @@ extension HyperApp {
   @discardableResult
   private func store(_ file: PickedFile?, for element: Element, on screen: Screen) -> Bool {
     if let file, let limit = element["max-size"].flatMap({ Int($0) }), file.size > limit {
-      under(screen).errorMessage = "That file is too large. Choose one of at most \(sizeText(limit))."
+      under(screen).errorMessage = words.fileTooLarge(sizeText(limit, words))
       return false
     }
     // Another file can have the same name.

@@ -8,7 +8,7 @@
     var body: some View {
       node.iconNamed("check")
         .fontWeight(.semibold)
-        .accessibilityLabel("Selected")
+        .accessibilityLabel(node.words.selected)
         .accessibilityHidden(node.element.isTappable)
     }
   }

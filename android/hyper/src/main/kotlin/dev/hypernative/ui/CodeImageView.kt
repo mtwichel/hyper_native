@@ -47,7 +47,7 @@ internal fun CodeImageView(node: Node) {
         )
     }
     val isBarcode = kind == CodeKind.Code128
-    val label = node.string("label").orEmpty().ifEmpty { if (isBarcode) "Barcode" else "QR code" }
+    val label = node.string("label").orEmpty().ifEmpty { if (isBarcode) node.words.barcode else node.words.qrCode }
     val size = if (isBarcode) {
         Modifier.widthIn(max = 400.dp).fillMaxWidth().height(96.dp)
     } else {

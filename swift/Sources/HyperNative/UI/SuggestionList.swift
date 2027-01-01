@@ -12,6 +12,7 @@
     let suggestions: [Option]
     let focus: FocusState<TextFocus?>.Binding
     let choose: (Option) -> Void
+    @Environment(\.words) private var words
 
     var body: some View {
       VStack(alignment: .leading, spacing: 0) {
@@ -30,8 +31,7 @@
       }
       .onChange(of: suggestions, initial: true) {
         guard !suggestions.isEmpty else { return }
-        let words = suggestions.count == 1 ? "1 suggestion" : "\(suggestions.count) suggestions"
-        AccessibilityNotification.Announcement(words).post()
+        AccessibilityNotification.Announcement(words.suggestions(suggestions.count)).post()
       }
     }
   }

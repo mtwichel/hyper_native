@@ -22,7 +22,7 @@ class FileFieldView extends StatelessWidget {
       if (await pick(source, accept) case final file?) node.pick(file);
     } catch (error) {
       debugPrint('HyperNative: $error');
-      node.screen.update(() => node.screen.errorMessage = 'That file could not be opened. Please try again.');
+      node.screen.update(() => node.screen.errorMessage = node.words.fileNotOpened);
     }
   }
 
@@ -33,9 +33,9 @@ class FileFieldView extends StatelessWidget {
     return showMenu(
       context: context,
       position: RelativeRect.fromRect(place, Offset.zero & overlay.size),
-      items: const [
-        PopupMenuItem(value: FileSource.photos, child: Text('Photo library')),
-        PopupMenuItem(value: FileSource.files, child: Text('Files')),
+      items: [
+        PopupMenuItem(value: FileSource.photos, child: Text(node.words.photoLibrary)),
+        PopupMenuItem(value: FileSource.files, child: Text(node.words.files)),
       ],
     );
   }
@@ -49,7 +49,7 @@ class FileFieldView extends StatelessWidget {
         ? 'HyperView needs a pickFile'
         : value.isNotEmpty
         ? value
-        : node.string('placeholder') ?? 'Choose a file';
+        : node.string('placeholder') ?? node.words.chooseFile;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -73,7 +73,7 @@ class FileFieldView extends StatelessWidget {
               if (node.file != null && node.progress == null)
                 IconButton(
                   onPressed: node.isDisabled ? null : () => node.pick(null),
-                  tooltip: 'Remove file',
+                  tooltip: node.words.removeFile,
                   icon: Icon(node.iconNamed('close')),
                 ),
             ],
@@ -82,7 +82,7 @@ class FileFieldView extends StatelessWidget {
         if (node.progress case final sent?)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: LinearProgressIndicator(value: sent, semanticsLabel: 'Sending'),
+            child: LinearProgressIndicator(value: sent, semanticsLabel: node.words.sending),
           ),
       ],
     );

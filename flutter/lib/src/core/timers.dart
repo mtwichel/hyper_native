@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'control.dart';
 import 'element.dart';
+import 'words.dart';
 
 /// When something on a screen is due.
 class ScreenTimer {
@@ -90,12 +91,5 @@ class TimeLeft {
   }
 
   /// The same to read aloud, such as `1 minute 30 seconds`. With hours, the seconds don't matter.
-  String get spoken {
-    final parts = [(_hours, 'hour'), (_minutes, 'minute'), (_hours > 0 ? 0 : seconds % 60, 'second')];
-    final words = [
-      for (final (count, unit) in parts)
-        if (count > 0) '$count $unit${count == 1 ? '' : 's'}',
-    ];
-    return words.isEmpty ? '0 seconds' : words.join(' ');
-  }
+  String spoken(HyperWords words) => words.duration(_hours, _minutes, _hours > 0 ? 0 : seconds % 60);
 }

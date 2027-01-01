@@ -2,6 +2,7 @@ import { HyperApp, type BearerToken, type PushToken } from "../core/app.ts";
 import type { HyperEvent } from "../core/events.ts";
 import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
+import { wordsKey, type OwnWords } from "../core/words.ts";
 import type { HyperController } from "./controller.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { avoidEdgesOnce } from "./edges.ts";
@@ -27,6 +28,11 @@ export interface MountOptions {
   /** The page's own version and build, which the server gets with every request. */
   version?: string;
   build?: string;
+  /**
+   * What the client itself says, such as "Try again", in the user's language. What is left out is English.
+   * Pass a function if the words can change while the app runs. It is asked whenever one is needed.
+   */
+  words?: OwnWords;
   /** For signing in with a library such as Firebase or Supabase. Cookies need nothing. */
   token?: BearerToken;
   /**
@@ -72,10 +78,10 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   const colors = new PageColors();
   const signals = new Signals(registry.sounds);
   let isScheduled = false;
-  const app = new HyperApp({
+  const app: HyperApp = new HyperApp({
     home, transport, token, push: options.push, onEvent: options.onEvent, themeStorage, isDebug, version: options.version, build: options.build,
     inputs: registry.inputs, catalogs: registry.catalogs, isKnown: (tag) => registry.lookUp(tag) !== undefined,
-    schemes: options.schemes, openExternally, share, copy, shrink, signIn: (url) => redirect.run(url, save),
+    schemes: options.schemes, words: options.words, openExternally: (url) => openExternally(url, () => app.words), share, copy, shrink, signIn: (url) => redirect.run(url, save),
     signal: (signal) => signals.give(signal), locate,
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
@@ -93,7 +99,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   });
   let isStopped = false;
   const watchers = new Set<() => void>();
-  const view = new AppView(host, { app, registry, isDebug, watchers });
+  const view = new AppView(host, { app, registry, isDebug, wordsKey: "", watchers });
   const isReturning = BrowserHistory.isReturning;
   const save = () => {
     const saved = app.save();
@@ -164,23 +170,27 @@ class AppView {
   private toast = new Toast();
   private pageTitle = document.title;
   private shown?: Screen;
+  private shownStatus?: string;
   private stopAvoiding: (() => void)[];
 
   constructor(private host: HTMLElement, private context: Context) {
     this.root = h("div", { class: "h-app" }, this.tabBar,
       h("div", { class: "h-pane" }, this.stage, this.accessory), this.status);
     host.append(this.root);
-    this.status.append(loadingView());
+    this.status.append(loadingView(context.app.words));
     this.stopAvoiding = [avoidKeyboard(this.root), avoidEdgesOnce(this.root)];
   }
 
   update() {
     const { app } = this.context;
     const base = app.baseLayer;
-    const status = base ? "" : (app.shellError ?? "loading");
-    if (this.status.dataset.shows !== status) {
-      this.status.dataset.shows = status;
-      this.status.replaceChildren(...(!status ? [] : [app.shellError ? failureView(app.shellError, () => void app.start()) : loadingView()]));
+    const { words } = app;
+    this.context.wordsKey = wordsKey(words);
+    const failure = app.shellError?.();
+    const status = base ? "" : `${failure ?? "loading"} ${this.context.wordsKey}`;
+    if (this.shownStatus !== status) {
+      this.shownStatus = status;
+      this.status.replaceChildren(...(!status ? [] : [failure ? failureView(failure, words, () => void app.start()) : loadingView(words)]));
     }
     this.updateTabs();
     this.updateAccessory();

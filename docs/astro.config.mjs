@@ -20,7 +20,7 @@ export default defineConfig({
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/mtwichel/hyper_native" }],
       customCss: ["./src/site.css"],
       sidebar: [
-        { label: "Start here", items: ["start", "own-components", "looks"] },
+        { label: "Start here", items: ["start", "own-components", "looks", "words"] },
         {
           label: "Components",
           items: [

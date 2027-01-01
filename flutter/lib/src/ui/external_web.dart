@@ -9,6 +9,7 @@ import '../core/files.dart';
 import '../core/location.dart';
 import '../core/message.dart';
 import '../core/shared.dart';
+import '../core/words.dart';
 
 @JS('window')
 external _Window get _window;
@@ -147,14 +148,14 @@ Future<PickedFile?> shrinkImage(PickedFile file, int pixels) async {
 }
 
 /// Opens an address outside the app. Returns what to tell the user if that may not have worked.
-Future<Message?> openOutside(Uri url) async {
+Future<Message?> openOutside(Uri url, HyperWords words) async {
   if (url.isScheme('http') || url.isScheme('https')) {
     // With "noopener" the browser would not say whether it blocked this, as it may some time after a tap.
     final page = _window.open('about:blank', '_blank');
     if (page == null) {
       return Message(
-        'The browser blocked a new tab.',
-        action: (label: 'Open', run: () => _window.open('$url', '_blank', 'noopener')),
+        words.tabBlocked,
+        action: (label: words.open, run: () => _window.open('$url', '_blank', 'noopener')),
       );
     }
     page.opener = null;
@@ -174,7 +175,7 @@ Future<Message?> openOutside(Uri url) async {
     _window.removeEventListener(sign, leave, true);
   }
   if (hasLeft || _window.document.hidden) return null;
-  return Message('If nothing opened, no app on this device can open this.');
+  return Message(words.maybeNoApp);
 }
 
 /// Opens the system's share sheet. False if this browser has none, or refuses it.

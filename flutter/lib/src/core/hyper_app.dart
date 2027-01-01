@@ -23,6 +23,7 @@ import 'signal.dart';
 import 'swap.dart';
 import 'transport.dart';
 import 'uploads.dart';
+import 'words.dart';
 
 const _mimeType = 'application/vnd.hyper+xml';
 
@@ -71,12 +72,16 @@ class HyperApp extends ChangeNotifier {
     this.shrink,
     this._device = _noDevice,
     this.isPreview = false,
+    this.words = const HyperWords(),
     this._isKnown = _knowsNone,
   }) : _catalogs = catalogs.join(', '),
        _schemes = Schemes(schemes);
 
   /// Whether there is no server. Then nothing is asked, and no screen opens.
   final bool isPreview;
+
+  /// What the next message says. Widgets get theirs from the `HyperScope`, which draws them again.
+  HyperWords words;
 
   /// Sends files to a storage service.
   final Uploader uploader;
@@ -1005,7 +1010,7 @@ class HyperApp extends ChangeNotifier {
   bool _store(PickedFile? file, Element element, Screen screen) {
     final limit = int.tryParse(element['max-size'] ?? '');
     if (file != null && limit != null && file.size > limit) {
-      final message = 'That file is too large. Choose one of at most ${sizeText(limit)}.';
+      final message = words.fileTooLarge(sizeText(limit, words));
       final visible = _under(screen);
       visible.update(() => visible.errorMessage = message);
       return false;
@@ -1162,7 +1167,7 @@ class HyperApp extends ChangeNotifier {
       attributes: {
         ...element.attributes,
         'confirm': question,
-        'confirm-label': 'Discard',
+        'confirm-label': words.discard,
         'role': 'destructive',
       },
     );
@@ -1177,7 +1182,7 @@ class HyperApp extends ChangeNotifier {
       return _settle();
     }
     final button = Element.parse(utf8.encode('<button/>'))
-        .copyWith(attributes: {'label': 'Discard', 'role': 'destructive', 'confirm': question});
+        .copyWith(attributes: {'label': words.discard, 'role': 'destructive', 'confirm': question});
     screen.leaving = (uid: button.uid, go: go);
     screen.update(() => screen.confirming = button);
   }
@@ -1637,12 +1642,12 @@ class HyperApp extends ChangeNotifier {
     if (_isDisposed || !identical(_signingIn, started)) return;
     _signingIn = null;
     if (result is SignInFailed) {
-      return _say(Message("Couldn't open the page to sign in.", tone: MessageTone.danger));
+      return _say(Message(words.signInNotOpened, tone: MessageTone.danger));
     }
     final url = started.answer(result);
     if (url == null) {
       // Someone else's link, which could sign this user in to their account.
-      return _say(Message("Signing in didn't work. Please try again.", tone: MessageTone.danger));
+      return _say(Message(words.signInFailed, tone: MessageTone.danger));
     }
     final from = screen != null && _layerOf(screen) != null ? _under(screen) : visibleScreen;
     if (from == null) return;
@@ -1674,7 +1679,7 @@ class HyperApp extends ChangeNotifier {
 
   Future<void> _copyText(String text) async {
     final isCopied = await copy?.call(text) ?? false;
-    _say(Message(isCopied ? 'Copied' : "Couldn't copy this."));
+    _say(Message(isCopied ? words.copied : words.notCopied));
   }
 
   Future<void> _leave(String address, Uri base) async {
@@ -2017,10 +2022,10 @@ class HyperApp extends ChangeNotifier {
     if (error case _Outage(:final cause?)) return _describe(cause);
     _log('$error');
     if (error is ProtocolException && kDebugMode) return error.message;
-    if (error is UnreachableException) return "Can't reach the server. Check your connection and try again.";
-    if (error is UploadException) return 'The file could not be uploaded. Please try again.';
-    if (error is _TooLarge) return 'That is too large to send.';
-    return 'Something went wrong. Please try again.';
+    if (error is UnreachableException) return words.unreachable;
+    if (error is UploadException) return words.uploadFailed;
+    if (error is _TooLarge) return words.tooLarge;
+    return words.somethingWrong;
   }
 }
 

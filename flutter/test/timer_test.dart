@@ -185,7 +185,7 @@ void main() {
       ['0:00', '0:00', '0:01', '0:01', '1:00', '1:30', '1:02:03'],
     );
     expect(
-      [for (final time in times) time.spoken],
+      [for (final time in times) time.spoken(const HyperWords())],
       [
         ...['0 seconds', '0 seconds', '1 second', '1 second', '1 minute', '1 minute 30 seconds'],
         '1 hour 2 minutes',

@@ -81,7 +81,7 @@ function drawMap(node: Node, tiles: MapTiles): ReturnType<Component> {
   };
 
   const update = () => {
-    element.setAttribute("aria-label", node.string("label") ?? "Map");
+    element.setAttribute("aria-label", node.string("label") ?? node.words.map);
     const ratio = node.number("ratio") ?? 0;
     element.style.aspectRatio = String(ratio > 0 ? ratio : 1.5);
     const pins = pinsOf(node);

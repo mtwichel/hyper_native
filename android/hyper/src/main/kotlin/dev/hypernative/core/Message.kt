@@ -25,8 +25,8 @@ internal class Message(val text: String, val tone: Tone? = null) {
     }
 }
 
-/** What to ask before a control runs. */
-internal class Question(val title: String, val message: String?, val button: String)
+/** What to ask before a control runs. Without a [button] of its own, that is `HyperWords.ok`. */
+internal class Question(val title: String, val message: String?, val button: String?)
 
 internal val Element.question: Question?
     get() {
@@ -35,7 +35,7 @@ internal val Element.question: Question?
         return Question(
             title = title.ifEmpty { text },
             message = this["confirm"].takeIf { title.isNotEmpty() },
-            button = this["confirm-label"] ?: this["label"] ?: "OK",
+            button = this["confirm-label"] ?: this["label"],
         )
     }
 

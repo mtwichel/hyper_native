@@ -40,7 +40,7 @@ export const item: Component = (node) => {
     if (icon) text.before(icon);
     detail?.remove();
     detail = undefined;
-    if (node.isBusy) detail = h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });
+    if (node.isBusy) detail = h("div", { class: "h-spinner", role: "progressbar", "aria-label": node.words.loading });
     else if (node.string("detail")) detail = h("div", { class: "h-detail" }, node.string("detail"));
     if (detail) trailing.before(detail);
     mark?.remove();

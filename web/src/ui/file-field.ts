@@ -15,10 +15,10 @@ export const fileField: Component = (node) => {
   });
   const label = h("span", { class: "h-input-label", id: newId() });
   const name = h("span", { class: "h-grow h-file-name", id: newId() });
-  const clear = h("button", { type: "button", class: "h-button", "aria-label": "Remove file", onclick: () => node.pick(undefined) },
+  const clear = h("button", { type: "button", class: "h-button", onclick: () => node.pick(undefined) },
     node.iconNamed("close"));
   const value = h("div", { class: "h-progress-value" });
-  const bar = h("div", { class: "h-progress", role: "progressbar", "aria-label": "Sending" }, value);
+  const bar = h("div", { class: "h-progress", role: "progressbar" }, value);
   const error = errorText(node, input);
   const update = () => {
     setAttribute(input, "accept", node.string("accept"));
@@ -26,8 +26,10 @@ export const fileField: Component = (node) => {
     setText(label, node.string("label") ?? "");
     label.hidden = !label.textContent;
     setAttribute(input, "aria-labelledby", label.hidden ? undefined : `${label.id} ${name.id}`);
-    setText(name, node.value || (node.string("placeholder") ?? "Choose a file"));
+    setText(name, node.value || (node.string("placeholder") ?? node.words.chooseFile));
+    setAttribute(clear, "aria-label", node.words.removeFile);
     clear.hidden = !node.file || node.progress !== undefined;
+    setAttribute(bar, "aria-label", node.words.sending);
     bar.hidden = node.progress === undefined;
     const percent = Math.round((node.progress ?? 0) * 100);
     setAttribute(bar, "aria-valuenow", percent);

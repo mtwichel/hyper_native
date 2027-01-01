@@ -61,14 +61,15 @@ internal fun MultiPickerView(node: Node) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (value in node.chosen) {
                 val label = node.element.options.find { it.value == value }?.label ?: value
+                val remove = node.words.remove(label)
                 InputChip(
                     selected = true, enabled = node.allows(value), onClick = { node.choose(value, false) }, label = { Text(label) },
-                    modifier = Modifier.semantics { contentDescription = "Remove $label" },
+                    modifier = Modifier.semantics { contentDescription = remove },
                     trailingIcon = { Icon(node.session.registry.icons.getValue("close"), contentDescription = null) },
                 )
             }
         }
-        TextButton(onClick = { isOpen = true }, enabled = !node.isDisabled) { Text(node.string("placeholder") ?: "Choose") }
+        TextButton(onClick = { isOpen = true }, enabled = !node.isDisabled) { Text(node.string("placeholder") ?: node.words.choose) }
     }
     if (isOpen) {
         // The keyboard makes the list behind this one shorter, which could end the row that this belongs to.
@@ -105,13 +106,13 @@ private fun MultiPickerSheet(node: Node, onDismiss: () -> Unit) {
                 OutlinedTextField(
                     text, onValueChange = { text = it },
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    label = { Text(if (isSearch) "Search" else "Add") }, singleLine = true,
+                    label = { Text(if (isSearch) node.words.search else node.words.add) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (custom != null) add() else defaultKeyboardAction(ImeAction.Done) }),
                 )
             }
             if (custom != null) {
-                TextButton(onClick = add, Modifier.padding(horizontal = 4.dp), enabled = !isFull) { Text("Add “$custom”") }
+                TextButton(onClick = add, Modifier.padding(horizontal = 4.dp), enabled = !isFull) { Text(node.words.addValue(custom)) }
             }
             LazyColumn(Modifier.weight(1f)) {
                 items(node.options.zip(node.element.options).filter { !isSearch || text in it.second }) { (view, option) ->

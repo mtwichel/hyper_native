@@ -1,7 +1,8 @@
 import type { HyperElement } from "../core/element.ts";
 import type { Layer, Screen } from "../core/navigation.ts";
+import type { Words } from "../core/words.ts";
 import { h, setAttribute, setText } from "./dom.ts";
-import { menuButton } from "./menu.ts";
+import { menuButton, setMenuLabel } from "./menu.ts";
 import { Node, type Context } from "./registry.ts";
 import { drawn } from "./slot.ts";
 import { hasMisplacedList, isPlain, misplacedList, reachesTop } from "./list-place.ts";
@@ -20,6 +21,7 @@ export class ScreenView {
   private reachesTop = false;
   private back: HTMLElement;
   private more: HTMLElement;
+  private isSheet: boolean;
   private search = h("div", { class: "h-search-bar" });
   private notice = h("p", { class: "h-notice", role: "status" });
   private body = h("div", { class: "h-body" });
@@ -37,16 +39,16 @@ export class ScreenView {
     const { app, registry } = context;
     this.children = new Children(context, screen);
     const isPushed = () => layer.path.includes(screen);
-    const isSheet = layer.parent !== undefined && layer.root === screen;
+    const isSheet = this.isSheet = layer.parent !== undefined && layer.root === screen;
     this.back = h("button", {
-      type: "button", class: "h-button h-has-icon", title: isSheet ? "Close" : "Back",
+      type: "button", class: "h-button h-has-icon",
       onclick: () => {
         if (isPushed()) void app.setPath(layer.path.slice(0, layer.path.indexOf(screen)), layer);
         else if (layer.parent) void app.dismiss(layer.parent);
       },
-    }, registry.iconNamed(isSheet ? "close" : "back"), h("span", { class: "h-label" }, isSheet ? "Close" : "Back"));
+    }, registry.iconNamed(isSheet ? "close" : "back"), h("span", { class: "h-label" }));
     this.more = h("div", { class: "h-menu-anchor" },
-      menuButton("More", registry.iconNamed("more")!, () => this.secondary.map((element) => new Node(element, screen, context))));
+      menuButton(app.words.more, registry.iconNamed("more")!, () => this.secondary.map((element) => new Node(element, screen, context))));
     this.scroller = h("div", { class: "h-scroller", onscroll: () => this.onScroll() },
       this.largeTitle, this.search, this.notice, this.body, this.status);
     this.bar = h("header", { class: "h-bar" },
@@ -66,8 +68,18 @@ export class ScreenView {
     this.element.classList.toggle("h-scrolled", isPast);
   }
 
+  /** The words may have changed since it was last drawn. */
+  private updateWords() {
+    const { words } = this.context.app;
+    const back = this.isSheet ? words.close : words.back;
+    setAttribute(this.back, "title", back);
+    setText(this.back.querySelector(".h-label")!, back);
+    setMenuLabel(this.more.querySelector(".h-menu-button")!, words.more);
+  }
+
   update() {
     const { screen, layer } = this;
+    this.updateWords();
     const { content } = screen;
     const items = (content?.children ?? []).filter((child) => child.tag === "toolbar").flatMap((toolbar) => drawn(toolbar.children));
     const placed = (...placements: string[]) => items.filter((item) => placements.includes(item.get("placement") ?? "primary"));
@@ -149,16 +161,18 @@ export class ScreenView {
     if (!since) return;
     const isToday = since.toDateString() === new Date().toDateString();
     const time = since.toLocaleString(undefined, { hour: "numeric", minute: "2-digit", ...(isToday ? {} : { month: "short", day: "numeric" }) });
-    setText(this.notice, `Can't reach the server. Showing what was here at ${time}.`);
+    setText(this.notice, this.context.app.words.showingOld(time));
   }
 
   private updateStatus() {
     const { phase, content, failure } = this.screen;
-    const status = content || phase === "idle" ? "" : phase === "failed" ? `failed ${failure}` : "loading";
+    const { words } = this.context.app;
+    const reason = failure?.() ?? "";
+    const status = content || phase === "idle" ? "" : `${phase === "failed" ? `failed ${reason}` : "loading"} ${this.context.wordsKey}`;
     if (status === this.shownStatus) return;
     this.shownStatus = status;
     this.status.replaceChildren(...(!status ? [] : [
-      phase === "failed" ? failureView(failure, () => void this.context.app.load(this.screen)) : loadingView(),
+      phase === "failed" ? failureView(reason, words, () => void this.context.app.load(this.screen)) : loadingView(words),
     ]));
   }
 
@@ -185,6 +199,7 @@ export class ScreenView {
     const id = `h-question-${element.uid}`;
     this.element.querySelector(":scope > .h-alert")?.remove();
     const { title, message, button } = element.question!;
+    const { words } = this.context.app;
     const about = message && `${id}-about`;
     const dialog = h("dialog", { class: "h-alert", role: "alertdialog", "aria-labelledby": id, "aria-describedby": about, oncancel: (event: Event) => {
       event.preventDefault();
@@ -193,23 +208,23 @@ export class ScreenView {
       h("p", { id, class: "h-alert-title" }, title),
       about && h("p", { id: about, class: "h-alert-message" }, message),
       h("div", { class: "h-alert-buttons" },
-        h("button", { type: "button", class: "h-button", onclick: close }, "Cancel"),
+        h("button", { type: "button", class: "h-button", onclick: close }, words.cancel),
         h("button", {
           type: "button", class: `h-button${element.get("role") === "destructive" ? " h-destructive" : ""}`,
           onclick: () => {
             close();
             void this.context.app.perform(element, this.screen);
           },
-        }, button)));
+        }, button ?? words.ok)));
     this.element.append(dialog);
     dialog.showModal();
   }
 }
 
-export const loadingView = () => h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });
+export const loadingView = (words: Words) => h("div", { class: "h-spinner", role: "progressbar", "aria-label": words.loading });
 
-export const failureView = (message: string, retry: () => void) =>
+export const failureView = (message: string, words: Words, retry: () => void) =>
   h("div", { class: "h-empty", role: "alert" },
-    h("h2", {}, "Couldn't load this"),
+    h("h2", {}, words.loadFailed),
     h("p", { class: "h-muted" }, message),
-    h("button", { type: "button", class: "h-button h-primary", onclick: retry }, "Try again"));
+    h("button", { type: "button", class: "h-button h-primary", onclick: retry }, words.retry));

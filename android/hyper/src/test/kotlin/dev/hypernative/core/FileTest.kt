@@ -85,7 +85,7 @@ class FileTest {
         assertTrue(visible.files.isEmpty())
         pick(file(size = 2_500_000))
         assertEquals(1, visible.files.size)
-        assertEquals(listOf("5 MB", "1.5 KB", "12 bytes"), listOf(5_000_000L, 1500L, 12L).map(::sizeText))
+        assertEquals(listOf("5 MB", "1.5 KB", "12 bytes"), listOf(5_000_000L, 1500L, 12L).map { sizeText(it, HyperWords()) })
     }
 
     @Test fun a413HasAMessageOfItsOwnAndKeepsTheForm() = test(form()) {

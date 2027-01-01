@@ -66,7 +66,7 @@ final class FileTests {
     #expect(visible.files.isEmpty)
     try pick(file(size: 2_500_000))
     #expect(visible.files.count == 1)
-    #expect([5_000_000, 1500, 12].map(sizeText) == ["5 MB", "1.5 KB", "12 bytes"])
+    #expect([5_000_000, 1500, 12].map { sizeText($0, Words()) } == ["5 MB", "1.5 KB", "12 bytes"])
   }
 
   @Test func a413HasAMessageOfItsOwnAndKeepsTheForm() async throws {

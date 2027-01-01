@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import dev.hypernative.core.HyperApp
+import dev.hypernative.core.HyperWords
 import dev.hypernative.core.NoStorage
 import dev.hypernative.core.ProtocolException
 import dev.hypernative.core.ScreenCache
@@ -30,6 +31,7 @@ fun HyperPreview(
     registry: Registry,
     modifier: Modifier = Modifier,
     sent: SentRequests = remember { SentRequests() },
+    words: HyperWords = HyperWords(),
 ) {
     val scope = rememberCoroutineScope()
     val made = remember(markup, registry, sent) {
@@ -40,6 +42,7 @@ fun HyperPreview(
             ).apply { preview(markup) }
         }
     }
+    made.getOrNull()?.words = words
     Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         val app = made.getOrElse {
             if (it !is ProtocolException) throw it

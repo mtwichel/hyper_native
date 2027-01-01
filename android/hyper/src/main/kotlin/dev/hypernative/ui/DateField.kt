@@ -62,10 +62,10 @@ internal fun DateFieldView(node: Node) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         InputLabel(node, Modifier.weight(1f))
-        Text(value?.let { shown(kind, it) } ?: node.string("placeholder") ?: "Choose", Modifier.dimmed(node.isDisabled), color = MaterialTheme.colorScheme.primary)
+        Text(value?.let { shown(kind, it) } ?: node.string("placeholder") ?: node.words.choose, Modifier.dimmed(node.isDisabled), color = MaterialTheme.colorScheme.primary)
         if (value != null && node.bool("clearable")) {
             IconButton(onClick = { node.value = "" }, enabled = !node.isDisabled) {
-                Icon(node.session.registry.icons.getValue("close"), "Clear ${node.string("label").orEmpty()}")
+                Icon(node.session.registry.icons.getValue("close"), node.words.clear(node.string("label").orEmpty()))
             }
         }
     }

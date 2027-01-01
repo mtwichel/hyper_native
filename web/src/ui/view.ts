@@ -87,6 +87,7 @@ class View {
   private oldValue?: string;
   private oldFile?: File;
   private oldProgress?: number;
+  private oldWords = "";
   /** The parts of the page that are off only because the element is. */
   private turnedOff: Switchable[] = [];
   private triggered?: number;
@@ -112,7 +113,7 @@ class View {
 
   set(element: HyperElement) {
     const isSame = element === this.element && this.node.isBusy === this.wasBusy && this.node.isSelected === this.wasSelected && this.value === this.oldValue
-      && this.node.file === this.oldFile && this.node.progress === this.oldProgress;
+      && this.node.file === this.oldFile && this.node.progress === this.oldProgress && this.context.wordsKey === this.oldWords;
     if (isSame) {
       this.children.refresh();
       this.actions?.children.refresh();
@@ -161,6 +162,7 @@ class View {
     this.oldValue = this.value;
     this.oldFile = this.node.file;
     this.oldProgress = this.node.progress;
+    this.oldWords = this.context.wordsKey;
   }
 
   // Drawing

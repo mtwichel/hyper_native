@@ -31,6 +31,9 @@ public final class HyperApp {
   /// The latest thing to tell the user briefly.
   private(set) var message: Message?
 
+  /// What the client itself says. A change counts from the next message on.
+  @ObservationIgnored var words = Words()
+
   /// What the server has changed about the app's own theme.
   private(set) var theme = ServerTheme()
 
@@ -961,7 +964,7 @@ public final class HyperApp {
       let question = guardQuestion(closing: [under(screen)] + closed(by: scope, from: screen))
     else { return element }
     var control = element
-    control.attributes.merge(["confirm": question, "confirm-label": "Discard", "role": "destructive"]) { $1 }
+    control.attributes.merge(["confirm": question, "confirm-label": words.discard, "role": "destructive"]) { $1 }
     return control
   }
 
@@ -969,9 +972,9 @@ public final class HyperApp {
   @discardableResult
   private func askToLeave(_ closing: [Screen], go: @escaping @MainActor () -> Void) -> Task<Void, Never> {
     if let question = guardQuestion(closing: closing), let screen = visibleScreen,
-      var button = try? Element.parse(Data("<button label=\"Discard\" role=\"destructive\"/>".utf8))
+      var button = try? Element.parse(Data("<button role=\"destructive\"/>".utf8))
     {
-      button.attributes["confirm"] = question
+      button.attributes.merge(["confirm": question, "confirm-label": words.discard]) { $1 }
       screen.leaving = (button.uid, go)
       guard screen.confirming != nil else {
         screen.confirming = button
@@ -1036,7 +1039,7 @@ public final class HyperApp {
     }
     if let text = element.copy {
       copy(text)
-      return say(Message("Copied"))
+      return say(Message(words.copied))
     }
     if element.asksForPush { return await askForPush(from: element, on: screen) }
 
@@ -1381,10 +1384,10 @@ public final class HyperApp {
   }
 
   private func finish(_ started: SignIn, with result: SignIn.Result, on screen: Screen) async {
-    if case .failed = result { return say(Message("Couldn't open the page to sign in.", tone: .danger)) }
+    if case .failed = result { return say(Message(words.signInNotOpened, tone: .danger)) }
     guard let url = started.answer(to: result) else {
       // Someone else's link, which could sign this user in to their account.
-      return say(Message("Signing in didn't work. Please try again.", tone: .danger))
+      return say(Message(words.signInFailed, tone: .danger))
     }
     guard let screen = layer(of: screen) == nil ? visibleScreen : under(screen) else { return }
     let start = changeCount
@@ -1409,7 +1412,7 @@ public final class HyperApp {
       #endif
       return
     }
-    if await !openExternally(url) { say(Message("No app on this device can open this.")) }
+    if await !openExternally(url) { say(Message(words.noApp)) }
   }
 
   private func open(_ url: URL, as style: OpenStyle, from screen: Screen, title: String?) async {
@@ -1657,21 +1660,21 @@ public final class HyperApp {
 
   private func describe(_ error: any Error) -> String {
     if let cause = (error as? Outage)?.cause { return describe(cause) }
-    if error is UploadError { return "The file could not be uploaded. Please try again." }
-    if error is TooLarge { return "That is too large to send." }
+    if error is UploadError { return words.uploadFailed }
+    if error is TooLarge { return words.tooLarge }
     if let error = error as? Element.ParseError {
       log.error("\(error.message, privacy: .public)")
       #if DEBUG
         return error.message
       #else
-        return "Something went wrong. Please try again."
+        return words.somethingWrong
       #endif
     }
     switch (error as? URLError)?.code {
     case .notConnectedToInternet, .cannotConnectToHost, .networkConnectionLost, .timedOut, .cannotFindHost:
-      return "Can't reach the server. Check your connection and try again."
+      return words.unreachable
     default:
-      return "Something went wrong. Please try again."
+      return words.somethingWrong
     }
   }
 }

@@ -17,8 +17,9 @@
     /// Whether the app has a `grid` of its own, which is then no list.
     private(set) var hasOwnGrid = false
     private(set) var sounds: [String: URL] = [:]
-    /// From `HyperView`, so that whatever draws has it.
+    /// From `HyperView`, so that whatever draws has them.
     var theme = Theme()
+    var words = Words()
 
     /// Starts with the core catalog. `catalog` names yours, such as `coffee/1`, so the
     /// server can tell which components this version of the app has.
@@ -74,6 +75,8 @@
     /// Whether it is a row of a list itself, rather than inside one.
     public var isRow = false
     var theme: Theme { registry.theme }
+    /// What the client itself says, in the words that the app gave `HyperView`.
+    public var words: Words { registry.words }
 
     public func string(_ name: String) -> String? { element[name] }
     public func int(_ name: String) -> Int? { element[name].flatMap { Int($0) } }

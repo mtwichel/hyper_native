@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'words.dart';
+
 /// A file that the user chose. [size] is in bytes, and [read] gets its content once it is sent.
 class PickedFile {
   PickedFile({required this.name, required this.type, required this.size, required this.read});
@@ -37,12 +39,9 @@ List<String> acceptedTypes(String? accept) => [
 ];
 
 /// A size as people write it. Rounded down, so that nothing larger is promised.
-String sizeText(int bytes) {
-  final (unit, name) = switch (bytes) {
-    >= 1000000 => (1000000, 'MB'),
-    >= 1000 => (1000, 'KB'),
-    _ => (1, 'bytes'),
-  };
+String sizeText(int bytes, HyperWords words) {
+  if (bytes < 1000) return words.bytes(bytes);
+  final (unit, name) = bytes >= 1000000 ? (1000000, 'MB') : (1000, 'KB');
   final tenths = bytes * 10 ~/ unit;
   return '${tenths ~/ 10}${tenths % 10 == 0 ? '' : '.${tenths % 10}'} $name';
 }

@@ -12,6 +12,7 @@ import { item } from "./item.ts";
 import { menuButton } from "./menu.ts";
 import { percentOf } from "./overlays.ts";
 import type { Component, Node, Registry } from "./registry.ts";
+import { loadingView } from "./screen.ts";
 import { section, SectionHeader } from "./section.ts";
 import { drawn, keyed, type Keyed } from "./slot.ts";
 import { video } from "./video.ts";
@@ -102,16 +103,14 @@ const text: Component = (node) => {
   return element;
 };
 
-const spinner = () => h("div", { class: "h-spinner", role: "progressbar", "aria-label": "Loading" });
-
 const progress: Component = (node) => {
   const percent = percentOf(node.element);
-  if (percent === undefined) return spinner();
+  if (percent === undefined) return loadingView(node.words);
   const bar = h("div", { class: "h-progress-value" });
   bar.style.width = `${percent}%`;
   return h("div", {
     class: "h-progress", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": percent,
-    "aria-label": node.string("label") ?? "Progress",
+    "aria-label": node.string("label") ?? node.words.progress,
   }, bar);
 };
 
@@ -166,7 +165,7 @@ const button: Component = (node) => {
 const menu: Component = (node) => {
   const icon = node.icon("icon") ?? node.context.registry.iconNamed("more")!;
   return h("div", { class: "h-menu-anchor" },
-    menuButton(node.string("label") ?? "More", icon, () => drawn(node.element.children).map((child) => node.at(child))));
+    menuButton(node.string("label") ?? node.words.more, icon, () => drawn(node.element.children).map((child) => node.at(child))));
 };
 
 export function registerCore(registry: Registry) {

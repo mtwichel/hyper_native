@@ -44,15 +44,15 @@ class ImageView extends StatelessWidget {
                 : (context, picture) => Semantics(
                     button: true,
                     image: true,
-                    label: label ?? 'Image',
-                    onTapHint: 'open full screen',
+                    label: label ?? node.words.image,
+                    onTapHint: node.words.openFullScreen,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
                         picture,
                         Material(
                           type: MaterialType.transparency,
-                          child: InkWell(onTap: () => _open(context, image!, label)),
+                          child: InkWell(onTap: () => _open(context, image!, label ?? node.words.image)),
                         ),
                       ],
                     ),
@@ -76,7 +76,7 @@ class ImageView extends StatelessWidget {
       ? picture
       : Stack(fit: StackFit.expand, children: [picture, PictureProgress(node)]);
 
-  static void _open(BuildContext context, ImageProvider image, String? label) => showDialog<void>(
+  static void _open(BuildContext context, ImageProvider image, String label) => showDialog<void>(
     context: context,
     useSafeArea: false,
     builder: (context) => Dialog.fullscreen(
@@ -84,7 +84,7 @@ class ImageView extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           _Zoom(
-            child: Image(image: image, fit: BoxFit.contain, semanticLabel: label ?? 'Image'),
+            child: Image(image: image, fit: BoxFit.contain, semanticLabel: label),
           ),
           SafeArea(
             child: Align(

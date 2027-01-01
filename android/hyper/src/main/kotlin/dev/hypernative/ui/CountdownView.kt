@@ -44,9 +44,8 @@ internal fun CountdownView(node: Node) {
     }
 
     // TalkBack reads it when the user goes there, and not whenever it changes, since it is no live region.
-    val spoken = Modifier.clearAndSetSemantics {
-        contentDescription = "${node.string("label") ?: "Time left"}: ${left.spoken}"
-    }
+    val text = "${node.string("label") ?: node.words.timeLeft}: ${left.spoken(node.words)}"
+    val spoken = Modifier.clearAndSetSemantics { contentDescription = text }
     val padding = if (LocalIsRow.current) rowPadding else Modifier
     if (node.string("style") == "bar") {
         val total = node.float("total") ?: (whole / 1000f)

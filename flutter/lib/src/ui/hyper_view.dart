@@ -10,6 +10,7 @@ import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/screen_cache.dart';
 import '../core/transport.dart';
+import '../core/words.dart';
 import 'external.dart';
 import 'hyper_controller.dart';
 import 'registry.dart';
@@ -40,6 +41,7 @@ class HyperView extends StatefulWidget {
     this.schemes = const {},
     this.authScheme,
     this.reminders = false,
+    this.words = const HyperWords(),
   });
 
   final Uri url;
@@ -73,6 +75,9 @@ class HyperView extends StatefulWidget {
   /// Lets the server have the device remind the user, on Android and iOS. The app needs some settings for it.
   final bool reminders;
 
+  /// What the client says by itself. They can change while the app runs, such as with the user's language.
+  final HyperWords words;
+
   @override
   State<HyperView> createState() => _HyperViewState();
 }
@@ -92,7 +97,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     isKnown: (tag) => widget.registry.lookUp(tag) != null,
     platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
     schemes: widget.schemes,
-    openExternally: openOutside,
+    openExternally: (url) => openOutside(url, widget.words),
     share: shareOutside,
     shrink: shrinkImage,
     copy: _copy,
@@ -100,6 +105,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     locate: locateUser,
     reminders: _reminders,
     signal: (signal) => unawaited(giveSignal(signal, widget.registry.sounds)),
+    words: widget.words,
   );
   late final _reminders = widget.reminders && SystemReminders.isSupported ? SystemReminders() : null;
   late final SignInPage _signIn = SignInPage(scheme: widget.authScheme, save: () => _app.save());
@@ -164,6 +170,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void didUpdateWidget(HyperView old) {
     super.didUpdateWidget(old);
+    _app.words = widget.words;
     if (old.controller == widget.controller) return;
     old.controller?.detach(_app);
     widget.controller?.attach(_app, isRestored: false);
@@ -184,6 +191,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     app: _app,
     registry: widget.registry,
     pickFile: widget.pickFile,
+    words: widget.words,
     child: ListenableBuilder(
       listenable: _app,
       builder: (context, _) => PopScope(

@@ -121,7 +121,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             }
             screen in layer.path -> OnPicture(isOverPicture) {
                 IconButton(onClick = { app.setPath(layer.path.takeWhile { it !== screen }, layer) }) {
-                    Icon(session.registry.icons.getValue("back"), contentDescription = "Back")
+                    Icon(session.registry.icons.getValue("back"), contentDescription = words.back)
                 }
             }
         }
@@ -130,7 +130,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         placed("primary", "confirm").forEach { OnPicture(isOverPicture) { ToolbarButton(it, screen) } }
         val secondary = placed("secondary")
         if (secondary.isNotEmpty()) {
-            OnPicture(isOverPicture) { OverflowMenu("More", session.registry.icons.getValue("more"), secondary, screen) }
+            OnPicture(isOverPicture) { OverflowMenu(words.more, session.registry.icons.getValue("more"), secondary, screen) }
         }
     }
 
@@ -244,10 +244,10 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             confirmButton = {
                 TextButton(onClick = { app.confirm(element, screen) }) {
                     val isDestructive = element["role"] == "destructive"
-                    Text(question.button, color = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified)
+                    Text(question.button ?: words.ok, color = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified)
                 }
             },
-            dismissButton = { TextButton(onClick = { screen.confirming = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { screen.confirming = null }) { Text(words.cancel) } },
         )
     }
 }
@@ -266,7 +266,7 @@ private fun OutdatedNotice(since: Long) {
     val flags = DateUtils.FORMAT_SHOW_TIME or if (isToday) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
     val time = DateUtils.formatDateTime(LocalContext.current, since, flags)
     Text(
-        "Can't reach the server. Showing what was here at $time.",
+        words.showingOld(time),
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -287,7 +287,7 @@ private fun SearchField(node: Node) {
         trailingIcon = {
             if (node.value.isNotEmpty()) {
                 IconButton(onClick = { node.value = "" }, enabled = !node.isDisabled) {
-                    Icon(icons.getValue("close"), contentDescription = "Clear search")
+                    Icon(icons.getValue("close"), contentDescription = node.words.clearSearch)
                 }
             }
         },

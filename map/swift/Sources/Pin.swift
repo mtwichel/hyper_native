@@ -20,7 +20,7 @@
         else { return nil }
         let id = node.element.id.flatMap { seen.insert($0).inserted ? "#\($0)" : nil } ?? "\(index)"
         return Pin(
-          id: id, node: node, title: node.string("title") ?? "Pin",
+          id: id, node: node, title: node.string("title") ?? node.words.pin,
           place: CLLocationCoordinate2D(latitude: latitude, longitude: longitude))
       }
     }

@@ -9,6 +9,7 @@ export 'src/core/hyper_event.dart' show HyperEvent, HyperEventKind;
 export 'src/core/transport.dart'
     show HttpTransport, RedirectException, Request, Response, Transport, UnreachableException;
 export 'src/core/sent_requests.dart' show SentRequests;
+export 'src/core/words.dart' show HyperWords;
 export 'src/ui/hyper_controller.dart' show HyperController;
 export 'src/ui/hyper_preview.dart' show HyperPreview;
 export 'src/ui/hyper_view.dart' show HyperView;

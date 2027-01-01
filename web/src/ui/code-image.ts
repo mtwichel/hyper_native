@@ -19,5 +19,5 @@ export const codeImage: Component = (node) => {
   drawing.setAttribute("shape-rendering", "crispEdges");
   drawing.setAttribute("preserveAspectRatio", isBarcode ? "none" : "xMidYMid");
   drawing.setAttribute("viewBox", [-quiet, isBarcode ? 0 : -quiet, code[0].length + quiet * 2, isBarcode ? 1 : code.length + quiet * 2].join(" "));
-  return h("div", { class: `h-code h-code-${kind}`, role: "img", "aria-label": node.string("label") || (isBarcode ? "Barcode" : "QR code") }, drawing);
+  return h("div", { class: `h-code h-code-${kind}`, role: "img", "aria-label": node.string("label") || (isBarcode ? node.words.barcode : node.words.qrCode) }, drawing);
 };

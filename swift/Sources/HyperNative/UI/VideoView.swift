@@ -96,7 +96,7 @@
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Play")
+            .accessibilityLabel(node.words.play)
           }
         }
     }

@@ -10,8 +10,8 @@ const newKey = () => `${Date.now().toString(36)}-${++lastKey}`;
 /** One live screen: what the server sent, and what the user has done to it since. */
 export class Screen {
   phase: "idle" | "loading" | "loaded" | "failed" = "idle";
-  /** Why loading failed. */
-  failure = "";
+  /** Says why loading failed, in the words of the app at that moment. */
+  failure?: () => string;
   content?: HyperElement;
   /** The cache groups the server put this screen in. */
   groups = new Set<string>();

@@ -6,6 +6,7 @@
     var isPushed = false
     @Environment(HyperApp.self) private var app
     @Environment(\.registry) private var registry
+    @Environment(\.words) private var words
     @Environment(\.colorScheme) private var scheme
     @State private var isOverPicture = true
 
@@ -28,11 +29,11 @@
         .toolbar {
           if asksToGoBack {
             ToolbarItem(placement: Self.leading) {
-              Button("Back", systemImage: "chevron.backward") { app.pop(screen) }
+              Button(words.back, systemImage: "chevron.backward") { app.pop(screen) }
             }
           }
           #if os(macOS)
-            if lacksClose { ToolbarItem(placement: .cancellationAction) { Button("Close") { app.closeSheet(with: screen) } } }
+            if lacksClose { ToolbarItem(placement: .cancellationAction) { Button(words.close) { app.closeSheet(with: screen) } } }
           #endif
           toolbar
         }
@@ -50,15 +51,15 @@
         .alert(
           screen.confirming?.question?.title ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming
         ) { element in
-          Button(element.question?.button ?? "OK", role: element["role"] == "destructive" ? .destructive : nil) {
+          Button(element.question?.button ?? words.ok, role: element["role"] == "destructive" ? .destructive : nil) {
             Task { await app.perform(element, on: screen) }
           }
-          Button("Cancel", role: .cancel) {}
+          Button(words.cancel, role: .cancel) {}
         } message: { element in
           if let message = element.question?.message { Text(message) }
         }
         .alert(screen.errorMessage ?? "", isPresented: isPresent(\.errorMessage)) {
-          Button("OK") {}
+          Button(words.ok) {}
         }
     }
 
@@ -192,11 +193,12 @@
   /// Says that a screen is old, because the server can't be reached.
   private struct OutdatedNotice: View {
     let date: Date
+    @Environment(\.words) private var words
 
     var body: some View {
       let isToday = Calendar.current.isDateInToday(date)
       let time = date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened)
-      Label("Can't reach the server. Showing what was here at \(time).", systemImage: "wifi.exclamationmark")
+      Label(words.showingOld(time), systemImage: "wifi.exclamationmark")
         .textFont(.footnote)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)

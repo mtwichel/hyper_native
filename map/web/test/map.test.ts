@@ -2,7 +2,7 @@ import "../../../web/test/setup.ts";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { mount, Registry } from "hyper-native-web";
+import { mount, Registry, type Words } from "hyper-native-web";
 import { FakeServer } from "../../../web/test/fake-server.ts";
 
 // What a map shows, and what a pin does. MapTest.kt, MapTests.swift and map_test.dart have the same.
@@ -31,13 +31,13 @@ afterEach(() => stop());
 
 const tiles = { url: "https://tiles.test/{z}/{x}/{y}.png", attribution: { "© Mapmakers": "https://maps.test/copyright" } };
 
-async function open(xml: string, registry = addMap(new Registry(), tiles)) {
+async function open(xml: string, registry = addMap(new Registry(), tiles), words: Partial<Words> = {}) {
   const server = new FakeServer();
   server.on("GET /", '<app href="/shops"/>');
   server.on("GET /shops", `<screen title="Shops">${xml}</screen>`);
   history.replaceState(null, "", "/");
   size = { clientWidth: 0, clientHeight: 0 };
-  stop = mount(document.getElementById("app")!, { registry, transport: server.send });
+  stop = mount(document.getElementById("app")!, { registry, transport: server.send, words });
   await wait(20);
   size = { clientWidth: 360, clientHeight: 240 };
   for (const changed of observers) changed();
@@ -134,4 +134,10 @@ test("an app without the package shows the fallback", async () => {
   await open(shops, new Registry());
   assert.equal(document.querySelector(".h-map"), null);
   assert.match(document.body.textContent!, /Old/);
+});
+
+test("the names of a map and a pin without one are the app's", async () => {
+  await open('<map id="shops"><pin latitude="51.51" longitude="-0.13"/></map>', undefined, { map: "Karte", pin: "Ort" });
+  assert.equal(document.querySelector(".h-map")!.getAttribute("aria-label"), "Karte");
+  assert.deepEqual(pins().map((button) => button.getAttribute("aria-label")), ["Ort"]);
 });

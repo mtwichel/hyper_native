@@ -115,7 +115,7 @@ internal fun MapView(node: Node, tiles: MapTiles) {
     val pins = pins(node)
     LaunchedEffect(shown, pins.isEmpty()) { if (pins.isNotEmpty()) shown.fit(pins) }
 
-    val label = node.string("label") ?: "Map"
+    val label = node.string("label") ?: node.words.map
     Box(
         Modifier.fillMaxWidth()
             .aspectRatio(node.float("ratio")?.takeIf { it > 0 } ?: 1.5f)

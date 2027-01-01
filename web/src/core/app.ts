@@ -16,6 +16,7 @@ import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
 import { parseTheme, type ServerTheme } from "./theme.ts";
 import { takeDue, track, untilDue } from "./timers.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
+import { wordsOf, type OwnWords, type Words } from "./words.ts";
 
 const mimeType = "application/vnd.hyper+xml";
 /** Answers that mean the server can't do its work now. */
@@ -52,6 +53,8 @@ export interface AppOptions {
   push?: PushToken;
   /** Where the last `<theme>` is kept, for the next time the page opens. */
   themeStorage?: { read(): string | null; write(markup: string | undefined): void };
+  /** What the app says instead of the English words. */
+  words?: OwnWords;
   isDebug?: boolean;
   /** Whether a tag has a component, so that its `<fallback>` is not shown. */
   isKnown?: (tag: string) => boolean;
@@ -113,7 +116,8 @@ export class HyperApp {
    * layer, and what its controls open, close or say is about the visible screen.
    */
   accessory?: Screen;
-  shellError?: string;
+  /** Says why there is no shell, in the words of the app at that moment. */
+  shellError?: () => string;
   selectedTab = "";
   /** The latest thing to tell the user briefly. Each one is a new object. */
   message?: Message;
@@ -158,6 +162,11 @@ export class HyperApp {
   stop() {
     for (const delay of this.delays.values()) clearTimeout(delay);
     this.options = { ...this.options, onChange: undefined, onEvent: undefined };
+  }
+
+  /** What the client itself says, in the words that the app has now. */
+  get words(): Words {
+    return wordsOf(this.options.words);
   }
 
   private changed() {
@@ -245,7 +254,7 @@ export class HyperApp {
       this.build(root, response, response.status < 400 ? this.readSaved() : undefined);
       await this.settle();
     } catch (error) {
-      this.shellError = this.describe(error);
+      this.shellError = this.explain(error);
       this.changed();
     }
   }
@@ -466,10 +475,10 @@ export class HyperApp {
       if (search && screen.drafts.get(search.uid)) await this.perform(search, screen, true, true);
     } catch (error) {
       if (load !== screen.latestLoad) return;
-      const message = this.describe(error);
+      const failure = this.explain(error);
       if (!isRefresh) {
         screen.phase = "failed";
-        screen.failure = message;
+        screen.failure = failure;
       } else if (isOutage(error)) {
         screen.outdatedSince = screen.loadedAt;
         screen.isStale = true;
@@ -727,7 +736,7 @@ export class HyperApp {
   private store(file: File | undefined, element: HyperElement, screen: Screen): boolean {
     const limit = Number(element.get("max-size") || Infinity);
     if (file && file.size > limit) {
-      this.under(screen).errorMessage = `That file is too large. Choose one of at most ${sizeText(limit)}.`;
+      this.under(screen).errorMessage = this.words.fileTooLarge(sizeText(limit, this.words));
       this.changed();
       return false;
     }
@@ -868,7 +877,7 @@ export class HyperApp {
     if (!element.guard || element.question) return element;
     const confirm = this.guard([this.under(screen), ...this.closedBy(element.guard, screen)]);
     if (confirm === undefined) return element;
-    return element.with({ attributes: { ...element.attributes, confirm, "confirm-label": "Discard", role: "destructive" } });
+    return element.with({ attributes: { ...element.attributes, confirm, "confirm-label": this.words.discard, role: "destructive" } });
   }
 
   /** Whether leaving the page would lose something. */
@@ -884,9 +893,9 @@ export class HyperApp {
       go();
       return this.settle();
     }
-    const button = HyperElement.parse('<button label="Discard" role="destructive"/>');
+    const button = HyperElement.parse('<button role="destructive"/>');
     screen.leaving = { uid: button.uid, go };
-    screen.confirming = button.with({ attributes: { ...button.attributes, confirm: question } });
+    screen.confirming = button.with({ attributes: { ...button.attributes, label: this.words.discard, confirm: question } });
     this.changed();
     return Promise.resolve();
   }
@@ -1220,10 +1229,10 @@ export class HyperApp {
     // Only the latest one counts, and only once.
     if (this.signingIn !== signIn) return;
     this.signingIn = undefined;
-    if (result === "failed") return this.say({ text: "Couldn't open the page to sign in.", tone: "danger" });
+    if (result === "failed") return this.say({ text: this.words.signInNotOpened, tone: "danger" });
     const address = answerAddress(signIn, result);
     // Someone else's link, which could sign this user in to their account.
-    if (!address) return this.say({ text: "Signing in didn't work. Please try again.", tone: "danger" });
+    if (!address) return this.say({ text: this.words.signInFailed, tone: "danger" });
     const from = screen && this.layerOf(screen) ? screen : this.visibleScreen;
     if (!from) return;
     const start = this.changeCount;
@@ -1251,7 +1260,7 @@ export class HyperApp {
 
   private async copy(text: string) {
     const isCopied = await this.options.copy?.(text);
-    this.say({ text: isCopied ? "Copied" : "Couldn't copy this." });
+    this.say({ text: isCopied ? this.words.copied : this.words.notCopied });
   }
 
   private async leave(address: string, base: URL) {
@@ -1559,12 +1568,18 @@ export class HyperApp {
   }
 
   private describe(error: unknown) {
+    return this.explain(error)();
+  }
+  /** The same for what stays on the page, where the words may change. */
+  private explain(error: unknown) {
     this.log(error);
-    if (error instanceof ProtocolError && this.options.isDebug) return error.message;
-    if (error instanceof UnreachableError) return "Can't reach the server. Check your connection and try again.";
-    if (error instanceof UploadError) return "The file could not be uploaded. Please try again.";
-    if (error instanceof TooLargeError) return "That is too large to send.";
-    return "Something went wrong. Please try again.";
+    return () => {
+      if (error instanceof ProtocolError && this.options.isDebug) return error.message;
+      if (error instanceof UnreachableError) return this.words.unreachable;
+      if (error instanceof UploadError) return this.words.uploadFailed;
+      if (error instanceof TooLargeError) return this.words.tooLarge;
+      return this.words.somethingWrong;
+    };
   }
 }
 

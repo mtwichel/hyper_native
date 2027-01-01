@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.hypernative.core.Element
+import dev.hypernative.core.HyperWords
 import dev.hypernative.core.Option
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.PickedFile
@@ -86,6 +87,9 @@ internal class Session(val app: HyperApp, val registry: Registry, val isDebug: B
 
 internal val LocalSession = staticCompositionLocalOf<Session> { error("Not inside a HyperView") }
 
+/** What the client says by itself. */
+internal val words: HyperWords @Composable get() = LocalSession.current.app.words
+
 /** What a component gets: its element, and the one thing it can do. */
 class Node internal constructor(
     val element: Element,
@@ -117,6 +121,9 @@ class Node internal constructor(
             if (it == null) session.warn("No picture is registered as \"$asset\", for the $name of <${element.tag}>.")
         }
     }
+
+    /** What the client says by itself, in the app's own words. */
+    val words: HyperWords get() = session.app.words
 
     /** Whether this element's request is running. */
     val isBusy: Boolean get() = element.uid in screen.busy

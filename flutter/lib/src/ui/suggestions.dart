@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/options.dart';
+import 'registry.dart';
 
 /// The options under a text field that fit what the user types.
 class Suggestions extends StatelessWidget {
@@ -13,7 +14,7 @@ class Suggestions extends StatelessWidget {
     container: true,
     explicitChildNodes: true,
     liveRegion: true,
-    label: suggestions.length == 1 ? '1 suggestion' : '${suggestions.length} suggestions',
+    label: HyperScope.of(context).words.suggestions(suggestions.length),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

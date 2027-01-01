@@ -315,11 +315,12 @@ private fun Picture(clip: Clip, covers: Boolean) {
 
 @Composable
 private fun BoxScope.Controls(clip: Clip?, play: () -> Unit, isFullScreen: Boolean, onFullScreen: () -> Unit) {
+    val words = LocalSession.current.app.words
     if (clip?.hasStarted != true) {
-        Box(Modifier.fillMaxSize().clickable(onClickLabel = "Play", onClick = play), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().clickable(onClickLabel = words.play, onClick = play), contentAlignment = Alignment.Center) {
             Box(Modifier.size(64.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) {
                 if (clip?.isPlaying == true) CircularProgressIndicator(Modifier.size(32.dp), color = Color.White)
-                else Icon(playIcon, contentDescription = "Play", Modifier.size(36.dp), tint = Color.White)
+                else Icon(playIcon, contentDescription = words.play, Modifier.size(36.dp), tint = Color.White)
             }
         }
         return
@@ -348,7 +349,7 @@ private fun BoxScope.Controls(clip: Clip?, play: () -> Unit, isFullScreen: Boole
     }
     Box(
         Modifier.fillMaxSize().clickable(
-            remember { MutableInteractionSource() }, indication = null, onClickLabel = if (isShown) "Hide controls" else "Show controls",
+            remember { MutableInteractionSource() }, indication = null, onClickLabel = if (isShown) words.hideControls else words.showControls,
         ) {
             isShown = !isShown || !clip.isPlaying
             touches++
@@ -364,7 +365,7 @@ private fun BoxScope.Controls(clip: Clip?, play: () -> Unit, isFullScreen: Boole
         verticalAlignment = Alignment.CenterVertically,
     ) {
         fun touched(action: () -> Unit) = { touches++; action() }
-        ControlButton(if (clip.isPlaying) pauseIcon else playIcon, if (clip.isPlaying) "Pause" else "Play", touched(clip::toggle))
+        ControlButton(if (clip.isPlaying) pauseIcon else playIcon, if (clip.isPlaying) words.pause else words.play, touched(clip::toggle))
         val shown = dragged?.let { (it * duration).toLong() } ?: position
         Slider(
             value = dragged ?: (position.toFloat() / duration).coerceIn(0f, 1f),
@@ -377,15 +378,15 @@ private fun BoxScope.Controls(clip: Clip?, play: () -> Unit, isFullScreen: Boole
                 dragged = null
                 touches++
             },
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Position" },
+            modifier = Modifier.weight(1f).semantics { contentDescription = words.position },
             colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.35f)),
         )
         Text(
             "${clock(shown)} / ${clock(clip.duration)}", Modifier.padding(horizontal = 8.dp),
             color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1,
         )
-        ControlButton(if (clip.isMuted) mutedIcon else soundIcon, if (clip.isMuted) "Turn sound on" else "Turn sound off", touched(clip::toggleSound))
-        ControlButton(if (isFullScreen) smallIcon else largeIcon, if (isFullScreen) "Leave full screen" else "Full screen", onFullScreen)
+        ControlButton(if (clip.isMuted) mutedIcon else soundIcon, if (clip.isMuted) words.soundOn else words.soundOff, touched(clip::toggleSound))
+        ControlButton(if (isFullScreen) smallIcon else largeIcon, if (isFullScreen) words.leaveFullScreen else words.fullScreen, onFullScreen)
     }
 }
 

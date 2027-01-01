@@ -30,8 +30,8 @@
       }
       // VoiceOver reads it when the user goes there, and not whenever it changes.
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(node.string("label") ?? "Time left")
-      .accessibilityValue(time.spoken)
+      .accessibilityLabel(node.string("label") ?? node.words.timeLeft)
+      .accessibilityValue(time.spoken(node.words))
       .accessibilityAddTraits(.updatesFrequently)
     }
   }

@@ -5,6 +5,7 @@ import '../core/element.dart' show ProtocolException;
 import '../core/hyper_app.dart';
 import '../core/screen_cache.dart';
 import '../core/sent_requests.dart';
+import '../core/words.dart';
 import 'element_view.dart';
 import 'registry.dart';
 import 'screen_view.dart';
@@ -14,13 +15,20 @@ import 'screen_view.dart';
 /// Its look is the theme around it, as for a `HyperView`. The [markup] is one or more elements, or a whole `<screen>`,
 /// which a `list` needs. Its controls work, but nothing is sent, no screen opens, and a `confirm` counts as agreed to.
 class HyperPreview extends StatefulWidget {
-  const HyperPreview(this.markup, {super.key, required this.registry, this.sent});
+  const HyperPreview(
+    this.markup, {
+    super.key,
+    required this.registry,
+    this.sent,
+    this.words = const HyperWords(),
+  });
 
   final String markup;
   final Registry registry;
 
   /// Gets what would have been sent.
   final SentRequests? sent;
+  final HyperWords words;
 
   @override
   State<HyperPreview> createState() => _HyperPreviewState();
@@ -39,6 +47,7 @@ class _HyperPreviewState extends State<HyperPreview> {
   @override
   void didUpdateWidget(HyperPreview old) {
     super.didUpdateWidget(old);
+    _app.words = widget.words;
     if (old.markup == widget.markup && old.registry == widget.registry && old.sent == widget.sent) return;
     _app.dispose();
     _load();
@@ -58,6 +67,7 @@ class _HyperPreviewState extends State<HyperPreview> {
       catalogs: widget.registry.catalogs,
       cache: ScreenCache(NoStorage()),
       isPreview: true,
+      words: widget.words,
     );
     _error = null;
     try {
@@ -71,6 +81,7 @@ class _HyperPreviewState extends State<HyperPreview> {
   Widget build(BuildContext context) => HyperScope(
     app: _app,
     registry: widget.registry,
+    words: widget.words,
     child: Material(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       child: switch (_app.single) {

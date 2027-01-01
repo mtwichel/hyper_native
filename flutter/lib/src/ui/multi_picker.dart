@@ -93,13 +93,13 @@ class _MultiPickerViewState extends State<MultiPickerView> with AutomaticKeepAli
                     isEnabled: node.allows(value),
                     label: Text(label),
                     onDeleted: () => node.choose(value, isOn: false),
-                    deleteButtonTooltipMessage: 'Remove $label',
+                    deleteButtonTooltipMessage: node.words.remove(label),
                   ),
             ],
           ),
           TextButton(
             onPressed: node.isDisabled ? null : _open,
-            child: Text(node.string('placeholder') ?? 'Choose'),
+            child: Text(node.string('placeholder') ?? node.words.choose),
           ),
         ],
       ),
@@ -167,12 +167,15 @@ class _ChoicesState extends State<_Choices> {
                   onSubmitted: (_) => _add(node),
                   decoration: InputDecoration(
                     border: const OutlineInputBorder(),
-                    labelText: isSearch ? 'Search' : 'Add',
+                    labelText: isSearch ? node.words.search : node.words.add,
                   ),
                 ),
               ),
             if (custom != null)
-              TextButton(onPressed: isFull ? null : () => _add(node), child: Text('Add “$custom”')),
+              TextButton(
+                onPressed: isFull ? null : () => _add(node),
+                child: Text(node.words.addValue(custom)),
+              ),
             Expanded(
               child: ListView.builder(
                 itemCount: options.length,

@@ -261,7 +261,7 @@ class StepperView extends StatelessWidget {
           onPressed: !node.isDisabled && value > (node.integer('min') ?? 0)
               ? () => node.value = '${value - 1}'
               : null,
-          tooltip: 'Decrease $label',
+          tooltip: node.words.decrease(label),
           icon: const Icon(Icons.remove),
         ),
         SizedBox(
@@ -272,7 +272,7 @@ class StepperView extends StatelessWidget {
           onPressed: !node.isDisabled && (max == null || value < max)
               ? () => node.value = '${value + 1}'
               : null,
-          tooltip: 'Increase $label',
+          tooltip: node.words.increase(label),
           icon: const Icon(Icons.add),
         ),
       ],

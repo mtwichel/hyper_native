@@ -173,8 +173,8 @@ const stepper: Component = (node) => {
     setText(label, name);
     setText(value, String(current()));
     setAttribute(steps, "aria-label", name);
-    setAttribute(less, "aria-label", `Decrease ${name}`);
-    setAttribute(more, "aria-label", `Increase ${name}`);
+    setAttribute(less, "aria-label", node.words.decrease(name));
+    setAttribute(more, "aria-label", node.words.increase(name));
     less.disabled = current() <= (node.number("min") ?? 0);
     more.disabled = current() >= (node.number("max") ?? Infinity);
     error.update();
@@ -192,7 +192,7 @@ const search: Component = (node) => {
   const update = () => {
     setAttribute(input, "name", node.string("name"));
     setAttribute(input, "placeholder", node.string("placeholder"));
-    setAttribute(input, "aria-label", node.string("placeholder") ?? "Search");
+    setAttribute(input, "aria-label", node.string("placeholder") ?? node.words.search);
     setValue(input, node.value);
   };
   update();

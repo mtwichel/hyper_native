@@ -1,7 +1,9 @@
+import type { Words } from "./words.ts";
+
 /** A size as people write it. Rounded down, so that nothing larger is promised. */
-export function sizeText(bytes: number) {
-  const [unit, name] = bytes >= 1e6 ? [1e6, "MB"] : bytes >= 1000 ? [1000, "KB"] : [1, "bytes"];
-  return `${Math.floor((bytes / unit) * 10) / 10} ${name}`;
+export function sizeText(bytes: number, words: Words) {
+  const inUnit = (unit: number) => Math.floor((bytes / unit) * 10) / 10;
+  return bytes >= 1e6 ? `${inUnit(1e6)} MB` : bytes >= 1000 ? `${inUnit(1000)} KB` : words.bytes(inUnit(1));
 }
 
 /** Whether `max-pixels` is for it. A GIF would lose its animation. */

@@ -71,7 +71,7 @@ class _CountdownViewState extends State<CountdownView> {
       padding: RowScope.isRow(context) ? rowPadding : EdgeInsets.zero,
       // Read when the user goes there, and not whenever it changes, since it is no live region.
       child: Semantics(
-        label: '${node.string('label') ?? 'Time left'}: ${left.spoken}',
+        label: '${node.string('label') ?? node.words.timeLeft}: ${left.spoken(node.words)}',
         excludeSemantics: true,
         child: child,
       ),

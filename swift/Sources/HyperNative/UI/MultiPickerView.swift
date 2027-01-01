@@ -31,10 +31,10 @@
         if !node.chosen.isEmpty {
           FlowLayout(spacing: 8) { ForEach(node.chosen, id: \.self, content: chip) }
         }
-        Button(node.string("placeholder") ?? "Choose") { isOpen = true }
+        Button(node.string("placeholder") ?? node.words.choose) { isOpen = true }
           .buttonStyle(.borderless)
           .accessibilityLabel(
-            [node.string("label"), node.string("error"), node.string("placeholder") ?? "Choose"]
+            [node.string("label"), node.string("error"), node.string("placeholder") ?? node.words.choose]
               .compactMap { $0 }.joined(separator: ", "))
         ErrorText(node: node).accessibilityHidden(true)
       }
@@ -58,7 +58,7 @@
       .buttonStyle(.borderless)
       .foregroundStyle(.primary)
       .disabled(!node.allows(value))
-      .accessibilityLabel("Remove \(label)")
+      .accessibilityLabel(node.words.remove(label))
     }
   }
 
@@ -74,7 +74,7 @@
             list
               .searchable(
                 text: $text, placement: searchPlacement,
-                prompt: node.bool("search") ? "Search" : "Add"
+                prompt: node.bool("search") ? node.words.search : node.words.add
               )
               .onSubmit(of: .search, add)
           } else {
@@ -84,7 +84,7 @@
         .navigationTitle(node.string("label") ?? "")
         .inlineTitle()
         .toolbar {
-          ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+          ToolbarItem(placement: .confirmationAction) { Button(node.words.done) { dismiss() } }
         }
       }
     }
@@ -103,7 +103,7 @@
       return List {
         Group {
           if let custom = node.element.customValue(text, chosen: chosen) {
-            Button("Add “\(custom)”", systemImage: "plus", action: add).disabled(node.isFull)
+            Button(node.words.addValue(custom), systemImage: "plus", action: add).disabled(node.isFull)
           }
           ForEach(Array(options.enumerated()), id: \.offset) { _, option in
             let value = option.1.value

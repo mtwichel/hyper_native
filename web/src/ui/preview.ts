@@ -1,5 +1,6 @@
 import { HyperApp } from "../core/app.ts";
 import { SentRequests } from "../core/sent-requests.ts";
+import { wordsKey, type OwnWords } from "../core/words.ts";
 import { h } from "./dom.ts";
 import type { Context, Registry } from "./registry.ts";
 import { ScreenView } from "./screen.ts";
@@ -9,6 +10,8 @@ export interface PreviewOptions {
   registry: Registry;
   /** Gets what would have been sent. */
   sent?: SentRequests;
+  /** As for `mount`. */
+  words?: OwnWords;
 }
 
 /**
@@ -18,19 +21,20 @@ export interface PreviewOptions {
  * The markup is one or more elements, or a whole `<screen>`. Its controls work, but nothing is sent, no screen opens,
  * and a `confirm` counts as agreed to. Throws an error if the markup can't be read.
  */
-export function preview(host: HTMLElement, markup: string, { registry, sent = new SentRequests() }: PreviewOptions): () => void {
+export function preview(host: HTMLElement, markup: string, { registry, sent = new SentRequests(), words }: PreviewOptions): () => void {
   let isStopped = false;
   let isScheduled = false;
   let update = () => {};
   const app = new HyperApp({
     home: new URL("https://preview.invalid/"), transport: sent.transport, inputs: registry.inputs, catalogs: registry.catalogs,
-    isDebug: true, isPreview: true,
+    words, isDebug: true, isPreview: true,
     onChange: () => {
       if (isScheduled) return;
       isScheduled = true;
       queueMicrotask(() => {
         isScheduled = false;
         if (isStopped) return;
+        context.wordsKey = wordsKey(app.words);
         update();
         for (const watch of context.watchers) watch();
       });
@@ -38,7 +42,7 @@ export function preview(host: HTMLElement, markup: string, { registry, sent = ne
   });
   app.preview(markup);
   const layer = app.single!;
-  const context: Context = { app, registry, isDebug: true, watchers: new Set() };
+  const context: Context = { app, registry, isDebug: true, wordsKey: wordsKey(app.words), watchers: new Set() };
   let view: { element: HTMLElement; remove(): void };
   if (/^\s*<screen/.test(markup)) {
     const screen = new ScreenView(context, layer.root, layer);

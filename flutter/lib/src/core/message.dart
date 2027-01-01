@@ -30,15 +30,15 @@ class Message {
 }
 
 extension Questions on Element {
-  /// What to ask before a control runs.
-  ({String title, String? message, String button})? get question {
+  /// What to ask before a control runs. Without a word for the button it is the client's own.
+  ({String title, String? message, String? button})? get question {
     final text = this['confirm'] ?? this['confirm-title'];
     if (text == null) return null;
     final title = this['confirm-title'] ?? '';
     return (
       title: title.isEmpty ? text : title,
       message: title.isEmpty ? null : this['confirm'],
-      button: this['confirm-label'] ?? this['label'] ?? 'OK',
+      button: this['confirm-label'] ?? this['label'],
     );
   }
 }

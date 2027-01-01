@@ -20,6 +20,6 @@ class Checkmark extends StatelessWidget {
     node.iconNamed('check'),
     size: size,
     color: color ?? Theme.of(context).colorScheme.primary,
-    semanticLabel: node.element.isTappable ? null : 'Selected',
+    semanticLabel: node.element.isTappable ? null : node.words.selected,
   );
 }

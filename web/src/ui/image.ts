@@ -1,3 +1,4 @@
+import type { Words } from "../core/words.ts";
 import { h, setAttribute, svgIcon } from "./dom.ts";
 import { overlays, pictureLabel } from "./overlays.ts";
 import type { Component } from "./registry.ts";
@@ -7,7 +8,7 @@ const broken = "M21,5v6.59l-3,-3.01 -4,4.01 -4,-4 -4,4 -3,-3.01L3,5c0,-1.1 0.9,-
 
 export const image: Component = (node) => {
   const picture = h("img", { decoding: "async" });
-  const opener = h("button", { type: "button", class: "h-image-open", "data-control": "true", "aria-haspopup": "dialog", onclick: () => openFullScreen(picture) });
+  const opener = h("button", { type: "button", class: "h-image-open", "data-control": "true", "aria-haspopup": "dialog", onclick: () => openFullScreen(picture, node.words) });
   const element = h("div", { class: "h-image" }, picture, opener);
   /** What shows when it has failed. */
   let standIn: Element | undefined;
@@ -20,7 +21,7 @@ export const image: Component = (node) => {
     const label = pictureLabel(node.element) ?? "";
     for (const each of ["loading", "loaded", "failed"]) element.classList.toggle(`h-${each}`, each === state);
     opener.hidden = !isZoomable || state !== "loaded";
-    setAttribute(opener, "aria-label", label || "Image");
+    setAttribute(opener, "aria-label", label || node.words.image);
     // The button says it, if there is one.
     picture.alt = opener.hidden ? label : "";
   };
@@ -52,8 +53,8 @@ export const image: Component = (node) => {
 };
 
 /** Shows a picture over everything else, to look at it closely. */
-function openFullScreen(picture: HTMLImageElement) {
-  const label = picture.closest(".h-image")?.querySelector(".h-image-open")?.getAttribute("aria-label") ?? "Image";
+function openFullScreen(picture: HTMLImageElement, words: Words) {
+  const label = picture.closest(".h-image")?.querySelector(".h-image-open")?.getAttribute("aria-label") ?? words.image;
   const large = h("img", { src: picture.src, alt: label, draggable: "false" });
   const pointers = new Map<number, { x: number; y: number }>();
   let zoom: Zoom = { scale: 1, x: 0, y: 0 };
@@ -95,7 +96,7 @@ function openFullScreen(picture: HTMLImageElement) {
       change(before.spread && after.spread ? after.spread / before.spread : 1, after, { x: after.x - before.x, y: after.y - before.y });
     },
     onpointerup: release, onpointercancel: release,
-  }, large, h("button", { type: "button", class: "h-button h-secondary h-zoom-close", onclick: close }, "Close"));
+  }, large, h("button", { type: "button", class: "h-button h-secondary h-zoom-close", onclick: close }, words.close));
   picture.closest(".h-app")?.append(dialog);
   dialog.showModal();
 }

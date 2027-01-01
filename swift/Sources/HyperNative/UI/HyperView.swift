@@ -3,6 +3,7 @@
 
   extension EnvironmentValues {
     @Entry var registry: Registry?
+    var words: Words { registry?.words ?? Words() }
   }
 
   /// A whole app, driven by the server at a URL.
@@ -21,6 +22,8 @@
 
     /// `theme` sets colors and fonts. The server can replace its colors. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
     ///
+    /// `words` is what the client itself says, such as that the server can't be reached. It is in English unless you change it.
+    ///
     /// `push` is for notifications: it returns the device's token, and may ask for permission only when `mayAsk` is true.
     /// `controller` opens links from outside the app.
     ///
@@ -33,13 +36,14 @@
     ///
     /// `authScheme` is where a page that `open="auth"` opened comes back to, by default the app's bundle ID.
     public init(
-      url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil, push: PushToken? = nil,
-      controller: HyperController? = nil, onEvent: OnEvent? = nil,
+      url: URL, registry: Registry, theme: Theme = Theme(), words: Words = Words(),
+      token: BearerToken? = nil, push: PushToken? = nil, controller: HyperController? = nil, onEvent: OnEvent? = nil,
       transport: any Transport = HTTPTransport(), schemes: Set<String> = [], reminders: Bool = false,
       authScheme: String = Bundle.main.bundleIdentifier ?? ""
     ) {
       var registry = registry
       registry.theme = theme
+      registry.words = words
       ownRegistry = registry
       self.controller = controller
       _saved = SceneStorage("HyperNative \(url.absoluteString)")
@@ -64,6 +68,8 @@
 
     public var body: some View {
       let registry = registry
+      // The app outlives this view, whose words may be new.
+      let _ = app.words = registry.words
       Group {
         if let layer = app.single {
           LayerView(layer: layer)
@@ -150,14 +156,15 @@
   /// What a pull and a swipe do on iOS.
   private struct Shortcuts: View {
     let app: HyperApp
+    @Environment(\.words) private var words
 
     var body: some View {
       Group {
-        Button("Reload") {
+        Button(words.reload) {
           if let screen = app.visibleScreen { Task { await app.load(screen) } }
         }
         .keyboardShortcut("r")
-        Button("Back") {
+        Button(words.back) {
           if let screen = app.visibleScreen { app.pop(screen) }
         }
         .keyboardShortcut("[")
@@ -224,14 +231,15 @@
     let message: String
     let retry: () async -> Void
     @Environment(\.registry) private var registry
+    @Environment(\.words) private var words
 
     var body: some View {
       ContentUnavailableView {
-        Label("Couldn't load this", systemImage: "wifi.exclamationmark").bodyFont(.title2, weight: .bold)
+        Label(words.loadFailed, systemImage: "wifi.exclamationmark").bodyFont(.title2, weight: .bold)
       } description: {
         Text(message).bodyFont(.subheadline)
       } actions: {
-        Button { Task { await retry() } } label: { Text("Try again").colored(registry?.theme.onAccent) }
+        Button { Task { await retry() } } label: { Text(words.retry).colored(registry?.theme.onAccent) }
           .buttonStyle(.borderedProminent)
           .buttonShape(registry?.theme.buttonShape)
       }

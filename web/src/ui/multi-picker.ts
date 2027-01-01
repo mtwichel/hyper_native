@@ -58,30 +58,31 @@ export const multiPicker: Component = (node) => {
     setText(label, node.string("label") ?? "");
     label.hidden = !node.string("label");
 
-    const chipsNow = JSON.stringify([values, options]);
+    const chipsNow = JSON.stringify([values, options, node.context.wordsKey]);
     if (chipsNow !== chipsShow) {
       const hadFocus = [...chips.children].indexOf(document.activeElement!);
       chipsShow = chipsNow;
       chips.replaceChildren(...values.map((value) => {
         const name = options.find((option) => option.value === value)?.label ?? value;
         const disabled = !allows(node.element, value, node.value);
-        return h("button", { type: "button", class: "h-chip", disabled, "aria-label": `Remove ${name}`, onclick: () => choose(value, false) },
+        return h("button", { type: "button", class: "h-chip", disabled, "aria-label": node.words.remove(name), onclick: () => choose(value, false) },
           name, node.context.registry.iconNamed("close"));
       }));
       if (hadFocus >= 0) ((chips.children[hadFocus] ?? chips.lastElementChild ?? open) as HTMLElement).focus();
     }
     chips.hidden = !values.length;
 
-    setText(open, isOpen ? "Done" : (node.string("placeholder") ?? "Choose"));
+    setText(open, isOpen ? node.words.done : (node.string("placeholder") ?? node.words.choose));
     setAttribute(open, "aria-expanded", String(isOpen));
     panel.hidden = !isOpen;
     field.hidden = !node.boolean("search") && !node.boolean("custom");
-    setAttribute(field, "aria-label", node.boolean("search") ? "Search" : "Add");
-    setAttribute(field, "placeholder", node.boolean("search") ? "Search" : "Add");
+    const hint = node.boolean("search") ? node.words.search : node.words.add;
+    setAttribute(field, "aria-label", hint);
+    setAttribute(field, "placeholder", hint);
     const custom = customValue(node.element, field.value, values);
     add.hidden = custom === undefined;
     add.disabled = isFull();
-    setText(add, custom === undefined ? "" : `Add “${custom}”`);
+    setText(add, custom === undefined ? "" : node.words.addValue(custom));
 
     const shown = node.boolean("search") ? options.filter((option) => contains(option, field.value)) : options;
     const listNow = JSON.stringify([shown, nodes.map(({ element }) => element.uid)]);

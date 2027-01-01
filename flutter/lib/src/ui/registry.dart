@@ -7,6 +7,7 @@ import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/options.dart';
 import '../core/slot.dart';
+import '../core/words.dart';
 import 'core_components.dart';
 import 'element_view.dart';
 import 'icons.dart';
@@ -95,6 +96,9 @@ class Node {
     return url.isScheme('http') || url.isScheme('https') ? url : null;
   }
 
+  /// What the client says by itself, in the words that the app gave it.
+  HyperWords get words => _scope.words;
+
   /// The icon that an attribute names, or a question mark if this version of the app lacks it.
   IconData? icon(String name) => _scope.registry.iconNamed(element[name]);
 
@@ -182,16 +186,18 @@ class HyperScope extends InheritedWidget {
     required this.app,
     required this.registry,
     this.pickFile,
+    this.words = const HyperWords(),
     required super.child,
   });
 
   final HyperApp app;
   final Registry registry;
   final PickFile? pickFile;
+  final HyperWords words;
 
   static HyperScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<HyperScope>()!;
 
   @override
   bool updateShouldNotify(HyperScope old) =>
-      app != old.app || registry != old.registry || pickFile != old.pickFile;
+      app != old.app || registry != old.registry || pickFile != old.pickFile || words != old.words;
 }

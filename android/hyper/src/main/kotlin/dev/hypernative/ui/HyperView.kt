@@ -69,6 +69,7 @@ import dev.hypernative.core.Device
 import dev.hypernative.core.HttpTransport
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.HyperEvent
+import dev.hypernative.core.HyperWords
 import dev.hypernative.core.Layer
 import dev.hypernative.core.ScreenCache
 import dev.hypernative.core.Shared
@@ -97,6 +98,7 @@ private class HyperViewModel(
     context: Context,
     val permissions: Permissions,
     reminders: Boolean,
+    words: HyperWords,
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Boolean = { false }
@@ -118,6 +120,7 @@ private class HyperViewModel(
             },
             locate = Locator(context, permissions)::locate,
             reminders = if (reminders) SystemReminders(context, permissions) else null,
+            words = words,
         ),
         registry,
         isDebug,
@@ -147,7 +150,7 @@ private class HyperViewModel(
  * A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it.
  * The page is `surfaceContainerLow`. A row is `surfaceContainerLowest`, or `surfaceContainerHigh` when
  * `surface` is dark. The accent is `primary`. The server can replace some of these colors.
- * [theme] has what a `MaterialTheme` lacks.
+ * [theme] has what a `MaterialTheme` lacks. [words] has what the client says by itself, which is English without it.
  *
  * [token] is for signing in with a library such as Firebase or Supabase. It returns the token
  * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true
@@ -179,6 +182,7 @@ fun HyperView(
     onEvent: ((HyperEvent) -> Unit)? = null,
     reminders: Boolean = false,
     theme: HyperTheme = HyperTheme(),
+    words: HyperWords = HyperWords(),
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -189,13 +193,14 @@ fun HyperView(
         HyperViewModel(
             url, registry, sender, token, push, isDebug, cache, schemes, copier(context.applicationContext),
             Device.reader(context.applicationContext), Sounds(context.applicationContext, registry.sounds),
-            context.applicationContext, Permissions(context.applicationContext), reminders, createSavedStateHandle(),
+            context.applicationContext, Permissions(context.applicationContext), reminders, words, createSavedStateHandle(),
         )
     }
     // The newest one, since the first may hold on to an activity that has gone.
     model.session.app.token = token
     model.session.app.push = push
     model.session.app.onEvent = onEvent
+    model.session.app.words = words
     model.openExternally = {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))
@@ -346,8 +351,8 @@ internal fun LoadFailure(message: String, retry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Couldn't load this", style = MaterialTheme.typography.titleLarge)
+        Text(words.loadFailed, style = MaterialTheme.typography.titleLarge)
         Text(message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = retry, shape = buttonShape) { Text("Try again") }
+        Button(onClick = retry, shape = buttonShape) { Text(words.retry) }
     }
 }

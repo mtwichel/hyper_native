@@ -61,9 +61,6 @@ internal class TimeLeft(time: Long) {
     }
 
     /** The same to read aloud, such as `1 minute 30 seconds`. With hours, the seconds don't matter. */
-    val spoken: String get() =
-        listOf(hours to "hour", minutes to "minute", (if (hours > 0) 0 else seconds % 60) to "second")
-            .filter { it.first > 0 }
-            .joinToString(" ") { (count, unit) -> "$count $unit${if (count == 1L) "" else "s"}" }
-            .ifEmpty { "0 seconds" }
+    fun spoken(words: HyperWords): String =
+        words.duration(hours.toInt(), minutes.toInt(), if (hours > 0) 0 else (seconds % 60).toInt())
 }

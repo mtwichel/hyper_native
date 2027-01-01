@@ -7,7 +7,7 @@
     /// Draws `<map>` and the `<pin>`s in it with Apple's MapKit, which needs no key.
     public mutating func addMap() {
       component("map", handlesTaps: true) { node in
-        MapView(pins: Pin.all(in: node), label: node.string("label") ?? "Map", ratio: node.double("ratio"))
+        MapView(pins: Pin.all(in: node), label: node.string("label") ?? node.words.map, ratio: node.double("ratio"))
       }
     }
   }

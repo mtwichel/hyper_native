@@ -40,7 +40,12 @@ void main() {
     attribution: {'© Mapmakers': 'https://maps.test/copyright'},
   );
 
-  Future<FakeServer> pump(WidgetTester tester, String xml, {Registry? registry}) async {
+  Future<FakeServer> pump(
+    WidgetTester tester,
+    String xml, {
+    Registry? registry,
+    HyperWords words = const HyperWords(),
+  }) async {
     final server = FakeServer()
       ..answers['GET /'] = '<app href="/shops"/>'
       ..answers['GET /shops'] = '<screen title="Shops">$xml</screen>';
@@ -50,6 +55,7 @@ void main() {
           url: Uri.parse('http://shop.test/'),
           registry: registry ?? (Registry()..addMap(tiles)),
           transport: server,
+          words: words,
         ),
       ),
     );
@@ -81,6 +87,19 @@ void main() {
       tester.getSemantics(find.bySemanticsLabel('Putney')),
       isSemantics(label: 'Putney', isButton: false, isSelected: true, hasTapAction: false),
     );
+    semantics.dispose();
+  });
+
+  testWidgets('a map and a pin without a name have the words of the app', (tester) async {
+    final semantics = tester.ensureSemantics();
+    const unnamed = '<map><pin latitude="51.51" longitude="-0.13"/></map>';
+    await pump(
+      tester,
+      unnamed,
+      words: const HyperWords(map: 'Karte', pin: 'Stecknadel'),
+    );
+    expect(find.bySemanticsLabel('Karte'), findsOne);
+    expect(find.bySemanticsLabel('Stecknadel'), findsOne);
     semantics.dispose();
   });
 

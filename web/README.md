@@ -49,6 +49,7 @@ registry.component("trip-map", react(TripMap));
 | `fill(container)` | Draws the elements inside this one into `container` |
 | `nodes(tag)` | The elements with a tag inside this one, for a component that draws them itself. Each is a `node` too. |
 | `perform()`, `isBusy`, `isTappable` | Runs what the server gave it to do, whether that is running, and whether there is any |
+| `words` | [The client's own words](../docs/words.md), in the language that the page gave |
 | `value`, `enter(value, delay)` | For an input, registered with `registry.input`. `Node.typingDelay` is the delay of `text-field`. |
 
 If the server gives a component something to do, all of it becomes a link or a button. Register it with

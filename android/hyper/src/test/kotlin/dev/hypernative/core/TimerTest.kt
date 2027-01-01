@@ -142,7 +142,7 @@ class TimerTest {
         assertEquals(listOf("0:00", "0:00", "0:01", "0:01", "1:00", "1:30", "1:02:03"), times.map { it.clock })
         assertEquals(
             listOf("0 seconds", "0 seconds", "1 second", "1 second", "1 minute", "1 minute 30 seconds", "1 hour 2 minutes"),
-            times.map { it.spoken },
+            times.map { it.spoken(HyperWords()) },
         )
         for (odd in listOf("", "soon", "-1", "NaN")) assertNull(parse("""<countdown seconds="$odd"/>""").delay)
     }

@@ -339,6 +339,8 @@ private fun StepperView(node: Node) {
     val value = node.value.toIntOrNull() ?: 0
     val label = node.string("label").orEmpty()
     val isCompact = LocalIsCompact.current
+    val decrease = node.words.decrease(label)
+    val increase = node.words.increase(label)
     Row(
         if (isCompact) Modifier else Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -346,12 +348,12 @@ private fun StepperView(node: Node) {
         if (!isCompact) InputLabel(node, Modifier.weight(1f).semantics(mergeDescendants = true) {})
         FilledTonalIconButton(
             onClick = { node.value = (value - 1).toString() }, enabled = !node.isDisabled && value > (node.int("min") ?: 0),
-            modifier = Modifier.semantics { contentDescription = "Decrease $label" },
+            modifier = Modifier.semantics { contentDescription = decrease },
         ) { Text("−", style = MaterialTheme.typography.titleLarge) }
         Text("$value", Modifier.width(36.dp).dimmed(node.isDisabled), textAlign = TextAlign.Center)
         FilledTonalIconButton(
             onClick = { node.value = (value + 1).toString() }, enabled = !node.isDisabled && value < (node.int("max") ?: Int.MAX_VALUE),
-            modifier = Modifier.semantics { contentDescription = "Increase $label" },
+            modifier = Modifier.semantics { contentDescription = increase },
         ) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }
 }

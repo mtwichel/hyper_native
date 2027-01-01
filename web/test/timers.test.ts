@@ -4,6 +4,7 @@ import { beforeEach, mock, test } from "node:test";
 import { HyperApp } from "../src/core/app.ts";
 import { HyperElement } from "../src/core/element.ts";
 import { clockText, delayOf, secondsLeft, spokenTime } from "../src/core/timers.ts";
+import { english } from "../src/core/words.ts";
 import { mount, Registry } from "../src/index.ts";
 import { FakeServer } from "./fake-server.ts";
 
@@ -158,7 +159,7 @@ test("a countdown sends its request once at zero", async () => {
 test("the words of a countdown", () => {
   const times = [-3000, 0, 400, 1000, 59_200, 90_000, 3_723_000].map(secondsLeft);
   assert.deepEqual(times.map(clockText), ["0:00", "0:00", "0:01", "0:01", "1:00", "1:30", "1:02:03"]);
-  assert.deepEqual(times.map(spokenTime), [
+  assert.deepEqual(times.map((time) => spokenTime(time, english)), [
     "0 seconds", "0 seconds", "1 second", "1 second", "1 minute", "1 minute 30 seconds", "1 hour 2 minutes",
   ]);
   for (const odd of ["", "soon", "-1", "NaN"]) assert.equal(delayOf(HyperElement.parse(`<countdown seconds="${odd}"/>`)), undefined);

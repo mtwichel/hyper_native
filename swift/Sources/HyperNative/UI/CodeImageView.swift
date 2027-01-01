@@ -25,7 +25,7 @@
         .background(.white)
         .accessibilityElement()
         .accessibilityAddTraits(.isImage)
-        .accessibilityLabel(label.isEmpty ? (kind == .qr ? "QR code" : "Barcode") : label)
+        .accessibilityLabel(label.isEmpty ? (kind == .qr ? node.words.qrCode : node.words.barcode) : label)
       } else {
         #if DEBUG
           let message = "<code-image> can't draw its value as \(name)"

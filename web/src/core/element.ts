@@ -144,9 +144,9 @@ export class HyperElement {
     return this.attributes.select === "true" && this.request !== undefined;
   }
 
-  /** What to ask before this control runs. */
-  get question(): { title: string; message?: string; button: string } | undefined {
-    const { confirm, "confirm-title": title, "confirm-label": button = this.attributes.label ?? "OK" } = this.attributes;
+  /** What to ask before this control runs. Without a `button`, that says OK in the words of the app. */
+  get question(): { title: string; message?: string; button?: string } | undefined {
+    const { confirm, "confirm-title": title, "confirm-label": button = this.attributes.label } = this.attributes;
     if (title) return { title, message: confirm, button };
     return confirm === undefined ? undefined : { title: confirm, button };
   }

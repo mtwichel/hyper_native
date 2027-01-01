@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.HyperWords
 import dev.hypernative.core.Request
 import dev.hypernative.core.Response
 import dev.hypernative.core.Transport
@@ -43,7 +44,7 @@ class MapTest {
     private val answers = mutableMapOf<String, String>()
     private val requests = mutableListOf<String>()
 
-    private fun open(xml: String, registry: Registry = Registry { addMap(MapTiles("http://127.0.0.1:1/{z}/{x}/{y}.png", mapOf("© Mapmakers" to "https://maps.test/copyright"))) }) {
+    private fun open(xml: String, registry: Registry = Registry { addMap(MapTiles("http://127.0.0.1:1/{z}/{x}/{y}.png", mapOf("© Mapmakers" to "https://maps.test/copyright"))) }, words: HyperWords = HyperWords()) {
         answers["GET /"] = """<app href="/shops"/>"""
         answers["GET /shops"] = """<screen title="Shops">$xml</screen>"""
         val transport = object : Transport {
@@ -54,7 +55,7 @@ class MapTest {
                 return Response(if (answer == null) 404 else 200, request.url, mapOf("content-type" to "application/vnd.hyper+xml"), (answer ?: "").toByteArray())
             }
         }
-        compose.setContent { MaterialTheme { HyperView("http://shop.test/", registry, transport = transport) } }
+        compose.setContent { MaterialTheme { HyperView("http://shop.test/", registry, transport = transport, words = words) } }
         compose.waitForIdle()
     }
 
@@ -154,6 +155,12 @@ class MapTest {
     @Test fun saysWhoMadeTheMap() {
         open(shops)
         compose.waitUntil(5_000) { compose.onAllNodesWithText("© Mapmakers").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun whatHasNoNameIsReadInTheAppsWords() {
+        open("""<map><pin latitude="51.51" longitude="-0.13"/></map>""", words = HyperWords(map = "Karte", pin = "Ort"))
+        pin("Karte").assertExists()
+        pin("Ort").assertExists()
     }
 
     @Test fun anAppWithoutThePackageShowsTheFallback() {
