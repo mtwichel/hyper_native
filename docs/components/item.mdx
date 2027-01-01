@@ -20,6 +20,7 @@ import Preview from "../src/components/Preview.astro";
 | `detail` | At the end of the row. |
 | `icon` | [An icon](icon.mdx#names) in front. |
 | `tone` | Only `secondary`, for a row that matters less, such as a message that was read. |
+| `selected` | With `true`, it looks chosen, with a check at its end. `false` says that it could be. |
 
 It can be [a control](index.mdx#what-every-control-can-do), and works outside a list too.
 
@@ -41,3 +42,14 @@ Any elements can go in front of an item, or at its end. A control there gets its
 
 An `item` ignores other children, except [`swipe-actions`](swipe-actions.mdx). For another layout, register the whole
 row as [a component of your own](../own-components.md).
+
+## Selected
+
+<Preview code={`
+  <list>
+    <item title="Lisbon" subtitle="Portugal" group="city" select="true" selected="true" put="/city/lisbon"/>
+    <item title="Kyoto" subtitle="Japan" group="city" select="true" selected="false" put="/city/kyoto"/>
+  </list>
+`} />
+
+Here, each [selects itself at the tap](chip.mdx#selected-at-the-tap).

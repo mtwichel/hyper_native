@@ -39,8 +39,9 @@ public struct PickedFile: Sendable, Equatable {
 }
 
 /// A size as people write it. Rounded down, so that nothing larger is promised.
-func sizeText(_ bytes: Int) -> String {
-  let (unit, name) = bytes >= 1_000_000 ? (1_000_000, "MB") : bytes >= 1000 ? (1000, "KB") : (1, "bytes")
+func sizeText(_ bytes: Int, _ words: Words) -> String {
+  if bytes < 1000 { return words.bytes(bytes) }
+  let (unit, name) = bytes >= 1_000_000 ? (1_000_000, "MB") : (1000, "KB")
   let tenths = bytes * 10 / unit
   return "\(tenths / 10)\(tenths % 10 == 0 ? "" : ".\(tenths % 10)") \(name)"
 }
@@ -115,6 +116,7 @@ extension HyperApp {
   /// An image is made smaller first if it has to be, which the task is for.
   @discardableResult
   func pick(_ file: PickedFile?, for element: Element, on screen: Screen) -> Task<Bool, Never>? {
+    if isDisabled(element, on: screen) { return nil }
     let key = screen.content.flatMap { fields(in: $0).first { $0.element.uid == element.uid }?.key }
     if let key { screen.shrinking.removeValue(forKey: key)?.cancel() }
     guard let file, let key, file.canShrink, let pixels = element["max-pixels"].flatMap({ Int($0) }), pixels > 0 else {
@@ -137,7 +139,7 @@ extension HyperApp {
   @discardableResult
   private func store(_ file: PickedFile?, for element: Element, on screen: Screen) -> Bool {
     if let file, let limit = element["max-size"].flatMap({ Int($0) }), file.size > limit {
-      screen.errorMessage = "That file is too large. Choose one of at most \(sizeText(limit))."
+      under(screen).errorMessage = words.fileTooLarge(sizeText(limit, words))
       return false
     }
     // Another file can have the same name.
@@ -166,7 +168,7 @@ extension HyperApp {
   }
 
   func parts(of source: Element, on screen: Screen) -> [RequestBody.Part] {
-    fields(in: source).flatMap { element, name, _ -> [RequestBody.Part] in
+    sentFields(in: source).flatMap { element, name, _ -> [RequestBody.Part] in
       let uid = element.uid
       if element.tag == "file-field" {
         return screen.files[uid].map { [.init(name: name, file: $0, upload: element["upload"], uid: uid)] } ?? []

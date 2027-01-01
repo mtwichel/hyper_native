@@ -3,6 +3,7 @@
 
   extension EnvironmentValues {
     @Entry var registry: Registry?
+    var words: Words { registry?.words ?? Words() }
   }
 
   /// A whole app, driven by the server at a URL.
@@ -21,20 +22,28 @@
 
     /// `theme` sets colors and fonts. The server can replace its colors. `token` is for signing in with a library such as Firebase or Supabase. Cookies need nothing.
     ///
+    /// `words` is what the client itself says, such as that the server can't be reached. It is in English unless you change it.
+    ///
     /// `push` is for notifications: it returns the device's token, and may ask for permission only when `mayAsk` is true.
     /// `controller` opens links from outside the app.
     ///
+    /// `onEvent` is told when a screen shows, a control is used and a request fails, for the app's own analytics.
+    /// Values of forms are never in it.
+    ///
     /// `schemes` is what `open="browser"` may open besides `http` and `https`, such as `["mailto", "webcal"]`.
+    ///
+    /// `reminders` lets the server have the device remind the user, for which the app has to hand over taps on them.
     ///
     /// `authScheme` is where a page that `open="auth"` opened comes back to, by default the app's bundle ID.
     public init(
-      url: URL, registry: Registry, theme: Theme = Theme(), token: BearerToken? = nil, push: PushToken? = nil,
-      controller: HyperController? = nil,
-      transport: any Transport = HTTPTransport(), schemes: Set<String> = [],
+      url: URL, registry: Registry, theme: Theme = Theme(), words: Words = Words(),
+      token: BearerToken? = nil, push: PushToken? = nil, controller: HyperController? = nil, onEvent: OnEvent? = nil,
+      transport: any Transport = HTTPTransport(), schemes: Set<String> = [], reminders: Bool = false,
       authScheme: String = Bundle.main.bundleIdentifier ?? ""
     ) {
       var registry = registry
       registry.theme = theme
+      registry.words = words
       ownRegistry = registry
       self.controller = controller
       _saved = SceneStorage("HyperNative \(url.absoluteString)")
@@ -42,10 +51,12 @@
       _app = State(
         initialValue: HyperApp(
           home: url, transport: transport, inputs: registry.inputs, catalogs: registry.catalogs,
-          device: { .current }, token: token, push: push, cache: .shared(for: url), schemes: schemes,
+          device: { .current }, token: token, push: push, onEvent: onEvent, cache: .shared(for: url), schemes: schemes,
           openExternally: { await Outside.open($0) },
           share: Outside.share, copy: Outside.copy,
-          signIn: session.run))
+          signIn: session.run, signal: Signals(sounds: registry.sounds).give,
+          locate: Locator().locate, reminders: reminders ? SystemReminders() : nil))
+      app.components = Set(registry.components.keys)
     }
 
     /// With the server's colors in its theme.
@@ -57,6 +68,8 @@
 
     public var body: some View {
       let registry = registry
+      // The app outlives this view, whose words may be new.
+      let _ = app.words = registry.words
       Group {
         if let layer = app.single {
           LayerView(layer: layer)
@@ -68,6 +81,7 @@
           ProgressView()
         }
       }
+      .modifier(AccessoryOverlay(app: app))
       .modifier(MessageTimer(app: app))
       .pageBackground(registry.theme.background)
       .tinted(registry.theme.accent)
@@ -142,14 +156,15 @@
   /// What a pull and a swipe do on iOS.
   private struct Shortcuts: View {
     let app: HyperApp
+    @Environment(\.words) private var words
 
     var body: some View {
       Group {
-        Button("Reload") {
+        Button(words.reload) {
           if let screen = app.visibleScreen { Task { await app.load(screen) } }
         }
         .keyboardShortcut("r")
-        Button("Back") {
+        Button(words.back) {
           if let screen = app.visibleScreen { app.pop(screen) }
         }
         .keyboardShortcut("[")
@@ -190,12 +205,16 @@
     func body(content: Content) -> some View {
       #if os(iOS)
         content
-          .sheet(item: presented { $0 == .sheet }) { LayerView(layer: $0).modifier(GuardedSheet(layer: $0)) }
-          .fullScreenCover(item: presented { $0 == .cover }) { LayerView(layer: $0) }
+          .sheet(item: presented { $0 == .sheet }) { sheet($0).modifier(GuardedSheet(layer: $0)) }
+          .fullScreenCover(item: presented { $0 == .cover }) { sheet($0) }
       #else
         // Nothing covers a whole window on the Mac.
-        content.sheet(item: presented { _ in true }) { LayerView(layer: $0).sheetSize() }
+        content.sheet(item: presented { _ in true }) { sheet($0).sheetSize() }
       #endif
+    }
+
+    private func sheet(_ layer: Layer) -> some View {
+      LayerView(layer: layer).environment(\.accessoryPlace, nil)
     }
 
     private func presented(_ matches: @escaping (Layer.Style) -> Bool) -> Binding<Layer?> {
@@ -211,15 +230,18 @@
   struct LoadFailure: View {
     let message: String
     let retry: () async -> Void
+    @Environment(\.registry) private var registry
+    @Environment(\.words) private var words
 
     var body: some View {
       ContentUnavailableView {
-        Label("Couldn't load this", systemImage: "wifi.exclamationmark").bodyFont(.title2, weight: .bold)
+        Label(words.loadFailed, systemImage: "wifi.exclamationmark").bodyFont(.title2, weight: .bold)
       } description: {
         Text(message).bodyFont(.subheadline)
       } actions: {
-        Button("Try again") { Task { await retry() } }
+        Button { Task { await retry() } } label: { Text(words.retry).colored(registry?.theme.onAccent) }
           .buttonStyle(.borderedProminent)
+          .buttonShape(registry?.theme.buttonShape)
       }
     }
   }

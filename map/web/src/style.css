@@ -1,0 +1,23 @@
+@import "leaflet/dist/leaflet.css";
+
+@layer hyper {
+  .h-map { width: 100%; border-radius: var(--hyper-radius); isolation: isolate; font: inherit; }
+  .h-map .h-pin { position: relative; width: 44px; height: 44px; }
+  .h-map .h-pin button {
+    display: flex; align-items: end; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0;
+    background: none; color: var(--hyper-accent); pointer-events: auto; cursor: pointer;
+  }
+  .h-map .h-pin button[aria-disabled] { cursor: inherit; }
+  /* The outline keeps it visible on any map. The point of the drawing is 2 above its edge. */
+  .h-map .h-pin .h-icon {
+    width: 32px; height: 32px; margin-bottom: -3px; overflow: visible; stroke: var(--hyper-surface); paint-order: stroke;
+    stroke-width: 2px; transform-origin: bottom; transition: transform .15s;
+  }
+  .h-map .h-selected .h-icon { transform: scale(1.35); }
+  .h-map .h-pin-title { display: none; }
+  .h-map .h-selected .h-pin-title {
+    display: block; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 180px;
+    padding: 1px 8px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 13px; font-weight: 600; color: var(--hyper-text); background: var(--hyper-surface);
+  }
+}

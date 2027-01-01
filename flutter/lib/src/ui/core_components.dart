@@ -1,20 +1,28 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
+import '../core/control.dart';
+import '../core/open_sections.dart';
 import '../core/slot.dart';
 import 'avatar_view.dart';
 import 'buttons.dart';
 import 'card_view.dart';
+import 'carousel_view.dart';
+import 'code_image_view.dart';
+import 'countdown_view.dart';
 import 'date_field.dart';
 import 'file_field.dart';
 import 'element_view.dart';
 import 'empty_view.dart';
+import 'grid_view.dart';
 import 'image_view.dart';
 import 'inline_text.dart';
 import 'inputs.dart';
 import 'item.dart';
 import 'list_view.dart';
 import 'multi_picker.dart';
+import 'overlays.dart';
 import 'registry.dart';
+import 'section_header.dart';
 import 'server_colors.dart';
 import 'video_view.dart';
 
@@ -82,21 +90,28 @@ void registerCore(Registry registry) {
     )
     // Those in a place where they can scroll are drawn by the screen.
     ..component('list', (context, node) => MisplacedList(node))
+    ..component('grid', (context, node) => MisplacedGrid(node))
     ..component('section', (context, node) {
       final text = Theme.of(context).textTheme;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          if (node.string('header') case final header?) Text(header, style: text.titleSmall),
-          for (final child in node.children) TextAlignScope(TextAlign.start, key: child.key, child: child),
-          if (node.string('footer') case final footer?) Text(footer, style: text.bodySmall),
+          if (isCollapsible(node.element))
+            SectionHeader(node.element, node.screen, style: text.titleSmall)
+          else if (node.string('header') case final header?)
+            Text(header, style: text.titleSmall),
+          if (node.screen.sections.isOpen(node.element)) ...[
+            for (final child in node.children) TextAlignScope(TextAlign.start, key: child.key, child: child),
+            if (node.string('footer') case final footer?) Text(footer, style: text.bodySmall),
+          ],
         ],
       );
     })
     // Whatever draws elements puts what is in a slot in its place.
     ..component('slot', (context, node) => Column(children: node.children))
     ..component('card', (context, node) => CardView(node))
+    ..component('carousel', (context, node) => CarouselRow(node))
     ..component('spacer', (context, node) => const SizedBox.square(dimension: 8))
     ..component('divider', (context, node) => const Divider(height: 1))
     // Content
@@ -115,47 +130,37 @@ void registerCore(Registry registry) {
     )
     ..component('image', (context, node) => ImageView(node))
     ..component('video', (context, node) => VideoView(node))
+    ..component('code-image', (context, node) => CodeImageView(node))
     ..component('avatar', (context, node) => AvatarView(node))
     ..component('avatar-stack', (context, node) => AvatarStackView(node))
     ..component('item', (context, node) => ItemComponent(node))
-    ..component('badge', (context, node) {
-      final color = toneOf(context, node) ?? Theme.of(context).colorScheme.onSurfaceVariant;
-      return DecoratedBox(
-        decoration: ShapeDecoration(color: color.withValues(alpha: 0.15), shape: const StadiumBorder()),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          child: Text(node.text, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color)),
-        ),
-      );
-    })
+    ..component('badge', (context, node) => BadgeView(node))
     ..component('chip', handlesTaps: true, (context, node) => ChipView(node))
     ..component('banner', (context, node) => BannerView(node))
-    ..component('progress', (context, node) {
-      final value = node.number('value');
-      return value == null
-          ? const CircularProgressIndicator.adaptive()
-          : LinearProgressIndicator(value: value.clamp(0, 1));
-    })
+    ..component('progress', (context, node) => ProgressComponent(node))
+    ..component('countdown', (context, node) => CountdownView(node))
     ..component('empty', (context, node) => EmptyView(node))
     // Actions
     ..component('button', handlesTaps: true, (context, node) {
       // In a list, a button is a row like any other.
-      final isPrimaryRow = node.string('style') == 'primary' && RowScope.isRow(context);
-      return Padding(padding: EdgeInsets.all(isPrimaryRow ? 16 : 0), child: ButtonView(node));
+      final hasEdge = const {'primary', 'outlined'}.contains(node.string('style'));
+      return Padding(
+        padding: EdgeInsets.all(hasEdge && RowScope.isRow(context) ? 16 : 0),
+        child: ButtonView(node),
+      );
     })
     ..component(
       'menu',
       handlesTaps: true,
       (context, node) => OverflowMenu(node.label, node.icon('icon') ?? Icons.adaptive.more, [
         for (final item in drawn(node.element.children)) node.at(item),
-      ]),
+      ], isEnabled: !node.isDisabled),
     )
     // Input
     ..component(
       'form',
-      (context, node) => fillsScreen(node.element)
-          ? FillingColumn(node.element.children, node.screen)
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: node.children),
+      (context, node) =>
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: node.children),
     )
     ..input('text-field', (context, node) => TextFieldView(node))
     ..input('text-area', (context, node) => TextFieldView(node, isArea: true))
@@ -165,7 +170,10 @@ void registerCore(Registry registry) {
     ..input(
       'picker',
       initial: (picker) =>
-          picker.children.where((child) => child.tag == 'option').firstOrNull?['value'] ?? '',
+          picker.children
+              .where((child) => child.tag == 'option' && !child.isDisabled)
+              .firstOrNull?['value'] ??
+          '',
       (context, node) => PickerView(node),
     )
     ..input('multi-picker', (context, node) => MultiPickerView(node))
@@ -210,6 +218,10 @@ class _Text extends StatelessWidget {
     final words = InlineText(
       node,
       align: TextAlignScope.of(context),
+      maxLines: switch (node.integer('max-lines')) {
+        final lines? when lines > 0 => lines,
+        _ => null,
+      },
       style: style?.copyWith(
         color: color,
         fontWeight: switch (node.string('weight')) {

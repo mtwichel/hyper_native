@@ -1,0 +1,40 @@
+---
+title: accessory
+description: A place beside the tabs for something that stays.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+An `accessory` in the `app` stays while the user moves around, such as a player or an order on its way. It draws only what is
+in it, so it takes no room while it is empty. Fill it with `swap="inner"`, which keeps it for the next time.
+
+<Preview height={460} code={`
+  <app>
+    <tab id="trips" title="Trips" icon="home" href="/trips"/>
+    <tab id="saved" title="Saved" icon="heart" href="/saved"/>
+    <accessory id="now"/>
+  </app>
+`} answers={{
+  "GET /trips": `<screen title="Trips">
+  <column spacing="12" padding="16">
+    <button label="Start the trip" style="primary" post="/start"/>
+    <button label="End it" style="secondary" post="/end"/>
+    <button label="Another screen" get="/trips/7" open="push"/>
+  </column>
+</screen>`,
+  "POST /start": `<update target="#now" swap="inner">
+  <column padding="12">
+    <item icon="info" title="On the way to Lisbon" subtitle="2 hours to go" get="/now" open="sheet"/>
+  </column>
+</update>`,
+  "POST /end": `<update target="#now" swap="inner"/>`,
+}} />
+
+| Attribute | |
+| --- | --- |
+| `id` | Required. What an `<update>` names. |
+
+It is above the tabs on a phone, and at the bottom of the screen in a large window. Sheets and covers lie over it. A new `<app>`,
+such as the answer to signing in or out, replaces it. There are no margins around what is in it, so give it a `column` with `padding`, or a component of your own.
+
+[More about something that stays](../protocol.md#something-that-stays)

@@ -1,6 +1,6 @@
 ---
 title: image
-description: A picture from an address.
+description: A picture from an address, or one that is built into the app.
 ---
 
 import Preview from "../src/components/Preview.astro";
@@ -14,6 +14,8 @@ An `image` is as wide as it can be. A plain box shows while it loads, and one wi
 | Attribute | |
 | --- | --- |
 | `src` | Its address. |
+| `asset` | [A picture that is built into the app](#built-in-pictures), which comes before `src`. |
+| `fallback-asset`, `fallback-icon` | [What shows when there is no picture](#when-there-is-no-picture). |
 | `label` | What it shows, read aloud. |
 | `ratio` | Its width divided by its height, 1 by default. |
 | `shape` | `rounded` corners, or a `circle`, which ignores `ratio`. Square corners by default. |
@@ -21,5 +23,48 @@ An `image` is as wide as it can be. A plain box shows while it loads, and one wi
 | `zoom` | With `true`, a tap opens it full screen, where the user can pinch. |
 
 It can be [a control](index.mdx#what-every-control-can-do), and that comes before `zoom`.
+
+## Built-in pictures
+
+A logo that is part of the app shows at once, with no connection. The app [registers it](../own-components.md#pictures) under a name.
+The app in this preview has one named `lake`.
+
+<Preview code={`
+  <image asset="lake" label="A lake at dusk" ratio="2.4" shape="rounded"/>
+`} />
+
+If the app has no picture of that name, the one at `src` shows, and a debug build says so. An older app doesn't know `asset` at all,
+so give both as long as people have one.
+
+## When there is no picture
+
+`fallback-asset` names a built-in picture for when this one can't be loaded or has no address, and `fallback-icon` [an
+icon](icon.mdx#names). It has the same size and shape, so nothing moves. With both, the picture counts.
+
+<Preview code={`
+  <image src="/gone.jpg" label="Lisbon" ratio="2.4" shape="rounded" fallback-asset="lake"/>
+  <image src="/gone.jpg" label="Porto" ratio="2.4" shape="rounded" fallback-icon="pin"/>
+`} />
+
+## On top of it
+
+A [`badge`](badge.mdx) inside is in a corner, and a [`progress`](progress.mdx) along the lower edge. Both can be read on any picture.
+
+<Preview code={`
+  <image src="/lake.svg" label="A lake at dusk" ratio="1.8" shape="rounded">
+    <badge corner="top-leading" tone="danger">Live</badge>
+    <badge>12:34</badge>
+    <progress value="0.4"/>
+  </image>
+`} />
+
+| On the `badge` | |
+| --- | --- |
+| `corner` | `top-leading`, `top-trailing`, `bottom-leading` or `bottom-trailing` (the default). |
+
+A `progress` here needs a `value`, and a `circle` has no edge for one. A screen reader reads both with the picture, after its `label`.
+They are part of it, so a control goes on the `image` and not on them.
+
+## Private pictures
 
 The request for a picture has no cookie or token, so a private one needs [a signed address](../protocol.md#private-images).

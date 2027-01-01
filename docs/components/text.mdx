@@ -33,8 +33,17 @@ import Preview from "../src/components/Preview.astro";
 | `style` | `title`, `headline`, `body`, `subheadline`, `caption` or `quote`. |
 | `weight` | `regular`, `semibold` or `bold`. |
 | `tone` | `accent`, `secondary`, `success`, `warning` or `danger`. |
+| `max-lines` | How many lines it may have. What doesn't fit ends in "…". |
+
+How large and heavy each style is, is up to [the theme](../looks.mdx#text-and-buttons) of the app.
 
 It can be [a control](index.mdx#what-every-control-can-do).
+
+## A limit on the lines
+
+<Preview code={`
+  <text max-lines="2">We walked up to the castle before breakfast, when the streets were still empty, and had the whole view of the river, the bridge and the red roofs to ourselves for an hour. Then the first of the buses arrived.</text>
+`} />
 
 ## Inside a text
 

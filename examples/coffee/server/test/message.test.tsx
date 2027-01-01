@@ -32,3 +32,17 @@ test("a message can have any text", async () => {
     server.close();
   }
 });
+
+test("a response can ask for a haptic and a sound", async () => {
+  const app = new HyperServer();
+  app.post("/pay", () => reply(undefined, { haptic: "success", sound: "paid" }));
+  const server = await app.listen(0);
+  try {
+    const { port } = server.address() as AddressInfo;
+    const { headers } = await fetch(`http://127.0.0.1:${port}/pay`, { method: "POST" });
+    assert.equal(headers.get("hyper-haptic"), "success");
+    assert.equal(headers.get("hyper-sound"), "paid");
+  } finally {
+    server.close();
+  }
+});

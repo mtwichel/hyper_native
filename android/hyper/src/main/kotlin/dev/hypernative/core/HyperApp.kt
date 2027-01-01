@@ -7,6 +7,7 @@ import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
@@ -31,7 +32,8 @@ private val OUTAGES = setOf(500, 502, 503, 504)
  * response does to them. Everything here runs on one thread, [scope]'s.
  *
  * [inputs] maps each input's tag to the value it has when the server gave none. [saved] is
- * what [save] returned before the system ended the app. [token] and [push] are `HyperView`'s.
+ * what [save] returned before the system ended the app. [token], [push] and [onEvent]
+ * are `HyperView`'s.
  */
 internal class HyperApp(
     private val home: URI,
@@ -46,6 +48,7 @@ internal class HyperApp(
     private var saved: String? = null,
     var token: (suspend (isRejected: Boolean) -> String?)? = null,
     var push: (suspend (mayAsk: Boolean) -> String?)? = null,
+    var onEvent: ((HyperEvent) -> Unit)? = null,
     private val cache: ScreenCache,
     /** How long to wait for the server before a copy is shown instead. */
     private val patience: Duration = 5.seconds,
@@ -59,12 +62,29 @@ internal class HyperApp(
     /** Opens a page for signing in. Without an address, waits for the one that [save] told about. */
     private val signIn: suspend (URI?) -> SignIn.Result = { SignIn.Result.Failed },
     private val device: () -> Device = { Device() },
+    /** Whether there is no server. Then nothing is asked, and no screen opens. */
+    private val isPreview: Boolean = false,
+    private val signal: (Signal) -> Unit = {},
+    private val locate: suspend (isPrecise: Boolean) -> Location = { Location.Unavailable },
+    /** Null in an app that can't remind the user. */
+    private val reminders: ReminderCenter? = null,
+    words: HyperWords = HyperWords(),
 ) {
+    /** What the client says by itself. The app may replace it at any time. */
+    var words by mutableStateOf(words)
+
     var tabs by mutableStateOf<List<AppTab>>(emptyList())
         private set
 
     /** Set instead of [tabs] by an app that has none. */
     var single by mutableStateOf<Layer?>(null)
+        private set
+
+    /**
+     * What stays beside the tabs. Its elements are drawn as those of a screen, but it is not one: it is in no
+     * layer, and what its controls open, close or say is about the visible screen.
+     */
+    var accessory by mutableStateOf<Screen?>(null)
         private set
     var shellError by mutableStateOf<String?>(null)
         private set
@@ -78,6 +98,9 @@ internal class HyperApp(
     /** What the server has changed about the app's own theme. */
     var theme by mutableStateOf(ServerTheme())
         private set
+
+    /** The tags that have a component, whose `<fallback>` is not shown. */
+    var components: Set<String> = emptySet()
 
     private val schemes = Schemes(schemes)
     /** An address to open, until the server has answered it with something else than a way to sign in. */
@@ -119,6 +142,38 @@ internal class HyperApp(
     private var savedTheme: SavedTheme? = null
     private var themeCount = 0
 
+    /** The last screen that [onEvent] was told about. */
+    private var shown: Screen? = null
+
+    // What the app is told
+
+    private fun tell(kind: HyperEvent.Kind, url: URI, method: String? = null, status: Int? = null, id: String? = null) {
+        val tell = onEvent ?: return
+        // On its own, so that a mistake in there is not taken for one of a request.
+        scope.launch { tell(HyperEvent(kind, url.withoutQuery, method, status, id)) }
+    }
+
+    /** Tells about the visible screen once it has something to show, and again after another one did. */
+    private fun tellShown() {
+        val screen = visibleScreen
+        if (screen?.content == null || screen === shown) return
+        shown = screen
+        tell(HyperEvent.Kind.Screen, screen.url, status = screen.origin.status)
+    }
+
+    private fun tellUsed(element: Element, control: Element, screen: Screen) {
+        val request = control.request
+        // Not every address is one without its query, such as "mailto:?subject=Hi".
+        val url = request?.second?.let { absolute(it, screen.url) }?.let { runCatching { it.withoutQuery }.getOrNull() } ?: under(screen).url
+        tell(HyperEvent.Kind.Control, url, request?.first, id = element.id)
+    }
+
+    /** For an answer that says it is fine but isn't. */
+    private fun <E : Exception> unusable(response: Response, error: E): E {
+        if (response.status < 400) tell(HyperEvent.Kind.Failure, response.url, status = response.status)
+        return error
+    }
+
     // What is live
 
     private val baseLayers get() = single?.let(::listOf) ?: tabs.map { it.layer }
@@ -126,8 +181,11 @@ internal class HyperApp(
     private val liveScreens get() = baseLayers.flatMap { it.stack }.flatMap { it.screens }
     val visibleScreen get() = baseLayer?.top?.visibleScreen
 
+    /** The visible screen for the accessory, or else the screen itself. */
+    private fun under(screen: Screen) = visibleScreen?.takeIf { screen === accessory } ?: screen
+
     /** Null once the screen has been closed. */
-    private fun layerOf(screen: Screen) = baseLayers.flatMap { it.stack }.find { screen in it.screens }
+    private fun layerOf(screen: Screen) = baseLayers.flatMap { it.stack }.find { under(screen) in it.screens }
 
     private fun say(message: Message?) {
         if (message != null) this.message = message
@@ -161,6 +219,14 @@ internal class HyperApp(
         }
     }
 
+    /** Shows markup that came from no server, which is a `<screen>` or what one can hold. */
+    fun preview(markup: String) {
+        val root = Element.parse("<screen>$markup</screen>".toByteArray())
+        val screen = Screen(home)
+        single = Layer(screen)
+        show(root.children.firstOrNull()?.takeIf { it.tag == "screen" } ?: root, screen, Screen.Origin(), changeCount, isLoad = true)
+    }
+
     /** Fetches the shell. If a copy of it is showing already, the user keeps their place. */
     private suspend fun loadShell(found: Found?) {
         // Whether what shows is a copy. If it is neither that nor nothing, someone has signed in or out.
@@ -177,10 +243,10 @@ internal class HyperApp(
                 if (response.status in OUTAGES && (isCopy() || found?.copy?.canCover(cache.now()) == true)) throw Outage()
                 root = document(response)
             }
-            if (root.tag != "app") throw ProtocolException("$home did not answer with an <app>.")
+            if (root.tag != "app") throw unusable(response, ProtocolException("$home did not answer with an <app>."))
             when {
                 response.status == 401 -> {
-                    cache.clear()
+                    forgetUser()
                     if (isCopy()) return replace(root, response)
                 }
                 response.status >= 400 -> cache.delete("app", home)
@@ -228,9 +294,15 @@ internal class HyperApp(
     /** Whether the first screen of a new shell is loading. That may not answer with yet another shell. */
     private var isReplaced = false
 
+    /** Nothing of theirs stays on the device. */
+    private fun forgetUser() {
+        cache.clear()
+        reminders?.removeAll()
+    }
+
     private suspend fun replace(shell: Element, response: Response) {
         // Someone else may be signed in now.
-        cache.clear()
+        forgetUser()
         build(shell, response.url, isSignedOut = response.status >= 400)
         isReplaced = true
         try {
@@ -256,6 +328,7 @@ internal class HyperApp(
         tabs = tabsIn(shell, base).map { (element, url) ->
             AppTab(element.id!!, url, element, layer(url, tab = element.id, title = element["title"]))
         }
+        accessory = accessoryIn(shell, base)
         selectedTab = (tabs.find { it.id == old?.get("tab") } ?: tabs.firstOrNull())?.id.orEmpty()
         val link = link
         if (link != null) {
@@ -270,6 +343,9 @@ internal class HyperApp(
         findTheme(shell["theme"]?.let { resolve(it, base) })
         SignIn.restored(waiting?.get("callback")?.let { resolve(it, home) }, waiting?.get("state"))?.let { signIn(it) }
     }
+
+    private fun accessoryIn(shell: Element, base: URI) =
+        shell.children.find { it.tag == "accessory" }?.let { element -> Screen(base).also { it.content = element } }
 
     private fun tabsIn(shell: Element, base: URI): List<Pair<Element, URI>> {
         val ids = mutableSetOf<String>()
@@ -300,6 +376,11 @@ internal class HyperApp(
             }
             if (tabs.none { it.id == selectedTab }) selectedTab = tabs.firstOrNull()?.id.orEmpty()
         }
+        val beside = accessoryIn(shell, base)
+        val old = accessory
+        if (old == null || beside == null) accessory = beside
+        // One that has changed meanwhile is newer than this answer.
+        else if (old.isUntouched) old.content = beside.content
         val push = shell["push"]?.let { resolve(it, base) }
         if (push != pushUrl) {
             pushUrl = push
@@ -340,7 +421,9 @@ internal class HyperApp(
         // Another shell may have come in the meantime, for another user.
         if (count != themeCount || response.status == 304) return
         if (response.status != 200) throw IOException("Status ${response.status}")
-        if (document(response).tag != "theme") throw ProtocolException("$url did not answer with a <theme>.")
+        if (document(response).tag != "theme") {
+            throw unusable(response, ProtocolException("$url did not answer with a <theme>."))
+        }
         val new = SavedTheme(url, response.headers["etag"], response.body)
         show(new)
         cache.keepTheme(new)
@@ -434,14 +517,14 @@ internal class HyperApp(
     // Copies
 
     /** Everything the server may have made an answer for. A copy for another is not shown. */
-    private val reader get() = (listOf(catalogs) + device().headers("android", canPush = push != null).values).joinToString("\n")
+    private val reader get() = (listOf(catalogs) + device().headers("android", canPush = push != null, canRemind = reminders != null).values).joinToString("\n")
 
     /** What the cache has, unless the user it was for has gone. */
     private suspend fun copy(kind: String, url: URI): Found? {
         cache.keepFor(reader)
         if (!cache.contains(kind, url)) return null
         if (cache.hasToken && isTokenGone()) {
-            cache.clear()
+            forgetUser()
             return null
         }
         return cache.find(kind, url)
@@ -516,6 +599,7 @@ internal class HyperApp(
      * after everything that can reveal a screen.
      */
     private suspend fun settle() {
+        tellShown()
         val screen = visibleScreen ?: return
         if (screen.phase == Screen.Phase.Idle || screen.isStale) load(screen)
     }
@@ -564,7 +648,7 @@ internal class HyperApp(
             if (isLink && response.status != 401 && response.status !in OUTAGES) link = null
             if (response.status == 304 && found != null) {
                 val copy = cache.confirm(found.copy, response, since)
-                val origin = Screen.Origin(copy.groups, copy.madeAt, copy.etag)
+                val origin = Screen.Origin(copy.groups, copy.madeAt, copy.etag, status = 200)
                 // What is on screen may be exactly this. Drawing it again would start everything in it anew.
                 if (screen.content != null && screen.origin.etag == copy.etag && screen.isUntouched && screen.drafts.isEmpty()) {
                     arrived(screen, origin, start)
@@ -586,7 +670,7 @@ internal class HyperApp(
                 return
             }
             if (root.tag != "screen") {
-                throw ProtocolException("${screen.url} answered with <${root.tag}>, not a <screen>.")
+                throw unusable(response, ProtocolException("${screen.url} answered with <${root.tag}>, not a <screen>."))
             }
             if (response.status >= 400) {
                 cache.delete("screen", screen.url)
@@ -626,7 +710,7 @@ internal class HyperApp(
         // The screen lists everything, but the user is still searching.
         val search = screen.content?.first { it.tag == "search" }
         if (search != null && !screen.drafts[search.uid].isNullOrEmpty()) {
-            perform(search, screen, replacesEarlier = true)
+            perform(search, screen, replacesEarlier = true, isAutomatic = true)
         }
     }
 
@@ -647,7 +731,7 @@ internal class HyperApp(
     }
 
     private fun origin(response: Response) =
-        Screen.Origin(response.quotedList("cache-groups"), cache.now(), response.headers["etag"])
+        Screen.Origin(response.quotedList("cache-groups"), cache.now(), response.headers["etag"], status = response.status)
 
     /** [start] is the [changeCount] when the request was sent. */
     private fun arrived(screen: Screen, origin: Screen.Origin, start: Int) {
@@ -679,6 +763,7 @@ internal class HyperApp(
         // The new drafts go in first, so an input never shows its old value in between.
         screen.drafts += drafts
         screen.content = root
+        track(screen)
         screen.drafts.keys.retainAll(drafts.keys)
         keepFiles(files, screen)
         screen.isUntouched = true
@@ -686,6 +771,7 @@ internal class HyperApp(
         if (isLoad) screen.savedInput = emptyMap()
         if (isLoad) screen.loadedInput = fields(root).associate { it.key to initialValue(it.element) }
         arrived(screen, origin, start)
+        if (isLoad) tellShown()
     }
 
     // What the user does
@@ -703,9 +789,11 @@ internal class HyperApp(
 
     /** Runs a control, asking its question first. */
     fun tap(element: Element, screen: Screen): Job {
+        if (isDisabled(element, screen)) return scope.launch { }
         val control = guarded(element, screen)
-        if (control.question != null) screen.confirming = control
-        return scope.launch { if (control.question == null) perform(element, screen) }
+        val asks = control.question != null && !isPreview
+        if (asks) under(screen).confirming = control
+        return scope.launch { if (!asks) perform(element, screen) }
     }
 
     fun confirm(element: Element, screen: Screen): Job {
@@ -713,9 +801,13 @@ internal class HyperApp(
         return scope.launch { perform(element, screen) }
     }
 
+    /** Whether an element is off now, which an update may have changed since it was drawn. */
+    private fun isDisabled(element: Element, screen: Screen) =
+        (screen.content?.first { it.uid == element.uid } ?: element).isDisabled
+
     /** Stores what the user entered, and runs the input's control if it has one. */
     fun enter(value: String, element: Element, screen: Screen, delay: Duration = Duration.ZERO) {
-        if (screen.drafts[element.uid] == value) return
+        if (screen.drafts[element.uid] == value || isDisabled(element, screen)) return
         keyOf(element, screen)?.let { screen.edited += it }
         screen.drafts[element.uid] = value
         if (element.request != null && (element.trigger == null || element.trigger == Trigger.Change)) {
@@ -729,6 +821,7 @@ internal class HyperApp(
      * An image is made smaller first if it has to be.
      */
     fun pick(file: PickedFile?, element: Element, screen: Screen) {
+        if (isDisabled(element, screen)) return
         val key = keyOf(element, screen)
         screen.shrinking -= key.orEmpty()
         val pixels = element["max-pixels"]?.toIntOrNull() ?: 0
@@ -754,7 +847,7 @@ internal class HyperApp(
     private fun store(file: PickedFile?, element: Element, screen: Screen): Boolean {
         val limit = element["max-size"]?.toLongOrNull()
         if (file != null && limit != null && file.size > limit) {
-            screen.errorMessage = "That file is too large. Choose one of at most ${sizeText(limit)}."
+            under(screen).errorMessage = words.fileTooLarge(sizeText(limit, words))
             return false
         }
         // Another file can have the same name.
@@ -794,6 +887,7 @@ internal class HyperApp(
 
     /** Stores a suggestion that the user chose, and runs its control if it has one. */
     fun choose(option: Option, element: Element, screen: Screen) {
+        if (isDisabled(element, screen)) return
         choices.remove(element.uid)?.let { changes.remove(it)?.cancel() }
         fillIn(option.value, element, screen)
         val control = element.controlOf(option) ?: return
@@ -812,12 +906,32 @@ internal class HyperApp(
     }
 
     fun appear(element: Element, screen: Screen) {
+        // It counts once it is no longer disabled.
+        if (isDisabled(element, screen)) return
         if (screen.appeared.add(element.uid)) scope.launch { perform(element, screen) }
+    }
+
+    /** The time that [ScreenTimer.at] counts in. */
+    fun now() = cache.now()
+
+    private fun track(screen: Screen) = screen.timers.track(screen.content, cache.now(), components)
+
+    /** How long until something on a screen is due. Null if nothing is, or if the user doesn't see the screen. */
+    fun untilDue(screen: Screen): Duration? =
+        if (screen === visibleScreen) screen.timers.untilDue(cache.now())?.milliseconds else null
+
+    /** Runs what is due on a screen. */
+    fun runDue(screen: Screen) {
+        if (screen !== visibleScreen) return
+        for (uid in screen.timers.takeDue(cache.now())) {
+            val element = screen.content?.first { it.uid == uid } ?: continue
+            scope.launch { perform(element, screen, isAutomatic = true) }
+        }
     }
 
     /** One round of `trigger="every 5s"`. */
     fun poll(element: Element, screen: Screen) = scope.launch {
-        if (screen === visibleScreen) perform(element, screen)
+        if (under(screen) === visibleScreen) perform(element, screen)
     }
 
     // These change at once, since the UI reads the value back straight away. The job ends
@@ -851,8 +965,8 @@ internal class HyperApp(
     private fun guarded(element: Element, screen: Screen): Element {
         val scope = element.guard
         if (scope == null || element.question != null) return element
-        val question = guardQuestion(listOf(screen) + closedBy(scope, screen)) ?: return element
-        return element.with(element.attributes + mapOf("confirm" to question, "confirm-label" to "Discard", "role" to "destructive"))
+        val question = guardQuestion(listOf(under(screen)) + closedBy(scope, screen)) ?: return element
+        return element.with(element.attributes + mapOf("confirm" to question, "confirm-label" to words.discard, "role" to "destructive"))
     }
 
     /** Closes screens for the user, who is asked first if that loses anything. */
@@ -863,7 +977,7 @@ internal class HyperApp(
             go()
             return scope.launch { settle() }
         }
-        val button = element("button", mapOf("label" to "Discard", "role" to "destructive", "confirm" to question))
+        val button = element("button", mapOf("label" to words.discard, "role" to "destructive", "confirm" to question))
         screen.leaving = button.uid to go
         screen.confirming = button
         return scope.launch { }
@@ -878,17 +992,31 @@ internal class HyperApp(
 
     // Running a control
 
-    suspend fun perform(element: Element, screen: Screen, replacesEarlier: Boolean = false) {
+    /** [isAutomatic] when it was not the user who did it. */
+    suspend fun perform(
+        element: Element, on: Screen, replacesEarlier: Boolean = false,
+        isAutomatic: Boolean = element.trigger == Trigger.Appear || element.trigger is Trigger.Every,
+    ) {
+        // Its question was on the visible screen.
+        val screen = accessory?.takeIf { it.content?.first { inside -> inside.uid == element.uid } != null } ?: on
         screen.leaving?.takeIf { it.first == element.uid }?.let { (_, go) ->
             screen.leaving = null
             go()
             return settle()
         }
+        if (isDisabled(element, screen)) return
+        fun tellUsed(control: Element = element) {
+            if (!isAutomatic) tellUsed(element, control, screen)
+        }
         element.close?.let {
             // Someone who has just answered its own question is not asked another.
             val closing = if (element.question == null) closedBy(it, screen) else emptyList()
-            return askToLeave(closing) { close(it, screen) }.join()
+            return askToLeave(closing) {
+                tellUsed()
+                close(it, screen)
+            }.join()
         }
+        if (element.isShared || element.copy != null || element.asksForPush) tellUsed()
         if (element.isShared) {
             val shared = Shared.of(element, screen.url)
             if (element["share-url"] != null && shared?.url == null) log("Not an address to share: ${element["share-url"]}")
@@ -896,7 +1024,7 @@ internal class HyperApp(
             return
         }
         element.copy?.let {
-            if (copy(it)) say(Message("Copied"))
+            if (copy(it)) say(Message(words.copied))
             return
         }
         if (element.asksForPush) return askForPush(element, screen)
@@ -907,6 +1035,7 @@ internal class HyperApp(
         val id = element["submit"]
         if (id != null) {
             source = formFor(id, element, screen) ?: return log("No form to submit: $id")
+            if (source.isDisabled) return
             // Sending a form makes the request for its last change pointless.
             changes.remove(source.uid)?.cancel()
             if (element.request == null) control = source
@@ -915,15 +1044,16 @@ internal class HyperApp(
         }
         val (method, address) = control.request ?: return
 
+        if (control.isSignIn || control.open == OpenStyle.Browser) tellUsed(control)
         if (control.isSignIn) return startSignIn(address, control["callback"], screen.url, screen)
         if (control.open == OpenStyle.Browser) return leave(address, screen.url)
         var url = resolve(address, screen.url) ?: return log("Not on this server: $address")
 
         // While a form is filled in, the names of its files are enough.
         val withFiles = if (method == "GET" || (replacesEarlier && source.tag == "form")) emptyList()
-        else fields(source).filter { it.element.tag == "file-field" }
+        else sentFields(source).filter { it.element.tag == "file-field" }
         withFiles.firstNotNullOfOrNull { screen.shrinking[it.key] }?.let {
-            return if (it.await()) perform(element, screen, replacesEarlier) else Unit
+            return if (it.await()) perform(element, screen, replacesEarlier, isAutomatic) else Unit
         }
 
         val values = encodeForm(submitted(source, screen))
@@ -931,18 +1061,49 @@ internal class HyperApp(
             url = URI(url.toString().substringBefore('#') + (if (url.rawQuery == null) "?" else "&") + values)
         }
 
-        if (method == "GET" && (control.open != null || (control["target"] == null && control.tag != "option"))) {
+        val opensScreen = method == "GET" && (control.open != null || (control["target"] == null && control.tag != "option"))
+        val reminds = element["remind"] != null
+        if ((element.asksForLocation || reminds) && (opensScreen || !element.isRunByHand)) {
+            return log("Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.")
+        }
+        if (opensScreen) {
             // A second tap while the first is still animating.
-            if (screen !== visibleScreen) return
+            if (under(screen) !== visibleScreen) return
+            tellUsed(control)
             open(url, control.open ?: OpenStyle.Push, screen, element["loading-title"])
             return
         }
 
-        if (!replacesEarlier && element.uid in screen.busy) return
-        screen.busy += element.uid
-        val start = changeCount
+        // One that selects itself is never busy, so that the last of several taps counts.
+        val guess = if (element.selectsItself && !replacesEarlier) {
+            screen.guesses.start(screen.content?.first { it.uid == element.uid } ?: element)
+        } else null
+        if (guess == null) {
+            if (!replacesEarlier && element.uid in screen.busy) return
+            screen.busy += element.uid
+        }
+        tellUsed(control)
+        var start = changeCount
+        val shell = shellVersion
         val sent = inputsOf(screen).associate { it.key to value(it.element, screen) }
         try {
+            // The server gets one change after the other, so that it ends with the last too.
+            if (guess != null && method != "GET") {
+                guess.turn()
+                start = changeCount
+            }
+            val headers = mutableMapOf<String, String>()
+            if (element.asksForLocation) {
+                val isPrecise = element.asksForPreciseLocation
+                headers["Hyper-Location"] = locate(isPrecise).header(isPrecise)
+            }
+            val reminder = if (reminds) Reminder.of(element, screen.url, cache.now()) else null
+            if (reminds) {
+                val permission = reminder?.let { reminders?.allow() } ?: ReminderPermission.Unavailable
+                headers["Hyper-Reminder"] = permission.name.lowercase()
+            }
+            // Closed while the system was asking.
+            if (headers.isNotEmpty() && layerOf(screen) == null) return
             fun report(fields: List<Part>, sent: Float) {
                 scope.launch { if (element.uid in screen.busy) fields.forEach { screen.progress[it.uid] = sent } }
             }
@@ -959,10 +1120,20 @@ internal class HyperApp(
                 withFiles.all { it.element["upload"] != null } -> RequestBody(FORM_TYPE, encodeForm(parts.map { it.name to it.text.orEmpty() }))
                 else -> multipart(parts) { sent -> report(parts.filter { it.text == null }, sent) }
             }
-            val response = send(method, url, kind = "fragment", body)
+            val response = send(method, url, kind = "fragment", body, extra = headers)
             if (method != "GET" && response.status < 400) cache.invalidate(response.quotedList("cache-group-invalidation"), url)
             if (response.status < 400) parts.forEach { it.file?.reference = null }
+            // Not for someone who has signed out meanwhile.
+            if (response.status < 400 && shell == shellVersion) {
+                if (reminder != null && headers["Hyper-Reminder"] == "granted") reminders?.set(reminder)
+                element["forget"]?.let { reminders?.remove(it) }
+            }
             if (id != null && method != "GET" && response.status < 400) markSaved(source, sent, screen)
+            if (guess != null) {
+                if (!screen.guesses.counts(guess, isSuccess = response.status < 400)) return
+                if (response.status < 400) screen.content?.let { change(screen, screen.guesses.confirm(guess, it)) }
+                screen.guesses.end(guess)
+            }
             apply(response, method, start, control, screen, sent.takeIf { replacesEarlier })
             if (response.headers["hyper-ask"] == "push") {
                 visibleScreen?.let { askForPush(Element("button", emptyMap(), emptyList(), ""), it) }
@@ -972,9 +1143,10 @@ internal class HyperApp(
         } catch (e: Exception) {
             val message = describe(e)
             // A failed poll will try again by itself, and suggestions only help.
-            if (control.trigger !is Trigger.Every && !control.fetchesSuggestions) screen.errorMessage = message
+            val isQuiet = control.trigger is Trigger.Every || control.fetchesSuggestions
+            if (!isQuiet && (guess == null || screen.guesses.counts(guess, isSuccess = false))) under(screen).errorMessage = message
         } finally {
-            screen.busy -= element.uid
+            if (guess != null) screen.guesses.end(guess) else screen.busy -= element.uid
             withFiles.forEach { screen.progress.remove(it.element.uid) }
         }
     }
@@ -1004,7 +1176,7 @@ internal class HyperApp(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            screen.errorMessage = describe(e)
+            under(screen).errorMessage = describe(e)
         } finally {
             screen.busy -= element.uid
         }
@@ -1054,6 +1226,7 @@ internal class HyperApp(
         val message = Message.of(response.headers["nav-message"])
         var isNothing = false
         val files = if (succeeded && sent == null) emptyMap() else filesOn(screen)
+        Signal.of(response)?.let(signal)
 
         if (response.status == 413 && !response.isMarkup) throw TooLarge()
         if (response.body.isEmpty()) {
@@ -1089,6 +1262,7 @@ internal class HyperApp(
             if (swapped != null) change(screen, swapped) else log("No target ${control["target"]} on ${screen.url}")
         }
         updates.forEach { applyEverywhere(it, typed?.newer.orEmpty()) }
+        (liveScreens + screen).distinct().forEach(::track)
 
         var start = sentAt
         if (succeeded && method != "GET") {
@@ -1101,7 +1275,7 @@ internal class HyperApp(
 
         // 2. A whole screen.
         if (newScreen != null) {
-            val destination = control.open?.let { place(it, screen, response.url) } ?: screen
+            val destination = control.open?.let { place(it, screen, response.url) } ?: under(screen)
             show(newScreen, destination, origin(response).copy(etag = null), start, isLoad = false)
         }
 
@@ -1145,7 +1319,7 @@ internal class HyperApp(
     private fun applyEverywhere(update: Element, newer: Set<Int>) {
         val setsValue = update.children.isEmpty() && update["swap"] == null && update["value"] != null
         val target = if (setsValue) Target.of(update["target"], on = update) else null
-        for (screen in liveScreens) {
+        for (screen in liveScreens + listOfNotNull(accessory)) {
             val input = target?.let { target -> screen.content?.first { target.matches(it) } }
             if (input != null && input.tag != "file-field" && input.uid !in newer) screen.drafts.remove(input.uid)
             screen.content?.apply(update)?.let { change(screen, it) }
@@ -1175,10 +1349,10 @@ internal class HyperApp(
     }
 
     private suspend fun finish(started: SignIn, result: SignIn.Result, screen: Screen?) {
-        if (result == SignIn.Result.Failed) return say(Message("Couldn't open the page to sign in.", Message.Tone.Danger))
+        if (result == SignIn.Result.Failed) return say(Message(words.signInNotOpened, Message.Tone.Danger))
         // Without one, it is someone else's link, which could sign this user in to their account.
-        val url = started.answer(result) ?: return say(Message("Signing in didn't work. Please try again.", Message.Tone.Danger))
-        val from = screen?.takeIf { layerOf(it) != null } ?: visibleScreen ?: return
+        val url = started.answer(result) ?: return say(Message(words.signInFailed, Message.Tone.Danger))
+        val from = screen?.takeIf { layerOf(it) != null } ?.let(::under) ?: visibleScreen ?: return
         val start = changeCount
         try {
             val response = send("GET", url, kind = "fragment")
@@ -1200,16 +1374,21 @@ internal class HyperApp(
         if (url == null) {
             if (isDebug) log("Not an allowed scheme: $address")
         } else if (!openExternally(url)) {
-            say(Message("No app on this device can open this."))
+            say(Message(words.noApp))
         }
     }
 
     private suspend fun open(url: URI, style: OpenStyle, from: Screen, title: String?) {
+        if (isPreview) {
+            send("GET", url, kind = "screen")
+            return
+        }
         place(style, from, url, title)?.let { load(it) }
     }
 
     /** Makes room for a screen that opens from another one. Null if that one has closed. */
-    private fun place(style: OpenStyle, from: Screen, url: URI, title: String? = null): Screen? {
+    private fun place(style: OpenStyle, opener: Screen, url: URI, title: String? = null): Screen? {
+        val from = under(opener)
         val layer = layerOf(from) ?: return null
         val destination = Screen(url, title)
         when (style) {
@@ -1220,6 +1399,7 @@ internal class HyperApp(
                 from.url = url
                 from.content = null
                 from.loadingTitle = title
+                if (from === shown) shown = null
                 return from
             }
             OpenStyle.Browser -> return null
@@ -1228,7 +1408,8 @@ internal class HyperApp(
     }
 
     /** The screens that [close] would close. */
-    private fun closedBy(scope: CloseScope, from: Screen): List<Screen> {
+    private fun closedBy(scope: CloseScope, closer: Screen): List<Screen> {
+        val from = under(closer)
         val layer = layerOf(from) ?: return emptyList()
         val all = layer.stack.flatMap { it.screens }
         val index = layer.path.indexOf(from)
@@ -1240,7 +1421,8 @@ internal class HyperApp(
         }
     }
 
-    private fun close(scope: CloseScope, from: Screen) {
+    private fun close(scope: CloseScope, closer: Screen) {
+        val from = under(closer)
         val layer = layerOf(from) ?: return
         when (scope) {
             CloseScope.Screen -> {
@@ -1272,10 +1454,10 @@ internal class HyperApp(
 
     /** What an input shows: the user's draft, or else the server's value. */
     fun value(element: Element, screen: Screen): String =
-        screen.drafts[element.uid] ?: initialValue(element)
+        element.normalized(screen.drafts[element.uid] ?: initialValue(element))
 
     private fun initialValue(element: Element): String =
-        element["value"] ?: inputs[element.tag]?.invoke(element).orEmpty()
+        element.normalized(element["value"] ?: inputs[element.tag]?.invoke(element).orEmpty())
 
     /** [key] is the same after the server sends the form again. */
     private class Field(val element: Element, val name: String, val key: String)
@@ -1290,6 +1472,9 @@ internal class HyperApp(
             addAll(fields(child, inner))
         }
     }
+
+    /** Those with a value to send. As in HTML, a disabled input has none. */
+    private fun sentFields(root: Element) = fields(root).filter { !it.element.isDisabled }
 
     private fun inputsOf(screen: Screen) = screen.content?.let { fields(it) }.orEmpty()
 
@@ -1328,7 +1513,7 @@ internal class HyperApp(
         screen.drafts += kept.mapValues { it.value.name }
     }
 
-    private fun parts(source: Element, screen: Screen): List<Part> = fields(source).flatMap { field ->
+    private fun parts(source: Element, screen: Screen): List<Part> = sentFields(source).flatMap { field ->
         val (element, name) = field.element to field.name
         val uid = element.uid
         if (element.tag == "file-field") listOfNotNull(screen.files[uid]).map { Part(name, null, it, element["upload"], uid) }
@@ -1356,9 +1541,13 @@ internal class HyperApp(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    tell(HyperEvent.Kind.Failure, upload.url, "PUT")
                     throw UploadException(e)
                 }
-                if (status !in 200..299) throw UploadException(IOException("Status $status"))
+                if (status !in 200..299) {
+                    tell(HyperEvent.Kind.Failure, upload.url, "PUT", status)
+                    throw UploadException(IOException("Status $status"))
+                }
                 file.reference = upload.reference
             }
             part.text = file.reference
@@ -1367,7 +1556,7 @@ internal class HyperApp(
     }
 
     private fun submitted(control: Element, screen: Screen): List<Pair<String, String>> =
-        fields(if (control.tag == "form") control else control.with(children = emptyList()))
+        sentFields(if (control.tag == "form") control else control.with(children = emptyList()))
             .flatMap { it.element.sentAs(it.name, value(it.element, screen)) }
 
     /** The form with an id, or the closest one around an element when [id] is empty or "true". */
@@ -1397,14 +1586,31 @@ internal class HyperApp(
         it.scheme == home.scheme && it.host == home.host && it.port == home.port
     }
 
-    private suspend fun send(method: String, url: URI, kind: String, body: RequestBody? = null, etag: String? = null): Response {
+    private suspend fun send(
+        method: String, url: URI, kind: String, body: RequestBody? = null, etag: String? = null,
+        extra: Map<String, String> = emptyMap(),
+    ): Response {
+        val response = try {
+            exchange(method, url, kind, body, etag, extra)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            tell(HyperEvent.Kind.Failure, url, method)
+            throw e
+        }
+        if (response.status >= 400) tell(HyperEvent.Kind.Failure, url, method, response.status)
+        return response
+    }
+
+    private suspend fun exchange(method: String, url: URI, kind: String, body: RequestBody?, etag: String?, extra: Map<String, String>): Response {
         val headers = buildMap {
             put("Accept", MIME_TYPE)
             put("Hyper-Request", kind)
             put("Hyper-Platform", "android")
             put("Hyper-Catalogs", catalogs)
-            putAll(device().headers("android", canPush = push != null))
+            putAll(device().headers("android", canPush = push != null, canRemind = reminders != null))
             pushToken?.takeIf { method != "GET" && it.all { char -> char in '!'..'~' } }?.let { put("Hyper-Push-Token", it) }
+            putAll(extra)
             if (etag != null) put("If-None-Match", etag)
             if (body != null) put("Content-Type", body.type)
         }
@@ -1427,7 +1633,7 @@ internal class HyperApp(
             // Such as a service that can't be reached to renew it.
             throw Outage(e)
         }
-        if (token == null && cache.hasToken) cache.clear()
+        if (token == null && cache.hasToken) forgetUser()
         var response = send(token)
         if (response.status == 401) {
             val new = try {
@@ -1451,9 +1657,13 @@ internal class HyperApp(
         if (!response.isMarkup) {
             val error = IOException("Status ${response.status}, without markup")
             // A page that isn't from this server, such as a hotel's sign-in page.
-            throw if (response.status < 400) Outage(error) else error
+            throw unusable(response, if (response.status < 400) Outage(error) else error)
         }
-        return Element.parse(response.body)
+        return try {
+            Element.parse(response.body)
+        } catch (e: ProtocolException) {
+            throw unusable(response, e)
+        }
     }
 
     private val Response.isMarkup get() = headers["content-type"]?.substringBefore(';')?.trim() == MIME_TYPE
@@ -1467,11 +1677,10 @@ internal class HyperApp(
         log((error.cause ?: error).toString())
         return when {
             error is ProtocolException && isDebug -> error.message.orEmpty()
-            error is Outage && error.cause is IOException ->
-                "Can't reach the server. Check your connection and try again."
-            error is UploadException -> "The file could not be uploaded. Please try again."
-            error is TooLarge -> "That is too large to send."
-            else -> "Something went wrong. Please try again."
+            error is Outage && error.cause is IOException -> words.unreachable
+            error is UploadException -> words.uploadFailed
+            error is TooLarge -> words.tooLarge
+            else -> words.somethingWrong
         }
     }
 }

@@ -47,27 +47,29 @@ private val Node.chosen get() = element.valuesOf(value)
 private val Node.isFull get() = int("max")?.let { chosen.size >= it } ?: false
 
 private fun Node.choose(option: String, isOn: Boolean) {
-    if (isOn && isFull) return
+    if (!allows(option)) return
     enter((chosen - option + listOfNotNull(option.takeIf { isOn })).joinToString("\n"), Node.typingDelay)
 }
 
 /** Chips for what is chosen, and a button that opens the list. */
 @Composable
 internal fun MultiPickerView(node: Node) {
+    if (node.string("style") in setOf("chips", "cards")) return ChoicesView(node)
     var isOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         InputLabel(node, Modifier.semantics(mergeDescendants = true) {})
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (value in node.chosen) {
                 val label = node.element.options.find { it.value == value }?.label ?: value
+                val remove = node.words.remove(label)
                 InputChip(
-                    selected = true, onClick = { node.choose(value, false) }, label = { Text(label) },
-                    modifier = Modifier.semantics { contentDescription = "Remove $label" },
+                    selected = true, enabled = node.allows(value), onClick = { node.choose(value, false) }, label = { Text(label) },
+                    modifier = Modifier.semantics { contentDescription = remove },
                     trailingIcon = { Icon(node.session.registry.icons.getValue("close"), contentDescription = null) },
                 )
             }
         }
-        TextButton(onClick = { isOpen = true }) { Text(node.string("placeholder") ?: "Choose") }
+        TextButton(onClick = { isOpen = true }, enabled = !node.isDisabled) { Text(node.string("placeholder") ?: node.words.choose) }
     }
     if (isOpen) {
         // The keyboard makes the list behind this one shorter, which could end the row that this belongs to.
@@ -104,25 +106,27 @@ private fun MultiPickerSheet(node: Node, onDismiss: () -> Unit) {
                 OutlinedTextField(
                     text, onValueChange = { text = it },
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    label = { Text(if (isSearch) "Search" else "Add") }, singleLine = true,
+                    label = { Text(if (isSearch) node.words.search else node.words.add) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (custom != null) add() else defaultKeyboardAction(ImeAction.Done) }),
                 )
             }
             if (custom != null) {
-                TextButton(onClick = add, Modifier.padding(horizontal = 4.dp), enabled = !isFull) { Text("Add “$custom”") }
+                TextButton(onClick = add, Modifier.padding(horizontal = 4.dp), enabled = !isFull) { Text(node.words.addValue(custom)) }
             }
             LazyColumn(Modifier.weight(1f)) {
-                items(node.element.options.filter { !isSearch || text in it }) { option ->
+                items(node.options.zip(node.element.options).filter { !isSearch || text in it.second }) { (view, option) ->
                     val isOn = option.value in chosen
+                    val isEnabled = node.allows(option.value)
                     Row(
                         Modifier.fillMaxWidth()
-                            .toggleable(isOn, enabled = isOn || !isFull, role = Role.Checkbox) { node.choose(option.value, it) }
+                            .toggleable(isOn, enabled = isEnabled, role = Role.Checkbox) { node.choose(option.value, it) }
                             .heightIn(min = 48.dp).padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
                     ) {
-                        Checkbox(isOn, onCheckedChange = null, enabled = isOn || !isFull)
-                        Text(option.label, Modifier.padding(start = 16.dp))
+                        Checkbox(isOn, onCheckedChange = null, enabled = isEnabled)
+                        OptionPicture(view, MaterialTheme.colorScheme.primary)
+                        OptionText(view, Modifier.dimmed(!isEnabled))
                     }
                 }
             }

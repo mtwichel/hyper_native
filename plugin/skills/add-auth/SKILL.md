@@ -27,6 +27,8 @@ Ask the user which service and which sign-in methods, unless they said. Then rea
 
 - [references/cookies.md](references/cookies.md): sessions and forms. Also for a service, whenever
   you choose the cookie. Has accounts of your own, too.
+- [references/visitors.md](references/visitors.md): when people can use the app before they sign in, and keep what they
+  did, such as a bag. Has a session for everyone, and replaces the one in `cookies.md`.
 - [references/browser.md](references/browser.md): a sign-in page of Google, Apple or another service, with
   `state` and PKCE. Never leave out either, or the tests for them.
 - [references/firebase.md](references/firebase.md)
@@ -36,8 +38,8 @@ Ask the user which service and which sign-in methods, unless they said. Then rea
 
 Creating the project at the service, its keys and its settings are the user's to do. Say exactly
 what you need from them. Never ask for a secret in the chat: name the environment variable, have
-them put it in `.env`, and check that git ignores that file. To load it, change the `dev`
-script to `INSPECT=1 tsx watch --env-file=.env server/src/main.ts`. A host has its own page for variables.
+them put it in `.env`, and check that git ignores that file. To load it, put `--env-file=.env`
+after `tsx watch` in the `dev` script. A host has its own page for variables.
 
 ## 2. The server, the same for all
 
@@ -66,7 +68,7 @@ app.public.get("/sign-in", () => <views.SignInScreen />);       // doesn't
 
 ## 3. Check
 
-Write server tests: no session gets a 401 with the `<app>`, a wrong password a 422, and one user
+Write server tests, where each `TestClient` has its own cookies and so is one person: no session gets a 401 with the `<app>`, a wrong password a 422, and one user
 gets a 404 for another's things. Then, with `run-and-debug`, in **every** client:
 
 1. Sign in, then close the app completely and open it. You are still signed in.

@@ -8,9 +8,15 @@ const named = (label: string) => (label ? { role: "img", "aria-label": label } :
 function circle(node: Node, attributes = {}) {
   const letters = initials(node.string("name") ?? "");
   const element = h("span", { class: "h-avatar", ...attributes }, letters || node.context.registry.iconNamed("person"));
-  const source = node.url("src")?.href;
+  const source = node.image("asset") ?? node.url("src")?.href;
+  const other = node.image("fallback-asset");
+  const standIn = other === undefined ? node.icon("fallback-icon") : h("img", { alt: "", src: other });
+  if (!source && standIn) element.replaceChildren(standIn);
   if (source) {
-    const picture = h("img", { alt: "", decoding: "async", onload: () => element.replaceChildren(picture), onerror: () => picture.remove() });
+    const picture = h("img", {
+      alt: "", decoding: "async", onload: () => element.replaceChildren(picture),
+      onerror: () => (standIn ? element.replaceChildren(standIn) : picture.remove()),
+    });
     picture.src = source;
     // On top of the letters, which show until it is there.
     element.append(picture);

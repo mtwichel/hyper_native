@@ -28,7 +28,7 @@ final class FormTests {
   func enter(_ value: String, _ name: String, delay: Duration = .zero) throws {
     app.enter(value, into: try named(name), on: visible, delay: delay)
   }
-  func wait(_ milliseconds: Int) async throws { try await Task.sleep(for: .milliseconds(milliseconds)) }
+  func wait(_ milliseconds: Int) async throws { try await pause(milliseconds) }
 
   @Test func aHiddenValueIsSentAndAnUpdateCanChangeIt() async throws {
     await start(
@@ -41,6 +41,23 @@ final class FormTests {
     try await tap("save")
     #expect(server.requests.dropFirst(2) == ["POST /save version=7&name=", "POST /save version=8&name="])
     #expect(!String(decoding: try #require(app.save()), as: UTF8.self).contains("version"))
+  }
+
+  @Test func aClosedSectionIsSentWithItsForm() async throws {
+    await start(
+      """
+      <screen><form post="/save"><list><section header="More" collapsible="true"><text-field name="note" value="1"/>
+      <hidden name="id" value="7"/></section></list><button id="save" submit=""/></form></screen>
+      """)
+    let section = try #require(visible.content?.first { $0.tag == "section" })
+    #expect(!visible.sections.isOpen(section))
+    try await tap("save")
+    visible.sections.toggle(section)
+    try enter("2", "note")
+    visible.sections.toggle(section)
+    #expect(!visible.sections.isOpen(section))
+    try await tap("save")
+    #expect(server.requests.dropFirst(2) == ["POST /save note=1&id=7", "POST /save note=2&id=7"])
   }
 
   @Test func anInputCanSendItsWholeForm() async throws {

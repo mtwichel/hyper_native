@@ -87,4 +87,11 @@ class InputTest {
             app.enter("", input, screen)
             assertEquals("POST /send", send())
         }
+
+    @Test fun aPhoneNumberIsSentInOneForm() = test("<text-field name=\"p\" kind=\"phone\" country=\"GB\" value=\"020 7946 0958\"/>") {
+        assertEquals("POST /send p=%2B442079460958", send())
+        app.enter("+1 212 555 0123", input, screen)
+        assertEquals("+12125550123", app.value(input, screen))
+        assertEquals("POST /send p=%2B12125550123", send())
+    }
 }

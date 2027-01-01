@@ -6,32 +6,39 @@
     var isPushed = false
     @Environment(HyperApp.self) private var app
     @Environment(\.registry) private var registry
+    @Environment(\.words) private var words
+    @Environment(\.colorScheme) private var scheme
+    @State private var isOverPicture = true
 
     var body: some View {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .pageBackground(registry?.theme.background)
-        .titleFont(registry?.theme.titleFont)
+        .bars(registry?.theme ?? Theme(), page: page, look: barLook)
         .safeAreaInset(edge: .top, spacing: 0) {
           if let date = screen.outdatedSince { OutdatedNotice(date: date) }
         }
         .modifier(MessageOverlay(screen: screen))
+        .modifier(DueControls(screen: screen))
         .navigationTitle(screen.title)
         #if os(iOS)
           .navigationBarTitleDisplayMode(titleDisplay)
+          .modifier(ScreenBar(screen: screen, isPushed: isPushed))
         #endif
         // The native one, and the swipe, would go back without asking.
         .navigationBarBackButtonHidden(asksToGoBack)
         .toolbar {
           if asksToGoBack {
             ToolbarItem(placement: Self.leading) {
-              Button("Back", systemImage: "chevron.backward") { app.pop(screen) }
+              Button(words.back, systemImage: "chevron.backward") { app.pop(screen) }
             }
           }
           #if os(macOS)
-            if lacksClose { ToolbarItem(placement: .cancellationAction) { Button("Close") { app.closeSheet(with: screen) } } }
+            if lacksClose { ToolbarItem(placement: .cancellationAction) { Button(words.close) { app.closeSheet(with: screen) } } }
           #endif
           toolbar
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          MainActions(floating: items("floating"), pinned: items("pinned"), screen: screen)
         }
         #if os(iOS)
           // The two would overlap, so bottom actions take the tab bar's place, as in Mail.
@@ -39,42 +46,47 @@
         #else
           .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         #endif
+        .modifier(AccessoryRoom(screen: screen))
         .modifier(Search(element: child("search"), screen: screen))
         .alert(
           screen.confirming?.question?.title ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming
         ) { element in
-          Button(element.question?.button ?? "OK", role: element["role"] == "destructive" ? .destructive : nil) {
+          Button(element.question?.button ?? words.ok, role: element["role"] == "destructive" ? .destructive : nil) {
             Task { await app.perform(element, on: screen) }
           }
-          Button("Cancel", role: .cancel) {}
+          Button(words.cancel, role: .cancel) {}
         } message: { element in
           if let message = element.question?.message { Text(message) }
         }
         .alert(screen.errorMessage ?? "", isPresented: isPresent(\.errorMessage)) {
-          Button("OK") {}
+          Button(words.ok) {}
         }
+    }
+
+    private var barLook: BarLook {
+      guard let content = screen.content else { return .normal }
+      return content.hidesBar ? .hidden : content.reachesTop && isOverPicture ? .clear : .normal
+    }
+
+    private var page: Color? {
+      let theme = registry?.theme
+      #if os(iOS)
+        // With a colored bar a list doesn't draw its own.
+        let hasOwnGrid = registry?.hasOwnGrid ?? false
+        if theme?.background == nil, theme?.bar != nil, screen.content?.children.isPlain == false,
+          screen.content?.children.contains(where: { $0.holdsList(hasOwnGrid: hasOwnGrid) }) == true
+        {
+          return Color(.systemGroupedBackground)
+        }
+      #endif
+      return theme?.background
     }
 
     private var asksToGoBack: Bool { isPushed && app.guardQuestion(closing: [screen]) != nil }
 
     @ViewBuilder private var content: some View {
       if let content = screen.content {
-        let body = content.children
-        let drawn = body.drawn
-        if body.contains(where: \.holdsList) {
-          ListView(elements: body, screen: screen)
-        } else if drawn.count == 1, drawn[0].fillsScreen {
-          Elements(elements: body, screen: screen).bodyFont(.body)
-        } else {
-          ScrollView {
-            VStack(alignment: .leading, spacing: 12) { Elements(elements: body, screen: screen) }
-              .bodyFont(.body)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              // As beside a list, which an empty state often stands in for.
-              .scenePadding(drawn.contains(where: \.fillsScreen) ? .horizontal : [])
-          }
-          .refreshable { await reload() }
-        }
+        ListView(content: content, screen: screen, isOverPicture: $isOverPicture)
       } else if case .failed(let message) = screen.phase {
         LoadFailure(message: message) { await app.load(screen) }
       } else {
@@ -84,8 +96,11 @@
 
   #if os(iOS)
     private var titleDisplay: NavigationBarItem.TitleDisplayMode {
-      // Most pushed screens turn out to be inline, so guess that until one arrives.
-      switch screen.content == nil && isPushed ? "inline" : screen.content?["title-display"] {
+      // A large title would push a picture down.
+      if screen.content?.reachesTop == true { return .inline }
+      // Most pushed screens turn out to be inline, so guess that until one arrives. A colored bar can't become
+      // lower later, so there every screen starts that way.
+      return switch screen.content == nil && (isPushed || registry?.theme.bar != nil) ? "inline" : screen.content?["title-display"] {
       case "large": .large
       case "inline": .inline
       default: .automatic
@@ -133,11 +148,6 @@
       }
     }
 
-    // SwiftUI cancels a refresh when its view changes, which the refresh itself causes.
-    private func reload() async {
-      await Task { await app.load(screen) }.value
-    }
-
     // MARK: Toolbar
 
     private static let placements: [String: ToolbarItemPlacement] = {
@@ -173,6 +183,8 @@
         ToolbarItemGroup(placement: placement) {
           Elements(elements: items, screen: screen)
             .environment(\.isInToolbar, true)
+            // The color for the bar may not be one to read on a picture.
+            .tinted(name == "bottom" || barLook == .clear ? nil : registry?.theme.barContent?.fixed(in: scheme))
         }
       }
     }
@@ -181,11 +193,12 @@
   /// Says that a screen is old, because the server can't be reached.
   private struct OutdatedNotice: View {
     let date: Date
+    @Environment(\.words) private var words
 
     var body: some View {
       let isToday = Calendar.current.isDateInToday(date)
       let time = date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened)
-      Label("Can't reach the server. Showing what was here at \(time).", systemImage: "wifi.exclamationmark")
+      Label(words.showingOld(time), systemImage: "wifi.exclamationmark")
         .textFont(.footnote)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
@@ -204,26 +217,23 @@
     let element: Element?
     let screen: Screen
     @Environment(HyperApp.self) private var app
+    @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
       if let element {
-        content.searchable(
+        // Only the field is disabled, and not what it is on.
+        content.environment(\.isEnabled, isEnabled).searchable(
           text: Binding {
             app.value(of: element, on: screen)
           } set: {
             app.enter($0, into: element, on: screen, delay: Node.typingDelay)
           },
-          prompt: element["placeholder"].map { Text($0) })
+          prompt: element["placeholder"].map { Text($0) }
+        )
+        .disabled(element.isDisabled)
       } else {
         content
       }
-    }
-  }
-
-  extension Element {
-    /// An empty state is centered.
-    fileprivate var fillsScreen: Bool {
-      tag == "empty" || (["form", "slot"].contains(tag) && children.contains(where: \.fillsScreen))
     }
   }
 #endif

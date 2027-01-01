@@ -28,8 +28,8 @@ export function suggestionList(node: Node, input: HTMLInputElement | HTMLTextAre
           update();
         },
       }, option.label)));
-      setText(count, found.length ? `${found.length} ${found.length === 1 ? "suggestion" : "suggestions"}` : "");
     }
+    setText(count, found.length ? node.words.suggestions(found.length) : "");
     list.hidden = !found.length;
     for (const [index, choice] of [...list.children].entries()) setAttribute(choice, "aria-selected", String(index === active));
     const isCombobox = node.element.children.some((child) => child.tag === "option") || node.string("get") !== undefined;

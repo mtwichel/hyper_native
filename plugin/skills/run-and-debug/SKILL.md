@@ -11,7 +11,8 @@ Two sources tell you everything: what is on the screen, and what went over the n
 
 1. Server: `npm run dev`, in the background. It restarts when a file changes, and its in-memory
    data starts over. If the port is taken, it may already be running: check before you start
-   another, and never stop one you didn't start.
+   another, and never stop one you didn't start. It first says which version of hyper_native each part uses, and warns if
+   they differ.
 2. Client: `./ios/run.sh ["iPhone 17"]`, or `./ios/run.sh --mac` for the Mac app, `./android/run.sh` (needs a running emulator or phone) or
    `./flutter/run.sh -d <device>`, which keeps running, so put it in the background.
    The web client needs only the server: open `http://localhost:<port>`, at phone and desktop size.

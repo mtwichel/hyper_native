@@ -3,18 +3,20 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/files.dart';
+import '../core/location.dart';
 import '../core/message.dart';
 import '../core/shared.dart';
+import '../core/words.dart';
 
 /// Opens an address outside the app. Returns what to tell the user if that didn't work.
-Future<Message?> openOutside(Uri url) async {
+Future<Message?> openOutside(Uri url, HyperWords words) async {
   var isOpen = false;
   try {
     isOpen = await launchUrl(url, mode: LaunchMode.externalApplication);
   } on PlatformException {
     // Nothing can open it.
   }
-  return isOpen ? null : Message('No app on this device can open this.');
+  return isOpen ? null : Message(words.noApp);
 }
 
 /// What the package's own plugin does, which there is for Android and iOS.
@@ -65,4 +67,36 @@ Future<bool> shareOutside(Shared shared) async {
   } on PlatformException {
     return false;
   }
+}
+
+/// Plays a sound of the app's as the system does its own: silent when the phone is, and on top of any music.
+Future<void> playSound(String asset) async {
+  try {
+    await _system.invokeMethod<void>('sound', {'asset': asset});
+  } on MissingPluginException {
+    // Such as on a desktop.
+  } on PlatformException catch (error) {
+    debugPrint('HyperNative: $error');
+  }
+}
+
+/// Asks the system where the user is, which asks the user whether it may.
+Future<Location> locateUser({required bool isPrecise}) async {
+  try {
+    final answer = await _system.invokeMethod<Object>('locate', {'isPrecise': isPrecise});
+    if (answer case {
+      'latitude': final double latitude,
+      'longitude': final double longitude,
+      'accuracy': final double accuracy,
+    }) {
+      return GrantedLocation(latitude, longitude, accuracy);
+    }
+    if (answer == 'denied') return const NoLocation.denied();
+  } on MissingPluginException {
+    // Such as on a desktop.
+  } on PlatformException catch (error) {
+    // It says what the app's settings lack.
+    debugPrint('HyperNative: ${error.message}');
+  }
+  return const NoLocation.unavailable();
 }

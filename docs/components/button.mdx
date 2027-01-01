@@ -8,6 +8,7 @@ import Preview from "../src/components/Preview.astro";
 <Preview code={`
   <button label="Book the trip" style="primary" post="/trips/7/book"/>
   <button label="Add a stop" style="secondary" icon="add" post="/trips/7/stops"/>
+  <button label="Share it" style="outlined" get="/trips/7/share" open="sheet"/>
   <button label="See the details" get="/trips/7" open="sheet"/>
   <button label="Delete" role="destructive" delete="/trips/7"/>
   <button label="Not yet" style="primary" disabled="true"/>
@@ -18,11 +19,13 @@ import Preview from "../src/components/Preview.astro";
 | `label` | Required. It is read aloud, also when only the icon shows. |
 | `icon` | [An icon](icon.mdx#names). |
 | `badge` | A number or a short text on it. |
-| `style` | `primary`, `secondary` or `plain`. |
+| `style` | `primary`, `secondary`, `outlined` or `plain`. In a bar, `outlined` looks like `plain` except on the web. |
 | `role` | `destructive`, for what can't be undone. |
 | `placement` | Where it goes in a [`toolbar`](toolbar.mdx). |
 | `submit` | Sends [a form](form.mdx): `true` for the one around it, or the `id` of another. |
-| `disabled` | Can't be tapped. |
+| `disabled` | Can't be tapped, and does not send its form. |
+
+The theme of the app has the [shape and colors](../looks.mdx#text-and-buttons).
 
 It is [a control](index.mdx#what-every-control-can-do), so it takes every attribute of one.
 

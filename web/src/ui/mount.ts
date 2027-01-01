@@ -1,19 +1,25 @@
 import { HyperApp, type BearerToken, type PushToken } from "../core/app.ts";
+import type { HyperEvent } from "../core/events.ts";
 import type { AppTab, Layer, Screen } from "../core/navigation.ts";
 import { fetchTransport, type Transport } from "../core/transport.ts";
+import { wordsKey, type OwnWords } from "../core/words.ts";
 import type { HyperController } from "./controller.ts";
 import { h, setAttribute, setText } from "./dom.ts";
 import { avoidEdgesOnce } from "./edges.ts";
 import { openExternally } from "./external.ts";
 import { BrowserHistory } from "./history.ts";
 import { avoidKeyboard } from "./keyboard.ts";
+import { locate } from "./locate.ts";
 import type { Context, Registry } from "./registry.ts";
 import { failureView, loadingView, ScreenView } from "./screen.ts";
 import { copy, share } from "./share.ts";
+import { drawn } from "./slot.ts";
 import { shrink } from "./shrink.ts";
+import { Signals } from "./signals.ts";
 import { SignInRedirect } from "./sign-in.ts";
 import { PageColors } from "./theme.ts";
 import { Toast } from "./toast.ts";
+import { Children } from "./view.ts";
 
 export interface MountOptions {
   registry: Registry;
@@ -22,6 +28,11 @@ export interface MountOptions {
   /** The page's own version and build, which the server gets with every request. */
   version?: string;
   build?: string;
+  /**
+   * What the client itself says, such as "Try again", in the user's language. What is left out is English.
+   * Pass a function if the words can change while the app runs. It is asked whenever one is needed.
+   */
+  words?: OwnWords;
   /** For signing in with a library such as Firebase or Supabase. Cookies need nothing. */
   token?: BearerToken;
   /**
@@ -33,6 +44,8 @@ export interface MountOptions {
   push?: PushToken;
   /** For opening links from the page around the app. */
   controller?: HyperController;
+  /** Told when a screen shows, a control is used and a request fails, for the page's own analytics. Values of forms are never in it. */
+  onEvent?: (event: HyperEvent) => void;
   /** Replaces `fetch`. */
   transport?: Transport;
   /** Whether to show unknown components and protocol errors. By default, only on localhost. */
@@ -63,11 +76,13 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
     },
   };
   const colors = new PageColors();
+  const signals = new Signals(registry.sounds);
   let isScheduled = false;
-  const app = new HyperApp({
-    home, transport, token, push: options.push, themeStorage, isDebug, version: options.version, build: options.build,
-    inputs: registry.inputs, catalogs: registry.catalogs,
-    schemes: options.schemes, openExternally, share, copy, shrink, signIn: (url) => redirect.run(url, save),
+  const app: HyperApp = new HyperApp({
+    home, transport, token, push: options.push, onEvent: options.onEvent, themeStorage, isDebug, version: options.version, build: options.build,
+    inputs: registry.inputs, catalogs: registry.catalogs, isKnown: (tag) => registry.lookUp(tag) !== undefined,
+    schemes: options.schemes, words: options.words, openExternally: (url) => openExternally(url, () => app.words), share, copy, shrink, signIn: (url) => redirect.run(url, save),
+    signal: (signal) => signals.give(signal), locate,
     onChange: () => {
       // One response can change a lot. The user sees only the end of it.
       if (isScheduled) return;
@@ -84,7 +99,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
   });
   let isStopped = false;
   const watchers = new Set<() => void>();
-  const view = new AppView(host, { app, registry, isDebug, watchers });
+  const view = new AppView(host, { app, registry, isDebug, wordsKey: "", watchers });
   const isReturning = BrowserHistory.isReturning;
   const save = () => {
     const saved = app.save();
@@ -109,6 +124,8 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
       save();
     } else if (leftAt !== undefined) {
       void app.comeBack(Date.now() - leftAt);
+      // Something may have become due meanwhile.
+      view.update();
       leftAt = undefined;
     }
   };
@@ -135,6 +152,7 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
     app.stop();
     view.remove();
     colors.remove();
+    signals.stop();
   };
 }
 
@@ -142,6 +160,8 @@ export function mount(host: HTMLElement, options: MountOptions): () => void {
 class AppView {
   private tabBar = h("nav", { class: "h-tabs" });
   private stage = h("main", { class: "h-stage" });
+  private accessory = h("aside", { class: "h-accessory", hidden: true });
+  private accessoryView?: { screen: Screen; children: Children };
   private status = h("div", { class: "h-status" });
   private root: HTMLElement;
   private tabs = new Map<AppTab, HTMLElement>();
@@ -150,24 +170,30 @@ class AppView {
   private toast = new Toast();
   private pageTitle = document.title;
   private shown?: Screen;
+  private shownStatus?: string;
   private stopAvoiding: (() => void)[];
 
   constructor(private host: HTMLElement, private context: Context) {
-    this.root = h("div", { class: "h-app" }, this.tabBar, this.stage, this.status);
+    this.root = h("div", { class: "h-app" }, this.tabBar,
+      h("div", { class: "h-pane" }, this.stage, this.accessory), this.status);
     host.append(this.root);
-    this.status.append(loadingView());
+    this.status.append(loadingView(context.app.words));
     this.stopAvoiding = [avoidKeyboard(this.root), avoidEdgesOnce(this.root)];
   }
 
   update() {
     const { app } = this.context;
     const base = app.baseLayer;
-    const status = base ? "" : (app.shellError ?? "loading");
-    if (this.status.dataset.shows !== status) {
-      this.status.dataset.shows = status;
-      this.status.replaceChildren(...(!status ? [] : [app.shellError ? failureView(app.shellError, () => void app.start()) : loadingView()]));
+    const { words } = app;
+    this.context.wordsKey = wordsKey(words);
+    const failure = app.shellError?.();
+    const status = base ? "" : `${failure ?? "loading"} ${this.context.wordsKey}`;
+    if (this.shownStatus !== status) {
+      this.shownStatus = status;
+      this.status.replaceChildren(...(!status ? [] : [failure ? failureView(failure, words, () => void app.start()) : loadingView(words)]));
     }
     this.updateTabs();
+    this.updateAccessory();
 
     const bases = app.single ? [app.single] : app.tabs.map((tab) => tab.layer);
     const live = new Set(bases.flatMap((layer) => layer.stack));
@@ -206,6 +232,7 @@ class AppView {
   remove() {
     for (const stop of this.stopAvoiding) stop();
     this.toast.remove();
+    this.accessoryView?.children.remove();
     for (const dialog of this.dialogs.values()) dialog.close();
     for (const view of this.layers.values()) view.remove();
     this.root.remove();
@@ -253,6 +280,18 @@ class AppView {
         h("span", {}, element.get("title") ?? ""),
       );
     }
+  }
+
+  private updateAccessory() {
+    const screen = this.context.app.accessory;
+    if (screen !== this.accessoryView?.screen) {
+      this.accessoryView?.children.remove();
+      this.accessoryView = screen && { screen, children: new Children(this.context, screen) };
+    }
+    const elements = screen?.content?.children ?? [];
+    const children = this.accessoryView?.children;
+    children?.pass(() => children.fill(this.accessory, elements));
+    this.accessory.hidden = !drawn(elements).length;
   }
 
   private present(layer: Layer) {

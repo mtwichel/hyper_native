@@ -1,7 +1,7 @@
 # Patterns
 
 Each has the view, then the route. `reply(markup, options)` adds a `status`, `groups`,
-`invalidates`, `close`, `tab`, `open` or `message` to an answer. `reply(undefined, …)` sends no markup.
+`invalidates`, `close`, `tab`, `open`, `message`, `haptic` or `sound` to an answer. `reply(undefined, …)` sends no markup.
 
 ## A list, and a screen for each row
 
@@ -116,6 +116,8 @@ don't fit on every client.
 
 `confirm-title` and `confirm-label` make a fuller question. To say what happened afterwards, or why it was refused, add
 `message: { text: "Trip deleted", tone: "success" }` to the reply. It outlives the screen.
+Add `haptic: "success"` (or `"warning"`, `"error"`) or `sound: "paid"`, a sound the app has registered, only on top of
+something that can be seen.
 
 Inside an `<item>`, the same button goes in `<swipe-actions>`, usually without `confirm`. From
 the trip's own screen the reply also needs `close: "screen"`, since that screen is about
@@ -172,6 +174,9 @@ app.get("/trips/:id", ({ params, device }) => {
 `device` also has the `platform`, `version` and `build`, and any of them can be undefined. For a screen that makes
 people update the app, see "Making people update" in the protocol.
 
+What the client says by itself, such as that the server can't be reached, is English until the app passes `words` to
+`HyperView`, or to `mount` on the web. [This guide](https://github.com/mtwichel/hyper_native/blob/main/docs/words.md) lists them all.
+
 ## A link that opens a screen
 
 Every screen's URL works as a link, on the web at once. Two attributes say where it goes: `<screen tab="orders">` for the tab
@@ -184,9 +189,31 @@ iOS or Android app, follow [this guide](https://github.com/mtwichel/hyper_native
 `device.canPush`. When someone signs out, forget `device.pushToken`. The apps need a push library: follow
 [this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/push.md).
 
+## Payments
+
+Never build card fields out of `text-field`. Register a component that opens the payment service's own sheet, let the server decide
+the amount, and accept an order only after asking the service. Digital goods may need the app store's own payments. Follow
+[this guide](https://github.com/mtwichel/hyper_native/blob/main/docs/payments.md).
+
+## Where the user is
+
+`<button label="Shops near me" get="/shops/near" ask="location" target="#shops" />` asks the user, and gives the route
+`location`: `{ permission: "granted", latitude, longitude, accuracy }`, or a `permission` of `denied` or `unavailable`, and undefined from an older
+app. Answer those with another way, such as a field for the city. It is about a kilometer exact. Use `precise-location` only if that isn't enough. Never put
+it in an address, a redirect or a log, and not with a `get` that opens a screen. The apps need
+[settings for it](https://github.com/mtwichel/hyper_native/blob/main/docs/location.md).
+
+## Reminders
+
+For a time that is known now, the device can remind the user without push:
+`<button label="Remind me" post="/matches/7/reminder" remind="match-7" remind-at={start.toISOString()} remind-title="Kick-off" remind-open="/matches/7" />`.
+Show it only if `device.canRemind`, which is false in a browser. The route gets `reminder`: `granted`, or `denied` or `unavailable`, which
+the screen should then say. The same id replaces it, `forget="match-7"` on another control removes it, and signing out removes all. The apps need
+[some settings](https://github.com/mtwichel/hyper_native/blob/main/docs/reminders.md).
+
 ## When something breaks
 
-`onError` decides what the user sees when a handler or `auth.user` throws, such as when a backend is
+`onError` decides what the user sees when a handler, a middleware or `auth.user` throws, such as when a backend is
 down. Without it, the app can only say that something went wrong.
 
 ```tsx
@@ -213,6 +240,22 @@ onError: (error) => {
 },
 ```
 
+## Something that is gone
+
+`notFound` answers every address without a route, and each route that returns `notFound()`. Use it for someone else's things
+too. A new app has one from the start:
+
+```tsx
+const app = new HyperServer({
+  notFound: ({ headers }) =>
+    headers["hyper-request"] === "fragment" ? reply(undefined, { message: "That's gone." }) : <views.NotFound />,
+});
+
+return trip ? <TripScreen trip={trip} /> : notFound();   // from "hyper-native"
+```
+
+Something with `trigger="every 5s"` would show that message again and again. In its route, answer with the screen instead.
+
 ## A component that loads its own data
 
 A component may be `async`. Use it like any other, anywhere in the markup. Never name a prop `key`, async or not:
@@ -230,7 +273,7 @@ const Weather = async ({ place }: { place: string }) => {
 Those next to each other load at the same time, and stay in order. One inside another's markup starts
 when that one has loaded. The answer waits for all of them, so for something slow use `trigger="appear"`
 as above. If one throws, the whole answer is an error, as if the handler threw. A component can't set
-the status, so look up in the route what may not exist, and answer 404 there.
+the status, so look up in the route what may not exist, and return `notFound()` there.
 
 Outside a route, such as in a test, `await markup.render()` gives the XML. `markup.xml` is only for
 markup with nothing async in it.
@@ -242,7 +285,7 @@ Give each feature a folder with its markup, its routes and its data, and one fun
 ```
 server/src/
   app.tsx              creates the server, and adds every feature
-  shared/views.tsx     what several features show, such as NotFound
+  shared/views.tsx     what the whole app shows, such as NotFound
   trips/routes.tsx     addTrips(app, store)
   trips/views.tsx      TripsScreen, TripScreen, TripRow
   trips/store.ts
@@ -264,14 +307,14 @@ export const TripScreen = async ({ store, trip }: { store: Store; trip: Trip }) 
 export function addTrips(app: HyperServer<User>, store: Store) {
   app.get("/trips/:id", async ({ params, user }) => {
     const trip = await store.trips.find(params.id, user.id);
-    if (!trip) return reply(<NotFound />, { status: 404 });
+    if (!trip) return notFound();
     return reply(<TripScreen store={store} trip={trip} />, { groups: [`trip-${trip.id}`, "packing"] });
   });
 }
 
 // app.tsx
 export function createApp(store: Store) {
-  const app = new HyperServer<User>({ auth, onError });
+  const app = new HyperServer<User>({ auth, onError, notFound: () => <NotFound /> });
   app.get("/", () => <Shell />);
   addTrips(app, store);
   addPacking(app, store);

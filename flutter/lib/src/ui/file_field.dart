@@ -22,7 +22,7 @@ class FileFieldView extends StatelessWidget {
       if (await pick(source, accept) case final file?) node.pick(file);
     } catch (error) {
       debugPrint('HyperNative: $error');
-      node.screen.update(() => node.screen.errorMessage = 'That file could not be opened. Please try again.');
+      node.screen.update(() => node.screen.errorMessage = node.words.fileNotOpened);
     }
   }
 
@@ -33,28 +33,28 @@ class FileFieldView extends StatelessWidget {
     return showMenu(
       context: context,
       position: RelativeRect.fromRect(place, Offset.zero & overlay.size),
-      items: const [
-        PopupMenuItem(value: FileSource.photos, child: Text('Photo library')),
-        PopupMenuItem(value: FileSource.files, child: Text('Files')),
+      items: [
+        PopupMenuItem(value: FileSource.photos, child: Text(node.words.photoLibrary)),
+        PopupMenuItem(value: FileSource.files, child: Text(node.words.files)),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final ThemeData(:textTheme) = Theme.of(context);
     final pick = HyperScope.of(context).pickFile;
     final value = node.value;
     final text = pick == null && kDebugMode
         ? 'HyperView needs a pickFile'
         : value.isNotEmpty
         ? value
-        : node.string('placeholder') ?? 'Choose a file';
+        : node.string('placeholder') ?? node.words.chooseFile;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         ListTile(
-          enabled: pick != null,
+          enabled: pick != null && !node.isDisabled,
           onTap: pick == null ? null : () => unawaited(_choose(context, pick)),
           title: Text(node.string('label') ?? ''),
           subtitle: ErrorText.of(node),
@@ -67,13 +67,13 @@ class FileFieldView extends StatelessWidget {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary),
+                  style: textTheme.bodyLarge?.copyWith(color: valueColor(context, node)),
                 ),
               ),
               if (node.file != null && node.progress == null)
                 IconButton(
-                  onPressed: () => node.pick(null),
-                  tooltip: 'Remove file',
+                  onPressed: node.isDisabled ? null : () => node.pick(null),
+                  tooltip: node.words.removeFile,
                   icon: Icon(node.iconNamed('close')),
                 ),
             ],
@@ -82,7 +82,7 @@ class FileFieldView extends StatelessWidget {
         if (node.progress case final sent?)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: LinearProgressIndicator(value: sent, semanticsLabel: 'Sending'),
+            child: LinearProgressIndicator(value: sent, semanticsLabel: node.words.sending),
           ),
       ],
     );

@@ -10,12 +10,16 @@ import '../core/hyper_app.dart';
 import '../core/navigation.dart';
 import '../core/screen_cache.dart';
 import '../core/transport.dart';
+import '../core/words.dart';
 import 'external.dart';
 import 'hyper_controller.dart';
 import 'registry.dart';
 import 'screen_view.dart';
 import 'server_colors.dart';
 import 'sign_in.dart';
+import 'signals.dart';
+import 'system_reminders.dart';
+import 'tab_shell.dart';
 
 /// A whole app, driven by the server at [url].
 ///
@@ -32,9 +36,12 @@ class HyperView extends StatefulWidget {
     this.pickFile,
     this.push,
     this.controller,
+    this.onEvent,
     this.transport,
     this.schemes = const {},
     this.authScheme,
+    this.reminders = false,
+    this.words = const HyperWords(),
   });
 
   final Uri url;
@@ -52,6 +59,10 @@ class HyperView extends StatefulWidget {
 
   /// Opens links from outside the app.
   final HyperController? controller;
+
+  /// Told when a screen shows, a control is used and a request fails, for the app's own analytics. Values of
+  /// forms are never in it.
+  final OnEvent? onEvent;
   final Transport? transport;
 
   /// What `open="browser"` may open besides `http` and `https`, such as `{'mailto', 'webcal'}`.
@@ -60,6 +71,12 @@ class HyperView extends StatefulWidget {
   /// Where a page that `open="auth"` opened comes back to on iOS, by default the app's bundle ID. On Android
   /// the manifest has it.
   final String? authScheme;
+
+  /// Lets the server have the device remind the user, on Android and iOS. The app needs some settings for it.
+  final bool reminders;
+
+  /// What the client says by itself. They can change while the app runs, such as with the user's language.
+  final HyperWords words;
 
   @override
   State<HyperView> createState() => _HyperViewState();
@@ -73,17 +90,24 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     transport: widget.transport ?? HttpTransport(),
     token: (isRejected) => widget.token?.call(isRejected),
     push: widget.push == null ? null : (mayAsk) => widget.push?.call(mayAsk),
+    onEvent: (event) => widget.onEvent?.call(event),
     cache: ScreenCache.shared(widget.url),
     inputs: widget.registry.inputs,
     catalogs: widget.registry.catalogs,
+    isKnown: (tag) => widget.registry.lookUp(tag) != null,
     platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
     schemes: widget.schemes,
-    openExternally: openOutside,
+    openExternally: (url) => openOutside(url, widget.words),
     share: shareOutside,
     shrink: shrinkImage,
     copy: _copy,
     signIn: _signIn.run,
+    locate: locateUser,
+    reminders: _reminders,
+    signal: (signal) => unawaited(giveSignal(signal, widget.registry.sounds)),
+    words: widget.words,
   );
+  late final _reminders = widget.reminders && SystemReminders.isSupported ? SystemReminders() : null;
   late final SignInPage _signIn = SignInPage(scheme: widget.authScheme, save: () => _app.save());
 
   static Future<bool> _copy(String text) async {
@@ -119,6 +143,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     if (!initialRestore) return;
     final saved = _signIn.saved ?? _saved.value;
     widget.controller?.attach(_app, isRestored: saved != null);
+    unawaited(_reminders?.listen((link) => unawaited(_app.openLink(link))));
     unawaited(_start(saved));
   }
 
@@ -145,6 +170,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void didUpdateWidget(HyperView old) {
     super.didUpdateWidget(old);
+    _app.words = widget.words;
     if (old.controller == widget.controller) return;
     old.controller?.detach(_app);
     widget.controller?.attach(_app, isRestored: false);
@@ -153,6 +179,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
   @override
   void dispose() {
     widget.controller?.detach(_app);
+    _reminders?.stop();
     _lifecycle.dispose();
     _saved.dispose();
     _app.dispose();
@@ -164,6 +191,7 @@ class _HyperViewState extends State<HyperView> with RestorationMixin {
     app: _app,
     registry: widget.registry,
     pickFile: widget.pickFile,
+    words: widget.words,
     child: ListenableBuilder(
       listenable: _app,
       builder: (context, _) => PopScope(
@@ -230,42 +258,22 @@ class _Shell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final HyperScope(:app, :registry) = HyperScope.of(context);
+    final app = HyperScope.of(context).app;
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
-        if (app.single case final layer?) return _LayerView(layer);
+        if (app.single case final layer?) {
+          return app.accessory == null ? _LayerView(layer) : TabShell(app: app, content: _LayerView(layer));
+        }
         final selected = app.tabs.indexWhere((tab) => tab.id == app.selectedTab);
         if (selected < 0) return const Loading();
-        return Scaffold(
-          backgroundColor: Colors.transparent,
+        return TabShell(
+          app: app,
           // Every tab keeps its scroll positions.
-          body: IndexedStack(
+          content: IndexedStack(
             index: selected,
             children: [for (final tab in app.tabs) _LayerView(tab.layer, key: ObjectKey(tab))],
           ),
-          // Material has no bar for one tab.
-          bottomNavigationBar: app.tabs.length < 2
-              ? null
-              : NavigationBar(
-                  selectedIndex: selected,
-                  onDestinationSelected: (index) {
-                    final tab = app.tabs[index];
-                    // Tapping the current tab goes back to its start.
-                    unawaited(index == selected ? app.setPath(const [], tab.layer) : app.select(tab.id));
-                  },
-                  destinations: [
-                    for (final tab in app.tabs)
-                      NavigationDestination(
-                        icon: Badge(
-                          isLabelVisible: tab.element['badge'] != null,
-                          label: Text(tab.element['badge'] ?? ''),
-                          child: Icon(registry.iconNamed(tab.element['icon'] ?? '')),
-                        ),
-                        label: tab.element['title'] ?? '',
-                      ),
-                  ],
-                ),
         );
       },
     );

@@ -20,11 +20,13 @@ Each client takes its colors and fonts from one place. Leave out what should loo
 **SwiftUI**: the `theme` of `HyperView`. The size of a font is ignored, since each text keeps the size the system gives it.
 
 ```swift
-HyperView(
-  url: url, registry: .app,
-  theme: Theme(
+extension Theme {
+  static let brand = Theme(
     accent: .brown, background: Color(light: .white, dark: .black),
-    titleFont: UIFont(name: "Georgia-Bold", size: 17), bodyFont: UIFont(name: "Georgia", size: 17)))
+    titleFont: UIFont(name: "Georgia-Bold", size: 17), bodyFont: UIFont(name: "Georgia", size: 17))
+}
+
+HyperView(url: url, registry: .app, theme: .brand)
 ```
 
 **Compose**: the `MaterialTheme` around `HyperView`.
@@ -61,6 +63,138 @@ MaterialApp(
   --hyper-background: light-dark(#f7f2ee, #171310);
 }
 ```
+
+### Text and buttons
+
+Markup names a style, such as `title`, and the theme says how large and heavy that is. It also has the color of
+the text on the accent and the shape of buttons. Every size is for the standard text size, and grows with the one the user has set.
+
+**SwiftUI**: more of the same `Theme`.
+
+```swift
+Theme(
+  accent: .brown,
+  text: [
+    .title: .init(size: 28, weight: .heavy), .headline: .init(size: 18), .body: .init(size: 16),
+    .subheadline: .init(size: 14), .caption: .init(size: 12, weight: .medium),
+  ],
+  onAccent: .white, buttonShape: .roundedRectangle(radius: 6))
+```
+
+**Compose**: the `typography` and `onPrimary` of the `MaterialTheme`. Material has no shape for buttons in its theme, so that is in a `HyperTheme`.
+
+```kotlin
+val type = Typography().run {
+    copy(headlineSmall = headlineSmall.copy(fontSize = 28.sp, fontWeight = FontWeight.Black), bodyLarge = bodyLarge.copy(fontSize = 16.sp))
+}
+
+MaterialTheme(lightColorScheme(primary = brown, onPrimary = Color.White), typography = type) {
+    HyperView(url, registry, theme = HyperTheme(buttonShape = RoundedCornerShape(6.dp)))
+}
+```
+
+**Flutter**: the `textTheme`, `onPrimary` and button themes of `ThemeData`.
+
+```dart
+const shape = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(6)));
+
+ThemeData(
+  colorScheme: ColorScheme.fromSeed(seedColor: brown).copyWith(onPrimary: Colors.white),
+  textTheme: const TextTheme(
+    headlineSmall: TextStyle(fontSize: 28, fontWeight: FontWeight.w900),
+    bodyLarge: TextStyle(fontSize: 16),
+  ),
+  filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: shape)),
+  outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: shape)),
+);
+```
+
+**Web**: more variables. Write the sizes in `rem`, since one in `px` ignores the text size that is set in the browser.
+
+```css
+:root {
+  --hyper-title-size: 1.75rem;
+  --hyper-title-weight: 800;
+  --hyper-body-size: 1rem;
+  --hyper-on-accent: #fff;
+  --hyper-button-radius: 6px;
+}
+```
+
+| `style` of a `text` | iOS | Android and Flutter | Web |
+| --- | --- | --- | --- |
+| `title` | `.title` | `headlineSmall` | `--hyper-title-size`, `--hyper-title-weight` |
+| `headline` | `.headline` | `titleMedium` | `--hyper-headline-…` |
+| `body` and `quote` | `.body` | `bodyLarge` | `--hyper-body-…` |
+| `subheadline` | `.subheadline` | `bodyMedium` | `--hyper-subheadline-…` |
+| `caption` | `.caption` | `bodySmall` | `--hyper-caption-…` |
+
+The clients draw other words in the same styles, such as the subtitle of an `item` in `subheadline`, and those change too.
+A `weight` in the markup wins over the one of the theme.
+
+On iOS the shape counts outside of bars, and the color on the accent too: there the system has its own.
+
+## Bars
+
+By default a bar has the color of the page or the system. It can have one of its own, for the title and buttons at the
+top of a screen and for the tabs. Titles in it keep the font of the theme, large or small:
+
+<Preview height={420} code={`
+  <app theme="/theme">
+    <tab id="trips" title="Trips" icon="map" href="/trips"/>
+    <tab id="me" title="Me" icon="person" href="/me"/>
+  </app>
+`} answers={{
+  "GET /theme": `<theme>
+  <color name="bar" value="#1a4d40" dark="#0f2e27"/>
+</theme>`,
+  "GET /trips": `<screen title="Trips" title-display="large">
+  <toolbar>
+    <button icon="add" label="Plan a trip" get="/trips/new" open="sheet"/>
+  </toolbar>
+  <list>
+    <item title="Lisbon" subtitle="May 3 to 9" get="/trips/7" open="push"/>
+    <item title="Kyoto" subtitle="October" get="/trips/8" open="push"/>
+  </list>
+</screen>`,
+  "GET /me": `<screen title="Me"><text>Ana</text></screen>`,
+}} />
+
+**SwiftUI**: `bar` and `onBar`, which is the color of the title and buttons.
+
+```swift
+Theme(bar: Color(light: .green, dark: .black), onBar: .white, titleFont: .init(name: "Georgia-Bold", size: 17))
+```
+
+**Compose**: the same two in the `HyperTheme`.
+
+```kotlin
+HyperView(url, registry, theme = HyperTheme(bar = green, onBar = Color.White))
+```
+
+**Flutter**: the themes that Material has for bars.
+
+```dart
+ThemeData(
+  appBarTheme: const AppBarTheme(backgroundColor: green, foregroundColor: Colors.white),
+  navigationBarTheme: const NavigationBarThemeData(backgroundColor: green),
+  navigationRailTheme: const NavigationRailThemeData(backgroundColor: green),
+  bottomAppBarTheme: const BottomAppBarThemeData(color: green),
+)
+```
+
+**Web**: two more variables.
+
+```css
+:root {
+  --hyper-bar: light-dark(#1a4d40, #0f2e27);
+  --hyper-on-bar: #fff;
+}
+```
+
+With only the color of the bar, what is on it is black or white, whichever is easier to read. The clock and battery at the top
+of a phone follow the bar as well. Buttons at the bottom of a screen have the color too, but not on iOS, where they float on glass
+of the system. The tabs of an iPhone are black or white too, whatever `onBar` is, and those of an iPad keep the system's look.
 
 ## Colors from the server
 
@@ -110,6 +244,8 @@ app.get("/theme", () =>
 | `background` | What is behind every screen |
 | `row` | What is behind a row of a list |
 | `secondary`, `success`, `warning`, `danger` | The `tone` of that name |
+| `bar` | What is behind the title and buttons at the top, and behind the tabs |
+| `on-bar` | The title, buttons and tabs in those [bars](#bars) |
 
 Fonts can't be sent. They stay in the app.
 
@@ -163,7 +299,9 @@ Text on a `background` or a `row` keeps the color it has in the app, which is da
 backgrounds that suit it, and give a `dark` for each: a pale `value` alone would also be behind the light text of dark mode.
 
 For the text on an `accent` that the server sent, Compose, Flutter and the web choose black or white, whichever is easier to
-read. SwiftUI leaves that to the system.
+read. SwiftUI does so if the app's own theme has an `onAccent`, and else leaves it to the system.
+
+An `on-bar` works the same way, in all four clients: a server that sends only `bar` replaces both, and what is on it is black or white.
 
 ## Which value colors what
 
@@ -172,11 +310,15 @@ read. SwiftUI leaves that to the system.
 | Page | `background` | `background` | `surfaceContainerLow` | `--hyper-background` |
 | Row of a list | `row` | `row` | `surfaceContainerLowest`, in dark mode `surfaceContainerHigh` | `--hyper-surface` |
 | Accent | `accent` | `accent` | `primary` | `--hyper-accent` |
+| Bars | `bar` | `bar` | `HyperTheme`, or `appBarTheme`, `navigationBarTheme` and `navigationRailTheme` in Flutter | `--hyper-bar` |
+| Title and buttons in bars | `on-bar` | `onBar` | The same | `--hyper-on-bar` |
 | `tone="secondary"` | `secondary` | `secondary` | `onSurfaceVariant` | `--hyper-muted` |
 | `tone="success"`, `warning` | `success`, `warning` | `success`, `warning` | Fixed, unless the server sends them | `--hyper-success`, `--hyper-warning` |
 | `tone="danger"` | `danger` | `danger` | `error` | `--hyper-danger` |
 | Titles of screens | | `titleFont` | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font` |
-| Other text | | `bodyFont` | The rest of the `typography` or `textTheme` | `--hyper-font` |
+| Other text | | `bodyFont`, `text` | The rest of the `typography` or `textTheme` | `--hyper-font`, and those of each style |
+| Text on the accent | | `onAccent` | `onPrimary` | `--hyper-on-accent` |
+| Shape of buttons | | `buttonShape` | `HyperTheme`, or the button themes in Flutter | `--hyper-button-radius` |
 
 On Android and Flutter also set `onPrimary`, `primaryContainer`, `onSurface` and the other `surface…` colors in the built-in
 theme, since bars, menus and inputs use them. When the server sends an `accent` or a `danger`, the client works out the colors that Material

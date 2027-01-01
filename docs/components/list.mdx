@@ -32,6 +32,26 @@ after it scrolls along and has the same margins.
   </screen>
 `} />
 
-It can be [a control](index.mdx#what-every-control-can-do), and has no attributes of its own.
+With `style="plain"` the rows go from edge to edge, without cards.
+
+<Preview height={400} code={`
+  <screen title="Menu">
+    <list style="plain">
+      <section header="Coffee">
+        <item title="Latte" detail="€4"/>
+        <item title="Mocha" detail="€5"/>
+      </section>
+      <section header="Tea">
+        <item title="Earl Grey" detail="€3"/>
+      </section>
+    </list>
+  </screen>
+`} />
+
+It can also be [a control](index.mdx#what-every-control-can-do).
+
+| Attribute | |
+| --- | --- |
+| `style` | `plain`: from edge to edge. All lists of a screen have to say so. |
 
 [A list, and what is around it](../protocol.md#a-list-and-what-is-around-it)

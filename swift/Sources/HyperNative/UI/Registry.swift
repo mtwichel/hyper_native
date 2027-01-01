@@ -13,13 +13,19 @@
     private(set) var components: [String: Component] = [:]
     private(set) var inputs: [String: @Sendable (Element) -> String] = ["search": { _ in "" }, "hidden": { _ in "" }]
     private(set) var icons: [String: String] = coreIcons
-    /// From `HyperView`, so that whatever draws has it.
+    private(set) var images: [String: Image] = [:]
+    /// Whether the app has a `grid` of its own, which is then no list.
+    private(set) var hasOwnGrid = false
+    private(set) var sounds: [String: URL] = [:]
+    /// From `HyperView`, so that whatever draws has them.
     var theme = Theme()
+    var words = Words()
 
     /// Starts with the core catalog. `catalog` names yours, such as `coffee/1`, so the
     /// server can tell which components this version of the app has.
     public init(catalog: String? = nil) {
       registerCore()
+      hasOwnGrid = false
       if let catalog { catalogs.append(catalog) }
     }
 
@@ -31,6 +37,7 @@
       _ tag: String, handlesTaps: Bool = false, @ViewBuilder view: @escaping @MainActor (Node) -> V
     ) {
       components[tag] = Component(handlesTaps: handlesTaps) { AnyView(view($0)) }
+      if tag == "grid" { hasOwnGrid = true }
     }
 
     /// Draws a tag that has a value, sent with the form it is in. Use `node.value`.
@@ -47,13 +54,15 @@
       icons[name] = systemName
     }
 
-    private static let coreIcons = [
-      "add": "plus", "back": "chevron.backward", "bag": "bag", "card": "creditcard", "check": "checkmark",
-      "close": "xmark", "edit": "pencil", "filter": "line.3.horizontal.decrease", "heart": "heart",
-      "heart-filled": "heart.fill", "home": "house", "info": "info.circle", "more": "ellipsis",
-      "person": "person", "question": "questionmark.circle", "receipt": "receipt",
-      "search": "magnifyingglass", "settings": "gearshape", "share": "square.and.arrow.up", "trash": "trash",
-    ]
+    /// Names a picture that is built into the app, such as `Image(.logo)` from its asset catalog.
+    public mutating func image(_ name: String, _ image: Image) {
+      images[name] = image
+    }
+
+    /// A sound the server can name, in a file of your app: WAV, AIFF or CAF, of at most 30 seconds.
+    public mutating func sound(_ name: String, _ file: URL) {
+      sounds[name] = file
+    }
   }
 
   /// What a component gets: its element, and the one thing it can do.
@@ -66,6 +75,8 @@
     /// Whether it is a row of a list itself, rather than inside one.
     public var isRow = false
     var theme: Theme { registry.theme }
+    /// What the client itself says, in the words that the app gave `HyperView`.
+    public var words: Words { registry.words }
 
     public func string(_ name: String) -> String? { element[name] }
     public func int(_ name: String) -> Int? { element[name].flatMap { Int($0) } }
@@ -89,12 +100,35 @@
       Image(systemName: registry.icons[name] ?? "questionmark.square.dashed")
     }
 
+    /// The built-in picture that an attribute names, or nil if this version of the app lacks it.
+    public func image(_ name: String) -> Image? {
+      guard let asset = element[name] else { return nil }
+      if registry.images[asset] == nil { warn("No picture is registered as \"\(asset)\", for the \(name) of <\(element.tag)>.") }
+      return registry.images[asset]
+    }
+
     /// Whether this element's request is running.
     public var isBusy: Bool { screen.busy.contains(element.uid) }
+
+    /// Whether the server has turned this element off. It then looks so, and does nothing, without any code.
+    public var isDisabled: Bool { element.isDisabled }
+
+    /// Whether this element is chosen, also if only the user has said so and the server has yet to answer.
+    public var isSelected: Bool { screen.guesses.isSelected(element) }
 
     /// Runs what the server gave this element to do.
     public func perform() {
       Task { await app.tap(element, on: screen) }
+    }
+
+    /// Whether a tap on it does something.
+    public var isTappable: Bool { element.isTappable }
+
+    /// The elements with a tag inside this one, also in a `slot`, for a component that draws them itself, such
+    /// as the pins of a map. Each can do what the server gave it.
+    public func nodes(_ tag: String) -> [Node] {
+      element.children.drawn.filter { $0.tag == tag }
+        .map { Node(element: $0, screen: screen, app: app, registry: registry) }
     }
 
     /// The native views for the elements inside this one.

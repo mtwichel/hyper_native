@@ -10,6 +10,7 @@ import '../core/slot.dart';
 import 'card_view.dart';
 import 'nested.dart';
 import 'registry.dart';
+import 'selected.dart';
 
 List<Widget> buildElements(List<Element> elements, Screen screen) => [
   for (final (key, element) in keyed(elements)) ElementView(element, screen, key: ValueKey(key)),
@@ -44,30 +45,6 @@ class TextAlignScope extends InheritedWidget {
   bool updateShouldNotify(TextAlignScope old) => align != old.align;
 }
 
-/// A column in which an empty state takes the room that is left. The rest has the margins that it has
-/// beside a list, which an empty state often stands in for.
-class FillingColumn extends StatelessWidget {
-  const FillingColumn(this.elements, this.screen, {super.key});
-  final List<Element> elements;
-  final Screen screen;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final (key, element) in keyed(elements))
-        if (fillsScreen(element))
-          Expanded(key: ValueKey(key), child: ElementView(element, screen))
-        else
-          Padding(
-            key: ValueKey(key),
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: ElementView(element, screen),
-          ),
-    ],
-  );
-}
-
 class ElementView extends StatelessWidget {
   const ElementView(this.element, this.screen, {super.key});
   final Element element;
@@ -87,7 +64,15 @@ class ElementView extends StatelessWidget {
         'banner' => bannerRadius,
         _ => null,
       };
-      child = TapArea(onTap: node.isBusy ? null : node.perform, radius: radius, child: child);
+      child = TapArea(
+        onTap: node.isBusy || node.isDisabled ? null : node.perform,
+        isDisabled: node.isDisabled,
+        isSelected: node.selection,
+        radius: radius,
+        child: child,
+      );
+    } else if (component.handlesTaps && !component.isCore && node.isDisabled) {
+      child = TurnedOff(label: node.string('label'), child: child);
     }
     if (isControl(element, handlesTaps: component.handlesTaps)) child = OwnTaps(child: child);
     return withTriggers(element, screen, child);
@@ -136,7 +121,8 @@ class _TriggersState extends State<_Triggers> {
   @override
   void didUpdateWidget(_Triggers old) {
     super.didUpdateWidget(old);
-    if (old.element.uid != widget.element.uid) _schedule();
+    final isTurnedOn = old.element.isDisabled && !widget.element.isDisabled;
+    if (old.element.uid != widget.element.uid || isTurnedOn) _schedule();
   }
 
   @override

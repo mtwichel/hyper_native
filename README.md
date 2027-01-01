@@ -64,6 +64,8 @@ node hyper_native/plugin/skills/new-app/scripts/create.mjs --name "Trip Notes" -
 
 From 0.2.0, `web` is a client too.
 
+To move an app to a newer version, ask Claude to upgrade it, or follow the [changelog](CHANGELOG.md).
+
 To add a package to a project you have, take the version from the latest
 [release](https://github.com/mtwichel/hyper_native/releases). None is on a registry yet.
 
@@ -79,14 +81,21 @@ To add a package to a project you have, take the version from the latest
 
 | Folder | What it is |
 | --- | --- |
-| `docs/` | [The documentation](https://mtwichel.github.io/hyper_native/): [the protocol](https://mtwichel.github.io/hyper_native/protocol/), and why it is the way it is, every component, and guides to [signing in](https://mtwichel.github.io/hyper_native/auth/), [links](https://mtwichel.github.io/hyper_native/links/) and [push notifications](https://mtwichel.github.io/hyper_native/push/). |
+| `docs/` | [The documentation](https://mtwichel.github.io/hyper_native/): [the protocol](https://mtwichel.github.io/hyper_native/protocol/), and why it is the way it is, every component, and guides to [signing in](https://mtwichel.github.io/hyper_native/auth/), [links](https://mtwichel.github.io/hyper_native/links/) and [push notifications](https://mtwichel.github.io/hyper_native/push/) and [analytics](https://mtwichel.github.io/hyper_native/events/). |
 | `server/` | A small TypeScript server library with type-checked JSX. Any language that can write XML would do. |
 | `swift/` | The SwiftUI client. It never mentions coffee. iOS 18 and macOS 15 or later, no dependencies. |
 | `android/` | The Jetpack Compose client, with the same rules and the same tests. Android 8 and later. |
 | `flutter/` | The Flutter client, with Material widgets on both iOS and Android, and the same tests again. |
 | [`web/`](web/README.md) | The web client, for phones and desktops: plain TypeScript, no framework, no dependencies, and the same tests. |
+| `map/` | [A map with pins](https://mtwichel.github.io/hyper_native/map/), a package of its own for each client, so that only apps with a map carry one. |
 | `plugin/` | The Claude Code plugin, with the templates for new apps. |
 | `examples/coffee/` | A coffee shop: one server, and an iPhone, iPad and Mac app, an Android, a Flutter and a web app that are each only a URL and four components. |
+
+## Your own components
+
+Register a native view, and the server can use it by name. `HyperPreview` draws it from a piece of markup without a server, in an
+Xcode or Compose preview, and in a test that taps it and reads what would have been sent.
+[How that works](https://mtwichel.github.io/hyper_native/own-components/).
 
 ## Looks
 
@@ -106,6 +115,9 @@ app.get("/theme", () => reply(<theme><color name="accent" value="#7b4f2e" dark="
 
 [Which value colors what](https://mtwichel.github.io/hyper_native/looks/#which-value-colors-what), such as `surfaceContainerLow` for
 the page on Android.
+
+The client says a few things by itself, such as that it can't reach the server. Those are English until your app
+[gives its own words](https://mtwichel.github.io/hyper_native/words/).
 
 ## Opening at once, and offline
 
@@ -137,6 +149,12 @@ The libraries know nothing about any one service. [The guides](https://mtwichel.
 [your own accounts](https://mtwichel.github.io/hyper_native/auth/cookies/), [Firebase](https://mtwichel.github.io/hyper_native/auth/firebase/),
 [Supabase](https://mtwichel.github.io/hyper_native/auth/supabase/) and [other services](https://mtwichel.github.io/hyper_native/auth/tokens/). The plugin's `add-auth`
 skill follows the same ones. The rules are in [the protocol](https://mtwichel.github.io/hyper_native/protocol/#signing-in).
+
+## Taking payments
+
+Register a component that opens a payment service's own sheet, so cards never reach your server.
+[The guide](https://mtwichel.github.io/hyper_native/payments/) does it with Stripe, Apple Pay and Google Pay, and says when the
+app stores want their own payments instead. [Its example](examples/payments) has a server and an iPhone app.
 
 ## Run the example
 
@@ -216,13 +234,13 @@ give any of the three scripts `--railway` first to use it instead of localhost:
 ## Test
 
 ```bash
-npm test & swift test & (cd android && ./gradlew :hyper:testDebugUnitTest) & (cd flutter && flutter test) & wait
+npm test & swift test & (cd android && ./gradlew testDebugUnitTest) & (cd flutter && flutter test) & (cd map/flutter && flutter test) & wait
 ```
 
 `swift test` runs the views as a Mac app has them. This runs them as iOS does, on the Mac and without a simulator:
 
 ```bash
-xcodebuild test -scheme HyperNative -destination 'platform=macOS,variant=Mac Catalyst'
+xcodebuild test -scheme HyperNative-Package -destination 'platform=macOS,variant=Mac Catalyst'
 ```
 
 ## Change the documentation
@@ -234,13 +252,17 @@ cd docs && npm install && npm run dev
 ```
 
 `npm run build` and then `node scripts/check-links.mjs` in the root find links that lead nowhere. The plugin has copies of
-the protocol and the guides to signing in: `npm run check` says when they differ.
+the protocol and the guides to signing in: `npm run check` says when they differ. It also names every component and icon that
+the server or a client has, and another client lacks.
 
 ## Release
 
 ```bash
 ./scripts/release.sh 0.2.0
 ```
+
+First rename "Unreleased" in the [changelog](CHANGELOG.md) to the version. The script stops without it, since the plugin's
+`upgrade` skill reads there what may break, and what to do about it.
 
 This builds and tests every package, and creates apps with the plugin that install them and run their own tests. Add
 `--publish` to also tag it, push it and create the GitHub release. The plugin that people install changes only with a

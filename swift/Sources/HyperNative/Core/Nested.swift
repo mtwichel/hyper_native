@@ -11,7 +11,7 @@ extension Element {
   }
 
   private func isControl(_ handlesTaps: (String) -> Bool?) -> Bool {
-    isTappable || handlesTaps(tag) == true || (tag == "image" && self["zoom"] == "true")
+    isTappable || isCollapsible || handlesTaps(tag) == true || (tag == "image" && self["zoom"] == "true")
       || (tag == "video" && self["controls"] != "none")
   }
 
@@ -20,6 +20,7 @@ extension Element {
 
   /// What VoiceOver calls a control that has others inside, which it reads by themselves.
   func spokenName(_ handlesTaps: (String) -> Bool?) -> String {
+    if tag == "image" { return pictureLabel ?? "" }
     if let title = self["title"] ?? self["label"] ?? self["name"] {
       return [title, self["subtitle"], self["message"], self["detail"]].compactMap { $0 }.joined(separator: ", ")
     }

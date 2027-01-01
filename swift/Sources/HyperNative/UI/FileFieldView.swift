@@ -21,14 +21,14 @@
               Button(action: { showsFiles = true }) { choice }
             } else {
               Menu {
-                Button("Photo library", systemImage: "photo.on.rectangle") { showsPhotos = true }
-                Button("Files", systemImage: "folder") { showsFiles = true }
+                Button(node.words.photoLibrary, systemImage: "photo.on.rectangle") { showsPhotos = true }
+                Button(node.words.files, systemImage: "folder") { showsFiles = true }
               } label: {
                 choice
               }
             }
             if node.file != nil, node.progress == nil {
-              Button("Remove file", systemImage: "xmark.circle.fill") { node.pick(nil) }
+              Button(node.words.removeFile, systemImage: "xmark.circle.fill") { node.pick(nil) }
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.secondary)
             }
@@ -37,7 +37,7 @@
         } label: {
           InputLabel(node: node).accessibilityHidden(true)
         }
-        if let progress = node.progress { ProgressView(value: progress).accessibilityLabel("Sending") }
+        if let progress = node.progress { ProgressView(value: progress).accessibilityLabel(node.words.sending) }
       }
       .photosPicker(
         isPresented: $showsPhotos, selection: $photo, matching: filter(accepted), preferredItemEncoding: .compatible)
@@ -60,7 +60,7 @@
 
     private var choice: some View {
       let value = node.value.wrappedValue
-      let text = value.isEmpty ? node.string("placeholder") ?? "Choose a file" : value
+      let text = value.isEmpty ? node.string("placeholder") ?? node.words.chooseFile : value
       return Text(text).lineLimit(1).truncationMode(.middle).accessibilityLabel(
         [node.string("label"), node.string("error"), text].compactMap { $0 }.joined(separator: ", "))
     }
@@ -80,7 +80,7 @@
         do {
           if let file = try await load() { _ = await node.pick(file)?.value }
         } catch {
-          node.screen.errorMessage = "That file could not be opened. Please try again."
+          node.screen.errorMessage = node.words.fileNotOpened
         }
       }
     }

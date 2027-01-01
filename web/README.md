@@ -47,7 +47,9 @@ registry.component("trip-map", react(TripMap));
 | `isRow` | Whether it is a row of a list itself |
 | `text` | The text inside |
 | `fill(container)` | Draws the elements inside this one into `container` |
-| `perform()`, `isBusy` | Runs what the server gave it to do, and whether that is running |
+| `nodes(tag)` | The elements with a tag inside this one, for a component that draws them itself. Each is a `node` too. |
+| `perform()`, `isBusy`, `isTappable` | Runs what the server gave it to do, whether that is running, and whether there is any |
+| `words` | [The client's own words](../docs/words.md), in the language that the page gave |
 | `value`, `enter(value, delay)` | For an input, registered with `registry.input`. `Node.typingDelay` is the delay of `text-field`. |
 
 If the server gives a component something to do, all of it becomes a link or a button. Register it with
@@ -55,10 +57,18 @@ If the server gives a component something to do, all of it becomes a link or a b
 
 `h(tag, attributes, ...children)` makes an HTML element. Text is always only text.
 
+`preview(host, markup, { registry, sent })` draws a piece of markup without a server, for tests and tools such as Storybook.
+[More about previews and tests](../docs/own-components.md#see-it-while-you-write-it)
+
 ## Links to other apps
 
 `mount(document.body, { registry, schemes: ["mailto", "webcal"] })` lets the server's `open="browser"` use
 these besides `http` and `https`. Schemes that run code, such as `javascript`, are never allowed.
+
+## What happens in it
+
+`mount(document.body, { registry, onEvent })` tells `onEvent` when a screen shows, a control is used and a request fails, for your own
+analytics. [What is in an event](../docs/events.md).
 
 ## Looks
 

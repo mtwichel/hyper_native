@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import type { Tone } from "./jsx-runtime.ts";
 
 /** Something to tell the user briefly, over whatever is on screen. */

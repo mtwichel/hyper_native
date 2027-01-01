@@ -53,13 +53,13 @@ class _DateFieldViewState extends State<DateFieldView> {
   Widget build(BuildContext context) => _InDeviceLanguage(
     child: Builder(
       builder: (context) {
-        final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+        final ThemeData(:textTheme) = Theme.of(context);
         final kind = DateKind.of(node.string('kind'));
         final value = kind.parse(node.value);
         final label = node.string('label') ?? '';
         final words = MaterialLocalizations.of(context);
         final text = value == null
-            ? node.string('placeholder') ?? 'Choose'
+            ? node.string('placeholder') ?? node.words.choose
             : [
                 if (kind.hasDate) words.formatShortDate(value),
                 if (kind.hasTime)
@@ -69,17 +69,18 @@ class _DateFieldViewState extends State<DateFieldView> {
                   ),
               ].join(', ');
         return ListTile(
+          enabled: !node.isDisabled,
           onTap: _choose,
           title: Text(label),
           subtitle: ErrorText.of(node),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(text, style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary)),
+              Text(text, style: textTheme.bodyLarge?.copyWith(color: valueColor(context, node))),
               if (value != null && node.boolean('clearable'))
                 IconButton(
-                  onPressed: () => node.value = '',
-                  tooltip: 'Clear $label',
+                  onPressed: node.isDisabled ? null : () => node.value = '',
+                  tooltip: node.words.clear(label),
                   icon: const Icon(Icons.close),
                 ),
             ],
@@ -97,9 +98,9 @@ class _InDeviceLanguage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locale = View.of(
-      context,
-    ).platformDispatcher.locales.where(GlobalMaterialLocalizations.delegate.isSupported).firstOrNull;
+    final locale = View.of(context).platformDispatcher.locales
+        .where(GlobalMaterialLocalizations.delegate.isSupported)
+        .firstOrNull;
     if (locale == null) return child;
     return Localizations.override(
       context: context,

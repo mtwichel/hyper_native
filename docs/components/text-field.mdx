@@ -10,19 +10,33 @@ import Preview from "../src/components/Preview.astro";
   <text-field name="email" label="Email" kind="email" value="ada@example.com"/>
   <text-field name="password" label="Password" kind="password" value="secret"/>
   <text-field name="code" label="Code" kind="code" error="That code has expired."/>
+  <text-field name="phone" label="Phone" kind="phone" country="US" value="+12125550123"/>
 `} />
 
 | Attribute | |
 | --- | --- |
 | `name`, `label`, `value`, `error` | As on [every input](index.mdx#what-every-input-has). |
 | `placeholder` | Shown while it is empty. |
-| `kind` | `text`, `email`, `number`, `password`, `code`, `url` or `username`. It brings up the right keyboard. |
+| `kind` | `text`, `email`, `number`, `password`, `code`, `url`, `username` or `phone`. It brings up the right keyboard. |
+| `country` | For `phone`: the country of a number without a prefix, such as `US`. |
 | `max-length` | The most that the user can type. |
 | `autofocus` | Has the focus when it first appears. |
 | `autocapitalize` | `none`, `sentences`, `words` or `characters`. |
 | `autocorrect` | `on` or `off`. |
 
 The last two have good defaults for each kind.
+
+## Phone numbers
+
+A number is formatted while it is typed, and the server gets it as `+12125550123`. Numbers from other countries start with a `+`.
+
+<Preview code={`
+  <text-field name="us" label="United States" kind="phone" country="US" value="+12125550123"/>
+  <text-field name="gb" label="United Kingdom" kind="phone" country="GB" value="+442079460958"/>
+  <text-field name="abroad" label="From abroad" kind="phone" country="US" value="+33123456789"/>
+`} />
+
+[The countries, and what is sent](../protocol.md#phone-numbers)
 
 ## Suggestions
 

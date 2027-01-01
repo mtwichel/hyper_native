@@ -18,7 +18,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 
 /** Names and addresses, which corrections would spoil. */
-private val exactKinds = setOf("email", "number", "password", "code", "url", "username")
+private val exactKinds = setOf("email", "number", "password", "code", "url", "username", "phone")
 
 /** The keyboard that suits what a text field is for. */
 internal fun keyboardFor(node: Node, kind: String?): KeyboardOptions {
@@ -30,6 +30,7 @@ internal fun keyboardFor(node: Node, kind: String?): KeyboardOptions {
             "password" -> KeyboardType.Password
             "code" -> KeyboardType.Number
             "url" -> KeyboardType.Uri
+            "phone" -> KeyboardType.Phone
             else -> KeyboardType.Text
         },
         capitalization = when (node.string("autocapitalize")) {
@@ -56,6 +57,7 @@ internal fun Modifier.textHints(node: Node, kind: String?): Modifier {
         "email" -> ContentType.EmailAddress
         "code" -> ContentType.SmsOtpCode
         "username" -> ContentType.Username
+        "phone" -> ContentType.PhoneNumber
         else -> null
     }
     return focusRequester(focus).then(if (type == null) Modifier else Modifier.semantics { contentType = type })

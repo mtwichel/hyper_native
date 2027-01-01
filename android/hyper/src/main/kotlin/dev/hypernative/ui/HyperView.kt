@@ -1,12 +1,15 @@
 package dev.hypernative.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,22 +19,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -72,9 +68,12 @@ import dev.hypernative.core.CookieJar
 import dev.hypernative.core.Device
 import dev.hypernative.core.HttpTransport
 import dev.hypernative.core.HyperApp
+import dev.hypernative.core.HyperEvent
+import dev.hypernative.core.HyperWords
 import dev.hypernative.core.Layer
 import dev.hypernative.core.ScreenCache
 import dev.hypernative.core.Shared
+import dev.hypernative.core.Signal
 import dev.hypernative.core.Transport
 import java.net.URI
 import kotlin.time.Duration.Companion.milliseconds
@@ -95,11 +94,17 @@ private class HyperViewModel(
     schemes: Set<String>,
     copy: (String) -> Boolean,
     device: () -> Device,
+    private val sounds: Sounds,
+    context: Context,
+    val permissions: Permissions,
+    reminders: Boolean,
+    words: HyperWords,
     state: SavedStateHandle,
 ) : ViewModel() {
     var openExternally: (URI) -> Boolean = { false }
     var share: (Shared) -> Unit = {}
     var openSignIn: (URI) -> Unit = {}
+    var vibrate: (Signal.Haptic) -> Unit = {}
     private var leftAt: Long? = null
 
     val session = Session(
@@ -109,17 +114,27 @@ private class HyperViewModel(
             openExternally = { openExternally(it) }, saved = state.get<Bundle>("app")?.getString("xml"),
             token = token, push = push, cache = cache, schemes = schemes, share = { share(it) }, copy = copy,
             signIn = { page -> signIn(page) { openSignIn(it) } }, device = device,
+            signal = { signal ->
+                signal.haptic?.let { vibrate(it) }
+                signal.sound?.let(sounds::play)
+            },
+            locate = Locator(context, permissions)::locate,
+            reminders = if (reminders) SystemReminders(context, permissions) else null,
+            words = words,
         ),
         registry,
         isDebug,
     )
 
     init {
+        session.app.components = registry.components.keys
         state.setSavedStateProvider("app") { Bundle().apply { putString("xml", session.app.save()) } }
         start()
     }
 
     fun start() = viewModelScope.launch { session.app.start() }
+
+    override fun onCleared() = sounds.release()
 
     fun leave() {
         leftAt = SystemClock.elapsedRealtime()
@@ -135,6 +150,7 @@ private class HyperViewModel(
  * A whole app, driven by the server at [url]. Theme it with a `MaterialTheme` around it.
  * The page is `surfaceContainerLow`. A row is `surfaceContainerLowest`, or `surfaceContainerHigh` when
  * `surface` is dark. The accent is `primary`. The server can replace some of these colors.
+ * [theme] has what a `MaterialTheme` lacks. [words] has what the client says by itself, which is English without it.
  *
  * [token] is for signing in with a library such as Firebase or Supabase. It returns the token
  * to send as `Authorization: Bearer`, or null when nobody is signed in. `isRejected` is true
@@ -143,7 +159,12 @@ private class HyperViewModel(
  * [push] is for notifications. It returns the token that the server needs to send this device one, or null
  * without the user's permission. Only when `mayAsk` is true may it ask the user for that.
  *
+ * [reminders] lets the server have the device remind the user, for which the app's manifest needs some lines.
+ *
  * [controller] opens links from outside the app.
+ *
+ * [onEvent] is told when a screen shows, a control is used and a request fails, for the app's own analytics.
+ * Values of forms are never in it.
  *
  * Cookies need nothing. The default [transport] keeps them in `CookieJar.shared`.
  *
@@ -158,6 +179,10 @@ fun HyperView(
     schemes: Set<String> = emptySet(),
     controller: HyperController? = null,
     push: (suspend (mayAsk: Boolean) -> String?)? = null,
+    onEvent: ((HyperEvent) -> Unit)? = null,
+    reminders: Boolean = false,
+    theme: HyperTheme = HyperTheme(),
+    words: HyperWords = HyperWords(),
 ) {
     val context = LocalContext.current
     // The app's own setting, since a published library is always a release build.
@@ -167,12 +192,15 @@ fun HyperView(
         val cache = ScreenCache.shared(context.applicationContext, url)
         HyperViewModel(
             url, registry, sender, token, push, isDebug, cache, schemes, copier(context.applicationContext),
-            Device.reader(context.applicationContext), createSavedStateHandle(),
+            Device.reader(context.applicationContext), Sounds(context.applicationContext, registry.sounds),
+            context.applicationContext, Permissions(context.applicationContext), reminders, words, createSavedStateHandle(),
         )
     }
     // The newest one, since the first may hold on to an activity that has gone.
     model.session.app.token = token
     model.session.app.push = push
+    model.session.app.onEvent = onEvent
+    model.session.app.words = words
     model.openExternally = {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, it.toString().toUri()))
@@ -186,6 +214,10 @@ fun HyperView(
     }
     model.share = { share(context, it) }
     model.openSignIn = { openSignIn(context, it) }
+    val view = LocalView.current
+    model.vibrate = { view.give(it) }
+    val permissions = rememberLauncherForActivityResult(RequestMultiplePermissions()) { model.permissions.answered() }
+    model.permissions.ask = { permissions.launch(it) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { model.comeBack() }
@@ -196,12 +228,13 @@ fun HyperView(
         onDispose { controller?.detach(app) }
     }
     CompositionLocalProvider(LocalSession provides model.session) {
-        ServerColors(app.theme) {
+        ServerColors(app.theme, theme) {
+            StatusBar(LocalHyperTheme.current.bar)
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 val single = app.single
                 val error = app.shellError
                 when {
-                    single != null -> LayerView(single)
+                    single != null -> TabShell(app) { LayerView(single) }
                     app.tabs.isNotEmpty() -> Tabs(app)
                     error != null -> LoadFailure(error) { model.start() }
                     else -> Loading()
@@ -219,29 +252,12 @@ private fun Tabs(app: HyperApp) {
 
     // Keeps scroll positions in the tabs that are not showing.
     val saved = rememberSaveableStateHolder()
-    Column {
-        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-            saved.SaveableStateProvider(tab.id) { key(tab.id) { LayerView(tab.layer) } }
-        }
-        NavigationBar {
-            for (each in app.tabs) {
-                val title = each.element["title"].orEmpty()
-                NavigationBarItem(
-                    selected = each === tab,
-                    onClick = {
-                        // Tapping the current tab goes back to its start.
-                        if (each === tab) app.setPath(emptyList(), each.layer) else app.select(each.id)
-                    },
-                    icon = {
-                        val icons = LocalSession.current.registry.icons
-                        BadgedBox(badge = { each.element["badge"]?.let { Badge { Text(it) } } }) {
-                            Icon(icons[each.element["icon"]] ?: icons.getValue("question"), contentDescription = null)
-                        }
-                    },
-                    label = { Text(title) },
-                )
-            }
-        }
+    TabShell(
+        app, tab,
+        // Tapping the current tab goes back to its start.
+        choose = { if (it === tab) app.setPath(emptyList(), it.layer) else app.select(it.id) },
+    ) {
+        saved.SaveableStateProvider(tab.id) { key(tab.id) { LayerView(tab.layer) } }
     }
 }
 
@@ -292,12 +308,13 @@ private fun Presented(layer: Layer) {
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
                 val background = MaterialTheme.colorScheme.surfaceContainerLow
+                val bar = LocalHyperTheme.current.bar
                 // A dialog has a window of its own, which knows nothing of the activity's bars.
                 val view = LocalView.current
                 SideEffect {
                     val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
                     WindowCompat.getInsetsController(window, view).run {
-                        isAppearanceLightStatusBars = background.luminance() > 0.5f
+                        isAppearanceLightStatusBars = if (bar != null) bar.readable == Color.Black else background.luminance() > 0.5f
                         isAppearanceLightNavigationBars = background.luminance() > 0.5f
                     }
                 }
@@ -334,8 +351,8 @@ internal fun LoadFailure(message: String, retry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Couldn't load this", style = MaterialTheme.typography.titleLarge)
+        Text(words.loadFailed, style = MaterialTheme.typography.titleLarge)
         Text(message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = retry) { Text("Try again") }
+        Button(onClick = retry, shape = buttonShape) { Text(words.retry) }
     }
 }

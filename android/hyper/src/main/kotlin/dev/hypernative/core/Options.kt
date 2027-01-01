@@ -19,13 +19,27 @@ internal val Element.fetchesSuggestions: Boolean
 /** The first few options that fit what was typed. Those from a `get` were chosen by the server. */
 internal fun Element.suggestions(text: String): List<Option> = when {
     text.isBlank() -> emptyList()
-    fetchesSuggestions -> options
-    else -> options.filter { text in it }
+    else -> children.filter { it.tag == "option" && !it.isDisabled }.map { it.asOption }.filter { fetchesSuggestions || text in it }
 }.take(5)
 
 /** What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line. */
 internal fun Element.valuesOf(value: String): List<String> =
     if (tag == "multi-picker") value.split("\n").filter { it.isNotEmpty() } else listOf(value)
+
+/** Whether the user may choose an option of a picker, or take it back, while the picker holds [value]. */
+internal fun Element.allows(option: String, value: String): Boolean {
+    if (children.find { it.tag == "option" && it["value"] == option }?.isDisabled == true) return false
+    val chosen = valuesOf(value)
+    return tag != "multi-picker" || option in chosen || chosen.size < (this["max"]?.toIntOrNull() ?: Int.MAX_VALUE)
+}
+
+/** What a picker holds after a tap on an option. Null if that changes nothing. */
+internal fun Element.toggling(option: String, value: String): String? {
+    if (!allows(option, value)) return null
+    if (tag != "multi-picker") return option.takeIf { it != value }
+    val chosen = valuesOf(value)
+    return (if (option in chosen) chosen - option else chosen + option).joinToString("\n")
+}
 
 /**
  * The names and values that a request has for an input. With a `marker`, a `multi-picker` says that it was there,

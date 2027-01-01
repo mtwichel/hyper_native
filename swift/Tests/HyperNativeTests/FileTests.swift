@@ -66,7 +66,7 @@ final class FileTests {
     #expect(visible.files.isEmpty)
     try pick(file(size: 2_500_000))
     #expect(visible.files.count == 1)
-    #expect([5_000_000, 1500, 12].map(sizeText) == ["5 MB", "1.5 KB", "12 bytes"])
+    #expect([5_000_000, 1500, 12].map { sizeText($0, Words()) } == ["5 MB", "1.5 KB", "12 bytes"])
   }
 
   @Test func a413HasAMessageOfItsOwnAndKeepsTheForm() async throws {
@@ -99,7 +99,7 @@ final class FileTests {
     await start(form("trigger=\"change\""))
     server.on("POST /send", "", status: 204)
     try pick(file())
-    try await Task.sleep(for: .milliseconds(50))
+    try await pause(50)
     #expect(last == "POST /send note=hi&tag=a&tag=b&photo=a.png")
   }
 
@@ -107,7 +107,7 @@ final class FileTests {
     await start("<screen><file-field id=\"photo\" name=\"photo\" post=\"/photo\"/></screen>")
     server.on("POST /photo", "", status: 204)
     try pick(file(name: "\"a.png"))
-    try await Task.sleep(for: .milliseconds(50))
+    try await pause(50)
     #expect(last == "POST /photo \(photo)--B--\r\n")
   }
 
@@ -194,7 +194,7 @@ final class FileTests {
     // The latest choice counts.
     try pick(await image(name: "b.jpg"))
     try pick(nil)
-    try await Task.sleep(for: .milliseconds(100))
+    try await pause(100)
     #expect(visible.files.isEmpty)
   }
 

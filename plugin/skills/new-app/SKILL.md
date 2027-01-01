@@ -26,7 +26,9 @@ Take them from the request where you can. Ask once, for only what is missing:
 node "${CLAUDE_PLUGIN_ROOT}/skills/new-app/scripts/create.mjs" --name "Trip Notes" --id com.example.tripnotes --clients ios,android --dir ./trip-notes
 ```
 
-It refuses a folder that is not empty. Then, in the new folder:
+It refuses a folder that is not empty. If it warns that a newer release is out, tell the user before you go on, and offer to
+update the plugin and create the app again. It asks GitHub for the newest version, sends nothing about the user or the app, and
+goes on without an answer after three seconds. Then, in the new folder:
 
 ```bash
 npm install && npm test
@@ -64,12 +66,14 @@ Each client has its own, in one place, for light and dark:
 | Web | `--hyper-…` variables, in `web/app.css` |
 
 ```swift
-HyperView(
-  url: url, registry: .app,
-  theme: Theme(
+extension Theme {
+  static let brand = Theme(
     accent: Color(light: .brown, dark: .orange), background: Color("Page"), row: Color("Row"),
     success: .mint, titleFont: UIFont(name: "Georgia-Bold", size: 17),
-    bodyFont: UIFont(name: "Georgia", size: 17)))
+    bodyFont: UIFont(name: "Georgia", size: 17))
+}
+
+HyperView(url: url, registry: .app, theme: .brand)
 ```
 
 The server can replace the colors, and only those, without a new build: `<app theme="/theme">` and a route that answers
@@ -88,6 +92,10 @@ Leave out what should look as the system has it. Which value colors what:
 | `tone="danger"` | `danger` | `error` | `--hyper-danger` |
 | Titles of screens | `titleFont`, whose size is ignored. A Mac has its own. | `titleLarge`, and `headlineMedium` for a large one | `--hyper-font`, for all text |
 | Other text | `bodyFont`, whose size is ignored. Bars and menus keep the system's, and so do filled buttons on a Mac. | The rest of the `typography` or `textTheme` | `--hyper-font` |
+| Size and weight of each `style` of `text` | `text: [.title: .init(size: 28, weight: .heavy)]` | `headlineSmall` (title), `titleMedium` (headline), `bodyLarge` (body), `bodyMedium` (subheadline), `bodySmall` (caption) | `--hyper-title-size` in `rem`, `--hyper-title-weight` and so on |
+| Bars, and what is on them | `bar`, `onBar` | `HyperView(theme = HyperTheme(bar = …, onBar = …))`, or `appBarTheme` and `navigationBarTheme` in Flutter | `--hyper-bar`, `--hyper-on-bar` |
+| Text on the accent | `onAccent` | `onPrimary` | `--hyper-on-accent` |
+| Shape of buttons | `buttonShape` | `HyperView(theme = HyperTheme(buttonShape = …))`, or `filledButtonTheme` and `outlinedButtonTheme` in Flutter | `--hyper-button-radius` |
 
 On Android and Flutter also set `onPrimary`, `primaryContainer`, `onSurface` and the other `surface…`
 colors, since bars, menus and inputs use them.

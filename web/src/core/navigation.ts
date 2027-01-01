@@ -1,4 +1,7 @@
+import { OpenSections } from "./open-sections.ts";
+import { Guesses } from "./guesses.ts";
 import type { HyperElement } from "./element.ts";
+import type { Timer } from "./timers.ts";
 
 let lastKey = 0;
 /** Unlike any from before a reload, which may be in the browser's history. */
@@ -7,12 +10,14 @@ const newKey = () => `${Date.now().toString(36)}-${++lastKey}`;
 /** One live screen: what the server sent, and what the user has done to it since. */
 export class Screen {
   phase: "idle" | "loading" | "loaded" | "failed" = "idle";
-  /** Why loading failed. */
-  failure = "";
+  /** Says why loading failed, in the words of the app at that moment. */
+  failure?: () => string;
   content?: HyperElement;
   /** The cache groups the server put this screen in. */
   groups = new Set<string>();
   isStale = false;
+  /** Of the answer with the content. */
+  status?: number;
   /** When the content arrived, and the same if the server can't be reached for anything newer. */
   loadedAt?: Date;
   outdatedSince?: Date;
@@ -36,8 +41,14 @@ export class Screen {
   leaving?: { uid: number; go: () => void };
   /** Controls with a request running, by `uid`. */
   readonly busy = new Set<number>();
+  /** What controls with `select` show until they are answered. */
+  readonly guesses = new Guesses();
   /** Elements whose `appear` has already fired, by `uid`. */
   readonly appeared = new Set<number>();
+  /** Which sections the user has opened and closed. */
+  readonly sections = new OpenSections();
+  /** Elements that do something when their time is up, by `uid`. */
+  readonly timers = new Map<number, Timer>();
   latestLoad = 0;
   /** Whether it was opened by its address, and so may stand in for a sheet. */
   isLinked = false;

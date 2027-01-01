@@ -1,0 +1,11 @@
+{
+  "name": "payments-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx watch src/main.ts",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": { "hyper-native": "*", "stripe": "^23.4.0", "tsx": "^4.19.0" }
+}

@@ -1,4 +1,4 @@
-import { h } from "./dom.ts";
+import { h, setAttribute, setText } from "./dom.ts";
 import type { Node } from "./registry.ts";
 import { drawn } from "./slot.ts";
 
@@ -12,6 +12,12 @@ export function menuButton(label: string, icon: SVGElement, items: () => Node[])
     },
   }, icon, h("span", { class: "h-label" }, label));
   return button;
+}
+
+/** Gives it another label. */
+export function setMenuLabel(button: HTMLElement, label: string) {
+  setAttribute(button, "title", label);
+  setText(button.querySelector(".h-label")!, label);
 }
 
 function openMenu(button: HTMLElement, items: Node[]) {

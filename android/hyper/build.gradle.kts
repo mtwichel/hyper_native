@@ -12,7 +12,11 @@ android {
     namespace = "dev.hypernative"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 26 }
+    // Some tests draw the real views.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     publishing { singleVariant("release") { withSourcesJar() } }
+    // Some tests draw the real views.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
 dependencies {
@@ -27,6 +31,12 @@ dependencies {
     testImplementation(libs.junit)
     // Android has its own, which unit tests on a computer lack.
     testImplementation(libs.json)
+    // Reads back the codes that are drawn.
+    testImplementation(libs.zxing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test)
+    // The activity that those views are in. Not in what is published.
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 publishing {

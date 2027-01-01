@@ -16,12 +16,9 @@ class PickedFile(val name: String, val type: String, val size: Long, val open: (
 internal class Part(val name: String, var text: String?, val file: PickedFile?, val upload: String?, val uid: Int)
 
 /** A size as people write it. Rounded down, so that nothing larger is promised. */
-internal fun sizeText(bytes: Long): String {
-    val (unit, name) = when {
-        bytes >= 1_000_000 -> 1_000_000 to "MB"
-        bytes >= 1000 -> 1000 to "KB"
-        else -> 1 to "bytes"
-    }
+internal fun sizeText(bytes: Long, words: HyperWords): String {
+    if (bytes < 1000) return words.bytes(bytes.toInt())
+    val (unit, name) = if (bytes >= 1_000_000) 1_000_000 to "MB" else 1000 to "KB"
     val tenths = bytes * 10 / unit
     return "${tenths / 10}${if (tenths % 10 == 0L) "" else ".${tenths % 10}"} $name"
 }

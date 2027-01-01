@@ -25,13 +25,14 @@ struct Device: Equatable {
       timeZone: TimeZone.autoupdatingCurrent.identifier, languages: Locale.preferredLanguages)
   }
 
-  func headers(platform: String, canPush: Bool = false) -> [String: String] {
+  func headers(platform: String, canPush: Bool = false, canRemind: Bool = false) -> [String: String] {
     var headers = ["Hyper-Client": platform]
     for (name, value) in [("version", version), ("build", build)] {
       let value = (value ?? "").filter { $0.isASCII && $0 >= " " && $0 != "\u{7F}" && $0 != "\"" && $0 != "\\" }
       if !value.isEmpty { headers["Hyper-Client"]! += "; \(name)=\"\(value)\"" }
     }
     if canPush { headers["Hyper-Client"]! += "; push" }
+    if canRemind { headers["Hyper-Client"]! += "; reminders" }
     headers["Hyper-Time-Zone"] = timeZone
     if !languages.isEmpty {
       // The first one counts most: fr-CA, en;q=0.9

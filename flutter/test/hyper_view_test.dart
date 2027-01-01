@@ -36,8 +36,11 @@ void main() {
           </list></form>
         </screen>''')
       ..on('GET /milk', '<screen title="Our milk"><empty title="Oat"/></screen>')
-      ..on('GET /orders', '''
-        <screen title="All orders"><list><item title="Order 7" get="/orders/7" open="push"/></list></screen>''')
+      ..on(
+        'GET /orders',
+        '''
+        <screen title="All orders"><list><item title="Order 7" get="/orders/7" open="push"/></list></screen>''',
+      )
       ..on('GET /orders/7', '<screen title="Order seven"/>')
       ..on('POST /remove', '', status: 204, headers: {'nav-close': 'screen'});
   });
@@ -100,47 +103,45 @@ void main() {
     expect(await back(), isFalse, reason: 'leaves the app');
   });
 
-  testWidgets(
-    'an Android back gesture pops only the visible stack',
-    (tester) async {
-      await pump(tester);
-      await tap(tester, 'Latte');
-      await tap(tester, 'Orders');
-      await tap(tester, 'Order 7');
+  testWidgets('an Android back gesture pops only the visible stack', (tester) async {
+    await pump(tester);
+    await tap(tester, 'Latte');
+    await tap(tester, 'Orders');
+    await tap(tester, 'Order 7');
 
-      Future<void> send(String method, [double? progress]) =>
-          tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-            'flutter/backgesture',
-            const StandardMethodCodec().encodeMethodCall(
-              MethodCall(
-                method,
-                progress == null
-                    ? null
-                    : {
-                        'touchOffset': [5.0, 300.0],
-                        'progress': progress,
-                        'swipeEdge': 0,
-                      },
-              ),
+    Future<void> send(String method, [double? progress]) =>
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(
+              method,
+              progress == null
+                  ? null
+                  : {
+                      'touchOffset': [5.0, 300.0],
+                      'progress': progress,
+                      'swipeEdge': 0,
+                    },
             ),
-            (_) {},
-          );
-      await send('startBackGesture', 0);
-      await send('updateBackGestureProgress', 0.5);
-      await send('commitBackGesture');
-      await tester.pumpAndSettle();
+          ),
+          (_) {},
+        );
+    await send('startBackGesture', 0);
+    await send('updateBackGestureProgress', 0.5);
+    await send('commitBackGesture');
+    await tester.pumpAndSettle();
 
-      expect(shown('All orders'), findsOneWidget);
-      await tap(tester, 'Menu');
-      expect(shown('A latte'), findsOneWidget, reason: 'the other tab stays where it was');
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+    expect(shown('All orders'), findsOneWidget);
+    await tap(tester, 'Menu');
+    expect(shown('A latte'), findsOneWidget, reason: 'the other tab stays where it was');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('an iOS edge swipe pops only the visible stack', (tester) async {
     await pump(tester);
     await tap(tester, 'Latte');
-    await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
+    // The edge of the content, which a rail with the tabs moves in.
+    final edge = tester.getTopRight(find.byType(NavigationRail)).dx;
+    await tester.dragFrom(Offset(edge + 5, 300), const Offset(600, 0));
     await tester.pumpAndSettle();
     expect(shown('Latte'), findsOneWidget);
     expect(find.text('A latte'), findsNothing);

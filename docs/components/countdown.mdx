@@ -1,0 +1,45 @@
+---
+title: countdown
+description: The time that is left, which goes down by itself.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+For seats that are held, a one-time code, or a sale that ends. It counts without the server, and at zero it sends its
+request, once.
+
+<Preview height={190} code={`
+  <column id="seats" spacing="12" padding="16">
+    <row><text>We hold your seats for</text><countdown seconds="15" get="/seats/expired" target="#seats"/></row>
+    <countdown seconds="15" total="60" style="bar" tone="warning" label="Seats held for"/>
+    <button label="Pay" style="primary"/>
+  </column>
+`} answers={{
+  "GET /seats/expired": `<empty icon="info" title="Your seats are free again"/>`,
+}} />
+
+| Attribute | |
+| --- | --- |
+| `seconds` | How many are left when it arrives. |
+| `style` | `text`, such as `1:30` or `1:02:03`, or `bar`. |
+| `total` | How many seconds fill the bar. Without it, `seconds`, so that the bar starts full. |
+| `tone` | `accent`, `secondary`, `success`, `warning`, `danger` |
+| `label` | What a screen reader says before the time, instead of "Time left". It is not shown. |
+
+Its request takes the same attributes as any control's, but no `trigger`: a tap does nothing. Without a request it stays at `0:00`.
+
+- **Send what is left, not when it ends.** The clock of a phone can be wrong. To give more time, send new `seconds` in an `<update>`.
+- **The server decides.** Check the time there as well, since the request comes late or never when the app is closed or offline.
+- **In the background** time goes on. When the user returns it is right at once, and if it has ended, its request is sent
+  then. The same goes for one under another screen. See [After a time](../protocol.md#after-a-time).
+- **A screen from the cache** starts with the seconds it had when it was sent. Answer with `Cache-Control: no-store` for a screen with a
+  countdown, so that the user sees no wrong time first.
+- **Screen readers** read the time that is left when the user goes there. It never interrupts them, so also say with text
+  what happens at the end.
+- **A client from before this** shows nothing, and sends nothing. Put a `<fallback>` in it, with the time as text:
+
+```xml
+<countdown seconds="90" get="/seats/expired" target="#seats">
+  <fallback><text>until 18:40</text></fallback>
+</countdown>
+```

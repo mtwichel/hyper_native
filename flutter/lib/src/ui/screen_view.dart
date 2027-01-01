@@ -4,15 +4,20 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/element.dart';
 import '../core/hyper_app.dart';
-import '../core/message.dart';
 import '../core/list_part.dart';
+import '../core/message.dart';
 import '../core/navigation.dart';
 import '../core/slot.dart';
+import 'bars.dart';
 import 'buttons.dart';
+import 'due_controls.dart';
 import 'element_view.dart';
 import 'message_view.dart';
 import 'list_view.dart';
+import 'main_actions.dart';
+import 'nested.dart';
 import 'registry.dart';
+import 'screen_bar.dart';
 
 class ScreenView extends StatefulWidget {
   const ScreenView(this.screen, this.layer, {super.key});
@@ -28,6 +33,7 @@ class _ScreenViewState extends State<ScreenView> {
   Screen get _screen => widget.screen;
   HyperApp? _app;
   Message? _shown;
+  bool _isOverPicture = true;
 
   @override
   void initState() {
@@ -84,7 +90,7 @@ class _ScreenViewState extends State<ScreenView> {
   }
 
   Future<void> _confirm(Element element) async {
-    final app = HyperScope.of(context).app;
+    final HyperScope(:app, :words) = HyperScope.of(context);
     final question = element.question!;
     final isConfirmed = await showDialog<bool>(
       context: context,
@@ -92,13 +98,13 @@ class _ScreenViewState extends State<ScreenView> {
         title: Text(question.title),
         content: question.message == null ? null : Text(question.message!),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(words.cancel)),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: element['role'] == 'destructive'
                 ? TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error)
                 : null,
-            child: Text(question.button),
+            child: Text(question.button ?? words.ok),
           ),
         ],
       ),
@@ -109,7 +115,11 @@ class _ScreenViewState extends State<ScreenView> {
   @override
   Widget build(BuildContext context) => ScaffoldMessenger(
     key: _messenger,
-    child: ListenableBuilder(listenable: _screen, builder: (context, _) => _build(context)),
+    child: DueControls(
+      HyperScope.of(context).app,
+      _screen,
+      child: ListenableBuilder(listenable: _screen, builder: (context, _) => _build(context)),
+    ),
   );
 
   Widget _build(BuildContext context) {
@@ -125,8 +135,13 @@ class _ScreenViewState extends State<ScreenView> {
     ];
     Node node(Element element) => Node(element, _screen, scope);
 
+    final hasPicture = reachesTop(content);
+    final isOver = hasPicture && _isOverPicture;
     final custom = placed({'title'});
-    final title = custom.isEmpty ? Text(_screen.title) : ElementView(custom.first, _screen);
+    // The buttons can be read on a picture, but not the title.
+    final title = custom.isEmpty
+        ? Text(isOver ? '' : _screen.title)
+        : OnBar(child: ElementView(custom.first, _screen));
 
     final leading = placed({'cancel', 'leading'});
     final isApple = Theme.of(context).platform == TargetPlatform.iOS;
@@ -152,7 +167,7 @@ class _ScreenViewState extends State<ScreenView> {
     final actions = [
       for (final item in placed({'primary', 'confirm'})) ToolbarButton(node(item)),
       if (secondary.isNotEmpty)
-        OverflowMenu('More', Icons.adaptive.more, [for (final item in secondary) node(item)]),
+        OverflowMenu(scope.words.more, Icons.adaptive.more, [for (final item in secondary) node(item)]),
     ];
 
     final search = content?.children.where((child) => child.tag == 'search').firstOrNull;
@@ -160,14 +175,34 @@ class _ScreenViewState extends State<ScreenView> {
         ? null
         : PreferredSize(preferredSize: const Size.fromHeight(64), child: _SearchField(node(search)));
 
+    final bars = BarColors.of(context);
+
     // One main action floats, as Android's own apps have it. Anything more needs a bar.
     final bottom = placed({'bottom'});
     final floating = bottom.length == 1 && bottom.single['style'] == 'primary' ? node(bottom.single) : null;
+    final floats = [
+      for (final item in placed({'floating'})) node(item),
+    ];
+    final pinned = [
+      for (final item in placed({'pinned'})) node(item),
+    ];
+    final bar = bottom.isEmpty || floating != null
+        ? null
+        : BottomAppBar(
+            color: Theme.of(context).bottomAppBarTheme.color ?? bars?.bar,
+            child: Row(children: [for (final item in bottom) ToolbarButton(node(item))]),
+          );
 
     final loaded = switch (_screen) {
       Screen(content: final content?) => RefreshIndicator.adaptive(
         onRefresh: () => scope.app.load(_screen),
-        child: _Body(content, _screen, hasFloatingButton: floating != null),
+        edgeOffset: hasPicture ? MediaQuery.paddingOf(context).top : 0,
+        child: _Body(
+          content,
+          _screen,
+          floatingButtons: floats.length + (floating == null ? 0 : 1),
+          reachesTop: hasPicture,
+        ),
       ),
       Screen(phase: Phase.failed, :final failure) => LoadFailure(
         failure ?? '',
@@ -178,26 +213,38 @@ class _ScreenViewState extends State<ScreenView> {
       _ => const Loading(),
     };
     // Always a column, so that the notice comes and goes without starting the content anew.
-    final body = Column(
+    final column = Column(
       children: [
-        if (_screen.outdatedSince case final since?) _OutdatedNotice(since),
+        if (_screen.outdatedSince case final since?)
+          SafeArea(top: hasPicture, bottom: false, left: false, right: false, child: _OutdatedNotice(since)),
         Expanded(key: const ValueKey('content'), child: loaded),
       ],
     );
     final background = Theme.of(context).colorScheme.surfaceContainerLow;
-    final isLarge = content?['title-display'] == 'large';
+    // A large title would push a picture down.
+    final isLarge = content?['title-display'] == 'large' && !hasPicture && !hidesBar(content);
+    final body = PictureEdge(
+      ratio: hasPicture ? _pictureRatio(content!) : null,
+      isOver: _isOverPicture,
+      hasBar: !hidesBar(content),
+      onChanged: (isOver) => setState(() => _isOverPicture = isOver),
+      child: column,
+    );
 
     return Scaffold(
       backgroundColor: background,
-      appBar: isLarge
+      extendBodyBehindAppBar: hasPicture,
+      appBar: isLarge || hidesBar(content)
           ? null
           : AppBar(
               automaticallyImplyLeading: false,
-              backgroundColor: background,
-              leading: navigation,
+              backgroundColor: isOver ? Colors.transparent : bars?.bar ?? background,
+              foregroundColor: bars?.onBar,
+              systemOverlayStyle: hasPicture ? overlayStyle(context) : null,
+              leading: navigation == null ? null : OnPicture(isOver: isOver, child: navigation),
               leadingWidth: leadingWidth,
               title: title,
-              actions: actions,
+              actions: [for (final action in actions) OnPicture(isOver: isOver, child: action)],
               actionsPadding: const EdgeInsets.only(right: 4),
               centerTitle: isApple,
               bottom: searchBar,
@@ -207,7 +254,8 @@ class _ScreenViewState extends State<ScreenView> {
               headerSliverBuilder: (context, isScrolled) => [
                 SliverAppBar.large(
                   automaticallyImplyLeading: false,
-                  backgroundColor: background,
+                  backgroundColor: bars?.bar ?? background,
+                  foregroundColor: bars?.onBar,
                   forceElevated: isScrolled,
                   leading: navigation,
                   leadingWidth: leadingWidth,
@@ -217,23 +265,34 @@ class _ScreenViewState extends State<ScreenView> {
                   bottom: searchBar,
                 ),
               ],
-              body: body,
+              // The large bar is below the status bar already.
+              body: MediaQuery.removePadding(context: context, removeTop: true, child: body),
             )
           : body,
-      floatingActionButton: floating == null
+      floatingActionButton: floats.isNotEmpty
+          ? FloatingActions([...floats, ?floating])
+          : floating == null
           ? null
-          : FloatingActionButton.extended(
-              // Screens move on their own. The button would otherwise fly between them.
-              heroTag: null,
-              onPressed: floating.isBusy ? null : floating.perform,
-              icon: floating.element['icon'] == null ? null : Icon(floating.icon('icon')),
-              label: Text(floating.string('label') ?? ''),
+          : Dimmed(
+              // It has no disabled look of its own.
+              isDisabled: floating.isDisabled,
+              child: FloatingActionButton.extended(
+                // Screens move on their own. The button would otherwise fly between them.
+                heroTag: null,
+                onPressed: floating.isEnabled ? floating.perform : null,
+                icon: floating.element['icon'] == null ? null : Icon(floating.icon('icon')),
+                label: Text(floating.string('label') ?? ''),
+              ),
             ),
-      bottomNavigationBar: bottom.isEmpty || floating != null
-          ? null
-          : BottomAppBar(child: Row(children: [for (final item in bottom) ToolbarButton(node(item))])),
+      bottomNavigationBar: pinned.isEmpty ? bar : PinnedActions(pinned, bar: bar),
     );
   }
+}
+
+double _pictureRatio(Element content) {
+  final image = (listParts(content.children).first as ContentPart).element;
+  final ratio = image['shape'] == 'circle' ? null : double.tryParse(image['ratio'] ?? '');
+  return ratio != null && ratio > 0 ? ratio : 1;
 }
 
 /// Says that a screen is old, because the server can't be reached.
@@ -244,17 +303,17 @@ class _OutdatedNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final words = MaterialLocalizations.of(context);
+    final dates = MaterialLocalizations.of(context);
     final is24 = MediaQuery.alwaysUse24HourFormatOf(context);
-    final time = words.formatTimeOfDay(TimeOfDay.fromDateTime(since), alwaysUse24HourFormat: is24);
+    final time = dates.formatTimeOfDay(TimeOfDay.fromDateTime(since), alwaysUse24HourFormat: is24);
     final isToday = DateUtils.isSameDay(since, DateTime.now());
-    final when = isToday ? time : '${words.formatShortMonthDay(since)}, $time';
+    final when = isToday ? time : '${dates.formatShortMonthDay(since)}, $time';
     return Container(
       width: double.infinity,
       color: theme.colorScheme.surfaceContainerHigh,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Text(
-        "Can't reach the server. Showing what was here at $when.",
+        HyperScope.of(context).words.showingOld(when),
         textAlign: TextAlign.center,
         style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
@@ -263,30 +322,17 @@ class _OutdatedNotice extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body(this.content, this.screen, {required this.hasFloatingButton});
+  const _Body(this.content, this.screen, {required this.floatingButtons, required this.reachesTop});
   final Element content;
   final Screen screen;
-  final bool hasFloatingButton;
+  final int floatingButtons;
+  final bool reachesTop;
 
   @override
-  Widget build(BuildContext context) {
-    final bottom = hasFloatingButton ? 88.0 : 16.0;
-    if (content.children.any(holdsList)) {
-      return BottomSpace(bottom, child: ScreenList(content.children, screen));
-    }
-    if (content.children.any(fillsScreen)) {
-      return BottomSpace(bottom, child: FillingColumn(content.children, screen));
-    }
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(bottom: bottom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: buildElements(content.children, screen),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => BottomSpace(
+    16 + 72.0 * floatingButtons,
+    child: ScreenList(content.children, screen, reachesTop: reachesTop),
+  );
 }
 
 /// Room at the end of a list, so that a floating button never covers the last row.
@@ -332,6 +378,7 @@ class _SearchFieldState extends State<_SearchField> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: SearchBar(
         controller: _controller,
+        enabled: !widget.node.isDisabled,
         hintText: widget.node.string('placeholder'),
         elevation: const WidgetStatePropertyAll(0),
         leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search)),
@@ -340,8 +387,8 @@ class _SearchFieldState extends State<_SearchField> {
         trailing: [
           if (widget.node.value.isNotEmpty)
             IconButton(
-              onPressed: () => widget.node.value = '',
-              tooltip: 'Clear search',
+              onPressed: widget.node.isDisabled ? null : () => widget.node.value = '',
+              tooltip: widget.node.words.clearSearch,
               icon: const Icon(Icons.close),
             ),
         ],
@@ -365,6 +412,7 @@ class LoadFailure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final words = HyperScope.of(context).words;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -372,13 +420,13 @@ class LoadFailure extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 12,
           children: [
-            Text("Couldn't load this", style: theme.textTheme.titleLarge),
+            Text(words.loadFailed, style: theme.textTheme.titleLarge),
             Text(
               message,
               textAlign: TextAlign.center,
               style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
             ),
-            FilledButton(onPressed: retry, child: const Text('Try again')),
+            FilledButton(onPressed: retry, child: Text(words.retry)),
           ],
         ),
       ),

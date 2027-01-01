@@ -72,15 +72,15 @@ struct InputTests {
     server.on("GET /cities?city=parx", "<response/>")
     let screen = try await open("<text-field name=\"city\" get=\"/cities\" target=\"this\" swap=\"inner\"/>")
     app.enter("par", into: try input(screen), on: screen)
-    try await Task.sleep(for: .milliseconds(50))
+    try await pause(50)
     #expect(try input(screen).suggestions(for: "par").map(\.value) == ["Paris", "Lutetia"])
     let count = server.requests.count
     app.choose(Option(value: "Paris", label: "Paris"), for: try input(screen), on: screen)
-    try await Task.sleep(for: .milliseconds(50))
+    try await pause(50)
     #expect(app.value(of: try input(screen), on: screen) == "Paris")
     #expect(server.requests.count == count)
     app.enter("parx", into: try input(screen), on: screen)
-    try await Task.sleep(for: .milliseconds(50))
+    try await pause(50)
     #expect(try input(screen).options.isEmpty)
     #expect(try await send(screen) == "POST /send city=parx")
   }
@@ -93,5 +93,13 @@ struct InputTests {
     #expect(try input(screen).customValue("sugar", chosen: ["Sugar"]) == nil)
     app.enter("", into: try input(screen), on: screen)
     #expect(try await send(screen) == "POST /send")
+  }
+
+  @Test func aPhoneNumberIsSentInOneForm() async throws {
+    let screen = try await open("<text-field name=\"p\" kind=\"phone\" country=\"GB\" value=\"020 7946 0958\"/>")
+    #expect(try await send(screen) == "POST /send p=%2B442079460958")
+    app.enter("+1 212 555 0123", into: try input(screen), on: screen)
+    #expect(app.value(of: try input(screen), on: screen) == "+12125550123")
+    #expect(try await send(screen) == "POST /send p=%2B12125550123")
   }
 }

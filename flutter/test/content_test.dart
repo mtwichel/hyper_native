@@ -63,6 +63,20 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a text can have a limit on its lines', (tester) async {
+    await show(tester, '''
+      <text max-lines="2">plain</text><text max-lines="1">with <b>marks</b></text>
+      <text max-lines="0">none</text><text max-lines="many">neither</text>''');
+    int? lines(String text) =>
+        tester.widget<RichText>(find.textContaining(text, findRichText: true)).maxLines;
+    expect(
+      [
+        for (final text in ['plain', 'with', 'none', 'neither']) lines(text),
+      ],
+      [2, 1, null, null],
+    );
+  });
+
   testWidgets('marks in text combine, and an unknown one shows its words', (tester) async {
     await show(
       tester,

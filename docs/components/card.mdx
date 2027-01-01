@@ -23,5 +23,23 @@ A `card` puts what is in it on a surface. With a request, all of it reacts to a 
 | --- | --- |
 | `spacing` | The space between its children. |
 | `padding` | The space around them, 16 by default. |
+| `selected` | With `true`, it looks chosen. `false` says that it could be. |
 
 It is as wide as it can be, so put it in a [`column`](column.mdx) with `padding`. It can be [a control](index.mdx#what-every-control-can-do).
+
+## Selected
+
+<Preview code={`
+  <card group="plan" select="true" selected="true" put="/plan/yearly">
+    <text style="headline">Yearly</text>
+    <text tone="secondary">€96, two months free</text>
+  </card>
+  <card group="plan" select="true" selected="false" put="/plan/monthly">
+    <text style="headline">Monthly</text>
+    <text tone="secondary">€9.60 a month</text>
+  </card>
+`} />
+
+It has an outline and a check, and a screen reader says that it is selected. Change it with
+`<update target="#yearly" selected="false"/>`, or let the card
+[select itself at the tap](chip.mdx#selected-at-the-tap), as here.

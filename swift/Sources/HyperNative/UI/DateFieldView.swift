@@ -20,7 +20,7 @@
           ) { InputLabel(node: node) }
           .environment(\.timeZone, .gmt)
           if node.bool("clearable") {
-            Button("Clear \(node.string("label") ?? "")", systemImage: "xmark.circle.fill") { node.value.wrappedValue = "" }
+            Button(node.words.clear(node.string("label") ?? ""), systemImage: "xmark.circle.fill") { node.value.wrappedValue = "" }
               .labelStyle(.iconOnly)
               .buttonStyle(.borderless)
               .foregroundStyle(.secondary)
@@ -29,9 +29,9 @@
       } else {
         // The system's picker always has a value, so this one keeps it until the user is done.
         LabeledContent {
-          Button(node.string("placeholder") ?? "Choose") { isChoosing = true }
+          Button(node.string("placeholder") ?? node.words.choose) { isChoosing = true }
             .buttonStyle(.borderless)
-            .accessibilityLabel([node.string("label"), node.string("error"), node.string("placeholder") ?? "Choose"].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([node.string("label"), node.string("error"), node.string("placeholder") ?? node.words.choose].compactMap { $0 }.joined(separator: ", "))
         } label: {
           InputLabel(node: node).accessibilityHidden(true)
         }
@@ -61,6 +61,7 @@
     let choose: (Date) -> Void
     @State private var date: Date
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) private var words
 
     init(
       title: String, start: Date, range: ClosedRange<Date>, components: DatePickerComponents,
@@ -97,9 +98,9 @@
         .navigationTitle(title)
         .inlineTitle()
         .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+          ToolbarItem(placement: .cancellationAction) { Button(words.cancel) { dismiss() } }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Done") {
+            Button(words.done) {
               choose(date)
               dismiss()
             }

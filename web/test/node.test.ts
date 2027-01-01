@@ -20,7 +20,7 @@ async function open(xml: string) {
     return h("div");
   };
   history.replaceState(null, "", "/");
-  const registry = new Registry().icon("cup", "M0,0h24v24z").component("own", own).input("find", own);
+  const registry = new Registry().icon("cup", "M0,0h24v24z").icon("play", "M0,0h9v9z").component("own", own).input("find", own);
   stop = mount(document.getElementById("app")!, { registry, transport: server.send });
   await wait(20);
   return { server, nodes };
@@ -43,6 +43,7 @@ test("icons come from the registry", async () => {
   assert.equal(path(node.iconNamed("cup")), "M0,0h24v24z");
   assert.equal(path(node.icon("other")), path(node.iconNamed("question")));
   assert.equal(node.icon("missing"), undefined);
+  assert.equal(path(node.iconNamed("play")), "M0,0h9v9z", "an icon of the app wins");
 });
 
 test("only a row of a list itself is a row", async () => {

@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.Lifecycle
@@ -12,6 +13,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.hypernative.core.Element
 import dev.hypernative.core.Screen
 import dev.hypernative.core.Trigger
+import dev.hypernative.core.isDisabled
 import dev.hypernative.core.isTappable
 import dev.hypernative.core.keyed
 import dev.hypernative.core.trigger
@@ -34,14 +36,16 @@ internal fun ElementView(element: Element, screen: Screen) {
             val node = Node(element, screen, session, LocalIsRow.current)
             when {
                 !element.isControl(component.handlesTaps) -> component.content(node)
-                component.handlesTaps || !element.isTappable -> OwnTaps { component.content(node) }
+                component.handlesTaps || !element.isTappable -> OwnTaps {
+                    if (node.isDisabled && !component.isCore) TurnedOff(node.string("label")) { component.content(node) } else component.content(node)
+                }
                 else -> {
                     val shape = when (element.tag) {
                         "card" -> MaterialTheme.shapes.large
                         "banner" -> MaterialTheme.shapes.medium
                         else -> null
                     }
-                    TapArea(!node.isBusy, shape, node::perform) { component.content(node) }
+                    TapArea(node, shape) { component.content(node) }
                 }
             }
         }
@@ -54,11 +58,15 @@ internal fun ElementView(element: Element, screen: Screen) {
     }
 }
 
+/** The `uid`s of elements that ask the server also while they are scrolled away. */
+internal val LocalPolledByScreen = compositionLocalOf { emptySet<Int>() }
+
 @Composable
 internal fun Triggers(element: Element, screen: Screen) {
     val app = LocalSession.current.app
+    if (element.uid in LocalPolledByScreen.current) return
     when (val trigger = element.trigger) {
-        Trigger.Appear -> LaunchedEffect(element.uid) { app.appear(element, screen) }
+        Trigger.Appear -> LaunchedEffect(element.uid, element.isDisabled) { app.appear(element, screen) }
         is Trigger.Every -> {
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             // Stops while the app is in the background.

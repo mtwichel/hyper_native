@@ -18,7 +18,7 @@ internal fun ErrorText(node: Node, modifier: Modifier = Modifier) {
 
 /** An input's label, with its error under it. A row that merges its semantics has both read aloud. */
 @Composable
-internal fun InputLabel(node: Node, modifier: Modifier) = Column(modifier) {
+internal fun InputLabel(node: Node, modifier: Modifier) = Column(modifier.dimmed(node.isDisabled)) {
     Text(node.string("label").orEmpty(), style = MaterialTheme.typography.bodyLarge)
     ErrorText(node)
 }

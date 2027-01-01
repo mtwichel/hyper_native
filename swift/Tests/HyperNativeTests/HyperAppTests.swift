@@ -290,7 +290,7 @@ struct HyperAppTests {
     app.enter("typed", into: try #require(sheet.content?.first { $0["name"] == "name" }), on: sheet)
     #expect(try value("offers", app, sheet) == "false")
     while sheet.errorMessage == nil { try await Task.sleep(for: .milliseconds(5)) }
-    try await Task.sleep(for: .milliseconds(20))
+    try await pause(20)
     await app.load(sheet)
     #expect(try value("offers", app, sheet) == "true")
     #expect(try value("name", app, sheet) == "typed")

@@ -35,7 +35,7 @@ final class PushTests {
   func perform(_ xml: String) async {
     await app.perform(try! Element.parse(Data(xml.utf8)), on: app.visibleScreen!)
   }
-  func settled() async { try? await Task.sleep(for: .milliseconds(20)) }
+  func settled() async { try? await pause(20) }
   var posts: [String] { server.requests.filter { $0.hasPrefix("POST") } }
 
   @Test func aControlAsksAndTheServerGetsTheToken() async {
