@@ -1,14 +1,24 @@
 #if os(iOS) || os(macOS)
   import SwiftUI
 
+  enum BarLook {
+    case normal
+    /// On a picture.
+    case clear
+    case hidden
+  }
+
   extension View {
     /// Colors the bars around a screen, and sets the font of its title. `page` is behind the screen itself.
-    func bars(_ theme: Theme, page: Color?) -> some View { modifier(Bars(theme: theme, page: page)) }
+    func bars(_ theme: Theme, page: Color?, look: BarLook = .normal) -> some View {
+      modifier(Bars(theme: theme, page: page, look: look))
+    }
   }
 
   private struct Bars: ViewModifier {
     let theme: Theme
     let page: Color?
+    let look: BarLook
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
@@ -16,9 +26,10 @@
       let bar: ColorScheme? = theme.bar.map { $0.isDark(in: scheme) ? .dark : .light }
       #if os(iOS)
         content
-          .modifier(Paint(color: theme.bar, page: page))
-          .background { UIKitBars(theme: theme).accessibilityHidden(true) }
-          .toolbarColorScheme(bar, for: .navigationBar, .tabBar)
+          .modifier(Paint(color: theme.bar, page: page, hasBar: look == .normal))
+          .background { UIKitBars(theme: theme, look: look).accessibilityHidden(true) }
+          .toolbarColorScheme(look == .hidden ? nil : bar, for: .navigationBar)
+          .toolbarColorScheme(bar, for: .tabBar)
       #else
         content.pageBackground(page).toolbarColorScheme(bar, for: .windowToolbar).modifier(Paint(color: theme.bar))
       #endif
@@ -43,6 +54,7 @@
   private struct Paint: ViewModifier {
     let color: Color?
     let page: Color?
+    let hasBar: Bool
     @State private var pulled: CGFloat = 0
 
     func body(content: Content) -> some View {
@@ -51,7 +63,7 @@
           .scrollContentBackground(.hidden)
           .onScrollGeometryChange(for: CGFloat.self) { max(0, -$0.contentOffset.y - $0.contentInsets.top) } action: { pulled = $1 }
           .background(alignment: .top) {
-            Color.clear.frame(height: pulled).background(color, ignoresSafeAreaEdges: [.top, .horizontal])
+            if hasBar { Color.clear.frame(height: pulled).background(color, ignoresSafeAreaEdges: [.top, .horizontal]) }
           }
           .background { page?.ignoresSafeArea() }
           .toolbarBackground(color, for: .tabBar)
@@ -67,6 +79,7 @@
   /// change the rest of the app.
   private struct UIKitBars: UIViewControllerRepresentable {
     let theme: Theme
+    let look: BarLook
 
     func makeUIViewController(context: Context) -> Finder { Finder() }
 
@@ -74,11 +87,13 @@
     func updateUIViewController(_ finder: Finder, context: Context) {
       _ = context.environment.dynamicTypeSize
       finder.theme = theme
+      finder.look = look
       finder.apply()
     }
 
     final class Finder: UIViewController {
       var theme = Theme()
+      var look = BarLook.normal
       private var painted: Color?
       private var wasStyled = false
 
@@ -116,7 +131,7 @@
         var screen: UIViewController = self
         while let parent = screen.parent, parent !== navigation { screen = parent }
         screen.navigationItem.scrollEdgeAppearance = theme.bar == nil ? nil : edge
-        screen.navigationItem.standardAppearance = theme.bar == nil ? nil : scrolled
+        screen.navigationItem.standardAppearance = theme.bar == nil ? nil : look == .clear ? edge : scrolled
         // SwiftUI leaves the bar of floating tabs as it is.
         if traitCollection.horizontalSizeClass == .compact {
           tabBarController?.tabBar.backgroundColor = theme.bar.map { UIColor($0) }

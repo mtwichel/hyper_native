@@ -135,6 +135,17 @@
   .h-scroller { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 0 var(--h-right) 0 var(--h-left); }
   .h-scroller > * { flex-shrink: 0; width: 100%; max-width: var(--hyper-width); margin-inline: auto; }
   .h-scrolled .h-bar, .h-screen:not(.h-large) .h-bar { border-bottom: 1px solid var(--hyper-bar, var(--hyper-line)); }
+  /* Its title still says where you are, for a screen reader. */
+  .h-no-bar .h-bar { position: absolute; clip-path: inset(50%); height: 0; min-height: 0; padding: 0; overflow: hidden; }
+  .h-no-bar .h-bar :is(.h-bar-start, .h-bar-end) { display: none; }
+  .h-no-bar:not(.h-under-bar) .h-scroller { padding-top: var(--h-top); }
+  /* A picture goes behind the bar, until it has scrolled away. */
+  .h-under-bar:not(.h-no-bar) .h-bar { position: absolute; z-index: 2; top: 0; left: 0; right: 0; background: var(--hyper-bar, var(--hyper-background)); }
+  .h-under-bar:not(.h-scrolled) .h-bar { background: none; border-color: transparent; }
+  .h-under-bar:not(.h-scrolled) .h-title { opacity: 0; }
+  .h-under-bar:not(.h-scrolled) .h-bar .h-button { background: color-mix(in srgb, var(--hyper-bar, var(--hyper-background)) 85%, transparent); border-radius: 22px; }
+  .h-under-bar .h-body > :first-child, .h-under-bar .h-body > .h-form:first-child > :first-child { margin-inline: 0 !important; margin-top: 0 !important; }
+  .h-under-bar .h-body > .h-form:first-child { padding-top: 0 !important; }
   .h-search-bar { position: sticky; top: 0; z-index: 1; padding: 6px 16px 10px; background: var(--hyper-bar, var(--hyper-background)); }
   .h-search { position: relative; }
   .h-search .h-icon { position: absolute; left: 12px; top: 10px; color: var(--hyper-muted); pointer-events: none; }
@@ -142,14 +153,24 @@
   .h-notice { padding: 8px 16px; font-size: 13px; text-align: center; color: var(--hyper-muted); }
   .h-body, .h-body > .h-form { display: flex; flex-direction: column; gap: 12px; flex: 1; }
   .h-body > .h-form:not(:last-child) { flex: none; }
-  .h-body { padding-bottom: calc(24px + var(--h-bottom)); }
-  .h-scroller:has(+ .h-bottom:not([hidden])) .h-body { padding-bottom: 24px; }
+  .h-body { padding-bottom: calc(24px + var(--h-floating, 0px) + var(--h-bottom)); }
+  .h-scroller:has(~ :is(.h-pinned, .h-bottom):not([hidden])) .h-body { padding-bottom: calc(24px + var(--h-floating, 0px)); }
   .h-bottom {
     display: flex; gap: 8px; align-items: center; flex: none; border-top: 1px solid var(--hyper-bar, var(--hyper-line)); background: var(--hyper-bar, var(--hyper-surface));
     --h-side: max(16px, (100% - var(--h-left) - var(--h-right) - var(--hyper-width)) / 2 + 16px);
     padding: 10px calc(var(--h-side) + var(--h-right)) max(10px, var(--h-bottom)) calc(var(--h-side) + var(--h-left));
   }
   .h-bottom .h-primary { flex: 1; }
+  .h-floating, .h-pinned {
+    --h-side: max(16px, (100% - var(--h-left) - var(--h-right) - var(--hyper-width)) / 2 + 16px);
+    display: flex; flex-direction: column; flex: none; gap: 12px;
+    padding-inline: calc(var(--h-side) + var(--h-left)) calc(var(--h-side) + var(--h-right));
+  }
+  .h-pinned { gap: 8px; padding-block: 10px max(10px, var(--h-bottom)); border-top: 1px solid var(--hyper-line); background: var(--hyper-background); }
+  .h-pinned:has(+ .h-bottom:not([hidden])) { padding-bottom: 10px; }
+  /* It has no height, so its buttons are over the end of the content. */
+  .h-floating { position: relative; z-index: 1; height: 0; justify-content: end; align-items: end; bottom: calc(16px + var(--h-bottom)); }
+  .h-floating:has(~ :is(.h-pinned, .h-bottom):not([hidden])) { bottom: 16px; }
   .h-entering { animation: h-enter .22s ease-out; }
   @keyframes h-enter { from { transform: translateX(32px); opacity: 0; } }
 
@@ -210,6 +231,12 @@
   .h-collapse:dir(rtl) .h-icon { transform: scaleX(-1); }
   .h-collapse[aria-expanded="true"] .h-icon { transform: rotate(90deg); }
   .h-app .h-group-footer { padding: 8px 14px 0; font-size: 13px; color: var(--hyper-muted); }
+  /* Plain lists go from edge to edge, and so does what is beside them. */
+  .h-body.h-plain-lists .h-list { gap: 0; padding: 0; }
+  .h-body.h-plain-lists .h-rows { border-radius: 0; }
+  .h-app .h-plain-lists .h-group-header { padding-top: 16px; }
+  .h-body.h-plain-lists > *, .h-body.h-plain-lists > .h-form > * { margin-inline: 0 !important; margin-top: 0 !important; }
+  .h-body.h-plain-lists > :is(.h-list, .h-form) { padding-top: 0 !important; }
   .h-rows { list-style: none; border-radius: var(--hyper-radius); overflow: hidden; background: var(--hyper-surface); }
   .h-row { display: flex; align-items: stretch; min-height: 52px; background: var(--hyper-surface); position: relative; }
   .h-row > :first-child { flex: 1 0 0; min-width: 0; align-self: center; }
@@ -458,6 +485,12 @@
   .h-button.h-primary:active:not(:disabled) { background: color-mix(in srgb, var(--h-fill, var(--hyper-accent)) 90%, var(--hyper-text)); }
   .h-button.h-primary.h-destructive:active:not(:disabled) { background: color-mix(in srgb, var(--hyper-danger) 90%, var(--hyper-text)); }
   .h-column > .h-primary { align-self: stretch; }
+  .h-pinned .h-button { min-height: 48px; padding-inline: 24px; border-radius: 12px; }
+  .h-floating .h-button { flex: none; min-height: 52px; padding-inline: 24px; border-radius: 26px; box-shadow: 0 4px 16px rgb(0 0 0 / .25); }
+  :is(.h-pinned, .h-floating) .h-button:not(.h-secondary, .h-outlined) { color: var(--hyper-on-accent); background: var(--hyper-accent); }
+  :is(.h-pinned, .h-floating) .h-button.h-destructive:not(.h-secondary, .h-outlined) { background: var(--hyper-danger); }
+  .h-floating .h-button:is(.h-secondary, .h-outlined) { background: color-mix(in srgb, var(--hyper-text) 12%, var(--hyper-background)); }
+  .h-floating .h-button:disabled { opacity: 1; color: var(--hyper-muted); background: color-mix(in srgb, var(--hyper-text) 12%, var(--hyper-background)); }
   .h-row > .h-row-button { align-self: stretch; justify-content: start; padding-inline: 16px; border-radius: 0; }
   .h-row > .h-row-button.h-primary { justify-content: center; margin: 12px 16px; border-radius: var(--hyper-button-radius, 12px); }
   .h-row > .h-row-button.h-outlined { flex: none; align-self: center; margin: 8px 16px; padding-inline: 14px; border-radius: var(--hyper-button-radius, 10px); }

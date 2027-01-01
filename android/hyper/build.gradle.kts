@@ -12,6 +12,8 @@ android {
     namespace = "dev.hypernative"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 26 }
+    // Some tests draw the real views.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     publishing { singleVariant("release") { withSourcesJar() } }
     // Some tests draw the real views.
     testOptions { unitTests { isIncludeAndroidResources = true } }

@@ -159,9 +159,8 @@ void registerCore(Registry registry) {
     // Input
     ..component(
       'form',
-      (context, node) => fillsScreen(node.element)
-          ? FillingColumn(node.element.children, node.screen)
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: node.children),
+      (context, node) =>
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: node.children),
     )
     ..input('text-field', (context, node) => TextFieldView(node))
     ..input('text-area', (context, node) => TextFieldView(node, isArea: true))

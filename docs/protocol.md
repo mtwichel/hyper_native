@@ -153,7 +153,7 @@ A client from before this shows its own colors.
 
 `<toolbar>` and `<search>` belong to the native navigation bar. Everything else is
 content. Toolbar items take a `placement`, which says what the item is for, not where it
-goes: `primary`, `secondary`, `cancel`, `confirm`, `leading`, `bottom` or `title`.
+goes: `primary`, `secondary`, `cancel`, `confirm`, `leading`, `bottom`, `floating`, `pinned` or `title`.
 
 Because a placement is only a purpose, each platform draws it its own way:
 
@@ -182,12 +182,55 @@ Closing the window or quitting asks nothing about unsaved changes.
 - **The web** has a bar as wide as the screen, in which a `style="primary"` button takes all the room that is
   left. The tabs stay too.
 
-For one wide button on every platform, put it in the content instead.
+For a main action that is always in reach together with the tabs, use `floating` or `pinned` instead:
+
+```xml
+<toolbar>
+  <button placement="pinned" label="Checkout" badge="3" submit="bag"/>
+</toolbar>
+```
+
+| | `floating` | `pinned` |
+| --- | --- | --- |
+| **iOS** and **Mac** | A capsule in the corner | A button as wide as the screen, on the color of the page |
+| **Android** and **Flutter** | An extended floating button in the corner | A button as wide as the screen, on the color of the page |
+| **Web** | A round button in the corner | A button as wide as the content |
+
+Both are above the tab bar, which stays, and above a `bottom` bar. When the keyboard opens they move up with it. The content
+scrolls under them, and its end can always be scrolled out from there. They look like a `primary` button
+unless they have `style="secondary"`, and take whatever a `<button>` does: an `icon`, a `badge`, `role="destructive"`,
+`disabled`, or a `submit` for a form of the screen. More than one are above each other. Only a `<button>` goes there.
+
+A client from before these placements shows no such button, so give an app that is already out another way to do the same.
 
 Don't put a `<menu>` in `secondary`, since that is already a menu.
 
 A screen may have any number of toolbars, and ids work inside them, so a fragment can
 replace one toolbar button.
+
+#### A screen without its bar, or with a picture behind it
+
+```xml
+<screen title="Lisbon" bar="overlay">
+  <image src="/lisbon.jpg" ratio="1.33" label="Lisbon"/>
+  <text>Six days in May</text>
+</screen>
+```
+
+- `bar="hidden"` draws no bar. The `title` still names the screen, but the toolbar, except its `bottom`, and a
+  `<search>` don't show. Going back is the system's: the swipe from the edge on iOS, the back button or gesture on
+  Android, the browser's own on the web. Put a button with `close="screen"` in the content too, for whoever can't
+  swipe.
+- `bar="overlay"` puts the bar on the `<image>` that the screen begins with. Its buttons have something behind them, so
+  they can be read on any picture. The title and the background of the bar come once the picture has scrolled away. A
+  screen that begins with anything else, or has a `<search>`, keeps a normal bar.
+
+With both, an `<image>` that is the first thing in the content goes up to the top of the display and out to its sides.
+Nothing else does: it stays below the bar, or else the status bar. `title-display="large"` does nothing above such a picture.
+
+In a sheet, the picture goes up to the top of the sheet. A sheet without a bar has no Close button, but can still
+be swiped down, or closed with Escape on the web. A `cover` can't be swiped, so it needs a button of its own. On a Mac,
+the bar is part of the window, so both draw the screen as without `bar`. So does a client from before this.
 
 #### A list, and what is around it
 
@@ -207,6 +250,30 @@ The list must be a child of the `<screen>`, or of a `<form>` or `<slot>` that is
 The native clients then draw only the rows in view, however many there are. Anywhere else, such as in a
 `<column>`, they draw every row at once and without swipe actions on iOS, and all clients warn in the log of a
 debug build.
+
+A swap that adds the first list of a screen, or takes away the last one, leaves the rest of the screen alone: a video
+beside it plays on, and the scroll position stays. In SwiftUI and Compose, what is below the screen's edge is drawn
+when it first comes into view, with or without a list, and stays from then on.
+
+`style="plain"` draws the rows as wide as the screen, with a line between them and no cards around them, as for a menu
+or messages:
+
+```xml
+<list style="plain">
+  <section header="Coffee"><item title="Latte"/><item title="Mocha"/></section>
+</list>
+```
+
+| | Without a style | `plain` |
+| --- | --- | --- |
+| **iOS** | Inset groups with round corners | From edge to edge, on the color of the page unless the theme has a `row` |
+| **Mac** | Rows on the page, with a line between them | The same |
+| **Android** and **Flutter** | Inset groups with round corners and small gaps | From edge to edge, with lines, in the color of a row |
+| **Web** | Cards with round corners | As wide as the content, with lines, in the color of a row |
+
+Everything else is the same: headers, footers, swipes, refreshing, and drawing only the rows in view. Headers scroll
+away with their rows. What is beside a plain list goes from edge to edge too, so give text there a `padding`. A screen
+draws all its lists alike, so they are plain only if every one of them is. A grid beside them keeps its margins. A client from before this ignores the style.
 
 #### A grid
 

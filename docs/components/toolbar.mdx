@@ -21,6 +21,23 @@ says what it is for. Where that is differs by platform.
   </screen>
 `} />
 
+`floating` and `pinned` are for a main action that is always in reach, together with the tabs.
+
+<Preview height={360} code={`
+  <screen title="Menu">
+    <toolbar>
+      <button placement="floating" label="Find" icon="search" style="secondary" get="/find"/>
+      <button placement="pinned" label="Checkout" badge="3" get="/checkout"/>
+    </toolbar>
+    <list>
+      <item title="Latte" detail="€4"/>
+      <item title="Mocha" detail="€5"/>
+      <item title="Earl Grey" detail="€3"/>
+      <item title="Mint tea" detail="€3"/>
+    </list>
+  </screen>
+`} />
+
 | `placement` | |
 | --- | --- |
 | `primary` | The main actions of the screen. This is the default. |
@@ -29,6 +46,8 @@ says what it is for. Where that is differs by platform.
 | `leading` | In front of the title. |
 | `title` | In place of the title. |
 | `bottom` | Below the content. On Android and Flutter, one primary button floats in the corner. |
+| `floating` | In the corner, over the content. The tab bar stays. |
+| `pinned` | As wide as the screen, below the content. The tab bar stays. |
 
 A toolbar can have an `id`, and so can everything in it. A screen may have several.
 

@@ -1,7 +1,8 @@
-/// A piece of a screen that has a list or grid, all of which scrolls as one.
+/// A piece of a screen, all of which scrolls as one.
 struct ListPart {
   enum Kind {
-    /// Elements beside a list, which are not rows.
+    /// An element beside a list, which is not a row. Each is a part by itself, whether there is a list or
+    /// not, so that a swap which adds or removes one leaves the others alone.
     case content
     /// Rows that belong together. Those outside a `section` form groups of their own.
     case rows(section: Element?)
@@ -27,15 +28,21 @@ extension Element {
 }
 
 extension [Element] {
+  /// Whether the rows go from edge to edge. A screen draws all its lists alike, so every one has to say so.
+  var isPlain: Bool {
+    let lists = takenApart().filter { $0.tag == "list" }
+    return !lists.isEmpty && lists.allSatisfy { $0["style"] == "plain" }
+  }
+
   func listParts(hasOwnGrid: Bool = false) -> [ListPart] {
     var parts: [ListPart] = []
     collectParts(under: "", hasOwnGrid: hasOwnGrid, into: &parts)
     return parts
   }
 
-  /// The lists and forms that `listParts` takes apart, which may still have a trigger.
+  /// The lists, grids and forms that `listParts` takes apart, which may still have a trigger.
   func takenApart(hasOwnGrid: Bool = false) -> [Element] {
-    drawn.filter { $0.holdsList(hasOwnGrid: hasOwnGrid) }
+    drawn.filter { ["list", "form"].contains($0.tag) || ($0.tag == "grid" && !hasOwnGrid) }
       .flatMap { [$0] + ($0.tag == "form" ? $0.children.takenApart(hasOwnGrid: hasOwnGrid) : []) }
   }
 
@@ -47,14 +54,10 @@ extension [Element] {
       } else if element.tag == "grid", !hasOwnGrid {
         let cards = element.children.keyed.map { (key: "\(key)/\($0.key)", element: $0.element) }
         parts.append(ListPart(key: key, kind: .cards(Grid(element)), elements: cards))
-      } else if element.holdsList(hasOwnGrid: hasOwnGrid) {
+      } else if element.tag == "form" {
         element.children.collectParts(under: "\(key)/", hasOwnGrid: hasOwnGrid, into: &parts)
-      } else if let last = parts.last, case .content = last.kind {
-        parts[parts.count - 1].elements.append((key, element))
       } else {
-        // Counted, so that one stays when something appears before what it starts with.
-        let count = parts.filter { if case .content = $0.kind { true } else { false } }.count
-        parts.append(ListPart(key: "content/\(count)", kind: .content, elements: [(key, element)]))
+        parts.append(ListPart(key: key, kind: .content, elements: [(key, element)]))
       }
     }
   }
@@ -76,6 +79,22 @@ extension Element {
         parts.append(ListPart(key: "\(prefix)loose/\(looseCount)", kind: .rows(section: nil), elements: [(key, element)]))
       }
       isLoose = element.tag != "section"
+    }
+  }
+}
+
+extension [ListPart] {
+  /// What asks the server again and again, except in a list. A list draws only what is in view, and that is no
+  /// reason for the rest to stop.
+  var polling: [HyperNative.Element] {
+    filter { if case .content = $0.kind { true } else { false } }.flatMap { $0.elements.map(\.element).polling }
+  }
+}
+
+extension [Element] {
+  fileprivate var polling: [Element] {
+    drawn.flatMap { element in
+      if case .every = element.trigger { [element] + element.children.polling } else { element.children.polling }
     }
   }
 }

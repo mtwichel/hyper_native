@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.Lifecycle
@@ -57,9 +58,13 @@ internal fun ElementView(element: Element, screen: Screen) {
     }
 }
 
+/** The `uid`s of elements that ask the server also while they are scrolled away. */
+internal val LocalPolledByScreen = compositionLocalOf { emptySet<Int>() }
+
 @Composable
 internal fun Triggers(element: Element, screen: Screen) {
     val app = LocalSession.current.app
+    if (element.uid in LocalPolledByScreen.current) return
     when (val trigger = element.trigger) {
         Trigger.Appear -> LaunchedEffect(element.uid, element.isDisabled) { app.appear(element, screen) }
         is Trigger.Every -> {

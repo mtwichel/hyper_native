@@ -276,6 +276,7 @@
     @Environment(\.isInSwipe) private var isInSwipe
     @Environment(\.isWholeRow) private var isWholeRow
     @Environment(\.isCompact) private var isCompact
+    @Environment(\.mainActionPlace) private var place
 
     private var isDestructive: Bool { node.string("role") == "destructive" }
 
@@ -302,7 +303,7 @@
 
     /// In a list, `badge` makes a view as wide as the row, even without one to show.
     @ViewBuilder private func badged(_ button: some View) -> some View {
-      if let badge = node.string("badge") {
+      if place == nil, let badge = node.string("badge") {
         if isCompact {
           HStack(spacing: 4) {
             button
@@ -321,6 +322,8 @@
       let hasRole = isDestructive && (node.theme.danger == nil || isInToolbar)
       let button = button(role: hasRole ? .destructive : nil)
       switch node.string("style") {
+      case let style where place != nil:
+        button.mainActionStyle(isSecondary: ["secondary", "outlined"].contains(style), place: place!)
       case "primary" where isInToolbar || isCompact:
         button.buttonStyle(.borderedProminent).buttonShape(isInToolbar ? nil : node.theme.buttonShape)
       case "primary":
@@ -341,7 +344,9 @@
 
     @ViewBuilder private var label: some View {
       let label = node.string("label") ?? ""
-      if let symbol = node.symbol("icon") {
+      if let place {
+        MainActionLabel(node: node, place: place)
+      } else if let symbol = node.symbol("icon") {
         Label(label, systemImage: symbol).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
           .contentShape(.rect)
       } else if node.string("style") == "primary", !isInToolbar, !isCompact {
@@ -354,7 +359,8 @@
     /// Nil where the system's own is right: on red, on the gray of a button that can't be tapped, and in a bar,
     /// whose glass would change it.
     private var onFill: Color? {
-      guard node.string("style") == "primary", !isInToolbar, !isDestructive, !node.bool("disabled"), !node.isBusy else { return nil }
+      let style = node.string("style")
+      guard style == "primary" || (place != nil && !["secondary", "outlined"].contains(style)), !isInToolbar, !isDestructive, !node.bool("disabled"), !node.isBusy else { return nil }
       return node.theme.onAccent
     }
 

@@ -299,3 +299,30 @@ test("the room for the camera is left only once", async () => {
   setWidth(924);
   assert.ok(!isClear());
 });
+
+test("a screen can hide its bar, or lay it on a picture", async () => {
+  page("/latte", '<screen title="Latte" bar="overlay"><image src="/a.jpg"/><text>Milk</text></screen>');
+  page("/milk", '<screen title="Milk" bar="hidden"><text>Oat</text></screen>');
+  await open("/latte");
+  const screen = () => all(".h-screen").at(-1)!;
+  assert.ok(screen().classList.contains("h-under-bar"));
+  assert.ok(!screen().classList.contains("h-no-bar"));
+  stop();
+  await open("/milk");
+  assert.ok(screen().classList.contains("h-no-bar"));
+  assert.ok(!screen().classList.contains("h-under-bar"));
+  assert.equal(title(), "Milk");
+});
+
+test("a main action stays with the tabs, and submits a form", async () => {
+  page("/menu", `<screen title="Menu"><toolbar><button placement="floating" label="Scan" get="/scan" disabled="true"/>
+    <button placement="pinned" label="Order" badge="3" submit="f"/></toolbar><form id="f" post="/orders"><text-field name="note" value="Hot"/></form></screen>`);
+  await open("/menu");
+  assert.equal(all(".h-pinned .h-button").length, 1);
+  assert.equal(all(".h-pinned .h-count")[0]?.textContent, "3");
+  assert.ok((all(".h-floating .h-button")[0] as HTMLButtonElement).disabled);
+  assert.equal(all(".h-tabs").length, 1);
+  assert.equal(all(".h-bottom").length, 0);
+  await click("Order");
+  assert.ok(server.requests.some((request) => request.startsWith("POST /orders")));
+});

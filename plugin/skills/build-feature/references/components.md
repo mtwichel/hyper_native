@@ -24,7 +24,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `color` | `name` (`accent`, `background`, `row`, `secondary`, `success`, `warning`, `danger`, `bar`, `on-bar`), `value`, `dark`. Both are `#rrggbb`. |
 | `tab` | `id`, `title`, `icon`, `href`, `badge`. Use two to five. |
 | `accessory` | `id`. In an `app`, a place beside the tabs for one thing that stays through pushes and other tabs, such as a player. Fill and empty it with `<update swap="inner">`, as a `slot`. Not in sheets. A new `<app>` replaces it, so signing in or out clears it. |
-| `screen` | `title`, `title-display` (`large`, `inline`), `tab` (the id of its tab, for when it is opened by its address) |
+| `screen` | `title`, `title-display` (`large`, `inline`), `bar` (`hidden`, or `overlay` on the picture the screen begins with), `tab` (the id of its tab, for when it is opened by its address) |
 | `toolbar` | Holds `button`s and `menu`s with a `placement` |
 | `search` * | `name`, `placeholder` |
 | `response`, `update`, `fallback` | See the protocol |
@@ -37,7 +37,7 @@ control: `id`, `get`/`post`/`put`/`patch`/`delete`, `open`, `target`, `swap`, `t
 | `row` * | `spacing`, `align` (`top`, `center`, `bottom`), `wrap` (goes on below when it is full; a `spacer` then does nothing). Not for a `text-field`, which takes the full width. |
 | `card` * | `spacing`, `padding` (16 by default), `selected`. Holds anything. As wide as it can be, so put it in a `column` with `padding`. |
 | `carousel` * | Any elements in a row that scrolls sideways. `item-width` (without it, each is as wide as it needs to be, up to 280), `spacing`, `padding` (at its two ends, for one that goes up to the edges of the screen), `label` (read aloud). It can be long, and can be anywhere. |
-| `list` * | Each child is a row, or a `section`. Put it directly in the `screen`, or in a `form` or `slot` there, not in a `column`. What is before and after it scrolls along, such as a header, and needs no padding. |
+| `list` * | `style` (`plain`: from edge to edge, without cards, if every list of the screen has it). Each child is a row, or a `section`. Put it directly in the `screen`, or in a `form` or `slot` there, not in a `column`. What is before and after it scrolls along, such as a header, and needs no padding. |
 | `grid` * | Cards in as many columns as fit, such as products. `min-item-width` (160), `spacing` (12). Put it where a `list` can be, not in a `column`. For the next page, make the last card `<card trigger="appear" get="/products?page=2" target="this"><progress/></card>`. |
 | `section` * | `header`, `footer`. With `collapsible="true"`, a tap on the header opens and closes it, with no request. It starts closed, unless it has `expanded="true"`. Its inputs are sent either way, and it opens for an input with an `error`. Give it an `id` if another has the same header. |
 | `slot` | `id`. Can have a request with `trigger="after 20s"`, to fill itself later. Draws only what is in it, so nothing while empty. Fill and empty it with `swap="inner"`, since the default swap replaces the slot itself. |

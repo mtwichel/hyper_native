@@ -198,7 +198,8 @@ interface PictureSource {
   "fallback-icon"?: string;
 }
 
-type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "title";
+/** `floating` and `pinned` are for a main action, and keep the tab bar. */
+type Placement = "primary" | "secondary" | "cancel" | "confirm" | "leading" | "bottom" | "floating" | "pinned" | "title";
 /** What a `<theme>` can color: behind a screen, behind a row, the bars, what is on them, and what `tone` names. */
 export type ThemeColor = "background" | "row" | "bar" | "on-bar" | Tone;
 export type Tone = "accent" | "secondary" | "success" | "warning" | "danger";
@@ -229,7 +230,14 @@ export namespace JSX {
     accessory: { id: string; children?: Child };
     tab: { id: string; title: string; icon: string; href: string; badge?: string | number };
     /** `tab` is the id of the tab that the screen belongs to, when it is opened by its address. */
-    screen: { title?: string; "title-display"?: "large" | "inline"; tab?: string; children?: Child };
+    screen: {
+      title?: string;
+      "title-display"?: "large" | "inline";
+      /** `overlay` lies on the picture that the screen begins with. */
+      bar?: "hidden" | "overlay";
+      tab?: string;
+      children?: Child;
+    };
     toolbar: { id?: string; children?: Child };
     search: Control & { name: string; placeholder?: string };
     response: { children?: Child };
@@ -241,7 +249,8 @@ export namespace JSX {
     card: Control & Selectable & { spacing?: number; padding?: number };
     /** Cards that scroll sideways. Without an `item-width`, each is as wide as it needs to be, up to 280. */
     carousel: Control & { label?: string; "item-width"?: number; spacing?: number; padding?: number };
-    list: Control;
+    /** `plain` goes from edge to edge, without cards. */
+    list: Control & { style?: "plain" };
     /** Cards in as many columns as fit, each at least `min-item-width` wide, which is 160 by default. */
     grid: Control & { "min-item-width"?: number; spacing?: number };
     /** With `collapsible`, a tap on the `header` opens and closes it. It starts closed, unless it is `expanded`. */

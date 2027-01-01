@@ -49,8 +49,16 @@
       var isEnabled: Bool { ask("isAccessibilityEnabled") ?? true }
       var isSelected: Bool { ask("isAccessibilitySelected") ?? false }
       func press() { _ = object.perform(Selector(("accessibilityPerformPress"))) }
-      var children: [Reachable] { (ask("accessibilityChildren") ?? [NSObject]()).map(Reachable.init) }
-      var all: [Reachable] { [self] + children.flatMap(\.all) }
+      @MainActor var children: [Reachable] {
+        // AppKit fills the rows of a table for a screen reader only.
+        if let table = object as? NSTableView {
+          return (0..<table.numberOfRows).compactMap { table.rowView(atRow: $0, makeIfNecessary: true) }
+            .flatMap { $0.subviews }.map(Reachable.init)
+        }
+        let children: [NSObject] = ask("accessibilityChildren") ?? []
+        return (children.isEmpty ? (object as? NSView)?.subviews ?? [] : children).map(Reachable.init)
+      }
+      @MainActor var all: [Reachable] { [self] + children.flatMap { $0.all } }
     }
     func reachable() -> [Reachable] { Reachable(object: window.contentView!).all }
     func reachable(_ label: String) throws -> Reachable { try XCTUnwrap(reachable().first { $0.label == label }, label) }

@@ -6,6 +6,8 @@
 
     extension Color {
       static var page: Color { Color(uiColor: .systemBackground) }
+      /// Behind a list.
+      static var groupedPage: Color { Color(uiColor: .systemGroupedBackground) }
       static var card: Color { Color(uiColor: .secondarySystemBackground) }
       /// Behind rows that are not in a list of the system's.
       static var groupedRow: Color { Color(uiColor: .secondarySystemGroupedBackground) }

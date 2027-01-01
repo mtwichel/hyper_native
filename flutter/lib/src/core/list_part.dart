@@ -2,7 +2,8 @@ import 'element.dart';
 import 'grid.dart';
 import 'slot.dart';
 
-/// A piece of a screen that has a list or grid, all of which scrolls as one.
+/// A piece of a screen, all of which scrolls as one. Each element beside a list is one by itself, whether
+/// there is a list or not, so that a swap which adds or removes one leaves the others alone.
 sealed class ListPart {
   const ListPart(this.key);
   final String key;
@@ -35,6 +36,27 @@ bool holdsList(Element element, {bool hasOwnGrid = false}) =>
     (element.tag == 'grid' && !hasOwnGrid) ||
     ((element.tag == 'form' || element.tag == 'slot') &&
         element.children.any((child) => holdsList(child, hasOwnGrid: hasOwnGrid)));
+
+/// Whether the rows go from edge to edge. A screen draws all its lists alike, so every one has to say so.
+bool isPlain(List<Element> elements) {
+  final lists = takenApart(elements).where((element) => element.tag == 'list');
+  return lists.isNotEmpty && lists.every((list) => list['style'] == 'plain');
+}
+
+/// A screen without its bar, where a pushed one has nothing to go back with but the system.
+bool hidesBar(Element? content) => content?['bar'] == 'hidden';
+
+/// Whether what a screen begins with is a picture that goes up to the top of the display. A search has its
+/// place in the bar, which then stays as it is.
+bool reachesTop(Element? content) {
+  if (content == null) return false;
+  final hasSearch = content.children.any((child) => child.tag == 'search');
+  if (!hidesBar(content) && (content['bar'] != 'overlay' || hasSearch)) return false;
+  return switch (listParts(content.children).firstOrNull) {
+    ContentPart(:final element) => element.tag == 'image',
+    _ => false,
+  };
+}
 
 const misplacedList =
     'A <list> or <grid> scrolls with its screen, and draws only the rows in view, if it is a child of the '
@@ -72,7 +94,7 @@ List<ListPart> listParts(List<Element> elements, {bool hasOwnGrid = false}) {
             for (final (card, child) in keyed(element.children)) ('$prefix$key/$card', child),
           ]),
         );
-      } else if (holdsList(element, hasOwnGrid: hasOwnGrid)) {
+      } else if (element.tag == 'form') {
         collect('$prefix$key/', element.children);
       } else {
         parts.add(ContentPart('$prefix$key', element));
@@ -87,7 +109,7 @@ List<ListPart> listParts(List<Element> elements, {bool hasOwnGrid = false}) {
 /// The lists and forms that [listParts] takes apart, which may still have a trigger.
 List<Element> takenApart(List<Element> elements, {bool hasOwnGrid = false}) => [
   for (final element in drawn(elements))
-    if (holdsList(element, hasOwnGrid: hasOwnGrid)) ...[
+    if (element.tag == 'list' || element.tag == 'form' || (element.tag == 'grid' && !hasOwnGrid)) ...[
       element,
       if (element.tag == 'form') ...takenApart(element.children, hasOwnGrid: hasOwnGrid),
     ],

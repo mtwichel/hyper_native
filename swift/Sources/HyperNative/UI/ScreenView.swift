@@ -6,11 +6,12 @@
     var isPushed = false
     @Environment(HyperApp.self) private var app
     @Environment(\.registry) private var registry
+    @State private var isOverPicture = true
 
     var body: some View {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .bars(registry?.theme ?? Theme(), page: page)
+        .bars(registry?.theme ?? Theme(), page: page, look: barLook)
         .safeAreaInset(edge: .top, spacing: 0) {
           if let date = screen.outdatedSince { OutdatedNotice(date: date) }
         }
@@ -19,6 +20,7 @@
         .navigationTitle(screen.title)
         #if os(iOS)
           .navigationBarTitleDisplayMode(titleDisplay)
+          .modifier(ScreenBar(screen: screen, isPushed: isPushed))
         #endif
         // The native one, and the swipe, would go back without asking.
         .navigationBarBackButtonHidden(asksToGoBack)
@@ -32,6 +34,9 @@
             if lacksClose { ToolbarItem(placement: .cancellationAction) { Button("Close") { app.closeSheet(with: screen) } } }
           #endif
           toolbar
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          MainActions(floating: items("floating"), pinned: items("pinned"), screen: screen)
         }
         #if os(iOS)
           // The two would overlap, so bottom actions take the tab bar's place, as in Mail.
@@ -56,12 +61,17 @@
         }
     }
 
+    private var barLook: BarLook {
+      guard let content = screen.content else { return .normal }
+      return content.hidesBar ? .hidden : content.reachesTop && isOverPicture ? .clear : .normal
+    }
+
     private var page: Color? {
       let theme = registry?.theme
       #if os(iOS)
         // With a colored bar a list doesn't draw its own.
         let hasOwnGrid = registry?.hasOwnGrid ?? false
-        if theme?.background == nil, theme?.bar != nil,
+        if theme?.background == nil, theme?.bar != nil, screen.content?.children.isPlain == false,
           screen.content?.children.contains(where: { $0.holdsList(hasOwnGrid: hasOwnGrid) }) == true
         {
           return Color(.systemGroupedBackground)
@@ -74,22 +84,7 @@
 
     @ViewBuilder private var content: some View {
       if let content = screen.content {
-        let body = content.children
-        let drawn = body.drawn
-        if body.contains(where: { $0.holdsList(hasOwnGrid: registry?.hasOwnGrid ?? false) }) {
-          ListView(elements: body, screen: screen)
-        } else if drawn.count == 1, drawn[0].fillsScreen {
-          Elements(elements: body, screen: screen).bodyFont(.body)
-        } else {
-          ScrollView {
-            VStack(alignment: .leading, spacing: 12) { Elements(elements: body, screen: screen) }
-              .bodyFont(.body)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              // As beside a list, which an empty state often stands in for.
-              .scenePadding(drawn.contains(where: \.fillsScreen) ? .horizontal : [])
-          }
-          .refreshable { await reload() }
-        }
+        ListView(content: content, screen: screen, isOverPicture: $isOverPicture)
       } else if case .failed(let message) = screen.phase {
         LoadFailure(message: message) { await app.load(screen) }
       } else {
@@ -99,9 +94,11 @@
 
   #if os(iOS)
     private var titleDisplay: NavigationBarItem.TitleDisplayMode {
+      // A large title would push a picture down.
+      if screen.content?.reachesTop == true { return .inline }
       // Most pushed screens turn out to be inline, so guess that until one arrives. A colored bar can't become
       // lower later, so there every screen starts that way.
-      switch screen.content == nil && (isPushed || registry?.theme.bar != nil) ? "inline" : screen.content?["title-display"] {
+      return switch screen.content == nil && (isPushed || registry?.theme.bar != nil) ? "inline" : screen.content?["title-display"] {
       case "large": .large
       case "inline": .inline
       default: .automatic
@@ -149,11 +146,6 @@
       }
     }
 
-    // SwiftUI cancels a refresh when its view changes, which the refresh itself causes.
-    private func reload() async {
-      await Task { await app.load(screen) }.value
-    }
-
     // MARK: Toolbar
 
     private static let placements: [String: ToolbarItemPlacement] = {
@@ -189,7 +181,8 @@
         ToolbarItemGroup(placement: placement) {
           Elements(elements: items, screen: screen)
             .environment(\.isInToolbar, true)
-            .tinted(name == "bottom" ? nil : registry?.theme.barContent)
+            // The color for the bar may not be one to read on a picture.
+            .tinted(name == "bottom" || barLook == .clear ? nil : registry?.theme.barContent)
         }
       }
     }
@@ -238,13 +231,6 @@
       } else {
         content
       }
-    }
-  }
-
-  extension Element {
-    /// An empty state is centered.
-    fileprivate var fillsScreen: Bool {
-      tag == "empty" || (["form", "slot"].contains(tag) && children.contains(where: \.fillsScreen))
     }
   }
 #endif

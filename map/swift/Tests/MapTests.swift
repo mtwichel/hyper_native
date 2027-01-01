@@ -94,6 +94,8 @@
       registry.addMap()
       let view = NSHostingView(
         rootView: HyperView(url: URL(string: "https://map.test/")!, registry: registry, transport: server))
+      // Or it makes the window as small as it can be.
+      view.sizingOptions = []
       NSApplication.shared.setActivationPolicy(.accessory)
       // As a screen reader does, without which SwiftUI tells nothing about its views.
       NSApp.perform(Selector(("accessibilitySetValue:forAttribute:")), with: true, with: "AXEnhancedUserInterface")
@@ -128,7 +130,15 @@
     /// What a screen reader finds under a name.
     private func spoken(_ name: String, in parent: AnyObject) -> AnyObject? {
       if !(parent is NSView), parent.accessibilityLabel?() == name { return parent }
-      let children = (parent.accessibilityChildren?() ?? nil) ?? []
+      var children = (parent.accessibilityChildren?() ?? nil) ?? []
+      // AppKit fills the rows of a table for a screen reader only.
+      if let table = parent as? NSTableView {
+        children = (0..<table.numberOfRows).flatMap { row -> [NSView] in
+          table.rowView(atRow: row, makeIfNecessary: true)?.subviews ?? []
+        }
+      } else if children.isEmpty, let view = parent as? NSView {
+        children = view.subviews
+      }
       return children.lazy.compactMap { self.spoken(name, in: $0 as AnyObject) }.first
     }
 

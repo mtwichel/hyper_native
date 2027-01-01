@@ -70,13 +70,21 @@
     }
   }
 
+  extension EnvironmentValues {
+    /// The `uid`s of elements that ask the server also while they are scrolled away.
+    @Entry var polledByScreen: Set<Int> = []
+  }
+
   struct Triggers: ViewModifier {
     let element: Element
     let screen: Screen
     @Environment(HyperApp.self) private var app
+    @Environment(\.polledByScreen) private var polledByScreen
 
     func body(content: Content) -> some View {
       switch element.trigger {
+      case .every where polledByScreen.contains(element.uid):
+        content
       case .appear:
         // Not tied to the view, which the response usually replaces.
         content.onAppear { Task { await app.appear(element, on: screen) } }

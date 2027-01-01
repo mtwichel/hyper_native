@@ -6,6 +6,8 @@
     let grid: Grid
     let cards: [(key: String, element: Element)]
     let screen: Screen
+    /// What a screen without margins doesn't give it.
+    var margin: CGFloat = 0
     @State private var width: CGFloat?
     @ScaledMetric private var textScale = 1.0
 
@@ -29,6 +31,7 @@
         }
         .opacity(width == nil ? 0 : 1)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+        .padding(.horizontal, margin)
         .bodyFont(.body)
         .environment(\.isRow, false)
         .environment(\.textAlignment, .leading)

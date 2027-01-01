@@ -38,10 +38,27 @@ A control's `open` says how a screen appears: `push`, `sheet`, `cover` or `repla
   </screen>`,
 }} />
 
+A picture can go behind the bar, with `bar="overlay"`. Scroll, and the bar gets its background back.
+
+<Preview height={440} code={`
+  <screen title="Lisbon" bar="overlay">
+    <toolbar><button label="Share" icon="share" share="Lisbon in May"/></toolbar>
+    <image src="/lake.svg" ratio="1.5" label="A lake at dusk"/>
+    <column padding="16"><text style="title">Six days in May</text></column>
+    <list>
+      <item title="Casa do Bairro" subtitle="6 nights"/>
+      <item title="Tram 28" subtitle="All day"/>
+      <item title="Belém" subtitle="Morning"/>
+      <item title="Sintra" subtitle="By train"/>
+    </list>
+  </screen>
+`} />
+
 | Attribute | |
 | --- | --- |
 | `title` | Shown in the bar, and read aloud when the screen opens. |
 | `title-display` | `large` or `inline`. |
+| `bar` | `hidden`, or `overlay`: on the picture that the screen begins with. |
 | `tab` | The `id` of the tab it belongs to, for when it is opened by its address. |
 
 [More about screens](../protocol.md#a-screen)

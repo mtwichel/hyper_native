@@ -24,6 +24,9 @@ that it may not know.
 - **Icons:** 75 more built-in ones, in every client (#60)
 - **Carousel and grid:** `<carousel>` scrolls cards sideways, and `<grid>` has as many columns as fit (#57, #58)
 - **Sections:** `collapsible` ones open and close on the device (#75)
+- **Lists from edge to edge:** `style="plain"` on `list` draws its rows as wide as the screen, without cards (#76)
+- **Bar:** `bar="hidden"` on `screen` takes the bar away, and `bar="overlay"` lays it on the picture that a screen begins with (#73)
+- **Main actions:** `placement="floating"` and `placement="pinned"` keep a button in reach above the tab bar (#74)
 - **Own components in Compose:** `node.children` puts them in a layout of your own, also a lazy one (#57)
 - **Images:** a `badge` or `progress` on top of one (#59), `asset` for a picture built into the app, and `fallback-asset` or `fallback-icon` for one that can't be loaded (#79)
 - **Codes:** `<code-image>` draws a QR code or a barcode on the device (#86)
@@ -50,6 +53,11 @@ that it may not know.
 - **A known path with another method is a 405 with `Allow`, not a 404. A path that can't be decoded is a 400, not a 500.**
   `HEAD` answers as `GET` does, without the body (#81). *What to do:* change tests that expect the old status.
 - **Compose and Flutter have the tabs at the side in a window of at least 600 by 480 dp** (#65). *What to do:* look at your screens on a tablet.
+- **A swap that adds the first list or removes the last one keeps the rest of the screen,** with where it was scrolled to (#50). On
+  iPhone, Mac and Android, what is below the edge of a screen without a list is now drawn, and `trigger="appear"` in it runs, only when
+  the user scrolls there. *What to do:* move what has to start at once to the top of the screen. A component of your own on the
+  Mac that asks for the bounds of `.scrollView` gets no height there, so measure something else.
+- **Text in an iPhone or Mac list is no longer cut off after a swap** (#51). *What to do:* nothing.
 - **An Android app that adds the map package needs a change in `settings.gradle.kts`** (#87). *What to do:* use `includeGroup` in place
   of `includeModule` there. Other apps need nothing.
 - **Flutter uses `appBarTheme.backgroundColor`** (#72), which had no effect before. *What to do:* look at your bars if your theme has it.

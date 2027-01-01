@@ -4,7 +4,7 @@ import { h, setAttribute, setText } from "./dom.ts";
 import { menuButton } from "./menu.ts";
 import { Node, type Context } from "./registry.ts";
 import { drawn } from "./slot.ts";
-import { hasMisplacedList, misplacedList } from "./list-place.ts";
+import { hasMisplacedList, isPlain, misplacedList, reachesTop } from "./list-place.ts";
 import { Children } from "./view.ts";
 import { warn } from "./warning.ts";
 
@@ -16,12 +16,16 @@ export class ScreenView {
   private largeTitle = h("div", { class: "h-large-title", "aria-hidden": "true" });
   private leading = h("div", { class: "h-bar-items" });
   private actions = h("div", { class: "h-bar-items" });
+  private bar: HTMLElement;
+  private reachesTop = false;
   private back: HTMLElement;
   private more: HTMLElement;
   private search = h("div", { class: "h-search-bar" });
   private notice = h("p", { class: "h-notice", role: "status" });
   private body = h("div", { class: "h-body" });
   private status = h("div", { class: "h-status" });
+  private floating = h("div", { class: "h-floating" });
+  private pinned = h("div", { class: "h-pinned" });
   private bottom = h("footer", { class: "h-bottom" });
   private scroller: HTMLElement;
   private children: Children;
@@ -45,18 +49,21 @@ export class ScreenView {
       menuButton("More", registry.iconNamed("more")!, () => this.secondary.map((element) => new Node(element, screen, context))));
     this.scroller = h("div", { class: "h-scroller", onscroll: () => this.onScroll() },
       this.largeTitle, this.search, this.notice, this.body, this.status);
-    this.element = h("section", { class: "h-screen" },
-      h("header", { class: "h-bar" },
-        h("div", { class: "h-bar-start" }, this.back, this.leading),
-        this.title, this.customTitle,
-        h("div", { class: "h-bar-end" }, this.actions, this.more)),
-      this.scroller, this.bottom);
+    this.bar = h("header", { class: "h-bar" },
+      h("div", { class: "h-bar-start" }, this.back, this.leading),
+      this.title, this.customTitle,
+      h("div", { class: "h-bar-end" }, this.actions, this.more));
+    this.element = h("section", { class: "h-screen" }, this.bar,
+      this.scroller, this.floating, this.pinned, this.bottom);
     this.update();
   }
 
-  /** The large title gives way to the one in the bar. */
+  /** The large title gives way to the one in the bar, and so does a picture behind it. */
   private onScroll() {
-    this.element.classList.toggle("h-scrolled", this.scroller.scrollTop > 36);
+    const isPast = this.reachesTop
+      ? this.body.querySelector(".h-image")!.getBoundingClientRect().bottom <= this.bar.getBoundingClientRect().bottom
+      : this.scroller.scrollTop > 36;
+    this.element.classList.toggle("h-scrolled", isPast);
   }
 
   update() {
@@ -65,6 +72,7 @@ export class ScreenView {
     const items = (content?.children ?? []).filter((child) => child.tag === "toolbar").flatMap((toolbar) => drawn(toolbar.children));
     const placed = (...placements: string[]) => items.filter((item) => placements.includes(item.get("placement") ?? "primary"));
     const [leading, title, bottom] = [placed("cancel", "leading"), placed("title").slice(0, 1), placed("bottom")];
+    const [floating, pinned] = [placed("floating"), placed("pinned")];
     const search = content?.children.find((child) => child.tag === "search");
     this.secondary = placed("secondary");
 
@@ -73,24 +81,34 @@ export class ScreenView {
       this.children.fill(this.leading, leading, { prefix: "leading/" });
       this.children.fill(this.actions, placed("primary", "confirm"), { prefix: "actions/" });
       this.children.fill(this.customTitle, title, { prefix: "title/" });
+      this.children.fill(this.floating, floating, { prefix: "floating/" });
+      this.children.fill(this.pinned, pinned, { prefix: "pinned/" });
       this.children.fill(this.bottom, bottom, { prefix: "bottom/" });
       this.children.fill(this.search, search ? [search] : [], { prefix: "search/", hasParts: true });
       this.children.fill(this.body, content?.children ?? []);
     });
 
+    this.body.classList.toggle("h-plain-lists", isPlain(content?.children ?? []));
+    this.reachesTop = reachesTop(content);
+    this.element.classList.toggle("h-under-bar", this.reachesTop);
+    this.element.classList.toggle("h-no-bar", content?.get("bar") === "hidden");
     this.back.hidden = leading.length > 0 || !(layer.path.includes(screen) || layer.parent);
     this.more.hidden = this.secondary.length === 0;
     this.search.hidden = !search;
+    this.floating.hidden = floating.length === 0;
+    this.pinned.hidden = pinned.length === 0;
+    this.body.style.setProperty("--h-floating", `${floating.length * 64}px`);
     this.bottom.hidden = bottom.length === 0;
     this.body.hidden = !content;
     this.customTitle.hidden = title.length === 0;
     this.title.classList.toggle("h-hidden", title.length > 0);
-    const isLarge = content?.get("title-display") === "large" && title.length === 0;
+    const isLarge = content?.get("title-display") === "large" && title.length === 0 && !this.reachesTop;
     this.element.classList.toggle("h-large", isLarge);
     this.largeTitle.hidden = !isLarge;
     setText(this.title, screen.title);
     setText(this.largeTitle, screen.title);
     setAttribute(this.element, "aria-label", screen.title || undefined);
+    this.onScroll();
     this.updateNotice();
     this.updateStatus();
     this.ask();
@@ -109,9 +127,9 @@ export class ScreenView {
     }, Math.min(wait, 2 ** 31 - 1));
   }
 
-  /** How much the bottom bar covers. */
+  /** How much the buttons at the bottom cover. */
   get bottomHeight() {
-    return this.bottom.offsetHeight;
+    return this.bottom.offsetHeight + this.pinned.offsetHeight + this.floating.childElementCount * 64;
   }
 
   focus() {
@@ -153,7 +171,7 @@ export class ScreenView {
     if (errorMessage) {
       this.element.querySelector(":scope > .h-toast")?.remove();
       const toast = h("div", { class: "h-toast", role: "alert" }, errorMessage);
-      toast.style.bottom = `${this.bottom.offsetHeight + 20}px`;
+      toast.style.bottom = `${this.bottomHeight + 20}px`;
       this.element.append(toast);
       setTimeout(() => toast.remove(), 5000);
     }

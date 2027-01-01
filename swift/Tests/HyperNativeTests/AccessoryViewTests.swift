@@ -9,7 +9,17 @@
     private final class Log {
       var made = 0
       var frame = CGRect.zero
-      var room = CGFloat.zero
+      weak var window: NSWindow?
+      /// How much of the page can be seen, with nothing over it.
+      @MainActor var room: CGFloat {
+        guard let view = window?.contentView.flatMap({ scrollView(in: $0) }) else { return 0 }
+        return view.frame.height - view.contentInsets.bottom
+      }
+
+      @MainActor private func scrollView(in view: NSView) -> NSScrollView? {
+        if let found = view as? NSScrollView, found.documentView?.frame.height ?? 0 > 4000 { return found }
+        return view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
+      }
     }
 
     /// Has native state of its own.
@@ -30,10 +40,8 @@
 
     /// Tells how much of the bottom of the screen is taken.
     private struct Page: View {
-      let log: Log
       var body: some View {
         Color.clear.frame(height: 5000)
-          .onGeometryChange(for: CGFloat.self) { $0.bounds(of: .scrollView)?.height ?? 0 } action: { log.room = $0 }
       }
     }
 
@@ -59,7 +67,7 @@
       server.on("GET /next", #"<screen title="Next"/>"#)
       var registry = Registry()
       registry.component("player") { Player(song: $0.string("song") ?? "", log: log) }
-      registry.component("page") { _ in Page(log: log) }
+      registry.component("page") { _ in Page() }
       NSApplication.shared.setActivationPolicy(.accessory)
       let controller = HyperController()
       let view = HyperView(
@@ -71,6 +79,7 @@
       // Or it makes the window as small as it can be.
       host.sizingOptions = []
       window.contentView = host
+      log.window = window
       window.orderFront(nil)
       defer { window.close() }
 
