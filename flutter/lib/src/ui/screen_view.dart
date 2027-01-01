@@ -8,11 +8,14 @@ import '../core/list_part.dart';
 import '../core/message.dart';
 import '../core/navigation.dart';
 import '../core/slot.dart';
+import 'bars.dart';
 import 'buttons.dart';
+import 'due_controls.dart';
 import 'element_view.dart';
 import 'message_view.dart';
 import 'list_view.dart';
 import 'main_actions.dart';
+import 'nested.dart';
 import 'registry.dart';
 import 'screen_bar.dart';
 
@@ -112,7 +115,11 @@ class _ScreenViewState extends State<ScreenView> {
   @override
   Widget build(BuildContext context) => ScaffoldMessenger(
     key: _messenger,
-    child: ListenableBuilder(listenable: _screen, builder: (context, _) => _build(context)),
+    child: DueControls(
+      HyperScope.of(context).app,
+      _screen,
+      child: ListenableBuilder(listenable: _screen, builder: (context, _) => _build(context)),
+    ),
   );
 
   Widget _build(BuildContext context) {
@@ -132,7 +139,9 @@ class _ScreenViewState extends State<ScreenView> {
     final isOver = hasPicture && _isOverPicture;
     final custom = placed({'title'});
     // The buttons can be read on a picture, but not the title.
-    final title = custom.isEmpty ? Text(isOver ? '' : _screen.title) : ElementView(custom.first, _screen);
+    final title = custom.isEmpty
+        ? Text(isOver ? '' : _screen.title)
+        : OnBar(child: ElementView(custom.first, _screen));
 
     final leading = placed({'cancel', 'leading'});
     final isApple = Theme.of(context).platform == TargetPlatform.iOS;
@@ -166,6 +175,8 @@ class _ScreenViewState extends State<ScreenView> {
         ? null
         : PreferredSize(preferredSize: const Size.fromHeight(64), child: _SearchField(node(search)));
 
+    final bars = BarColors.of(context);
+
     // One main action floats, as Android's own apps have it. Anything more needs a bar.
     final bottom = placed({'bottom'});
     final floating = bottom.length == 1 && bottom.single['style'] == 'primary' ? node(bottom.single) : null;
@@ -177,7 +188,10 @@ class _ScreenViewState extends State<ScreenView> {
     ];
     final bar = bottom.isEmpty || floating != null
         ? null
-        : BottomAppBar(child: Row(children: [for (final item in bottom) ToolbarButton(node(item))]));
+        : BottomAppBar(
+            color: Theme.of(context).bottomAppBarTheme.color ?? bars?.bar,
+            child: Row(children: [for (final item in bottom) ToolbarButton(node(item))]),
+          );
 
     final loaded = switch (_screen) {
       Screen(content: final content?) => RefreshIndicator.adaptive(
@@ -224,7 +238,8 @@ class _ScreenViewState extends State<ScreenView> {
           ? null
           : AppBar(
               automaticallyImplyLeading: false,
-              backgroundColor: isOver ? Colors.transparent : background,
+              backgroundColor: isOver ? Colors.transparent : bars?.bar ?? background,
+              foregroundColor: bars?.onBar,
               systemOverlayStyle: hasPicture ? overlayStyle(context) : null,
               leading: navigation == null ? null : OnPicture(isOver: isOver, child: navigation),
               leadingWidth: leadingWidth,
@@ -239,7 +254,8 @@ class _ScreenViewState extends State<ScreenView> {
               headerSliverBuilder: (context, isScrolled) => [
                 SliverAppBar.large(
                   automaticallyImplyLeading: false,
-                  backgroundColor: background,
+                  backgroundColor: bars?.bar ?? background,
+                  foregroundColor: bars?.onBar,
                   forceElevated: isScrolled,
                   leading: navigation,
                   leadingWidth: leadingWidth,
@@ -256,12 +272,16 @@ class _ScreenViewState extends State<ScreenView> {
           ? FloatingActions([...floats, ?floating])
           : floating == null
           ? null
-          : FloatingActionButton.extended(
-              // Screens move on their own. The button would otherwise fly between them.
-              heroTag: null,
-              onPressed: floating.isBusy ? null : floating.perform,
-              icon: floating.element['icon'] == null ? null : Icon(floating.icon('icon')),
-              label: Text(floating.string('label') ?? ''),
+          : Dimmed(
+              // It has no disabled look of its own.
+              isDisabled: floating.isDisabled,
+              child: FloatingActionButton.extended(
+                // Screens move on their own. The button would otherwise fly between them.
+                heroTag: null,
+                onPressed: floating.isEnabled ? floating.perform : null,
+                icon: floating.element['icon'] == null ? null : Icon(floating.icon('icon')),
+                label: Text(floating.string('label') ?? ''),
+              ),
             ),
       bottomNavigationBar: pinned.isEmpty ? bar : PinnedActions(pinned, bar: bar),
     );
@@ -357,6 +377,7 @@ class _SearchFieldState extends State<_SearchField> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: SearchBar(
         controller: _controller,
+        enabled: !widget.node.isDisabled,
         hintText: widget.node.string('placeholder'),
         elevation: const WidgetStatePropertyAll(0),
         leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search)),
@@ -365,7 +386,7 @@ class _SearchFieldState extends State<_SearchField> {
         trailing: [
           if (widget.node.value.isNotEmpty)
             IconButton(
-              onPressed: () => widget.node.value = '',
+              onPressed: widget.node.isDisabled ? null : () => widget.node.value = '',
               tooltip: 'Clear search',
               icon: const Icon(Icons.close),
             ),

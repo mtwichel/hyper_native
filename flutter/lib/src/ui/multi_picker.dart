@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/options.dart';
 import 'core_components.dart';
+import 'choices.dart';
 import 'input_error.dart';
+import 'nested.dart';
 import 'registry.dart';
 
 extension on Node {
@@ -10,7 +12,7 @@ extension on Node {
   bool get isFull => chosen.length >= (integer('max') ?? double.infinity);
 
   void choose(String option, {required bool isOn}) {
-    if (isOn && isFull) return;
+    if (!allows(option)) return;
     final others = chosen.where((each) => each != option);
     enter([...others, if (isOn) option].join('\n'), delay: Node.typingDelay);
   }
@@ -61,6 +63,7 @@ class _MultiPickerViewState extends State<MultiPickerView> with AutomaticKeepAli
   Widget build(BuildContext context) {
     super.build(context);
     final node = widget.node;
+    if (const {'chips', 'cards'}.contains(node.string('style'))) return ChoicesView(node);
     final options = node.element.options;
     return Padding(
       padding: rowPadding,
@@ -68,13 +71,16 @@ class _MultiPickerViewState extends State<MultiPickerView> with AutomaticKeepAli
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MergeSemantics(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (node.string('label') case final label?)
-                  Text(label, style: Theme.of(context).textTheme.bodyLarge),
-                ?ErrorText.of(node),
-              ],
+            child: Dimmed(
+              isDisabled: node.isDisabled,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (node.string('label') case final label?)
+                    Text(label, style: Theme.of(context).textTheme.bodyLarge),
+                  ?ErrorText.of(node),
+                ],
+              ),
             ),
           ),
           Wrap(
@@ -84,13 +90,17 @@ class _MultiPickerViewState extends State<MultiPickerView> with AutomaticKeepAli
                 if (options.where((option) => option.value == value).firstOrNull?.label ?? value
                     case final label)
                   InputChip(
+                    isEnabled: node.allows(value),
                     label: Text(label),
                     onDeleted: () => node.choose(value, isOn: false),
                     deleteButtonTooltipMessage: 'Remove $label',
                   ),
             ],
           ),
-          TextButton(onPressed: _open, child: Text(node.string('placeholder') ?? 'Choose')),
+          TextButton(
+            onPressed: node.isDisabled ? null : _open,
+            child: Text(node.string('placeholder') ?? 'Choose'),
+          ),
         ],
       ),
     );
@@ -131,9 +141,10 @@ class _ChoicesState extends State<_Choices> {
       final node = widget.node.value;
       final (chosen, isFull, isSearch) = (node.chosen, node.isFull, node.boolean('search'));
       final custom = node.element.customValue(_text.text, chosen);
-      final options = node.element.options
-          .where((option) => !isSearch || option.contains(_text.text))
-          .toList();
+      final options = [
+        for (final (index, option) in node.element.options.indexed)
+          if (!isSearch || option.contains(_text.text)) node.options[index],
+      ];
       return Padding(
         // Above the keyboard.
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -166,13 +177,16 @@ class _ChoicesState extends State<_Choices> {
               child: ListView.builder(
                 itemCount: options.length,
                 itemBuilder: (context, index) {
-                  final (:value, :label) = options[index];
+                  final option = options[index];
+                  final value = option.optionValue;
                   final isOn = chosen.contains(value);
                   return CheckboxListTile(
-                    title: Text(label),
+                    title: Text(option.optionLabel),
+                    subtitle: option.detail,
+                    secondary: option.picture(context),
                     value: isOn,
                     controlAffinity: ListTileControlAffinity.leading,
-                    onChanged: isFull && !isOn ? null : (isOn) => node.choose(value, isOn: isOn!),
+                    onChanged: !node.allows(value) ? null : (isOn) => node.choose(value, isOn: isOn!),
                   );
                 },
               ),

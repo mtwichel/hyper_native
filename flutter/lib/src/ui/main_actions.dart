@@ -52,7 +52,7 @@ class _PinnedButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final onPressed = node.isEnabled ? node.perform : null;
     const size = Size.fromHeight(48);
-    if (node.string('style') == 'secondary') {
+    if (const {'secondary', 'outlined'}.contains(node.string('style'))) {
       return FilledButton.tonal(
         onPressed: onPressed,
         style: FilledButton.styleFrom(minimumSize: size),
@@ -82,7 +82,10 @@ class _FloatingButton extends StatelessWidget {
       // Material has no disabled one.
       _ when !node.isEnabled => (scheme.surfaceContainerHighest, scheme.onSurface.withValues(alpha: 0.38)),
       _ when node.isDestructive => (scheme.errorContainer, scheme.onErrorContainer),
-      _ when node.string('style') == 'secondary' => (scheme.secondaryContainer, scheme.onSecondaryContainer),
+      _ when const {'secondary', 'outlined'}.contains(node.string('style')) => (
+        scheme.secondaryContainer,
+        scheme.onSecondaryContainer,
+      ),
       _ => (scheme.primaryContainer, scheme.onPrimaryContainer),
     };
     return FloatingActionButton.extended(

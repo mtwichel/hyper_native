@@ -1,0 +1,41 @@
+---
+title: carousel
+description: Cards in a row that scrolls sideways.
+---
+
+import Preview from "../src/components/Preview.astro";
+
+Any elements can be in it, also components of your own. The native clients draw only those in view, so it can be long.
+
+<Preview code={`
+  <carousel label="Trips" item-width="200">
+    <card get="/trips/1"><image src="/lake.svg" ratio="1.6" shape="rounded"/><text style="headline">Lisbon</text></card>
+    <card get="/trips/2"><image src="/lake.svg" ratio="1.6" shape="rounded"/><text style="headline">Kyoto</text></card>
+    <card get="/trips/3"><image src="/lake.svg" ratio="1.6" shape="rounded"/><text style="headline">Oslo</text></card>
+    <card get="/trips/4"><image src="/lake.svg" ratio="1.6" shape="rounded"/><text style="headline">Quito</text></card>
+  </carousel>
+`} />
+
+Without an `item-width`, each is as wide as it needs to be, up to 280.
+
+<Preview code={`
+  <carousel label="Filters" spacing="8">
+    <chip get="/drinks?with=milk" target="#drinks">With milk</chip>
+    <chip get="/drinks?iced=true" target="#drinks">Iced</chip>
+    <chip get="/drinks?decaf=true" target="#drinks">Decaf</chip>
+    <chip get="/drinks?season=autumn" target="#drinks">Only in autumn</chip>
+    <chip get="/drinks?new=true" target="#drinks">New this week</chip>
+    <chip get="/drinks?size=large" target="#drinks">Large ones</chip>
+  </carousel>
+`} />
+
+| Attribute | |
+| --- | --- |
+| `item-width` | How wide each one is. |
+| `spacing` | The space between them, 12 by default. |
+| `padding` | Room before the first and after the last. Use it for a carousel that goes up to the edges of the screen. |
+| `label` | What they are, such as "New drinks". It is only read aloud. |
+
+It can be anywhere: above, below, between and in [lists](list.mdx), and in a [`card`](card.mdx). The keyboard's arrow keys scroll it when it has the
+focus. It can be [a control](index.mdx#what-every-control-can-do), and a [`fallback`](index.mdx#tags-for-answers) in it is for apps that don't
+have it yet.

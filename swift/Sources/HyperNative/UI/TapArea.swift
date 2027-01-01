@@ -11,6 +11,8 @@
   struct TapArea<Content: View>: View {
     let name: String
     let isBusy: Bool
+    let isDisabled: Bool
+    let traits: AccessibilityTraits
     let action: () -> Void
     @ViewBuilder let content: Content
 
@@ -18,15 +20,18 @@
       content
         .environment(\.isInControl, true)
         .contentShape(.rect)
-        .onTapGesture { if !isBusy { action() } }
+        .opacity(isDisabled ? 0.5 : 1)
+        .onTapGesture { if !isBusy, !isDisabled { action() } }
         .background {
           Color.clear
             .accessibilityElement()
             .accessibilityLabel(name)
-            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(traits.union(.isButton))
             .accessibilityRespondsToUserInteraction()
             .accessibilityAction { action() }
             .accessibilitySortPriority(1)
+            // Not the content, whose controls may still work.
+            .disabled(isDisabled)
         }
         .accessibilityElement(children: .contain)
     }

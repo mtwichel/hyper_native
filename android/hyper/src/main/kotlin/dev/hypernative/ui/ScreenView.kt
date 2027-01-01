@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.BottomAppBarDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -38,6 +39,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -57,6 +59,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -91,14 +95,23 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             reachesTop && (picture == null || (picture.index == 0 && picture.offset + picture.size > barHeight))
         }
     }
-    val page = MaterialTheme.colorScheme.surfaceContainerLow
-    val colors = TopAppBarDefaults.topAppBarColors(containerColor = if (reachesTop && !isOverPicture) page else Color.Transparent)
+    val bar = LocalHyperTheme.current
+    val isScrolledPast = reachesTop && !isOverPicture
+    val barColor = when {
+        isOverPicture -> Color.Transparent
+        isScrolledPast -> bar.bar ?: MaterialTheme.colorScheme.surfaceContainerLow
+        else -> bar.bar ?: Color.Transparent
+    }
+    // On a picture, the color is drawn around the bar once it has scrolled away.
+    val colors = topBarColors().run {
+        if (reachesTop) copy(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent) else this
+    }
     val insets = if (layer.style == Layer.Style.Sheet) WindowInsets(0) else TopAppBarDefaults.windowInsets
 
     val title: @Composable () -> Unit = {
         val custom = placed("title")
         // The buttons can be read on a picture, but not the title.
-        if (!custom.isEmpty()) Elements(custom, screen) else if (!isOverPicture) Text(screen.title)
+        if (custom.isNotEmpty()) OnBar { Elements(custom, screen) } else if (!isOverPicture) Text(screen.title)
     }
     val navigation: @Composable () -> Unit = {
         val leading = placed("cancel", "leading")
@@ -126,6 +139,9 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         app.setPath(layer.path.takeWhile { it !== screen }, layer)
     }
 
+    // What is under the status bar is then not the bar.
+    if (hidesBar && bar.bar != null) StatusBar(MaterialTheme.colorScheme.surfaceContainerLow)
+
     val refreshing = rememberPullToRefreshState()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(screen.errorMessage) {
@@ -135,6 +151,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
         }
     }
     AppMessage(app, screen, snackbar)
+    DueControls(app, screen)
 
     // One main action floats, as Android's own apps have it. Anything more needs a bar.
     val bottom = placed("bottom")
@@ -152,11 +169,12 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             // Without a bar, only what passes under the status bar gets something behind it.
             if (hidesBar && reachesTop) {
                 Spacer(
-                    Modifier.fillMaxWidth().windowInsetsTopHeight(insets).background(colors.containerColor)
+                    Modifier.fillMaxWidth().windowInsetsTopHeight(insets)
+                        .background(if (isScrolledPast) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent)
                         .onSizeChanged { barHeight = it.height },
                 )
             }
-            if (!hidesBar) Column(Modifier.onSizeChanged { barHeight = it.height }) {
+            if (!hidesBar) Column(Modifier.background(barColor).onSizeChanged { barHeight = it.height }) {
                 if (isLarge) {
                     LargeTopAppBar(title, Modifier, navigation, actions, windowInsets = insets, colors = colors, scrollBehavior = scrolling)
                 } else {
@@ -166,17 +184,24 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
             }
         },
         bottomBar = {
-            val bar: (@Composable () -> Unit)? = if (bottom.isEmpty() || floating != null) null else {
-                { BottomAppBar { bottom.forEach { ToolbarButton(it, screen) } } }
+            val bottomBar: (@Composable () -> Unit)? = if (bottom.isEmpty() || floating != null) null else {
+                {
+                    val container = bar.bar ?: BottomAppBarDefaults.containerColor
+                    BottomAppBar(containerColor = container, contentColor = bar.barContent ?: contentColorFor(container)) {
+                        bottom.forEach { ToolbarButton(it, screen) }
+                    }
+                }
             }
-            if (hasMainActions) PinnedActions(pinned, screen, bar) else bar?.invoke()
+            if (hasMainActions) PinnedActions(pinned, screen, bottomBar) else bottomBar?.invoke()
         },
         floatingActionButton = {
             if (floats.isNotEmpty()) {
                 FloatingActions(floats + listOfNotNull(floating), screen)
             } else if (floating != null) {
                 val node = Node(floating, screen, session)
-                ExtendedFloatingActionButton(onClick = node::perform) {
+                // It has no disabled state of its own.
+                val state = if (node.isDisabled) Modifier.dimmed(true).semantics { disabled() } else Modifier
+                ExtendedFloatingActionButton(onClick = node::perform, state) {
                     node.icon("icon")?.let { Icon(it, contentDescription = null, Modifier.padding(end = 12.dp)) }
                     Text(node.string("label").orEmpty())
                 }
@@ -230,7 +255,7 @@ internal fun ScreenView(screen: Screen, layer: Layer) {
 /** Gives a button something behind it while it is on a picture. */
 @Composable
 private fun OnPicture(isOver: Boolean, button: @Composable () -> Unit) {
-    val color = MaterialTheme.colorScheme.surface.copy(alpha = if (isOver) 0.85f else 0f)
+    val color = (LocalHyperTheme.current.bar ?: MaterialTheme.colorScheme.surface).copy(alpha = if (isOver) 0.85f else 0f)
     Box(Modifier.background(color, CircleShape)) { button() }
 }
 
@@ -261,17 +286,19 @@ private fun SearchField(node: Node) {
         leadingIcon = { Icon(icons.getValue("search"), contentDescription = null) },
         trailingIcon = {
             if (node.value.isNotEmpty()) {
-                IconButton(onClick = { node.value = "" }) {
+                IconButton(onClick = { node.value = "" }, enabled = !node.isDisabled) {
                     Icon(icons.getValue("close"), contentDescription = "Clear search")
                 }
             }
         },
+        enabled = !node.isDisabled,
         singleLine = true,
         shape = CircleShape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),

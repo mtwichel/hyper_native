@@ -16,5 +16,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "hyper_native"
 
-include(":hyper", ":coffee")
+include(":hyper", ":map", ":coffee")
+project(":map").projectDir = file("../map/android")
 project(":coffee").projectDir = file("../examples/coffee/android")

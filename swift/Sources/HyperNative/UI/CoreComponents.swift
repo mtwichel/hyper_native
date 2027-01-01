@@ -19,17 +19,23 @@
       }
       // Those in a place where they can scroll are drawn by the screen.
       component("list") { MisplacedList(node: $0) }
+      component("grid") { MisplacedGrid(node: $0) }
       component("section") { node in
         VStack(alignment: .leading, spacing: 8) {
-          if let header = node.string("header") { Text(header).textFont(.headline) }
-          node.children
-          if let footer = node.string("footer") { Text(footer).textFont(.footnote).foregroundStyle(.secondary) }
+          if let header = node.string("header") {
+            SectionHeader(text: header, section: node.element, screen: node.screen).textFont(.headline)
+          }
+          if node.screen.sections.isOpen(node.element) {
+            node.children
+            if let footer = node.string("footer") { Text(footer).textFont(.footnote).foregroundStyle(.secondary) }
+          }
         }
         .environment(\.textAlignment, .leading)
       }
       // Whatever draws elements puts what is in a slot in its place.
       component("slot") { $0.children }
       component("card") { CardView(node: $0) }
+      component("carousel") { CarouselView(node: $0) }
       component("spacer") { _ in Spacer() }
       component("divider") { _ in Divider() }
 
@@ -42,22 +48,16 @@
           .accessibilityHidden(true)
       }
       component("image") { ImageView(node: $0) }
+      component("video") { VideoView(node: $0) }
+      component("code-image") { CodeImageView(node: $0) }
       component("avatar") { AvatarView(node: $0) }
       component("avatar-stack") { AvatarStackView(node: $0) }
       component("item") { ItemView(node: $0) }
-      component("badge") { node in
-        Text(node.text)
-          .textFont(.caption, weight: .semibold)
-          .padding(.horizontal, 8)
-          .padding(.vertical, 3)
-          .background((node.tone ?? node.theme.secondary ?? .secondary).opacity(0.15), in: .capsule)
-          .foregroundStyle(node.tone ?? node.theme.secondary ?? .secondary)
-      }
+      component("badge") { BadgeView(node: $0) }
       component("chip") { ChipView(node: $0) }
       component("banner") { BannerView(node: $0) }
-      component("progress") { node in
-        if let value = node.double("value") { ProgressView(value: min(max(value, 0), 1)) } else { ProgressView() }
-      }
+      component("progress") { ProgressComponent(node: $0) }
+      component("countdown") { CountdownView(node: $0) }
       component("empty") { EmptyStateView(node: $0) }
 
       // Actions
@@ -85,7 +85,7 @@
           }
         ) { InputLabel(node: node) }
       }
-      input("picker", default: { $0.children.first { $0.tag == "option" }?["value"] ?? "" }) { PickerView(node: $0) }
+      input("picker", default: { $0.children.first { $0.tag == "option" && !$0.isDisabled }?["value"] ?? "" }) { PickerView(node: $0) }
       input("multi-picker") { MultiPickerView(node: $0) }
       input("stepper", default: { $0["min"] ?? "0" }) { StepperView(node: $0) }
     }
@@ -136,6 +136,8 @@
       }
     }
 
+    fileprivate var maxLines: Int? { int("max-lines").flatMap { $0 > 0 ? $0 : nil } }
+
     fileprivate var stepperRange: ClosedRange<Int> {
       let low = int("min") ?? 0
       return low...max(low, int("max") ?? .max)
@@ -165,6 +167,7 @@
         .fontWeight(node.weight)
         .foregroundStyle(color)
         .multilineTextAlignment(alignment)
+        .lineLimit(node.maxLines)
     }
 
     @ViewBuilder private var sentence: some View {
@@ -228,7 +231,9 @@
             .accessibilityHidden(true)
         }
         VStack(alignment: .leading, spacing: 2) {
-          Text(node.string("title") ?? "").foregroundStyle(quiet ?? .primary)
+          Text(node.string("title") ?? "")
+            .fontWeight(node.isSelected ? .semibold : nil)
+            .foregroundStyle(node.isSelected ? node.accent : quiet ?? .primary)
           if let subtitle = node.string("subtitle") {
             Text(subtitle).textFont(.subheadline).foregroundStyle(quiet ?? .secondary)
           }
@@ -241,6 +246,7 @@
         if let detail = node.string("detail") {
           Text(detail).foregroundStyle(quiet ?? .secondary).monospacedDigit().accessibilityHidden(isTextHidden)
         }
+        if node.isSelected { Checkmark(node: node).foregroundStyle(node.accent) }
         if !trailing.drawn.isEmpty { ItemEdge(elements: trailing, node: node) }
         if node.isBusy {
           ProgressView()
@@ -282,7 +288,7 @@
         badged(
           styled
             .tinted(isDestructive ? danger : nil)
-            .disabled(node.bool("disabled") || node.isBusy))
+            .disabled(node.isBusy))
       }
     }
 
@@ -317,13 +323,15 @@
       let button = button(role: hasRole ? .destructive : nil)
       switch node.string("style") {
       case let style where place != nil:
-        button.mainActionStyle(isSecondary: style == "secondary", place: place!)
+        button.mainActionStyle(isSecondary: ["secondary", "outlined"].contains(style), place: place!)
       case "primary" where isInToolbar || isCompact:
-        button.buttonStyle(.borderedProminent)
+        button.buttonStyle(.borderedProminent).buttonShape(isInToolbar ? nil : node.theme.buttonShape)
       case "primary":
-        button.buttonStyle(.borderedProminent).controlSize(.large)
+        button.buttonStyle(.borderedProminent).controlSize(.large).buttonShape(node.theme.buttonShape)
       case "secondary":
-        button.buttonStyle(.bordered)
+        button.buttonStyle(.bordered).buttonShape(node.theme.buttonShape)
+      case "outlined" where !isInToolbar:
+        button.buttonStyle(.outlined).buttonShape(node.theme.buttonShape)
       default:
         // In a list this keeps each button's tap area to itself.
         if isInToolbar { button } else { button.buttonStyle(.borderless) }
@@ -331,22 +339,32 @@
     }
 
     private func button(role: ButtonRole?) -> some View {
-      Button(role: role, action: node.perform) {
-        let label = node.string("label") ?? ""
-        if let place {
-          MainActionLabel(node: node, place: place)
-        } else if let symbol = node.symbol("icon") {
-          Label(label, systemImage: symbol).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
-            .contentShape(.rect)
-        } else if node.string("style") == "primary", !isInToolbar, !isCompact {
-          Text(label).frame(maxWidth: .infinity)
-        } else {
-          Text(label).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading).contentShape(.rect)
-        }
+      Button(role: role, action: node.perform) { label.colored(onFill) }
+    }
+
+    @ViewBuilder private var label: some View {
+      let label = node.string("label") ?? ""
+      if let place {
+        MainActionLabel(node: node, place: place)
+      } else if let symbol = node.symbol("icon") {
+        Label(label, systemImage: symbol).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
+          .contentShape(.rect)
+      } else if node.string("style") == "primary", !isInToolbar, !isCompact {
+        Text(label).frame(maxWidth: .infinity)
+      } else {
+        Text(label).frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading).contentShape(.rect)
       }
     }
 
-    private var fillsRow: Bool { isWholeRow && !["primary", "secondary"].contains(node.string("style")) }
+    /// Nil where the system's own is right: on red, on the gray of a button that can't be tapped, and in a bar,
+    /// whose glass would change it.
+    private var onFill: Color? {
+      let style = node.string("style")
+      guard style == "primary" || (place != nil && !["secondary", "outlined"].contains(style)), !isInToolbar, !isDestructive, !node.bool("disabled"), !node.isBusy else { return nil }
+      return node.theme.onAccent
+    }
+
+    private var fillsRow: Bool { isWholeRow && !["primary", "secondary", "outlined"].contains(node.string("style")) }
   }
 
   private struct TextFieldView: View {
@@ -371,23 +389,16 @@
         if let label = node.string("label") {
           Text(label).textFont(.caption).foregroundStyle(.secondary)
         }
-        Group {
-          if isArea {
-            let least = max(1, node.int("min-lines") ?? 3)
-            // The Return key adds a line, since the axis is vertical.
-            TextField(node.string("placeholder") ?? "", text: text, axis: .vertical)
-              .lineLimit(least...max(least, node.int("max-lines") ?? 8))
-          } else if node.string("kind") == "password" {
-            SecureField(node.string("placeholder") ?? "", text: text)
-          } else {
-            TextField(node.string("placeholder") ?? "", text: text)
+        if !isArea, node.element.isPhone {
+          PhoneField(node: node) {
+            isSuggesting = true
+          } onEnd: {
+            // Unless the focus went to a suggestion.
+            Task { if focus == nil { isSuggesting = false } }
           }
+        } else {
+          field(text)
         }
-        #if os(macOS)
-          .modifier(FieldBorder(isArea: isArea))
-        #endif
-        .textHints(node, isArea: isArea, focus: $focus)
-        .accessibilityLabel(node.spokenLabel)
         if !suggestions.isEmpty {
           SuggestionList(suggestions: suggestions, focus: $focus) {
             isSuggesting = false
@@ -397,6 +408,26 @@
         ErrorText(node: node).accessibilityHidden(true)
       }
       .onChange(of: focus) { if focus == nil { isSuggesting = false } }
+    }
+
+    private func field(_ text: Binding<String>) -> some View {
+      Group {
+        if isArea {
+          let least = max(1, node.int("min-lines") ?? 3)
+          // The Return key adds a line, since the axis is vertical.
+          TextField(node.string("placeholder") ?? "", text: text, axis: .vertical)
+            .lineLimit(least...max(least, node.int("max-lines") ?? 8))
+        } else if node.string("kind") == "password" {
+          SecureField(node.string("placeholder") ?? "", text: text)
+        } else {
+          TextField(node.string("placeholder") ?? "", text: text)
+        }
+      }
+      #if os(macOS)
+        .modifier(FieldBorder(isArea: isArea))
+      #endif
+      .textHints(node, isArea: isArea, focus: $focus)
+      .accessibilityLabel(node.spokenLabel)
     }
   }
 
@@ -463,7 +494,14 @@
         }
       }
       let error = ErrorText(node: node)
-      switch node.string("style") {
+      switch node.ownStyle ?? node.string("style") {
+      case "menu" where node.ownStyle != nil:
+        VStack(alignment: .leading, spacing: 4) {
+          OptionMenu(node: node)
+          error.accessibilityHidden(true)
+        }
+      case let style? where node.ownStyle != nil:
+        ChoicesView(node: node, style: style)
       case "segmented":
         VStack(alignment: .leading, spacing: 6) {
           picker.pickerStyle(.segmented)

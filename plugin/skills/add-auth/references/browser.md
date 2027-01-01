@@ -80,8 +80,8 @@ anyone can send your user a link that looks like one. Three things make both use
 
 Use each `state` once: every answer above deletes the cookie. Never take where to go next from the
 callback's query. Write tests for a callback with someone else's `state`, one with no cookie, and one with
-someone else's `code`. The server's log has the address of each request, so also the codes. They are spent by
-then.
+someone else's `code`. The server's own log leaves out the query, and so the codes. Keep it that way in a log of
+yours, and check what a proxy or a host in front of the server keeps.
 
 ## Where it comes back to
 

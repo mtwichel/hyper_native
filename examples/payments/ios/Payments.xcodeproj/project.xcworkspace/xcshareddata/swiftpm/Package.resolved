@@ -1,0 +1,15 @@
+{
+  "originHash" : "0c2f394571f5475ce8e2c5c9a3ec68810d13c98826356ca15db19120faecc437",
+  "pins" : [
+    {
+      "identity" : "stripe-ios-spm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/stripe/stripe-ios-spm",
+      "state" : {
+        "revision" : "a0fadd20d110f3f101b84cd11ebe27f7884a0cfa",
+        "version" : "27.2.0"
+      }
+    }
+  ],
+  "version" : 3
+}

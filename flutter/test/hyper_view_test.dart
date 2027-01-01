@@ -140,7 +140,9 @@ void main() {
   testWidgets('an iOS edge swipe pops only the visible stack', (tester) async {
     await pump(tester);
     await tap(tester, 'Latte');
-    await tester.dragFrom(const Offset(5, 300), const Offset(600, 0));
+    // The edge of the content, which a rail with the tabs moves in.
+    final edge = tester.getTopRight(find.byType(NavigationRail)).dx;
+    await tester.dragFrom(Offset(edge + 5, 300), const Offset(600, 0));
     await tester.pumpAndSettle();
     expect(shown('Latte'), findsOneWidget);
     expect(find.text('A latte'), findsNothing);

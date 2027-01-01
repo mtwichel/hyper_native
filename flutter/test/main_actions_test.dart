@@ -8,6 +8,8 @@ void main() {
   late FakeServer server;
 
   Future<void> open(WidgetTester tester, String buttons) async {
+    // As wide as a phone, where the tabs are at the bottom.
+    tester.view.physicalSize = const Size(1200, 2400);
     addTearDown(tester.view.reset);
     server = FakeServer()
       ..on('GET /', '<app><tab id="a" title="Menu" href="/a"/><tab id="b" title="Bag" href="/b"/></app>')
@@ -47,7 +49,7 @@ void main() {
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 900);
       await tester.pumpAndSettle();
-      expect(tester.getRect(find.text('Order')).bottom, lessThan(300));
+      expect(tester.getRect(find.text('Order')).bottom, lessThan(500));
     });
 
     testWidgets('a disabled $placement button does nothing', (tester) async {

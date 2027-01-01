@@ -12,6 +12,8 @@ test("a list belongs in a screen, or in a form or slot there", () => {
   assert.ok(isWrong("<column><list/></column>"));
   assert.ok(isWrong("<form><row><slot><list/></slot></row></form>"));
   assert.ok(isWrong("<list><list/></list>"));
+  assert.ok(!isWrong("<slot><grid/></slot>"));
+  assert.ok(isWrong("<column><grid/></column>"));
 });
 
 test("a screen is plain if all its lists are", () => {

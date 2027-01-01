@@ -39,6 +39,8 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
         val madeAt: Long = 0,
         val etag: String? = null,
         val isCopy: Boolean = false,
+        /** Of the answer, unless it is a copy. */
+        val status: Int? = null,
     )
     var origin = Origin()
 
@@ -70,6 +72,9 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
     /** Inputs that the user has changed since the form was last saved, by field key. */
     var edited by mutableStateOf<Set<String>>(emptySet())
 
+    /** Which sections the user has opened and closed. */
+    val sections = OpenSections()
+
     /** What a form held when it was last sent with success since the screen loaded, by field key. */
     var savedInput by mutableStateOf<Map<String, String>>(emptyMap())
 
@@ -79,8 +84,14 @@ internal class Screen(url: URI, loadingTitle: String? = null, savedKey: Int? = n
     /** Controls with a request running, by `uid`. */
     val busy = mutableStateListOf<Int>()
 
+    /** What controls with `select` show until they are answered. */
+    val guesses = Guesses()
+
     /** Elements whose `appear` has already fired, by `uid`. */
     val appeared = mutableSetOf<Int>()
+
+    /** Elements that do something when their time is up, by `uid`. */
+    val timers = ScreenTimers()
     var latestLoad = 0
 
     /** Whether it was opened by its address, and so may stand in for a sheet. */

@@ -73,6 +73,9 @@ void main() {
     debugPrint = original;
     expect(tester.takeException(), isNull);
     expect(find.text('A'), findsOneWidget);
-    expect(printed.where((line) => line!.contains('A <list> scrolls with its screen')), hasLength(1));
+    expect(
+      printed.where((line) => line!.contains('A <list> or <grid> scrolls with its screen')),
+      hasLength(1),
+    );
   });
 }

@@ -6,7 +6,12 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import 'fake_server.dart';
 
 void main() {
-  Future<void> open(WidgetTester tester, String bar, {String first = '<image src="/a.jpg"/>'}) async {
+  Future<void> open(
+    WidgetTester tester,
+    String bar, {
+    String first = '<image src="/a.jpg"/>',
+    ThemeData? theme,
+  }) async {
     tester.view.padding = const FakeViewPadding(top: 90);
     addTearDown(tester.view.reset);
     final server = FakeServer()
@@ -19,7 +24,7 @@ void main() {
       );
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData(platform: TargetPlatform.iOS),
+        theme: theme ?? ThemeData(platform: TargetPlatform.iOS),
         home: HyperView(
           url: Uri.parse('http://shop.test/'),
           registry: Registry(catalog: 'test/1'),
@@ -49,6 +54,25 @@ void main() {
     await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 1500));
     await tester.pumpAndSettle();
     expect(barColor(tester), Colors.transparent);
+  });
+
+  testWidgets('a bar with a color of its own shows it only past the picture', (tester) async {
+    const blue = Color(0xff003366);
+    final theme = ThemeData(
+      platform: TargetPlatform.iOS,
+      appBarTheme: const AppBarThemeData(backgroundColor: blue, foregroundColor: Colors.white),
+    );
+    await open(tester, 'overlay', theme: theme);
+    expect(barColor(tester), Colors.transparent);
+    // White buttons need the color behind them.
+    final pill = tester.widget<Material>(
+      find.descendant(of: find.byType(BackButton), matching: find.byType(Material)).first,
+    );
+    expect(pill.color!.withValues(alpha: 1), blue);
+
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(barColor(tester), blue);
   });
 
   testWidgets('a hidden bar still lets a swipe go back', (tester) async {

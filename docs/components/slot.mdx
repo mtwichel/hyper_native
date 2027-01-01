@@ -22,4 +22,15 @@ for the next time.
 | --- | --- |
 | `id` | What a `target` names. |
 
+A slot can also fill itself, once, some time after it arrived. See [After a time](../protocol.md#after-a-time).
+
+<Preview height={110} code={`
+  <column spacing="12" padding="16">
+    <text>Three days in Lisbon.</text>
+    <slot id="offer" get="/offer" trigger="after 3s" target="this"/>
+  </column>
+`} answers={{
+  "GET /offer": `<banner id="offer" icon="info" title="Need help with your trip?"/>`,
+}} />
+
 [A place for later](../protocol.md#a-place-for-later)

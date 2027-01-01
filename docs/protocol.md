@@ -56,9 +56,42 @@ shown. For an app with no tabs, use `<app href="/home"/>`.
 Every tab needs an `id` of its own and an `href` on this server. Any other is left out, and of two with the same
 `id` only the first is shown.
 
+The tabs are at the bottom of a phone and at the side of a large window: in a sidebar on an iPad, a Mac and a page of
+800 px or wider, and in a navigation rail on Android and in Flutter, from 600 dp wide and 480 dp high. Folding, turning or resizing
+the window keeps the tab, the stacks and what the user has typed. `title`, `icon` and `badge` show in both places.
+
 The first tab is the one that shows. To begin somewhere else, such as with a welcome after signing in, name
 the screen: `<app start="/welcome">`. It opens as [an address](#opening-an-address) does. It is left out when
 there is something better to show: an address that was opened, or the place that the user returns to.
+
+### Something that stays
+
+An `<app>` can have one place beside its tabs for something that stays while the user moves around, such as a player
+or an order on its way. It works as [a place for later](#a-place-for-later): it draws only what is in it, and takes no room while it is empty.
+
+```xml
+<app>
+  <tab id="menu" title="Menu" icon="cup" href="/menu"/>
+  <accessory id="now"/>
+</app>
+
+<update target="#now" swap="inner"><player song="Blue in Green" get="/playing" open="sheet"/></update>
+<update target="#now" swap="inner"/>              <!-- empty again -->
+```
+
+It is above the tabs on a phone, and at the bottom of the screen beside them in a large window. An app without tabs has it
+at the bottom. Each element is as wide as that, with no margins around it, so one that needs them goes in a `<column padding="16">`.
+
+- **It keeps its state** through pushes, other tabs and other window sizes, since it is in none of the screens. A component of the app's own
+  is a good fit. Give it an `id`, and an `<update>` that changes it keeps its state too.
+- **Its controls work as if they were on the visible screen**: that is where a `push` goes, what `close` closes, and where a question or an
+  error shows. A `target` finds what is in the accessory itself. Addresses are relative to the `<app>`.
+- It is not in sheets and covers, which lie over it.
+- **An `<app>` that replaces the shell replaces it too**, so signing in or out clears it. Whatever belongs in it from the start, the
+  `<app>` says: `<accessory id="now">…</accessory>`. That is also how it returns when the app opens again.
+- Fill it with `inner`, `append` or `prepend`. Only the first `<accessory>` counts.
+
+A client from before this leaves it out, so there should be another way to what is in it.
 
 ### The theme
 
@@ -82,6 +115,8 @@ does with a style sheet. The shell says where they are:
 | `background` | What is behind every screen |
 | `row` | What is behind a row of a list |
 | `secondary` `success` `warning` `danger` | The `tone` of that name |
+| `bar` | What is behind the title and buttons at the top, and behind the tabs |
+| `on-bar` | The title, buttons and tabs in those bars |
 
 `value` and `dark` are `#rrggbb`, and `dark` is for dark mode. Without it, `value` counts in both.
 
@@ -96,6 +131,7 @@ does with a style sheet. The shell says where they are:
   someone who is not signed in ask for it.
 - If the answer is an error or not a `<theme>`, the last theme stays.
 - The address must be on this server.
+- With a `bar` but no `on-bar`, what is on the bar is black or white, whichever is easier to read. An `on-bar` that was built into the app doesn't count then.
 
 Text on a `background` or `row` keeps the system's color, black or white by the mode, so choose ones it can be read on.
 Compose and Flutter also derive what Material pairs with `accent` and `danger`, such as the text on a filled button. Fonts
@@ -141,8 +177,8 @@ Closing the window or quitting asks nothing about unsaved changes.
   fills them with color. The toolbar takes the place of the tab bar for as long as the screen shows.
 - **On a Mac** there is a bar below the content, with buttons of their own size at its end.
 - **Android** and **Flutter** draw one lone `style="primary"` button as a floating one in the corner. Otherwise there
-  is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tab
-  bar stays below it.
+  is a bar as wide as the screen, with text and icon buttons from its start, whatever their `style`. The tabs
+  stay below it, or beside both.
 - **The web** has a bar as wide as the screen, in which a `style="primary"` button takes all the room that is
   left. The tabs stay too.
 
@@ -237,7 +273,47 @@ or messages:
 
 Everything else is the same: headers, footers, swipes, refreshing, and drawing only the rows in view. Headers scroll
 away with their rows. What is beside a plain list goes from edge to edge too, so give text there a `padding`. A screen
-draws all its lists alike, so they are plain only if every one of them is. A client from before this ignores the style.
+draws all its lists alike, so they are plain only if every one of them is. A grid beside them keeps its margins. A client from before this ignores the style.
+
+#### A grid
+
+A `<grid>` has cards in as many columns as fit. All that is said above of a list holds for it too: where it can be, its margins and those
+of what is beside it, and that the native clients draw only what is in view.
+
+```xml
+<screen title="Shop">
+  <grid id="products" min-item-width="150">
+    <card get="/products/1"><image src="/cup.jpg"/><text>Cup</text></card>
+    <card get="/products/2"><image src="/jug.jpg"/><text>Jug</text></card>
+    <card get="/products?page=2" trigger="appear" target="this"><progress/></card>
+  </grid>
+</screen>
+```
+
+No card is narrower than `min-item-width`, 160 by default, unless the screen is, and they share the width evenly. In the native clients that
+grows with the user's text size, so large text gets fewer and wider columns. In a browser, zooming does the same.
+More cards come as in a list: with a last card that is replaced once it appears, as here, or with `target="#products"`
+and `swap="append"` on it. A client from before this shows only its `<fallback>`, which can be a list.
+An app with a `grid` component of its own keeps that, drawn as any other component.
+
+#### Collapsible sections
+
+With `collapsible="true"`, a tap on the `header` of a `<section>` opens and closes it, with no request. It starts closed, or open with
+`expanded="true"`. Without a header, it is always open.
+
+```xml
+<section id="extra" header="More options" collapsible="true">
+  <text-field name="note" label="Note"/>
+</section>
+```
+
+What the user opened or closed stays so when a swap or refresh brings the same section, which is one with the same `id`, or without
+an `id` the same `header`. So give sections with the same header an `id`. It lasts as long as the screen, but not when
+the app is closed.
+
+A form also sends the inputs in a closed section. A section opens when an input in it gets an `error`, so
+the user sees it. A closed one draws nothing of what is in it, so a `trigger="appear"` in there waits until it is opened.
+A client from before this always shows the section open.
 
 ## Controls
 
@@ -255,7 +331,9 @@ draws all its lists alike, so they are plain only if every one of them is. A cli
 | `include` | `form`: send every value of the [form](#forms) around this element. |
 | `share` `copy` | Give this text to the system's share sheet, or to the clipboard, with no request at all. |
 | `share-url` `share-subject` | An address to share with that text or alone, and a subject for it. See [below](#sharing-and-copying). |
-| `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. |
+| `ask` | `push`: ask for permission to show [notifications](#notifications), with no request of its own. `location` or `precise-location`: send [where the user is](#where-the-user-is) with the request. |
+| `remind`, `forget` | Set or remove a [reminder](#reminders) on the device, with the request. |
+| `disabled` | `true`: it does nothing for now. See [below](#turning-something-off). |
 
 A `get` with neither `open` nor `target` pushes. Any other method with neither lets the
 response decide, using updates and headers.
@@ -264,6 +342,21 @@ response decide, using updates and headers.
 inheritance is the most common complaint about htmx, and htmx 4 made it opt-in.
 
 **Swaps replace the whole target by default**, unlike htmx's `innerHTML`.
+
+### Turning something off
+
+`disabled="true"` works on every control and every input. The element looks disabled, a screen reader says so, and
+it sends nothing, however it would be run: by a tap, the keyboard, a change, a timer or a swipe. That goes for the
+app's own components too. An `<update>` can turn it off and on, also while a question is open or a change waits to
+be sent.
+
+- It says nothing about what is inside the element. A control in a disabled `card` still works.
+- A disabled button does not send its form. A disabled `form` is not sent by any button.
+- **The value of a disabled input is not sent**, as in HTML. Put a `<hidden>` with the same name next to it if the
+  server needs it.
+- An element with `trigger="appear"` sends its request once it is no longer disabled.
+
+It is there for the user, not for safety: check on the server that they may do what they ask for.
 
 ### Asking first
 
@@ -355,6 +448,27 @@ does nothing on such a control, so put what matters on the screen too.
 | `change` | When an input's value changes. The default for inputs and `<search>`. On a form, when any of its inputs changes. |
 | `appear` | When the element first scrolls into view. Lazy loading, infinite scroll. |
 | `every 5s` | Repeatedly, while its screen is the visible one. |
+| `after 20s` | Once, that long after the element arrived. See below. |
+
+### After a time
+
+This is for controls. To show the user the time that is left, use a [`<countdown>`](components/countdown.mdx), which follows the same rules.
+
+```xml
+<slot id="help" get="/checkout/help" trigger="after 20s" target="this"/>
+```
+
+Time counts from when the element arrived, wherever it is on the screen. The least is half a second.
+
+- **It never runs unseen.** If its time is up while another screen or a sheet covers its screen, another tab shows, or the
+  app is in the background, it waits. When the user returns it runs at once, still only once.
+- If the element is replaced or removed first, or its screen is closed, it doesn't run.
+- A new element starts from the beginning, also one with the same `id`, and so one that came with a refresh of its screen. An `<update>`
+  that only sets attributes leaves the time as it is, unless it sets another `trigger`.
+- After the app has been closed, the screen loads again, and so does the time.
+
+Never rely on it for a rule, such as the end of an auction: the server has to check the time itself. A client from before this
+sends nothing by itself, but takes it for a control without a `trigger`, which a tap runs. On a `slot`, as here, it does nothing at all.
 
 ### Overlapping requests
 
@@ -368,7 +482,8 @@ A component with something to do can hold others: a row that opens a person can 
 in it. **The innermost control under the finger gets the tap**, and no other one does. A tap anywhere
 else runs the outer one.
 
-- Inputs and menus count as controls too, and so do a `link` in a `text` and an `image` with `zoom`.
+- Inputs and menus count as controls too, and so do a `link` in a `text`, an `image` with `zoom` and a
+  `video` with controls.
 - Each is busy by itself: only the control that was tapped shows that it is loading. A tap on one that is
   busy or disabled does nothing, rather than run the one around it.
 - A screen reader and a keyboard reach each of them separately. On iOS and the web the outer one is then
@@ -394,7 +509,7 @@ what is in it, as if that stood there by itself: nothing while it is empty, and 
 
 Fill it with `swap="inner"`, `append` or `prepend`, which keep the slot for the next time. The default swap,
 `outer`, replaces the slot as it does any other target. After that nothing has the id, unless the new content
-is a `<slot>` with the same one. A slot has no request or look of its own. A client from before it draws
+is a `<slot>` with the same one. A slot has no look of its own, and no request except one [after a time](#after-a-time). A client from before it draws
 nothing in its place, in a release build.
 
 ## Forms
@@ -416,6 +531,8 @@ form around it.
 `<hidden name="version" value="7"/>` is sent with the form too, but takes no space. An `<update>` can change its
 value. Hidden is not secret: users can read it, and change it before it is sent. Check it like anything
 else they send.
+
+A [disabled](#turning-something-off) input is not sent.
 
 An input with its own request, such as a toggle that saves at once, sends just its own name
 and value.
@@ -555,7 +672,8 @@ server does so by itself.
 ### Help with typing
 
 A `text-field` has a `kind`, which brings up the right keyboard and tells the system what it can fill in:
-`text`, `email`, `number`, `password`, `code` (a one-time code of digits), `url` or `username`. A client treats a
+`text`, `email`, `number`, `password`, `code` (a one-time code of digits), `url`, `username` or
+[`phone`](#phone-numbers). A client treats a
 kind it doesn't know as `text`. A `text-area` has no kind, but takes the rest of these:
 
 | Attribute | Meaning |
@@ -564,6 +682,30 @@ kind it doesn't know as `text`. A `text-area` has no kind, but takes the rest of
 | `autofocus="true"` | The field has the focus when it first appears. Use it once on a screen. |
 | `autocapitalize` | `none`, `sentences`, `words` or `characters`. `sentences` for `text`, and `none` for every other kind. |
 | `autocorrect` | `on` or `off`. `on` for `text`, and `off` for every other kind. |
+
+### Phone numbers
+
+```xml
+<text-field name="phone" label="Phone" kind="phone" country="US"/>
+```
+
+The number is formatted while it is typed: `(212) 555-0123`. The formatting only adds characters between the digits. It
+never drops or moves a digit, also when there are too many. `country` is a code of two letters (ISO 3166) for numbers that are
+typed without a prefix. Numbers from everywhere can be typed with a `+`, or with what comes before a number abroad, such as
+`00` or `011`.
+
+The server gets the number in E.164: `+`, the country's code and the number, without spaces or the `0` that some countries
+write in front of it. All of these are sent as `+442079460958` with `country="GB"`: `020 7946 0958`, `+44 (0)20 7946 0958` and
+`0044 20 7946 0958`. A `value` in any of these forms is shown as people in the country write it, and also sent in E.164.
+
+- Nothing checks that a number is complete or exists. The server gets what there is, such as `+1212`, and has to check it.
+- Clients know these countries: US, CA, MX, BR, GB, IE, FR, DE, AT, CH, ES, PT, IT, NL, BE, SE, NO, DK, FI, PL, CZ, TR, IL,
+  AE, ZA, IN, SG, HK, CN, JP, KR, AU and NZ.
+- Numbers of other countries are shown in groups of three: `+998 901 234 567`. With a `+` they are sent in E.164 too.
+- Without a `country`, or with one that isn't in the list, a number without a `+` is sent as only its digits.
+- There is no place for an extension. Its digits would be part of the number.
+- `max-length` does nothing here.
+- A client from before this shows a field for `text`, and sends what was typed as it is.
 
 ### Suggestions
 
@@ -637,6 +779,38 @@ const extras = form.has("extra-sent") ? form.getAll("extra") : undefined;   // [
 
 A client from before this never sends the marker. While there are any, also count a request with an `extra` in it.
 
+### Options with more to them
+
+An `option` of a `picker` or a `multi-picker` has a `value` and a `label`. It can also have a `detail`, which is a few more
+words, an `icon` or an `image`, and `disabled="true"`. With `style="chips"` or `style="cards"`, all options show at once:
+
+```xml
+<picker name="plan" label="Plan" value="year" style="cards">
+  <option value="year" label="Yearly" detail="€96, two months free" icon="heart"/>
+  <option value="month" label="Monthly" detail="€9.60 a month"/>
+  <option value="team" label="Team" detail="Coming soon" disabled="true"/>
+</picker>
+```
+
+- They are inputs like any other: the value is sent with the form, `trigger="change"` works, and one with its own `put`
+  saves itself.
+- In a `picker` one is chosen, and in a `multi-picker` any number up to `max`. For the keyboard and a screen reader they
+  are one group of radio buttons or checkboxes.
+- A `multi-picker` with these styles has no `search`, no `custom` and no button to open it.
+- A disabled option can't be chosen, and can't be taken back if it is. Without a `value`, a `picker` starts with the first
+  option that is not disabled. With `value=""`, chips and cards start with none.
+
+The other styles show what they can:
+
+| | `detail` | `icon` | `image` | `disabled` |
+| --- | --- | --- | --- | --- |
+| `chips`, `cards`, `inline`, the list of a `multi-picker` | yes | yes | yes, in place of the icon | yes |
+| `menu` | yes | not on the web | no | yes |
+| `segmented` | no | no | no | yes, but SwiftUI draws chips then |
+
+A client from before this draws `chips` and `cards` as a menu, or as a `multi-picker` with a button, without the extras.
+There a disabled option can be chosen, so check it on the server.
+
 ### Dates and times
 
 ```xml
@@ -691,6 +865,7 @@ A link says how it opens. The response can then move the user, using headers:
 | `Nav-Tab: orders` | Switch to a tab. |
 | `Nav-Open: push /orders/7` | Then open a URL, in any `open` style. |
 | `Nav-Open: browser https://…` | The same, [outside the app](#leaving-the-app), such as to connect an account. The same schemes are allowed. |
+| `Hyper-Haptic`, `Hyper-Sound` | Let the user [feel or hear](#something-to-feel-or-hear) that something happened. |
 | `Hyper-Ask: push` | Last, ask for permission to show [notifications](#notifications). |
 
 They always run in that order: updates, close, tab, open. "Place order" in a sheet can
@@ -720,6 +895,28 @@ header can't carry every character by itself. The TypeScript server encodes it.
 It is for what the user may miss without harm. What they have to act on belongs on a screen, such as an
 `error` on the field it is about. Like the other `Nav-` headers, it counts in the answer to a control,
 not in one that only loads a screen.
+
+### Something to feel or hear
+
+```
+Hyper-Haptic: success
+Hyper-Sound: paid
+```
+
+An answer to a control can let the phone tap the user's hand, for a payment that went through or a ticket that was
+refused. `Hyper-Haptic` is `success`, `warning` or `error`. `Hyper-Sound` names a sound that is built into the app, which the
+app registers [as it does an icon](own-components.md#sounds). They come once, when the answer arrives, with any status.
+
+**Neither may be the only sign of something.** Many devices do nothing, the user may have turned them off, and not everyone
+feels or hears them. Also show it, such as with a [message](#a-brief-message). A client that doesn't know the header or the name does nothing.
+
+| | Haptic | Sound |
+| --- | --- | --- |
+| iPhone | The system's three patterns, unless turned off in Settings. iPad has none. | As an alert: not in silent mode, and mixed with any music. |
+| Mac | Nothing. | As an alert, at the alert volume. |
+| Android | The system's confirm and reject, and a long press for a warning. Before Android 11 all are simpler. Not if touch feedback is off. | As a system sound: not when the phone is silent or vibrates, and mixed with any music. |
+| Browser | A short vibration on Android, not in Firefox, and nothing in Safari or on a computer. | Once the user has tapped or typed on the page. On top of music, and in Safari, where it can tell, not in silent mode. |
+| Flutter | On Android 11 and later and on iPhone as above, in a browser maybe a plain vibration, and nothing on a desktop. | On Android and iPhone as above. In a browser, except that Safari may stay silent. Nothing on a desktop. |
 
 ### Back
 
@@ -990,8 +1187,8 @@ In a browser, neither the web client nor the Flutter one keeps copies. Both alwa
 Built-in components and registered ones are the same thing: a tag, and a native view
 registered for it. The `core` catalog has these.
 
-- **Layout**: `column` `row` `card` `list` `section` `slot` `spacer` `divider`
-- **Content**: `text` `icon` `image` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `empty`
+- **Layout**: `column` `row` `card` `carousel` `list` `grid` `section` `slot` `spacer` `divider`
+- **Content**: `text` `icon` `image` `code-image` `video` `avatar` `avatar-stack` `item` `badge` `chip` `banner` `progress` `countdown` `empty`
 - **Actions**: `button` `menu` `swipe-actions`
 - **Input**: `form` `hidden` `text-field` `text-area` `date-field` `file-field` `toggle` `picker` `multi-picker` `stepper`
 
@@ -1001,6 +1198,10 @@ A `column` or an `item` in a `column` or `card` is as wide as that is. A `chip`,
 
 The `style` of a `text` is `title`, `headline`, `body` (the default), `subheadline`, `caption` or `quote`. A `quote` is a
 paragraph with a bar in front, in the color of its `tone`, or a quiet one. A client that doesn't know a style draws `body`.
+`max-lines` is how many lines it may have, and what doesn't fit ends in "…". An older client shows all of them.
+
+The `style` of a `button` is `primary` (filled), `secondary`, `outlined` or `plain` (the default). A client that doesn't know
+one draws `plain`. How large the text is, and what shape the buttons have, is up to the theme that is built into the app.
 
 A `text` can have `b`, `i`, `s` (struck through), `code` and `link` in it, also inside each other. A `link` is a control like any other, except
 that only a tap triggers it. Space is dropped at both ends of the `text`, and kept between its parts. Any other tag in
@@ -1022,7 +1223,72 @@ An `image` is as wide as it can be, and `ratio` is its width divided by its heig
 
 A plain box shows while it loads, and a box with a broken picture if it can't be loaded.
 
-An `avatar` shows the picture at `src`, or the initials of `name` while there is none. An `avatar-stack` holds
+A `video` plays with the platform's own player, or one that looks like the platform. Its `ratio` is 16 to 9 by default (`1.78`), so give it that of
+the video: then nothing moves when it loads.
+
+```xml
+<video src="/films/lisbon.mp4" poster="/films/lisbon.jpg" label="Three days in Lisbon" ratio="1.78"/>
+<video src="/clips/waves.mp4" label="Waves" autoplay="true" loop="true" controls="none"/>
+```
+
+| Attribute | |
+| --- | --- |
+| `poster` | A picture to show until it plays. With one, nothing of the video is loaded before that. |
+| `label` | What it shows, read aloud. |
+| `shape` | `rounded` corners. Square ones by default. |
+| `fit` | `contain` shows all of the video, and is the default. `cover` fills the frame and cuts off the rest. |
+| `autoplay` | With `true`, it starts by itself, **always without sound**, since browsers allow nothing else. The user can turn the sound on. |
+| `loop` | With `true`, it starts again at the end. |
+| `controls` | With `none`, there is nothing to play, pause or seek with. Use it only with `autoplay`. |
+
+It plays only while the user can see it: at least a fifth of it is in view, on the screen in front, in an app that isn't in the
+background. Otherwise it pauses. One with `autoplay` that was playing goes on when it is back, and any other waits for the user. If the device asks for less motion,
+nothing starts by itself. When markup changes but `src` does not, it plays on.
+
+A video with a request of its own, such as `get`, has no controls: a tap anywhere sends the request.
+
+Two things are up to the server of the file. **It must answer range requests** (status 206), or Apple's devices and Safari
+don't play it. Storage services and CDNs do that. And the format has to suit every client: an MP4 with H.264 and AAC does.
+HLS (`.m3u8`) works on Apple's devices and Android, but not in every browser. Subtitles have to be in the video or in the HLS playlist.
+Like an image, it is asked for without a cookie or token, so a private one needs [a signed address](#private-images).
+
+An `image` can also show a picture that is built into the app, at once and with no connection. `asset` is the name that the app
+registered it with, and comes before `src`. If the app has no such picture, `src` counts, and a debug build reports the name.
+When there is nothing to show, because it can't be loaded or there is no address, `fallback-asset` names a built-in picture for its
+place, or else `fallback-icon` an icon. Neither changes the size or the shape. A client that doesn't know these uses `src`,
+so give both while old versions of the app are in use.
+
+```xml
+<image asset="logo" src="/logo.png" label="Northside Coffee" fit="contain"/>
+<image src="/menu/latte.jpg" label="Latte" ratio="1.5" fallback-asset="cup-outline"/>
+```
+
+A `badge` inside an `image` is on top of it, in its `corner`: `top-leading`, `top-trailing`, `bottom-leading`, or
+`bottom-trailing`, the default. A `progress` with a `value` is a bar along the lower edge, which a `circle` doesn't have. A client
+gives both a solid color behind them, so that they can be read on any picture. They are part of it: a screen reader reads them after
+the `label`, such as "Lisbon, 12:34, 40%", and a control goes on the `image` and not on what is inside. A client that
+doesn't know this shows only the picture.
+
+```xml
+<image src="/lisbon.jpg" label="Three days in Lisbon" ratio="1.78" get="/videos/7">
+  <badge>12:34</badge>
+  <progress value="0.4"/>
+</image>
+```
+
+A `code-image` draws its `value` as a code for a scanner, with no request. `kind` is `qr` (the default), for up to 2331 bytes of
+UTF-8 text, or `code-128`, a barcode for up to 80 letters, digits and signs of ASCII. It is dark on light in dark mode too, with the
+empty space around it that a scanner needs. A screen reader reads `label`. For a value that doesn't fit, or an unknown `kind`, a
+debug build shows a message and a release build nothing. An older client has no such component, so put an `image` of the code in a
+`fallback`.
+
+```xml
+<code-image value="https://example.com/gift/7" label="Code for the gift card"/>
+<code-image kind="code-128" value="GIFT-1234" label="Gift card GIFT-1234"/>
+```
+
+An `avatar` shows the picture at `src`, or the initials of `name` while there is none. It can have an `asset` too, and a
+`fallback-asset` or `fallback-icon`, which then takes the place of the initials. An `avatar-stack` holds
 avatars, and shows the first `max` of them, 5 by default, and then how many more there are. Its own `size`
 counts for all of them. A screen reader reads the stack as one thing, with every name in it, so a control goes on the
 stack and not on an avatar inside.
@@ -1036,6 +1302,20 @@ stack and not on an avatar inside.
 
 A `row` with `wrap="true"` goes on below when it is full. A `spacer` in it does nothing.
 
+A `carousel` puts any elements in a row that scrolls sideways, such as cards or components of the app's own. The native clients draw only
+those in view, so it can be long. It can be anywhere, also in a `list` or between two.
+
+```xml
+<carousel label="New drinks" item-width="200">
+  <card get="/menu/latte"><text style="headline">Latte</text></card>
+  <card get="/menu/mocha"><text style="headline">Mocha</text></card>
+</carousel>
+```
+
+With `item-width`, every one of them is that wide. Without it, each is as wide as it needs to be, up to 280. `label` says what they
+are, and is only read aloud. In a `<screen>` with no margins of its own, `padding` keeps the first and the last from the edges, and the others
+scroll up to them. A swap with `append` adds to it. A client from before this shows only its `<fallback>`.
+
 A `card` puts what is in it on a surface of its own. A `banner` is a notice with a `tone`, `title`, `message` and
 `icon`, and a `button` inside is its action. A `chip` is a small label with text inside, and an `icon` and a `tone` if it needs
 them. Each can be a control, and then all of it reacts to a tap.
@@ -1045,6 +1325,18 @@ them. Each can be a control, and then all of it reacts to a tap.
   <button label="Add a card" get="/cards/new" open="sheet"/>
 </banner>
 <row wrap="true"><chip icon="check" tone="success">Paid</chip><chip get="/trips?with=ada">Ada</chip></row>
+```
+
+A `chip`, a `card` or an `item` with `selected="true"` looks chosen: it gets the accent color, and a check for those who
+can't tell the colors apart. A screen reader says that it is selected. Use `selected="false"` on the others, so that it
+says that they are not. An `<update>` can change it, or
+[the tap itself](#selected-at-the-tap). A client from before this shows the element as it was.
+
+```xml
+<row wrap="true">
+  <chip id="s" selected="true" put="/size?value=s">Small</chip>
+  <chip id="m" selected="false" put="/size?value=m">Medium</chip>
+</row>
 ```
 
 An `empty` says that there is nothing to show, in the middle of the space there is. What is inside it before the first
@@ -1091,6 +1383,51 @@ Icons are names such as `bag`, which each client maps to its platform's own.
 A registered component gets attributes, children and one function that runs its control. It
 must not make requests itself, and only presents: what is on the menu stays on the server.
 
+### Maps
+
+A `<map>` holds `<pin>`s, each with a place, a title and a control, which a tap runs:
+
+```xml
+<map id="shops" label="Shops near you">
+  <slot id="pins">
+    <pin id="soho" latitude="51.513" longitude="-0.136" title="Soho" selected="true" get="/shops/soho" open="sheet"/>
+  </slot>
+  <fallback><text>Update the app to see the map.</text></fallback>
+</map>
+```
+
+It shows all of its pins at first. An `<update>` can then add, move, remove and select pins, and the map stays where the user
+left it. A pin without a valid `latitude` and `longitude` is left out.
+
+Clients have it in [a package of its own](https://mtwichel.github.io/hyper_native/map/), so an app may lack it.
+
+### Selected at the tap
+
+With `select="true"`, a control that has a request shows its choice at the tap, before the server has answered. With a
+`group` too, one of all those on the screen with the same `group` is selected, so the last one no longer is. Without a
+`group`, each tap turns it on or off.
+
+```xml
+<row wrap="true">
+  <chip id="s" group="size" select="true" selected="true" put="/size?value=s">Small</chip>
+  <chip id="m" group="size" select="true" selected="false" put="/size?value=m">Medium</chip>
+</row>
+<chip id="fav" select="true" selected="false" put="/favorites/7">Favorite</chip>
+```
+
+- It is a guess, and the server's answer always wins. What the answer says about `selected` is what is shown, also if it is
+  something else. With a 204, or an answer that says nothing about it, the choice stays.
+- After an error, what was selected before is back, and the user is told as after any other request.
+- With several quick taps, the last one counts. The server gets the changes one after the other, in the order of the taps.
+  A `GET`, such as one that filters a list, does not wait, and an answer that comes after that of a later tap is ignored.
+- Meanwhile the control does not look busy, and it can be tapped again.
+- The client knows an element by its `id`, or by the address of its request if it has none. So give it an `id` if the
+  answer may change that address, or if another one in the group has the same.
+- It does nothing for a `GET` that opens a screen, or for a button that only sends a form with `submit`. For a choice in a
+  form, use a [`picker`](#options-with-more-to-them).
+- A client from before this changes nothing until the server answers. So answer with the new `selected` of each element if
+  such clients are in use, or with the new screen.
+
 ### Unknown components
 
 An old app will meet a newer server. The client renders a `<fallback>` child if there is
@@ -1109,7 +1446,7 @@ one. If not, it shows a visible placeholder in debug builds and nothing in relea
 | `Accept` | `application/vnd.hyper+xml` |
 | `Hyper-Request` | `app`, `screen`, `fragment`, `theme` or `upload` |
 | `Hyper-Platform` | `ios`, `macos`, `android` or `web`: the system, whichever client runs on it |
-| `Hyper-Client` | `ios; version="2.1.0"; build="45"; push`: the system again, the app's own version, and whether it can have notifications |
+| `Hyper-Client` | `ios; version="2.1.0"; build="45"; push; reminders`: the system again, the app's own version, and whether it can have notifications and [reminders](#reminders) |
 | `Hyper-Time-Zone` | `Europe/Paris` |
 | `Accept-Language` | `fr-CA, en;q=0.9`: the user's languages, best first |
 | `Hyper-Push-Token` | What the app registered for notifications, in every request but a `get` |
@@ -1184,6 +1521,54 @@ the device's token, and that may ask the user only when the client says so. With
 A token only says where to send. Never take it as proof of who someone is. An app that can't have notifications has no
 `push` in `Hyper-Client`: don't show it the button.
 
+## Where the user is
+
+A control can send where the user is along with its request, such as for the shops nearby. A
+[guide](https://github.com/mtwichel/hyper_native/blob/main/docs/location.md) says what each app needs for it.
+
+```xml
+<button label="Shops near me" get="/shops/near" ask="location" target="#shops"/>
+```
+
+```
+Hyper-Location: granted; latitude=52.37; longitude=4.90; accuracy=812
+```
+
+- **Only when the user runs it.** The first time, the system then asks the user whether the app may know. A control that runs by itself, with
+  `appear`, `every`, `after` or as a `<countdown>`, does nothing with this `ask`, so nothing can ask when the app opens. `confirm` works too, to explain it first.
+- `ask="location"` is about right: the client rounds to two decimals, which is about a kilometer. That is enough for a city, the
+  weather or most shops. `ask="precise-location"` is as exact as the device and the user allow.
+- `latitude` and `longitude` are in degrees, and `accuracy` is how far from there the user may be, in meters.
+- `Hyper-Location: denied` says that the user refused, now or earlier, and `unavailable` that the device can't tell, that location is turned off, or
+  that the app was built without it. The request is sent all the same, so answer with another way, such as a field for the city.
+- **It is only for the app's own server.** It goes in a header, never in the address, and to no other server, not even with an `<upload>`.
+  No client logs or keeps it. So it can't go with a `get` that opens a screen, which has to have an address that works again: give the
+  `get` a `target`, or use a `post`. The TypeScript server gives it to the route as `location`, and logs only addresses.
+- A client from before this sends the request without the header, so `location` is undefined.
+
+## Reminders
+
+A control can have the device tell the user something later, by itself: a match that starts, or a parking ticket that runs out. A
+[guide](https://github.com/mtwichel/hyper_native/blob/main/docs/reminders.md) says what each app needs for it.
+
+```xml
+<button label="Remind me" post="/matches/7/reminder" remind="match-7" remind-at="2027-05-03T18:40:00Z"
+  remind-title="Kick-off" remind-message="Reds against Blues" remind-open="/matches/7"/>
+<button label="Don't remind me" post="/matches/7/no-reminder" forget="match-7"/>
+```
+
+- `remind` is the reminder's id. Another one with the same id takes its place, and a control with `forget` removes it, also if it is
+  already on the screen of the device.
+- `remind-at` is an instant, with `Z` or an offset. A reminder needs this and `remind-title`. `remind-message` and `remind-open` can be left out.
+- A tap opens `remind-open` in the app, exactly as a [notification](#notifications) opens its `path`.
+- **Only when the user runs it**, as with [`ask="location"`](#where-the-user-is): not with `appear`, `every`, `after` or a `<countdown>`, and not
+  with a `get` that opens a screen. The first time, the system asks the user whether the app may show notifications.
+- The request then has `Hyper-Reminder: granted`, `denied` if the user refused, now or earlier, or `unavailable` if the app can't, or
+  the time has passed or can't be read. The device sets or removes the reminder once the server has answered with a success. So an answer of 400 or more leaves all as it was.
+- **Signing out removes them all**, and so does any other answer with a new `<app>`, since someone else may be signed in after it. Neither do reminders survive a 401 when the app starts.
+- An app that can do this says so with `reminders` in `Hyper-Client`, which the TypeScript server gives as `device.canRemind`. A
+  browser can't, and neither can an app from before this, which sends the request without `Hyper-Reminder`. Leave the control out for those.
+
 ## Security
 
 - Requests go only to the app's own origin. Any other URL opens only with
@@ -1200,7 +1585,7 @@ A token only says where to send. Never take it as proof of who someone is. An ap
 
 ### Private images
 
-An image may come from anywhere, so the client never proves who the user is when it loads one. That way no
+An image or a video may come from anywhere, so the client never proves who the user is when it loads one. That way no
 redirect or mistake can send a cookie or token to another origin. Only a browser adds the cookies it already has for an
 address by its own rules, and an app can't count on that.
 

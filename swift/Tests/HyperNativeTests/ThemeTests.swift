@@ -3,7 +3,17 @@
   import Testing
   @testable import HyperNative
 
+  /// Not on the main actor, as in an app that keeps its theme as a constant. It is enough that this compiles.
+  private enum Brand {
+    static let theme = Theme(accent: .brown, titleFont: PlatformFont(name: "Georgia-Bold", size: 17))
+  }
+
   @MainActor struct ThemeTests {
+    @Test func aThemeCanBeAPlainConstant() async {
+      let accent = await Task.detached { Brand.theme.accent }.value
+      #expect(accent == .brown)
+    }
+
     @Test func whatIsLeftOutLooksAsTheSystemHasIt() {
       let theme = Theme(success: .mint)
       #expect(theme.tone("success") == .mint)
@@ -39,11 +49,51 @@
       #expect(try size(.body) == PlatformFont.preferredFont(forTextStyle: .body).pointSize)
       #expect(try size(.caption) < size(.body))
       #expect(try size(.body) < size(.title2))
-      #if os(iOS)
+      // Text doesn't scale on a Mac.
+      #if os(iOS) && !targetEnvironment(macCatalyst)
         #expect(try size(.body, at: .accessibility3) > size(.body, at: .xxxLarge))
         #expect(try size(.caption, at: .small) < size(.caption, at: .xxLarge))
       #endif
       #expect(Theme().bodyFont(.body, at: .large) == nil)
+    }
+
+    @Test func aStyleHasASizeAndWeightOfItsOwn() throws {
+      let theme = Theme(bodyFont: PlatformFont(name: "Georgia", size: 99), text: [.title: .init(size: 40, weight: .heavy)])
+      #expect(theme.bodyFont(.title2, at: .large)?.pointSize == 40)
+      #expect(theme.look(of: .title2).weight == .heavy)
+      #expect(theme.size(of: .body, at: .large) == Theme().size(of: .body, at: .large))
+      // Not one that the server can name.
+      #expect(theme.look(of: .footnote) == .init())
+      // Text doesn't scale on a Mac.
+      #if os(iOS) && !targetEnvironment(macCatalyst)
+        #expect(theme.size(of: .title2, at: .accessibility3) > 40)
+        #expect(theme.size(of: .title2, at: .small) < 40)
+      #endif
+    }
+
+    @Test func aStyleWithoutOneKeepsTheFontOfTheSystem() {
+      #expect(Theme().font(.body, at: .large) == nil)
+      #expect(Theme(text: [.title: .init(size: 40)]).font(.body, at: .large) == nil)
+      #expect(Theme(text: [.title: .init(weight: .heavy)]).font(.title2, at: .large) == nil)
+      #expect(Theme(text: [.title: .init(size: 40)]).font(.title2, at: .large) == .system(size: 40))
+    }
+
+    @Test func textOnAColorCanBeRead() {
+      let colors = [Color.black, .white, Color(red: 0.48, green: 0.31, blue: 0.18)]
+      #expect(colors.map { $0.isDark(in: .light) } == [true, false, true])
+    }
+
+    @Test func whatIsOnABarCanBeRead() throws {
+      func white(_ theme: Theme, _ scheme: ColorScheme) throws -> Float {
+        var environment = EnvironmentValues()
+        environment.colorScheme = scheme
+        return try #require(theme.barContent).resolve(in: environment).red
+      }
+      let theme = Theme(bar: Color(light: .white, dark: .black))
+      #expect(try white(theme, .light) < 0.01)
+      #expect(try white(theme, .dark) > 0.99)
+      #expect(Theme(bar: .white, onBar: .mint).barContent == .mint)
+      #expect(Theme().barContent == nil)
     }
 
     @Test func aColorFollowsDarkMode() {

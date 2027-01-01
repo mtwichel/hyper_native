@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'bars.dart';
+
 /// Gives the buttons of a bar something behind them while they are on a picture.
 class OnPicture extends StatelessWidget {
   const OnPicture({super.key, required this.isOver, required this.child});
@@ -9,7 +11,8 @@ class OnPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surface.withValues(alpha: 0.85);
+    final page = Theme.of(context).colorScheme.surface;
+    final color = (BarColors.of(context)?.bar ?? page).withValues(alpha: 0.85);
     final style = ButtonStyle(backgroundColor: isOver ? WidgetStatePropertyAll(color) : null);
     return IconButtonTheme(
       data: IconButtonThemeData(style: style),
@@ -23,7 +26,12 @@ class OnPicture extends StatelessWidget {
 
 /// A bar that is clear says nothing about the color of the status bar.
 SystemUiOverlayStyle overlayStyle(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
+    switch (BarColors.of(context)?.bar) {
+      final bar? => ThemeData.estimateBrightnessForColor(bar) == Brightness.dark,
+      _ => Theme.of(context).brightness == Brightness.dark,
+    }
+    ? SystemUiOverlayStyle.light
+    : SystemUiOverlayStyle.dark;
 
 /// The top of a screen that may begin with a picture. It says when that has scrolled away, and keeps
 /// everything else out from under the status bar.

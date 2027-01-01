@@ -23,6 +23,8 @@ public final class Screen: Identifiable, Hashable {
     var etag: String?
     /// Whether it is a copy that the server has not confirmed.
     var isCopy = false
+    /// Of the answer, unless it is a copy.
+    var status: Int?
   }
   @ObservationIgnored var origin = Origin()
   /// Whether the content is still just as the server sent it.
@@ -30,6 +32,9 @@ public final class Screen: Identifiable, Hashable {
   @ObservationIgnored var isStale = false
   /// When the content was made, if the server can't be reached for anything newer.
   var outdatedSince: Date?
+
+  /// Which sections the user has opened and closed.
+  let sections = OpenSections()
 
   /// What the user entered, by the input's `uid`.
   var drafts: [Int: String] = [:]
@@ -51,8 +56,12 @@ public final class Screen: Identifiable, Hashable {
   @ObservationIgnored var leaving: (uid: Int, go: @MainActor () -> Void)?
   /// Controls with a request running, by `uid`.
   var busy: Set<Int> = []
+  /// What controls with `select` show until they are answered.
+  var guesses = Guesses()
   /// Elements whose `appear` has already fired, by `uid`.
   @ObservationIgnored var appeared: Set<Int> = []
+  /// Elements that do something when their time is up, by `uid`.
+  var timers = ScreenTimers()
   @ObservationIgnored var latestLoad = 0
   /// Whether it was opened by its address, and so may stand in for a sheet.
   @ObservationIgnored var isLinked = false

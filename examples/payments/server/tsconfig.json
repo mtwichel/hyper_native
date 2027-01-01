@@ -1,0 +1,5 @@
+{
+  "extends": "../../../server/tsconfig.json",
+  "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "hyper-native" },
+  "include": ["src", "test"]
+}

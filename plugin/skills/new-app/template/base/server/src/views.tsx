@@ -9,7 +9,9 @@ export const Shell = () => (
 
 export const NotFound = () => (
   <screen title="Not found">
-    <empty title="That's gone" message="It may have been removed." icon="question" />
+    <empty title="That's gone" message="It may have been removed." icon="question">
+      <button label="Back to the start" close="root" />
+    </empty>
   </screen>
 );
 

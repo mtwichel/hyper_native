@@ -28,13 +28,30 @@ export const fetchesSuggestions = (element: HyperElement) =>
 /** The first few options that fit what was typed. Those from a `get` were chosen by the server. */
 export function suggestions(element: HyperElement, text: string): Option[] {
   if (!text.trim()) return [];
-  const options = optionsOf(element);
+  const options = element.children.filter((child) => child.tag === "option" && !child.isDisabled).map(optionOf);
   return (fetchesSuggestions(element) ? options : options.filter((option) => contains(option, text))).slice(0, 5);
 }
 
 /** What an input sends under its name: one value, or for a `multi-picker` any number. It holds one on each line. */
 export const valuesOf = (element: HyperElement, value: string): string[] =>
   element.tag === "multi-picker" ? value.split("\n").filter(Boolean) : [value];
+
+const isFull = (element: HyperElement, chosen: readonly string[]) => chosen.length >= Number(element.get("max") || Infinity);
+
+/** Whether the user may choose an option of a picker, or take it back, while the picker holds `value`. */
+export function allows(element: HyperElement, option: string, value: string): boolean {
+  if (element.children.find((child) => child.tag === "option" && child.get("value") === option)?.isDisabled) return false;
+  const chosen = valuesOf(element, value);
+  return element.tag !== "multi-picker" || chosen.includes(option) || !isFull(element, chosen);
+}
+
+/** What a picker holds after a tap on an option. Undefined if that changes nothing. */
+export function toggled(element: HyperElement, option: string, value: string): string | undefined {
+  if (!allows(element, option, value)) return;
+  if (element.tag !== "multi-picker") return option === value ? undefined : option;
+  const chosen = valuesOf(element, value);
+  return (chosen.includes(option) ? chosen.filter((each) => each !== option) : [...chosen, option]).join("\n");
+}
 
 /** The names and values that a request has for an input. With a `marker`, a `multi-picker` says that it was there, even if it is empty. */
 export function sentBy(element: HyperElement, name: string, value: string): [name: string, value: string][] {

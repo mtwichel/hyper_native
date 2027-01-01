@@ -8,7 +8,7 @@
     /// Whether what a screen begins with is a picture that goes up to the top of the display. A search has its
     /// place in the bar, which then stays as it is.
     var reachesTop: Bool {
-      guard hidesBar || (self["bar"] == "overlay" && !children.contains { $0.tag == "search" }), let first = children.listParts.first, case .content = first.kind else {
+      guard hidesBar || (self["bar"] == "overlay" && !children.contains { $0.tag == "search" }), let first = children.listParts().first, case .content = first.kind else {
         return false
       }
       return first.elements.first?.element.tag == "image"
@@ -50,7 +50,7 @@
             // The buttons can be read on a picture, but not the title.
             if isActive, let title {
               ToolbarItem(placement: .principal) {
-                Text(title).font(font).lineLimit(1).opacity(isOver ? 0 : 1).animation(.default, value: isOver)
+                Text(title).font(font).foregroundStyle(registry?.theme.barContent ?? .primary).lineLimit(1).opacity(isOver ? 0 : 1).animation(.default, value: isOver)
                   .accessibilityAddTraits(.isHeader)
               }
             }
@@ -59,7 +59,8 @@
 
       /// Since iOS 26 every button has a glass of its own. Before, only a bar can give them one.
       private var background: Visibility {
-        guard isActive else { return .automatic }
+        // A colored bar is UIKit's.
+        guard isActive, registry?.theme.bar == nil else { return .automatic }
         if #available(iOS 26, *), isOver { return .hidden }
         return .visible
       }

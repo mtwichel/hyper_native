@@ -2,14 +2,19 @@ import {
   HyperElement, parseClose, parseOpen, parseSwap, parseTarget, ProtocolError, type CloseScope, type OpenStyle,
 } from "./element.ts";
 import { deviceHeaders } from "./device.ts";
+import { withoutQuery, type HyperEvent } from "./events.ts";
 import { Schemes } from "./links.ts";
+import { isRunByHand, locationAsked, locationHeader, type Location } from "./location.ts";
 import { parseMessage, type Message } from "./message.ts";
+import { parseSignal, type Signal } from "./signal.ts";
 import { controlOf, fetchesSuggestions, sentBy, type Option } from "./options.ts";
+import { normalized } from "./phone.ts";
 import { canShrink, sizeText } from "./files.ts";
 import { Layer, Screen, type AppTab, type Place } from "./navigation.ts";
 import { parseUpload, typeOf, uploadFile, UploadError, type Uploader } from "./upload.ts";
 import { answerAddress, type SignIn, type SignInResult } from "./sign-in.ts";
 import { parseTheme, type ServerTheme } from "./theme.ts";
+import { takeDue, track, untilDue } from "./timers.ts";
 import { quotedList, UnreachableError, type Response, type Transport } from "./transport.ts";
 
 const mimeType = "application/vnd.hyper+xml";
@@ -48,6 +53,8 @@ export interface AppOptions {
   /** Where the last `<theme>` is kept, for the next time the page opens. */
   themeStorage?: { read(): string | null; write(markup: string | undefined): void };
   isDebug?: boolean;
+  /** Whether a tag has a component, so that its `<fallback>` is not shown. */
+  isKnown?: (tag: string) => boolean;
   /** What may be opened outside the app, besides `http` and `https`. */
   schemes?: readonly string[];
   /** Returns what to tell the user if it didn't work. */
@@ -58,6 +65,14 @@ export interface AppOptions {
   copy?: (text: string) => Promise<boolean>;
   /** Opens a page for signing in. Without an address, waits for the one that `save` told about. */
   signIn?: (url?: URL) => Promise<SignInResult>;
+  /** Whether there is no server. Then nothing is asked, and no screen opens. */
+  isPreview?: boolean;
+  /** Told what happens, for the app's own analytics. */
+  onEvent?: (event: HyperEvent) => void;
+  /** Lets the user feel or hear something. */
+  signal?: (signal: Signal) => void;
+  /** Finds out where the user is. */
+  locate?: (isPrecise: boolean) => Promise<Location>;
   /** Runs after anything that a user can see has changed. */
   onChange?: () => void;
 }
@@ -93,6 +108,11 @@ export class HyperApp {
   tabs: AppTab[] = [];
   /** Set instead of `tabs` by an app that has none. */
   single?: Layer;
+  /**
+   * What stays beside the tabs. Its elements are drawn as those of a screen, but it is not one: it is in no
+   * layer, and what its controls open, close or say is about the visible screen.
+   */
+  accessory?: Screen;
   shellError?: string;
   selectedTab = "";
   /** The latest thing to tell the user briefly. Each one is a new object. */
@@ -127,6 +147,8 @@ export class HyperApp {
   private pushToken?: string;
   /** How many themes were asked for. */
   private themeCount = 0;
+  /** The last screen that `onEvent` was told about. */
+  private shown?: Screen;
 
   constructor(options: AppOptions) {
     this.options = options;
@@ -135,7 +157,7 @@ export class HyperApp {
 
   stop() {
     for (const delay of this.delays.values()) clearTimeout(delay);
-    this.options = { ...this.options, onChange: undefined };
+    this.options = { ...this.options, onChange: undefined, onEvent: undefined };
   }
 
   private changed() {
@@ -148,6 +170,34 @@ export class HyperApp {
   }
   private log(message: unknown) {
     console.warn("HyperNative:", message);
+  }
+
+  // What the app is told
+
+  private tell(event: HyperEvent) {
+    const { onEvent } = this.options;
+    // On its own, so that a mistake in there stops nothing here.
+    if (onEvent) queueMicrotask(() => onEvent({ ...event, url: withoutQuery(event.url) }));
+  }
+
+  /** Tells about the visible screen once it has something to show, and again after another one did. */
+  private tellShown() {
+    const screen = this.visibleScreen;
+    if (!screen?.content || screen === this.shown) return;
+    this.shown = screen;
+    this.tell({ kind: "screen", url: screen.url, status: screen.status });
+  }
+
+  private tellUsed(element: HyperElement, control: HyperElement, screen: Screen) {
+    const { method, address } = control.request ?? {};
+    const url = (address !== undefined && URL.parse(address, screen.url)) || this.under(screen).url;
+    this.tell({ kind: "control", url, method, id: element.id });
+  }
+
+  /** For an answer that says it is fine but isn't. */
+  private unusable<Failure extends Error>({ url, status }: Response, error: Failure) {
+    if (status < 400) this.tell({ kind: "failure", url, status });
+    return error;
   }
 
   // What is live
@@ -164,8 +214,13 @@ export class HyperApp {
   get visibleScreen() {
     return this.baseLayer?.top.visibleScreen;
   }
+  /** The visible screen for the accessory, or else the screen itself. */
+  private under(screen: Screen) {
+    return (screen === this.accessory && this.visibleScreen) || screen;
+  }
   /** Undefined once the screen has been closed. */
-  private layerOf(screen: Screen) {
+  private layerOf(of: Screen) {
+    const screen = this.under(of);
     return this.baseLayers.flatMap((layer) => layer.stack).find((layer) => layer.screens.includes(screen));
   }
 
@@ -185,7 +240,7 @@ export class HyperApp {
     try {
       const response = await this.send("GET", this.options.home, "app");
       const root = this.document(response);
-      if (root.tag !== "app") throw new ProtocolError(`${this.options.home} did not answer with an <app>.`);
+      if (root.tag !== "app") throw this.unusable(response, new ProtocolError(`${this.options.home} did not answer with an <app>.`));
       // With an error, it is not the app that was saved, but a way to sign in.
       this.build(root, response, response.status < 400 ? this.readSaved() : undefined);
       await this.settle();
@@ -237,6 +292,9 @@ export class HyperApp {
       ids.add(element.id);
       return [{ id: element.id, url, element, layer: layer(url, element.id, element.get("title")) }];
     });
+    const accessory = shell.children.find((child) => child.tag === "accessory");
+    this.accessory = accessory && new Screen(base);
+    if (this.accessory) this.accessory.content = accessory;
     this.selectedTab = (this.tabs.find((tab) => tab.id === restoring?.tab) ?? this.tabs[0])?.id ?? "";
     const start = this.resolve(shell.get("start"), base);
     // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
@@ -267,7 +325,7 @@ export class HyperApp {
     if (count !== this.themeCount) return;
     if (response.status !== 200) throw new Error(`Status ${response.status}`);
     const root = this.document(response);
-    if (root.tag !== "theme") throw new ProtocolError(`${url} did not answer with a <theme>.`);
+    if (root.tag !== "theme") throw this.unusable(response, new ProtocolError(`${url} did not answer with a <theme>.`));
     this.theme = parseTheme(root);
     this.options.themeStorage?.write(response.body);
     this.changed();
@@ -352,6 +410,7 @@ export class HyperApp {
    * everything that can reveal a screen.
    */
   private async settle() {
+    this.tellShown();
     const screen = this.visibleScreen;
     if (screen && (screen.phase === "idle" || screen.isStale)) await this.load(screen);
   }
@@ -393,7 +452,9 @@ export class HyperApp {
         if (this.layerOf(screen)) await this.replace(root, response);
         return;
       }
-      if (root.tag !== "screen") throw new ProtocolError(`${screen.url} answered with <${root.tag}>, not a <screen>.`);
+      if (root.tag !== "screen") {
+        throw this.unusable(response, new ProtocolError(`${screen.url} answered with <${root.tag}>, not a <screen>.`));
+      }
       if (isRefresh && response.status >= 400) throw new Error(`Status ${response.status}`);
       screen.url = response.url;
       if (screen.isLinked && !isRefresh) this.move(screen, root.get("tab"));
@@ -402,7 +463,7 @@ export class HyperApp {
       if (screen.isStale && screen === this.visibleScreen) return await this.load(screen);
       // The screen lists everything, but the user is still searching.
       const search = root.first((element) => element.tag === "search");
-      if (search && screen.drafts.get(search.uid)) await this.perform(search, screen, true);
+      if (search && screen.drafts.get(search.uid)) await this.perform(search, screen, true, true);
     } catch (error) {
       if (load !== screen.latestLoad) return;
       const message = this.describe(error);
@@ -415,6 +476,16 @@ export class HyperApp {
       }
       this.changed();
     }
+  }
+
+  /** Shows markup that came from no server, which is a `<screen>` or what one can hold. */
+  preview(markup: string) {
+    const root = HyperElement.parse(`<screen>${markup}</screen>`);
+    const { home } = this.options;
+    const screen = new Screen(home);
+    this.single = new Layer(screen);
+    const shown = root.children[0]?.tag === "screen" ? root.children[0] : root;
+    this.display(shown, screen, { status: 200, url: home, headers: new Headers(), body: "" }, this.changeCount, true);
   }
 
   /** `start` is the `changeCount` when the request was sent. `isLoad` keeps what the user has typed. */
@@ -439,12 +510,15 @@ export class HyperApp {
       if (isLoad) screen.loadedInput[key] = this.initialValue(element);
     }
     screen.content = root;
+    this.track(screen);
     this.keepFiles(new Map([...files].filter(([key]) => typed.has(key))), screen);
     screen.groups = quotedList(response.headers.get("cache-groups"));
     screen.isStale = this.expiry > start || [...screen.groups].some((group) => (this.changedGroups.get(group) ?? 0) > start);
     screen.loadedAt = new Date();
     screen.outdatedSince = undefined;
     screen.phase = "loaded";
+    screen.status = response.status;
+    if (isLoad) this.tellShown();
     this.changed();
   }
 
@@ -603,15 +677,21 @@ export class HyperApp {
 
   /** Runs a control, asking its question first. */
   async tap(element: HyperElement, screen: Screen) {
+    if (this.isDisabled(element, screen)) return;
     const control = this.guarded(element, screen);
-    if (!control.question) return this.perform(element, screen);
-    screen.confirming = control;
+    if (!control.question || this.options.isPreview) return this.perform(element, screen);
+    this.under(screen).confirming = control;
     this.changed();
+  }
+
+  /** Whether an element is off now, which an update may have changed since it was drawn. */
+  private isDisabled(element: HyperElement, screen: Screen) {
+    return (screen.content?.first(({ uid }) => uid === element.uid) ?? element).isDisabled;
   }
 
   /** Stores what the user entered, and runs the input's control if it has one, after `delay` ms. */
   enter(value: string, element: HyperElement, screen: Screen, delay = 0) {
-    if (screen.drafts.get(element.uid) === value) return;
+    if (this.isDisabled(element, screen) || screen.drafts.get(element.uid) === value) return;
     const key = this.keyOf(element, screen);
     if (key !== undefined) screen.edited.add(key);
     screen.drafts.set(element.uid, value);
@@ -627,6 +707,7 @@ export class HyperApp {
    * An image is made smaller first if it has to be.
    */
   pick(file: File | undefined, element: HyperElement, screen: Screen) {
+    if (this.isDisabled(element, screen)) return;
     const key = this.keyOf(element, screen);
     if (key !== undefined) screen.shrinking.delete(key);
     const pixels = Number(element.get("max-pixels"));
@@ -646,7 +727,7 @@ export class HyperApp {
   private store(file: File | undefined, element: HyperElement, screen: Screen): boolean {
     const limit = Number(element.get("max-size") || Infinity);
     if (file && file.size > limit) {
-      screen.errorMessage = `That file is too large. Choose one of at most ${sizeText(limit)}.`;
+      this.under(screen).errorMessage = `That file is too large. Choose one of at most ${sizeText(limit)}.`;
       this.changed();
       return false;
     }
@@ -697,6 +778,7 @@ export class HyperApp {
 
   /** Stores a suggestion that the user chose, and runs its control if it has one. */
   choose(option: Option, element: HyperElement, screen: Screen) {
+    if (this.isDisabled(element, screen)) return;
     const older = this.choices.get(element.uid);
     if (older) this.forgetChange(older, screen);
     this.choices.delete(element.uid);
@@ -709,6 +791,7 @@ export class HyperApp {
 
   /** Stores a suggestion. That is no reason to ask for more of them. */
   fillIn(value: string, element: HyperElement, screen: Screen) {
+    if (this.isDisabled(element, screen)) return;
     if (!fetchesSuggestions(element)) return this.enter(value, element, screen);
     clearTimeout(this.delays.get(element.uid));
     this.delays.delete(element.uid);
@@ -721,14 +804,33 @@ export class HyperApp {
   }
 
   async appear(element: HyperElement, screen: Screen) {
-    if (screen.appeared.has(element.uid)) return;
+    // It counts once it is no longer disabled.
+    if (screen.appeared.has(element.uid) || this.isDisabled(element, screen)) return;
     screen.appeared.add(element.uid);
     await this.perform(element, screen);
   }
 
   /** One round of `trigger="every 5s"`. */
   async poll(element: HyperElement, screen: Screen) {
-    if (screen === this.visibleScreen) await this.perform(element, screen);
+    if (this.under(screen) === this.visibleScreen) await this.perform(element, screen);
+  }
+
+  // Controls that wait for their time
+
+  private track(screen: Screen) {
+    track(screen.timers, screen.content, Date.now(), this.options.isKnown ?? (() => false));
+  }
+
+  /** How many milliseconds until something on a screen is due. Undefined if nothing is, or if the user doesn't see the screen. */
+  untilDue(screen: Screen): number | undefined {
+    return screen === this.visibleScreen ? untilDue(screen.timers, Date.now()) : undefined;
+  }
+
+  /** Runs what is due on a screen. */
+  async runDue(screen: Screen) {
+    if (screen !== this.visibleScreen) return;
+    const due = takeDue(screen.timers, Date.now()).map((uid) => screen.content?.first((element) => element.uid === uid));
+    await Promise.all(due.map((element) => element && this.perform(element, screen, false, true)));
   }
 
   // These change at once. The promise ends when the screen they reveal is up to date.
@@ -764,7 +866,7 @@ export class HyperApp {
   /** A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own. */
   private guarded(element: HyperElement, screen: Screen) {
     if (!element.guard || element.question) return element;
-    const confirm = this.guard([screen, ...this.closedBy(element.guard, screen)]);
+    const confirm = this.guard([this.under(screen), ...this.closedBy(element.guard, screen)]);
     if (confirm === undefined) return element;
     return element.with({ attributes: { ...element.attributes, confirm, "confirm-label": "Discard", role: "destructive" } });
   }
@@ -801,19 +903,33 @@ export class HyperApp {
 
   // Running a control
 
-  async perform(element: HyperElement, screen: Screen, replacesEarlier = false): Promise<void> {
+  /** `isAutomatic` when it was not the user who did it. */
+  async perform(
+    element: HyperElement, screen: Screen, replacesEarlier = false,
+    isAutomatic = element.trigger === "appear" || typeof element.trigger === "number",
+  ): Promise<void> {
     if (element.uid === screen.leaving?.uid) {
       const { go } = screen.leaving;
       screen.leaving = undefined;
       go();
       return this.settle();
     }
+    // Its question was on the visible screen.
+    if (this.accessory?.content?.first(({ uid }) => uid === element.uid)) screen = this.accessory;
+    if (this.isDisabled(element, screen)) return;
+    const tellUsed = (control = element) => {
+      if (!isAutomatic) this.tellUsed(element, control, screen);
+    };
     if (element.close) {
       const scope = element.close;
       // Someone who has just answered its own question is not asked another.
       const closing = !element.question ? this.closedBy(scope, screen) : [];
-      return this.askToLeave(closing, () => this.close(scope, screen));
+      return this.askToLeave(closing, () => {
+        tellUsed();
+        this.close(scope, screen);
+      });
     }
+    if (element.isHandedOver || element.asksForPush) tellUsed();
     if (element.isShared) return this.share(element, screen);
     const text = element.get("copy");
     if (text !== undefined) return this.copy(text);
@@ -826,6 +942,7 @@ export class HyperApp {
     if (id !== undefined) {
       const form = this.formFor(id, element, screen);
       if (!form) return this.log(`No form to submit: ${id}`);
+      if (form.isDisabled) return;
       this.forgetChange(form, screen);
       source = form;
       if (!element.request) control = form;
@@ -833,6 +950,7 @@ export class HyperApp {
     if (!control.request) return;
     const { method, address } = control.request;
 
+    if (control.isSignIn || control.open === "browser") tellUsed(control);
     if (control.isSignIn) return this.startSignIn(address, control.get("callback"), screen);
     if (control.open === "browser") return this.leave(address, screen.url);
     const url = this.resolve(address, screen.url);
@@ -840,9 +958,9 @@ export class HyperApp {
 
     // While a form is filled in, the names of its files are enough.
     const withFiles = method !== "GET" && !(replacesEarlier && source.tag === "form")
-      ? this.fields(source).filter(({ element }) => element.tag === "file-field") : [];
+      ? this.sentFields(source).filter(({ element }) => element.tag === "file-field") : [];
     const task = withFiles.map(({ key }) => screen.shrinking.get(key)).find(Boolean);
-    if (task) return (await task) ? this.perform(element, screen, replacesEarlier) : undefined;
+    if (task) return (await task) ? this.perform(element, screen, replacesEarlier, isAutomatic) : undefined;
 
     const values = this.submitted(source, screen).toString();
     if (method === "GET" && values) {
@@ -850,22 +968,45 @@ export class HyperApp {
       url.search += (url.search ? "&" : "?") + values;
     }
 
-    if (method === "GET" && (control.open || (control.get("target") === undefined && control.tag !== "option"))) {
+    const opensScreen = method === "GET" && (control.open || (control.get("target") === undefined && control.tag !== "option"));
+    const place = locationAsked(element);
+    const reminds = element.get("remind") !== undefined;
+    if ((place || reminds) && (opensScreen || !isRunByHand(element))) {
+      return this.log("Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.");
+    }
+    if (opensScreen) {
       // A second tap while the first is still animating.
-      if (screen !== this.visibleScreen) return;
+      if (this.under(screen) !== this.visibleScreen) return;
+      tellUsed(control);
       return this.open(url, control.open ?? "push", screen, element.get("loading-title"));
     }
 
-    if (!replacesEarlier && screen.busy.has(element.uid)) return;
+    // One that selects itself is never busy, so that the last of several taps counts.
+    const guess = element.selectsItself && !replacesEarlier ? screen.guesses.start(screen.content?.first(({ uid }) => uid === element.uid) ?? element) : undefined;
+    if (!guess && !replacesEarlier && screen.busy.has(element.uid)) return;
+    tellUsed(control);
     // A replaced request is ignored when its answer arrives.
     const change = (this.changes.get(element.uid) ?? 0) + 1;
-    const isLatest = () => change === this.changes.get(element.uid);
-    this.changes.set(element.uid, change);
-    screen.busy.add(element.uid);
+    const isLatest = (isSuccess = true) => (guess ? screen.guesses.counts(guess, isSuccess) : change === this.changes.get(element.uid));
+    if (!guess) {
+      this.changes.set(element.uid, change);
+      screen.busy.add(element.uid);
+    }
     this.changed();
+    // The server gets one change after the other, so that it ends with the last too.
+    if (guess && method !== "GET") await guess.turn;
     const start = this.changeCount;
     const sent = this.entered(screen);
     try {
+      const headers: Record<string, string> = {};
+      // A page that is closed can't remind anyone.
+      if (reminds) headers["Hyper-Reminder"] = "unavailable";
+      if (place) {
+        const isPrecise = place === "precise";
+        headers["Hyper-Location"] = locationHeader((await this.options.locate?.(isPrecise)) ?? "unavailable", isPrecise);
+        // Closed while the browser was asking.
+        if (!isLatest() || !this.layerOf(screen)) return;
+      }
       const parts = withFiles.length ? this.parts(source, screen) : [];
       const files = parts.flatMap(({ value }) => (typeof value === "string" ? [] : [value]));
       if (parts.some(({ upload }) => upload)) {
@@ -882,10 +1023,14 @@ export class HyperApp {
       const response = await this.send(method, url, "fragment", body, (sent) => {
         for (const { value, uid } of parts) if (typeof value !== "string") screen.progress.set(uid, sent);
         this.changed();
-      });
+      }, headers);
       if (response.status < 400) for (const file of files) this.references.delete(file);
       if (id !== undefined && method !== "GET" && response.status < 400) this.markSaved(source, sent, screen);
-      if (!isLatest()) return;
+      if (!isLatest(response.status < 400)) return;
+      if (guess) {
+        if (response.status < 400 && screen.content) screen.content = screen.guesses.confirm(guess, screen.content);
+        screen.guesses.end(guess);
+      }
       await this.apply(response, method, start, control, screen, replacesEarlier ? sent : undefined);
       if (response.headers.get("hyper-ask") === "push" && this.visibleScreen) {
         await this.askForPush(HyperElement.parse("<button/>"), this.visibleScreen);
@@ -893,9 +1038,10 @@ export class HyperApp {
     } catch (error) {
       const message = this.describe(error);
       // A failed poll will try again by itself, and suggestions only help.
-      if (isLatest() && typeof control.trigger !== "number" && !fetchesSuggestions(control)) screen.errorMessage = message;
+      if (isLatest(false) && typeof control.trigger !== "number" && !fetchesSuggestions(control)) this.under(screen).errorMessage = message;
     } finally {
-      if (isLatest()) {
+      if (guess) screen.guesses.end(guess);
+      else if (isLatest()) {
         this.changes.delete(element.uid);
         screen.busy.delete(element.uid);
       }
@@ -920,7 +1066,7 @@ export class HyperApp {
       const response = await this.register(true);
       if (response) await this.apply(response, "POST", start, element, screen);
     } catch (error) {
-      screen.errorMessage = this.describe(error);
+      this.under(screen).errorMessage = this.describe(error);
     } finally {
       screen.busy.delete(element.uid);
       this.changed();
@@ -963,6 +1109,9 @@ export class HyperApp {
     let isNothing = false;
     const files = succeeded && !sent ? new Map<string, File>() : this.filesOn(screen);
 
+    const signal = parseSignal(response.headers);
+    if (signal) this.options.signal?.(signal);
+
     if (response.status === 413 && !isMarkup(response)) throw new TooLargeError("Status 413");
     if (response.body) {
       const root = this.document(response);
@@ -989,6 +1138,7 @@ export class HyperApp {
       else this.log(`No target ${control.get("target")} on ${screen.url}`);
     }
     for (const update of updates) this.applyEverywhere(update, typed?.newer);
+    for (const each of new Set([screen, ...this.liveScreens])) this.track(each);
 
     let start = sentAt;
     if (succeeded && method !== "GET") {
@@ -1003,7 +1153,7 @@ export class HyperApp {
 
     // 2. A whole screen.
     if (newScreen) {
-      const destination = (control.open && this.make(control.open, screen, response.url)) ?? screen;
+      const destination = (control.open && this.make(control.open, screen, response.url)) ?? this.under(screen);
       this.display(newScreen, destination, response, start, false);
     }
 
@@ -1033,7 +1183,7 @@ export class HyperApp {
   private applyEverywhere(update: HyperElement, newer?: Set<number>) {
     const setsValue = !update.children.length && update.get("swap") === undefined && update.get("value") !== undefined;
     const target = setsValue ? parseTarget(update.get("target"), update) : undefined;
-    for (const screen of this.liveScreens) {
+    for (const screen of [...this.liveScreens, ...(this.accessory ? [this.accessory] : [])]) {
       const input = target && screen.content?.first(target);
       if (input && input.tag !== "file-field" && !newer?.has(input.uid)) screen.drafts.delete(input.uid);
       screen.content = screen.content?.apply(update) ?? screen.content;
@@ -1111,18 +1261,21 @@ export class HyperApp {
   }
 
   private async open(url: URL, style: OpenStyle, from: Screen, title?: string) {
+    if (this.options.isPreview) return void (await this.send("GET", url, "screen"));
     const destination = this.make(style, from, url, title);
     if (destination) await this.load(destination);
   }
 
   /** Makes room for a screen that opens from another one. Undefined if that one has closed. */
-  private make(style: OpenStyle, from: Screen, url: URL, title?: string): Screen | undefined {
+  private make(style: OpenStyle, opener: Screen, url: URL, title?: string): Screen | undefined {
+    const from = this.under(opener);
     const layer = this.layerOf(from);
     if (!layer || style === "browser") return;
     if (style === "replace") {
       from.url = url;
       from.content = undefined;
       from.loadingTitle = title ?? "";
+      if (from === this.shown) this.shown = undefined;
       this.changed();
       return from;
     }
@@ -1135,7 +1288,8 @@ export class HyperApp {
   }
 
   /** The screens that `close` would close. */
-  private closedBy(scope: CloseScope, from: Screen): Screen[] {
+  private closedBy(scope: CloseScope, closer: Screen): Screen[] {
+    const from = this.under(closer);
     const layer = this.layerOf(from);
     if (!layer) return [];
     const all = (layers: Layer[]) => layers.flatMap((each) => each.screens);
@@ -1147,7 +1301,8 @@ export class HyperApp {
     return layer.parent ? all(layer.stack) : [];
   }
 
-  private close(scope: CloseScope, from: Screen, isDone = false) {
+  private close(scope: CloseScope, closer: Screen, isDone = false) {
+    const from = this.under(closer);
     const layer = this.layerOf(from);
     if (!layer) return;
     const before = this.liveScreens;
@@ -1174,10 +1329,10 @@ export class HyperApp {
 
   /** What an input shows: the user's draft, or else the server's value. */
   value(element: HyperElement, screen: Screen) {
-    return screen.drafts.get(element.uid) ?? this.initialValue(element);
+    return normalized(element, screen.drafts.get(element.uid) ?? this.initialValue(element));
   }
   private initialValue(element: HyperElement) {
-    return element.get("value") ?? this.options.inputs.get(element.tag)?.(element) ?? "";
+    return normalized(element, element.get("value") ?? this.options.inputs.get(element.tag)?.(element) ?? "");
   }
 
   private fields(root: HyperElement, form = ""): Field[] {
@@ -1189,6 +1344,11 @@ export class HyperApp {
       // The fallback of an input is not on screen, since the app knows what it stands in for.
       ...root.children.filter((child) => !(isInput && child.tag === "fallback")).flatMap((child) => this.fields(child, inner)),
     ];
+  }
+
+  /** Those with a value to send. As in HTML, a disabled input has none. */
+  private sentFields(control: HyperElement) {
+    return this.fields(control).filter(({ element }) => !element.isDisabled);
   }
 
   private entered(screen: Screen) {
@@ -1239,7 +1399,7 @@ export class HyperApp {
   }
 
   private parts(control: HyperElement, screen: Screen): Part[] {
-    return this.fields(control).flatMap(({ element, name }): Part[] => {
+    return this.sentFields(control).flatMap(({ element, name }): Part[] => {
       const { uid } = element;
       if (element.tag !== "file-field") return sentBy(element, name, this.value(element, screen)).map(([name, value]) => ({ name, value, uid }));
       const file = screen.files.get(uid);
@@ -1272,9 +1432,13 @@ export class HyperApp {
             this.changed();
           },
         }).catch((cause: unknown) => {
+          this.tell({ kind: "failure", url: target.url, method: "PUT" });
           throw new UploadError("Not uploaded", { cause });
         });
-        if (status < 200 || status > 299) throw new UploadError(`Status ${status}`);
+        if (status < 200 || status > 299) {
+          this.tell({ kind: "failure", url: target.url, method: "PUT", status });
+          throw new UploadError(`Status ${status}`);
+        }
         this.references.set(file, (reference = name));
       }
       part.value = reference;
@@ -1282,7 +1446,7 @@ export class HyperApp {
   }
 
   private submitted(control: HyperElement, screen: Screen) {
-    const fields = this.fields(control.tag === "form" ? control : control.with({ children: [] }));
+    const fields = this.sentFields(control.tag === "form" ? control : control.with({ children: [] }));
     return new URLSearchParams(fields.flatMap(({ element, name }) => sentBy(element, name, this.value(element, screen))));
   }
 
@@ -1305,7 +1469,7 @@ export class HyperApp {
     const form = this.formFor("", input, screen);
     const button = form && screen.content?.first((element) => {
       const id = element.get("submit");
-      return id !== undefined && element.get("disabled") !== "true" && this.formFor(id, element, screen)?.uid === form.uid;
+      return id !== undefined && !element.isDisabled && this.formFor(id, element, screen)?.uid === form.uid;
     });
     if (button) void this.tap(button, screen);
   }
@@ -1318,7 +1482,25 @@ export class HyperApp {
     return url?.origin === this.options.home.origin ? url : undefined;
   }
 
-  private async send(method: string, url: URL, kind: string, body?: string | FormData, onProgress?: (sent: number) => void): Promise<Response> {
+  private async send(
+    method: string, url: URL, kind: string, body?: string | FormData, onProgress?: (sent: number) => void,
+    extra: Record<string, string> = {},
+  ): Promise<Response> {
+    try {
+      const response = await this.exchange(method, url, kind, body, onProgress, extra);
+      const { status } = response;
+      if (status >= 400) this.tell({ kind: "failure", url, method, status });
+      return response;
+    } catch (error) {
+      this.tell({ kind: "failure", url, method });
+      throw error;
+    }
+  }
+
+  private async exchange(
+    method: string, url: URL, kind: string, body: string | FormData | undefined, onProgress: ((sent: number) => void) | undefined,
+    extra: Record<string, string>,
+  ): Promise<Response> {
     const { transport, catalogs } = this.options;
     const send = (token?: string | null) => transport({
       method, url, body,
@@ -1330,6 +1512,7 @@ export class HyperApp {
         "Hyper-Platform": "web",
         "Hyper-Catalogs": catalogs.join(", "),
         ...deviceHeaders(this.options),
+        ...extra,
         ...(method !== "GET" && this.pushToken && /^[!-~]+$/.test(this.pushToken) ? { "Hyper-Push-Token": this.pushToken } : {}),
         // The browser says itself where the parts of a multipart body begin.
         ...(typeof body !== "string" ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),
@@ -1364,9 +1547,15 @@ export class HyperApp {
   /** Markup is used whatever its status. Other bodies, such as a proxy's error page, are not. */
   private document(response: Response) {
     const { status, body } = response;
-    if (isMarkup(response)) return HyperElement.parse(body);
+    if (isMarkup(response)) {
+      try {
+        return HyperElement.parse(body);
+      } catch (error) {
+        throw this.unusable(response, error as Error);
+      }
+    }
     // A page that isn't from this server, such as a hotel's sign-in page.
-    throw new (status < 400 ? OutageError : Error)(`Status ${status}, without markup`);
+    throw this.unusable(response, new (status < 400 ? OutageError : Error)(`Status ${status}, without markup`));
   }
 
   private describe(error: unknown) {

@@ -12,6 +12,10 @@ version=$1
 echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Usage: scripts/release.sh 0.2.0 [--publish]" >&2; exit 1; }
 [ "$(git branch --show-current)" = main ] || { echo "Switch to main first." >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "Commit or stash your changes first." >&2; exit 1; }
+if ! grep -qFx "## $version" CHANGELOG.md; then
+    echo "CHANGELOG.md has no \"## $version\". Say what is new and what may break, under that heading and not \"Unreleased\"." >&2
+    exit 1
+fi
 if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
     echo "v$version exists already. Apps may depend on it, so pick a new version." >&2
     exit 1
@@ -41,6 +45,7 @@ npm ci
 npm test
 swift test
 (cd flutter && $flutter test)
+(cd map/flutter && $flutter test)
 
 # Starts from the versions that are out already, so they stay available.
 rm -rf dist
@@ -50,7 +55,8 @@ if git ls-remote --exit-code --heads origin maven >/dev/null; then
 else
     git init -q -b maven dist/maven
 fi
-(cd android && ./gradlew :hyper:testDebugUnitTest :hyper:publishReleasePublicationToDistRepository)
+(cd android && ./gradlew :hyper:testDebugUnitTest :map:testDebugUnitTest \
+    :hyper:publishReleasePublicationToDistRepository :map:publishReleasePublicationToDistRepository)
 node scripts/pack-npm.mjs
 # Stops the release if an app created by this version of the plugin doesn't install or pass its tests.
 node scripts/check-new-app.mjs

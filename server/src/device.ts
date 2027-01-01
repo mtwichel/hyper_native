@@ -14,6 +14,8 @@ export interface Device {
   languages?: string[];
   /** Whether the app can show notifications, if the user lets it. */
   canPush: boolean;
+  /** Whether the app can remind the user by itself, with `remind`. */
+  canRemind: boolean;
   /** What the app has registered for notifications. It comes with every request that is not a `get`. */
   pushToken?: string;
 }
@@ -21,6 +23,8 @@ export interface Device {
 /** Whatever is missing or makes no sense is undefined. */
 export function parseDevice(headers: IncomingHttpHeaders): Device {
   const client = text(headers["hyper-client"]);
+  // Not in quotes, where the app's version is.
+  const has = (word: string) => new RegExp(`; *${word} *(;|$)`).test(client.replace(/"[^"]*"/g, ""));
   const parameter = (name: string) => new RegExp(`; *${name}="([^"]+)"`).exec(client)?.[1];
   return {
     // Apps from before `Hyper-Client` send only the other one.
@@ -29,8 +33,8 @@ export function parseDevice(headers: IncomingHttpHeaders): Device {
     build: parameter("build"),
     timeZone: timeZone(text(headers["hyper-time-zone"])),
     languages: languages(text(headers["accept-language"])),
-    // Not in quotes, where the app's version is.
-    canPush: /; *push *(;|$)/.test(client.replace(/"[^"]*"/g, "")),
+    canPush: has("push"),
+    canRemind: has("reminders"),
     pushToken: text(headers["hyper-push-token"]) || undefined,
   };
 }

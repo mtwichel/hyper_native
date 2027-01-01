@@ -8,8 +8,13 @@ struct ListPartTests {
 
   /// Each part as its kind and the keys in it.
   private func summary(_ screen: Element) -> [String] {
-    screen.children.listParts.map { part in
-      let kind = if case .content = part.kind { "content" } else { "rows" }
+    screen.children.listParts().map { part in
+      let kind =
+        switch part.kind {
+        case .content: "content"
+        case .cards: "cards"
+        case .rows: "rows"
+        }
       return "\(kind) \(part.elements.map(\.key).joined(separator: " "))"
     }
   }
@@ -31,7 +36,7 @@ struct ListPartTests {
     let screen = try parse(
       "<screen><form id='f' get='/a' trigger='every 5s'><text/><slot id='s'><list id='l'><item/></list></slot></form><form><text/></form></screen>")
     #expect(summary(screen) == ["content #f/text/0", "rows #f/#l/item/0", "content form/1/text/0"])
-    #expect(screen.children.takenApart.map(\.id) == ["f", "l", nil])
+    #expect(screen.children.takenApart().map(\.id) == ["f", "l", nil])
   }
 
   @Test func whatIsBesideAListIsTheSameWithoutOne() throws {
@@ -46,7 +51,7 @@ struct ListPartTests {
   @Test func whatPollsBesideAListIsFoundAtAnyDepth() throws {
     let screen = try parse(
       "<screen><column id='a' get='/a' trigger='every 5s'><text id='b' get='/b' trigger='every 5s'/></column><list><item id='c' get='/c' trigger='every 5s'/></list></screen>")
-    #expect(screen.children.listParts.polling.map(\.id) == ["a", "b"])
+    #expect(screen.children.listParts().polling.map(\.id) == ["a", "b"])
   }
 
   @Test func aScreenIsPlainIfAllItsListsAre() throws {
@@ -67,8 +72,23 @@ struct ListPartTests {
     #expect(try !reachesTop("bar='overlay'", "<search/><image/>"))
   }
 
+  @Test func aGridHasCardsOfItsOwn() throws {
+    let screen = try parse(
+      "<screen><text/><form id='f'><grid id='g'><card/><slot id='s'><card/></slot></grid></form><list><item/></list></screen>")
+    #expect(summary(screen) == ["content text/0", "cards #f/#g/card/0 #f/#g/#s/card/0", "rows list/2/item/0"])
+    #expect(screen.children.takenApart().map(\.id) == ["f", "g", nil])
+  }
+
+  @Test func aGridHasAsManyColumnsAsFit() throws {
+    let grid = Grid(try parse("<grid/>"))
+    #expect([0, 331, 332, 700].map { grid.columns(in: $0, textScale: 1) } == [1, 1, 2, 4])
+    #expect(grid.columns(in: 700, textScale: 2) == 2)
+    #expect(Grid(try parse("<grid min-item-width='100' spacing='0'/>")).columns(in: 700, textScale: 1) == 7)
+    #expect(Grid(try parse("<grid min-item-width='900'/>")).columns(in: 700, textScale: 1) == 1)
+  }
+
   @Test func aListInAColumnDoesNotCount() throws {
-    #expect(try !parse("<column><list/></column>").holdsList)
-    #expect(try parse("<slot><form><list/></form></slot>").holdsList)
+    #expect(try !parse("<column><list/></column>").holdsList())
+    #expect(try parse("<slot><form><list/></form></slot>").holdsList())
   }
 }

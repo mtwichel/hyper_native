@@ -6,8 +6,9 @@ import { registerCore } from "./components.ts";
 import { svgIcon } from "./dom.ts";
 import { coreIcons } from "./icons.ts";
 import { typingDelay } from "./inputs.ts";
-import { keyed, type Keyed } from "./slot.ts";
+import { drawn, keyed, type Keyed } from "./slot.ts";
 import type { Children } from "./view.ts";
+import { warn } from "./warning.ts";
 
 /** A component that keeps its HTML element when the server changes it. */
 export interface Drawn {
@@ -26,8 +27,12 @@ export class Registry {
   readonly catalogs: string[];
   /** Each input's value when the server gave none. */
   readonly inputs = new Map<string, (element: HyperElement) => string>();
+  /** Whether the app has a `grid` of its own, which is then no list. */
+  hasOwnGrid = false;
+  readonly sounds = new Map<string, string>();
   private components = new Map<string, { draw: Component; handlesTaps: boolean }>();
   private icons = new Map(Object.entries(coreIcons));
+  private images = new Map<string, string>();
 
   /**
    * Starts with the core catalog. `catalog` names yours, such as `coffee/1`, so the server can
@@ -36,6 +41,7 @@ export class Registry {
   constructor(catalog?: string) {
     this.catalogs = ["core/1", ...(catalog ? [catalog] : [])];
     registerCore(this);
+    this.hasOwnGrid = false;
   }
 
   /**
@@ -46,6 +52,7 @@ export class Registry {
    */
   component(tag: string, draw: Component, { handlesTaps = false } = {}) {
     this.components.set(tag, { draw, handlesTaps });
+    if (tag === "grid") this.hasOwnGrid = true;
     return this;
   }
 
@@ -65,6 +72,25 @@ export class Registry {
     return this;
   }
 
+  /**
+   * Names a picture that is built into the app. `address` is what importing the file gives: its address, or with
+   * esbuild's `dataurl` loader the picture itself.
+   */
+  image(name: string, address: string) {
+    this.images.set(name, address);
+    return this;
+  }
+
+  imageNamed(name: string) {
+    return this.images.get(name);
+  }
+
+  /** A sound the server can name. `url` is that of the file. */
+  sound(name: string, url: string) {
+    this.sounds.set(name, url);
+    return this;
+  }
+
   lookUp(tag: string) {
     return this.components.get(tag);
   }
@@ -80,6 +106,8 @@ export interface Context {
   app: HyperApp;
   registry: Registry;
   isDebug: boolean;
+  /** Run after every change of what is on the page, such as of the screen in front. */
+  watchers: Set<() => void>;
 }
 
 /** What a component gets: its element, and the one thing it can do. Always up to date. */
@@ -121,9 +149,33 @@ export class Node {
     return this.context.registry.iconNamed(name)!;
   }
 
+  /** The address of the built-in picture that an attribute names. Undefined if this version of the app lacks it. */
+  image(name: string): string | undefined {
+    const asset = this.element.get(name);
+    if (asset === undefined) return undefined;
+    const address = this.context.registry.imageNamed(asset);
+    if (address === undefined) warn(this.context, `No picture is registered as "${asset}", for the ${name} of <${this.element.tag}>.`);
+    return address;
+  }
+
   /** Whether this element's request is running. */
   get isBusy() {
     return this.screen.busy.has(this.element.uid);
+  }
+
+  /** Whether the server has turned this element off. It then looks so, and does nothing, without any code. */
+  get isDisabled() {
+    return this.element.isDisabled;
+  }
+
+  /** Whether this element is chosen, also if only the user has said so and the server has yet to answer. */
+  get isSelected() {
+    return this.screen.guesses.isSelected(this.element);
+  }
+
+  /** Whether it says so either way. */
+  get isSelectable() {
+    return this.element.get("selected") !== undefined || this.element.selectsItself;
   }
 
   /** Runs what the server gave this element to do. */
@@ -151,6 +203,18 @@ export class Node {
   /** The same for the parts of a sentence. */
   fillInline(container: HTMLElement) {
     this.children?.fill(container, this.element.children, { isInline: true });
+  }
+
+  /** Whether a tap on it does something. */
+  get isTappable() {
+    return this.element.isTappable;
+  }
+  /**
+   * The elements with a tag inside this one, also in a `slot`, for a component that draws them itself, such as
+   * the pins of a map. Each can do what the server gave it.
+   */
+  nodes(tag: string): Node[] {
+    return drawn(this.element.children).filter((child) => child.tag === tag).map((child) => this.at(child));
   }
 
   /** The same for another element of this screen. */

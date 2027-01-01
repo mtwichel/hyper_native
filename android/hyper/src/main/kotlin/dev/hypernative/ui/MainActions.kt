@@ -55,7 +55,7 @@ private fun PinnedButton(node: Node) {
     val scheme = MaterialTheme.colorScheme
     val isEnabled = !node.bool("disabled") && !node.isBusy
     val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-    if (node.string("style") == "secondary") {
+    if (node.string("style") in setOf("secondary", "outlined")) {
         FilledTonalButton(node::perform, modifier, isEnabled) { Label(node) }
     } else {
         val colors = if (node.string("role") == "destructive") {
@@ -74,7 +74,7 @@ private fun FloatingButton(node: Node) {
     val (container, content) = when {
         !isEnabled -> scheme.surfaceContainerHighest to scheme.onSurface.copy(alpha = 0.38f)
         node.string("role") == "destructive" -> scheme.errorContainer to scheme.onErrorContainer
-        node.string("style") == "secondary" -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        node.string("style") in setOf("secondary", "outlined") -> scheme.secondaryContainer to scheme.onSecondaryContainer
         else -> scheme.primaryContainer to scheme.onPrimaryContainer
     }
     // Material has no disabled one.

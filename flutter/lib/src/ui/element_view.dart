@@ -10,6 +10,7 @@ import '../core/slot.dart';
 import 'card_view.dart';
 import 'nested.dart';
 import 'registry.dart';
+import 'selected.dart';
 
 List<Widget> buildElements(List<Element> elements, Screen screen) => [
   for (final (key, element) in keyed(elements)) ElementView(element, screen, key: ValueKey(key)),
@@ -63,7 +64,15 @@ class ElementView extends StatelessWidget {
         'banner' => bannerRadius,
         _ => null,
       };
-      child = TapArea(onTap: node.isBusy ? null : node.perform, radius: radius, child: child);
+      child = TapArea(
+        onTap: node.isBusy || node.isDisabled ? null : node.perform,
+        isDisabled: node.isDisabled,
+        isSelected: node.selection,
+        radius: radius,
+        child: child,
+      );
+    } else if (component.handlesTaps && !component.isCore && node.isDisabled) {
+      child = TurnedOff(label: node.string('label'), child: child);
     }
     if (isControl(element, handlesTaps: component.handlesTaps)) child = OwnTaps(child: child);
     return withTriggers(element, screen, child);
@@ -112,7 +121,8 @@ class _TriggersState extends State<_Triggers> {
   @override
   void didUpdateWidget(_Triggers old) {
     super.didUpdateWidget(old);
-    if (old.element.uid != widget.element.uid) _schedule();
+    final isTurnedOn = old.element.isDisabled && !widget.element.isDisabled;
+    if (old.element.uid != widget.element.uid || isTurnedOn) _schedule();
   }
 
   @override

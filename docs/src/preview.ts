@@ -23,10 +23,10 @@ const isApp = code.startsWith("<app");
 const isScreen = code.startsWith("<screen");
 document.body.classList.toggle("only-content", !isApp && !isScreen);
 const screen = isScreen ? code
-  : /^<(list|form|empty|slot)\b/.test(code) ? `<screen>${code}</screen>`
+  : /^<(list|grid|form|empty|slot)\b/.test(code) ? `<screen>${code}</screen>`
   : `<screen><column padding="16" spacing="12">${code}</column></screen>`;
 
-mount(document.body, { registry: new Registry(), url: `${base}/preview/`, transport: answer });
+mount(document.body, { registry: new Registry().image("lake", `${base}/samples/lake.svg`), url: `${base}/preview/`, transport: answer });
 if (!example.isFixed) fit();
 
 /** Stands in for a server. */
@@ -34,7 +34,7 @@ async function answer({ method, url, body }: Request): Promise<Response> {
   await new Promise((resolve) => setTimeout(resolve, method === "GET" ? 0 : 300));
   const path = url.pathname;
   const reply = (body: string, message?: string): Response => ({
-    status: body ? 200 : 204, url, body: body.replaceAll('src="/', `src="${base}/samples/`),
+    status: body ? 200 : 204, url, body: body.replace(/ (src|poster)="\//g, ` $1="${base}/samples/`),
     headers: new Headers({ "Content-Type": "application/vnd.hyper+xml", ...(message && { "Nav-Message": encodeURIComponent(message) }) }),
   });
   if (path === `${base}/preview/`) return reply(isApp ? code : '<app href="/example"/>');

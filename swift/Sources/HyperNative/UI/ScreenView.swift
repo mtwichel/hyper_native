@@ -6,16 +6,17 @@
     var isPushed = false
     @Environment(HyperApp.self) private var app
     @Environment(\.registry) private var registry
+    @State private var isOverPicture = true
 
     var body: some View {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .pageBackground(registry?.theme.background)
-        .titleFont(registry?.theme.titleFont)
+        .bars(registry?.theme ?? Theme(), page: page, look: barLook)
         .safeAreaInset(edge: .top, spacing: 0) {
           if let date = screen.outdatedSince { OutdatedNotice(date: date) }
         }
         .modifier(MessageOverlay(screen: screen))
+        .modifier(DueControls(screen: screen))
         .navigationTitle(screen.title)
         #if os(iOS)
           .navigationBarTitleDisplayMode(titleDisplay)
@@ -43,6 +44,7 @@
         #else
           .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         #endif
+        .modifier(AccessoryRoom(screen: screen))
         .modifier(Search(element: child("search"), screen: screen))
         .alert(
           screen.confirming?.question?.title ?? "", isPresented: isPresent(\.confirming), presenting: screen.confirming
@@ -59,11 +61,30 @@
         }
     }
 
+    private var barLook: BarLook {
+      guard let content = screen.content else { return .normal }
+      return content.hidesBar ? .hidden : content.reachesTop && isOverPicture ? .clear : .normal
+    }
+
+    private var page: Color? {
+      let theme = registry?.theme
+      #if os(iOS)
+        // With a colored bar a list doesn't draw its own.
+        let hasOwnGrid = registry?.hasOwnGrid ?? false
+        if theme?.background == nil, theme?.bar != nil, screen.content?.children.isPlain == false,
+          screen.content?.children.contains(where: { $0.holdsList(hasOwnGrid: hasOwnGrid) }) == true
+        {
+          return Color(.systemGroupedBackground)
+        }
+      #endif
+      return theme?.background
+    }
+
     private var asksToGoBack: Bool { isPushed && app.guardQuestion(closing: [screen]) != nil }
 
     @ViewBuilder private var content: some View {
       if let content = screen.content {
-        ListView(content: content, screen: screen)
+        ListView(content: content, screen: screen, isOverPicture: $isOverPicture)
       } else if case .failed(let message) = screen.phase {
         LoadFailure(message: message) { await app.load(screen) }
       } else {
@@ -75,8 +96,9 @@
     private var titleDisplay: NavigationBarItem.TitleDisplayMode {
       // A large title would push a picture down.
       if screen.content?.reachesTop == true { return .inline }
-      // Most pushed screens turn out to be inline, so guess that until one arrives.
-      return switch screen.content == nil && isPushed ? "inline" : screen.content?["title-display"] {
+      // Most pushed screens turn out to be inline, so guess that until one arrives. A colored bar can't become
+      // lower later, so there every screen starts that way.
+      return switch screen.content == nil && (isPushed || registry?.theme.bar != nil) ? "inline" : screen.content?["title-display"] {
       case "large": .large
       case "inline": .inline
       default: .automatic
@@ -159,6 +181,8 @@
         ToolbarItemGroup(placement: placement) {
           Elements(elements: items, screen: screen)
             .environment(\.isInToolbar, true)
+            // The color for the bar may not be one to read on a picture.
+            .tinted(name == "bottom" || barLook == .clear ? nil : registry?.theme.barContent)
         }
       }
     }
@@ -190,16 +214,20 @@
     let element: Element?
     let screen: Screen
     @Environment(HyperApp.self) private var app
+    @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
       if let element {
-        content.searchable(
+        // Only the field is disabled, and not what it is on.
+        content.environment(\.isEnabled, isEnabled).searchable(
           text: Binding {
             app.value(of: element, on: screen)
           } set: {
             app.enter($0, into: element, on: screen, delay: Node.typingDelay)
           },
-          prompt: element["placeholder"].map { Text($0) })
+          prompt: element["placeholder"].map { Text($0) }
+        )
+        .disabled(element.isDisabled)
       } else {
         content
       }

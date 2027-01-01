@@ -17,14 +17,17 @@ import org.junit.Test
 /** What a component can do. NodeTests.swift, node_test.dart and node.test.ts have the same. */
 class NodeTest {
     private val cup = pathIcon("cup", "M0,0h24v24z")
-    private val registry = Registry { icon("cup", cup) }
+    private val registry = Registry {
+        icon("cup", cup)
+        image("logo", 7)
+    }
 
     private fun node(vararg attributes: Pair<String, String>): Node {
         val app = HyperApp(
             home = URI("http://shop.test/"), transport = FakeServer(), inputs = registry.inputs, catalogs = registry.catalogs,
             scope = CoroutineScope(Dispatchers.Unconfined), cache = ScreenCache(MemoryStorage()),
         )
-        return Node(Element("photo", mapOf(*attributes), emptyList(), ""), Screen(URI("http://shop.test/menu/latte")), Session(app, registry, true))
+        return Node(Element("photo", mapOf(*attributes), emptyList(), ""), Screen(URI("http://shop.test/menu/latte")), Session(app, registry, isDebug = false))
     }
 
     @Test fun anAddressStartsFromItsScreen() {
@@ -44,5 +47,12 @@ class NodeTest {
         assertSame(cup, node.iconNamed("cup"))
         assertSame(node.iconNamed("question"), node.icon("other"))
         assertNull(node.icon("missing"))
+    }
+
+    @Test fun builtInPicturesComeFromTheRegistry() {
+        val node = node("asset" to "logo", "fallback-asset" to "nope")
+        assertEquals(7, node.image("asset"))
+        assertNull(node.image("fallback-asset"))
+        assertNull(node.image("missing"))
     }
 }

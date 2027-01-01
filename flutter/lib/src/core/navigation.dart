@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
 
 import 'element.dart';
+import 'guesses.dart';
 import 'files.dart';
+import 'open_sections.dart';
+import 'timers.dart';
 
 /// Where a screen's content came from.
 class ScreenOrigin {
-  ScreenOrigin({this.groups = const {}, DateTime? madeAt, this.etag, this.isCopy = false})
+  ScreenOrigin({this.groups = const {}, DateTime? madeAt, this.etag, this.isCopy = false, this.status})
     : madeAt = madeAt ?? DateTime(0);
 
   /// The cache groups the server put the screen in.
@@ -15,6 +18,9 @@ class ScreenOrigin {
 
   /// Whether it is a copy that the server has not confirmed.
   final bool isCopy;
+
+  /// Of the answer, unless it is a copy.
+  final int? status;
 }
 
 enum Phase { idle, loading, loaded, failed }
@@ -42,6 +48,9 @@ class Screen extends ChangeNotifier {
 
   /// When the content was made, if the server can't be reached for anything newer.
   DateTime? outdatedSince;
+
+  /// Which sections the user has opened and closed.
+  final OpenSections sections = OpenSections();
 
   /// What the user entered, by the input's `uid`.
   Map<int, String> drafts = {};
@@ -73,8 +82,14 @@ class Screen extends ChangeNotifier {
   /// Controls with a request running, by `uid`.
   final Set<int> busy = {};
 
+  /// What controls with `select` show until they are answered.
+  final guesses = Guesses();
+
   /// Elements whose `appear` has already fired, by `uid`.
   final Set<int> appeared = {};
+
+  /// Elements that do something when their time is up, by `uid`.
+  final timers = ScreenTimers();
   int latestLoad = 0;
 
   /// Whether it was opened by its address, and so may stand in for a sheet.

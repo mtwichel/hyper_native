@@ -1,5 +1,7 @@
 package dev.hypernative.ui
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -9,6 +11,11 @@ import dev.hypernative.core.Option
 import dev.hypernative.core.HyperApp
 import dev.hypernative.core.PickedFile
 import dev.hypernative.core.Screen
+import dev.hypernative.core.drawn
+import dev.hypernative.core.isTappable
+import dev.hypernative.core.keyed
+import dev.hypernative.core.isDisabled
+import dev.hypernative.core.selectsItself
 import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -20,15 +27,26 @@ import kotlin.time.Duration.Companion.milliseconds
  * tell which components this version of the app has.
  */
 class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
-    internal class Component(val handlesTaps: Boolean, val content: @Composable (Node) -> Unit)
+    /** [isCore] is for those that show by themselves that they are disabled. */
+    internal class Component(val handlesTaps: Boolean, val isCore: Boolean, val content: @Composable (Node) -> Unit)
 
     internal val catalogs = listOfNotNull("core/1", catalog)
     internal val components = mutableMapOf<String, Component>()
     internal val inputs = mutableMapOf<String, (Element) -> String>("search" to { "" }, "hidden" to { "" })
-    internal val icons = coreIcons.toMutableMap()
+    internal val icons = IconSet()
+    internal val images = mutableMapOf<String, Int>()
+    internal val sounds = mutableMapOf<String, Int>()
+
+    /** Whether the app has a `grid` of its own, which is then no list. */
+    internal var hasOwnGrid = false
+        private set
+
+    private var isCore = true
 
     init {
         registerCore()
+        hasOwnGrid = false
+        isCore = false
         build()
     }
 
@@ -39,7 +57,8 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
      * Pass [handlesTaps] to call [Node.perform] yourself instead.
      */
     fun component(tag: String, handlesTaps: Boolean = false, content: @Composable (Node) -> Unit) {
-        components[tag] = Component(handlesTaps, content)
+        components[tag] = Component(handlesTaps, isCore, content)
+        if (tag == "grid") hasOwnGrid = true
     }
 
     /** Draws a tag that has a value, sent with the form it is in. Use [Node.value]. */
@@ -50,6 +69,16 @@ class Registry(catalog: String? = null, build: Registry.() -> Unit = {}) {
 
     fun icon(name: String, image: ImageVector) {
         icons[name] = image
+    }
+
+    /** Names a picture that is built into the app, such as `R.drawable.logo`. */
+    fun image(name: String, @DrawableRes id: Int) {
+        images[name] = id
+    }
+
+    /** A sound the server can name, such as `R.raw.paid`. */
+    fun sound(name: String, @RawRes resource: Int) {
+        sounds[name] = resource
     }
 }
 
@@ -81,17 +110,50 @@ class Node internal constructor(
     /** The same for a name of your own. */
     fun iconNamed(name: String): ImageVector = session.registry.run { icons[name] ?: icons.getValue("question") }
 
+    /** The built-in picture that an attribute names, for `painterResource`. Null if this version of the app lacks it. */
+    @DrawableRes
+    fun image(name: String): Int? = element[name]?.let { asset ->
+        session.registry.images[asset].also {
+            if (it == null) session.warn("No picture is registered as \"$asset\", for the $name of <${element.tag}>.")
+        }
+    }
+
     /** Whether this element's request is running. */
     val isBusy: Boolean get() = element.uid in screen.busy
+
+    /** Whether the server has turned this element off. It then looks so, and does nothing, without any code. */
+    val isDisabled: Boolean get() = element.isDisabled
+
+    /** Whether this element is chosen, also if only the user has said so and the server has yet to answer. */
+    val isSelected: Boolean get() = screen.guesses.isSelected(element)
+
+    /** Whether it says so either way. */
+    internal val isSelectable: Boolean get() = element["selected"] != null || element.selectsItself
 
     /** Runs what the server gave this element to do. */
     fun perform() {
         session.app.tap(element, screen)
     }
 
+    /** Whether a tap on it does something. */
+    val isTappable: Boolean get() = element.isTappable
+
+    /**
+     * The elements with a tag inside this one, also in a `slot`, for a component that draws them itself, such
+     * as the pins of a map. Each can do what the server gave it.
+     */
+    fun nodes(tag: String): List<Node> = element.children.drawn().filter { it.tag == tag }.map { Node(it, screen, session) }
+
     /** The native views for the elements inside this one. */
     @Composable
     fun Children() = CompositionLocalProvider(LocalIsRow provides false) { Elements(element.children, screen) }
+
+    /**
+     * The same one by one, for a lazy layout of your own, which then draws only those in view:
+     *
+     * `LazyRow { items(node.children, key = { it.key }) { it.Content() } }`
+     */
+    val children: List<Child> get() = element.children.keyed().map { (key, element) -> Child(key, element, screen) }
 
     /** An input's value, as the server will get it. */
     var value: String

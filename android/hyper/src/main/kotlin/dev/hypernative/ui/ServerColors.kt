@@ -16,20 +16,22 @@ internal class ServerTones(val success: Color? = null, val warning: Color? = nul
 
 internal val LocalServerTones = staticCompositionLocalOf { ServerTones() }
 
-/** Puts the server's colors in place of those of the `MaterialTheme` around it. */
+/** Puts the server's colors in place of those of the `MaterialTheme` around it, and of [hyper]. */
 @Composable
-internal fun ServerColors(theme: ServerTheme, content: @Composable () -> Unit) {
+internal fun ServerColors(theme: ServerTheme, hyper: HyperTheme, content: @Composable () -> Unit) {
     val own = MaterialTheme.colorScheme
     val tones = remember(theme, own) { ServerTones(own.pick(theme, "success"), own.pick(theme, "warning")) }
-    CompositionLocalProvider(LocalServerTones provides tones) {
+    val bars = remember(theme, own, hyper) { hyper.merge(theme, own.isDark) }
+    CompositionLocalProvider(LocalServerTones provides tones, LocalHyperTheme provides bars) {
         MaterialTheme(remember(theme, own) { own.merge(theme) }, content = content)
     }
 }
 
 internal val ColorScheme.isDark get() = surface.luminance() < 0.5f
 
-private fun ColorScheme.pick(theme: ServerTheme, name: String) =
-    theme.colors[name]?.let { Color(if (isDark) it.dark else it.light) }
+internal fun ServerTheme.pick(name: String, isDark: Boolean) = colors[name]?.let { Color(if (isDark) it.dark else it.light) }
+
+private fun ColorScheme.pick(theme: ServerTheme, name: String) = theme.pick(name, isDark)
 
 /** Black or white, whichever is easier to read on this. */
 internal val Color.readable get() = if (luminance() > 0.179f) Color.Black else Color.White

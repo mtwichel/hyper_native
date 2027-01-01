@@ -1,4 +1,4 @@
-import { HyperServer, reply } from "hyper-native";
+import { HyperServer, notFound, reply } from "hyper-native";
 import * as views from "./views.tsx";
 import { milks, sizes, type Milk, type Size, type Store } from "./store.ts";
 
@@ -10,10 +10,12 @@ const fixed = { maxAge: hour, ...usual };
 /** An old state would mislead, unless the notice says how old it is. */
 const offlineOnly = { staleIfError: week };
 
-const notFound = () => reply(<views.NotFound />, { status: 404 });
-
 export function coffeeApp(store: Store) {
-  const app = new HyperServer();
+  const app = new HyperServer({
+    // A tap keeps its screen, and only says so.
+    notFound: ({ headers }) =>
+      headers["hyper-request"] === "fragment" ? reply(undefined, { message: "That's gone." }) : <views.NotFound />,
+  });
 
   // In no group: a copy that the next launch replaces anyway is better than none.
   app.get("/", () => reply(<views.Shell store={store} />, { cache: usual }));
@@ -89,7 +91,8 @@ export function coffeeApp(store: Store) {
   });
   app.get("/orders/:id/progress", ({ params }) => {
     const order = store.order(Number(params.id));
-    if (!order) return notFound();
+    // This one asks by itself, so a message would come back every time.
+    if (!order) return reply(<views.NotFound />, { status: 404 });
     return (
       <response>
         <views.Progress store={store} order={order} />

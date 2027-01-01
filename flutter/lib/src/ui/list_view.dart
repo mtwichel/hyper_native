@@ -6,11 +6,14 @@ import 'package:material_ui/material_ui.dart' hide Element;
 import '../core/element.dart';
 import '../core/list_part.dart';
 import '../core/navigation.dart';
+import '../core/open_sections.dart';
 import '../core/slot.dart';
 import 'buttons.dart';
 import 'element_view.dart';
+import 'grid_view.dart';
 import 'registry.dart';
 import 'screen_view.dart';
+import 'section_header.dart';
 import 'warning.dart';
 
 sealed class _Line {
@@ -33,12 +36,33 @@ class _Label extends _Line {
   final bool isHeader;
 }
 
+class _Header extends _Line {
+  const _Header(super.key, this.section);
+  final Element section;
+}
+
 class _Row extends _Line {
   const _Row(super.key, this.element, {required this.isFirst, required this.isLast, required this.isPlain});
   final Element element;
   final bool isFirst;
   final bool isLast;
   final bool isPlain;
+}
+
+class _Cards extends _Line {
+  const _Cards(
+    super.key,
+    this.cards, {
+    required this.columns,
+    required this.spacing,
+    required this.followsRows,
+    required this.isLast,
+  });
+  final Cards cards;
+  final int columns;
+  final double spacing;
+  final bool followsRows;
+  final bool isLast;
 }
 
 /// In either mode, a row is lighter than what is behind it.
@@ -49,23 +73,52 @@ Color rowColor(BuildContext context) {
       : colorScheme.surfaceContainerLowest;
 }
 
-/// The lines of each part, with its key.
-List<(String, List<_Line>)> _linesOf(List<Element> elements) {
+/// [width] is what a grid has.
+List<(String, List<_Line>)> _linesOf(
+  BuildContext context,
+  List<Element> elements,
+  Screen screen, {
+  double width = 0,
+}) {
   final groups = <(String, List<_Line>)>[];
-  final parts = listParts(elements);
-  final hasRows = elements.any(holdsList);
+  final hasOwnGrid = HyperScope.of(context).registry.hasOwnGrid;
+  final parts = listParts(elements, hasOwnGrid: hasOwnGrid);
+  final hasRows = elements.any((element) => holdsList(element, hasOwnGrid: hasOwnGrid));
   final plain = isPlain(elements);
   for (final part in parts) {
-    final followsRows = groups.isNotEmpty && groups.last.$2.last is! _Content;
+    final last = groups.lastOrNull?.$2.last;
+    final followsRows = last is _Row || last is _Label || last is _Header;
     final lines = <_Line>[];
     switch (part) {
       case ContentPart(:final key, :final element):
         final isAtEnd = !hasRows && part == parts.last;
         lines.add(_Content(key, element, followsRows: followsRows, isAtEnd: isAtEnd));
+      case CardsPart(:final grid, :final cards):
+        final (:columns, lines: gridded) = gridLines(context, grid, cards, width);
+        for (final (index, cards) in gridded.indexed) {
+          lines.add(
+            _Cards(
+              // Its first card keeps a line in place when others are added below.
+              cards.first.$1,
+              cards,
+              columns: columns,
+              spacing: grid.spacing,
+              followsRows: followsRows && index == 0,
+              isLast: index == gridded.length - 1,
+            ),
+          );
+        }
       case GroupPart(:final key, :final section, :final rows):
         final header = section?['header'];
-        // Without a header, an empty one keeps the groups apart.
-        if (header != null || (followsRows && !plain)) {
+        if (section != null && isCollapsible(section)) {
+          lines.add(_Header('$key/header', section));
+          // What is in a closed one still belongs to its form, which sends it.
+          if (!screen.sections.isOpen(section)) {
+            groups.add((key, lines));
+            continue;
+          }
+        } else if (header != null || (followsRows && !plain)) {
+          // Without a header, an empty one keeps the groups apart.
           lines.add(_Label('$key/header', header ?? '', isHeader: header != null));
         }
         for (final (index, (key, element)) in rows.indexed) {
@@ -93,9 +146,17 @@ class ScreenList extends StatelessWidget {
   final bool reachesTop;
 
   @override
-  Widget build(BuildContext context) {
-    final groups = _linesOf(elements);
-    final hasRows = elements.any(holdsList);
+  // Around every list, so that nothing is drawn anew when a grid comes or goes.
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, constraints) => _build(context, constraints.maxWidth));
+
+  Widget _build(BuildContext context, double width) {
+    final hasOwnGrid = HyperScope.of(context).registry.hasOwnGrid;
+    final hasRows = elements.any((element) => holdsList(element, hasOwnGrid: hasOwnGrid));
+    final wide =
+        const EdgeInsets.symmetric(horizontal: 16) +
+        MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0);
+    final groups = _linesOf(context, elements, screen, width: width - wide.horizontal);
     final plain = isPlain(elements);
     final hasMargins = hasRows ? !plain : elements.any(fillsScreen);
     final isFilled = switch (groups.lastOrNull?.$2.last) {
@@ -104,10 +165,7 @@ class ScreenList extends StatelessWidget {
     };
     // An empty state has room of its own.
     final bottom = BottomSpace.of(context) - (isFilled ? 16 : 0);
-    final margins = hasMargins
-        ? const EdgeInsets.symmetric(horizontal: 16) +
-              MediaQuery.paddingOf(context).copyWith(top: 0, bottom: 0)
-        : EdgeInsets.zero;
+    final margins = hasMargins ? wide : EdgeInsets.zero;
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
@@ -118,7 +176,11 @@ class ScreenList extends StatelessWidget {
         for (final (key, lines) in groups)
           SliverPadding(
             key: ValueKey(key),
-            padding: reachesTop && key == groups.first.$1 ? EdgeInsets.zero : margins,
+            padding: reachesTop && key == groups.first.$1
+                ? EdgeInsets.zero
+                : lines.first is _Cards
+                ? wide
+                : margins,
             sliver: switch (lines.first) {
               final _Content line => _content(line, bottom),
               _ => _rows(lines),
@@ -128,7 +190,7 @@ class ScreenList extends StatelessWidget {
           key: const ValueKey('bottom'),
           padding: EdgeInsets.only(bottom: bottom),
         ),
-        for (final element in takenApart(elements))
+        for (final element in takenApart(elements, hasOwnGrid: hasOwnGrid))
           SliverToBoxAdapter(
             key: ValueKey(element.uid),
             child: withTriggers(element, screen, const SizedBox.shrink()),
@@ -173,7 +235,7 @@ class MisplacedList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (_, lines) in _linesOf([node.element]))
+        for (final (_, lines) in _linesOf(context, [node.element], node.screen))
           for (final line in lines) _LineView(line, node.screen, key: ValueKey(line.key)),
       ],
     );
@@ -193,7 +255,19 @@ class _LineView extends StatelessWidget {
       child: RowScope(isRow: false, child: ElementView(content.element, screen)),
     ),
     final _Label label => _label(context, label),
+    final _Header header => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SectionHeader(
+        header.section,
+        screen,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
+      ),
+    ),
     final _Row row => _row(context, row),
+    final _Cards line => Padding(
+      padding: EdgeInsets.only(top: line.followsRows ? 12 : 0, bottom: line.isLast ? 12 : line.spacing),
+      child: GridLine(line.cards, screen, columns: line.columns, spacing: line.spacing),
+    ),
   };
 
   Widget _label(BuildContext context, _Label label) {
@@ -271,11 +345,12 @@ class _Swipeable extends StatelessWidget {
     final end = actions(leading: false);
     return Semantics(
       customSemanticsActions: {
-        for (final action in [...start, ...end]) CustomSemanticsAction(label: action.label): action.perform,
+        for (final action in [...start, ...end])
+          if (!action.isDisabled) CustomSemanticsAction(label: action.label): action.perform,
       },
       child: Dismissible(
         key: ValueKey(row.uid),
-        direction: switch ((start.isEmpty, end.isEmpty)) {
+        direction: switch ((start.firstOrNull?.isDisabled ?? true, end.firstOrNull?.isDisabled ?? true)) {
           (false, false) => DismissDirection.horizontal,
           (false, true) => DismissDirection.startToEnd,
           (true, false) => DismissDirection.endToStart,

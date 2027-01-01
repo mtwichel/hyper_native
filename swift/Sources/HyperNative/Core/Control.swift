@@ -11,6 +11,8 @@ enum CloseScope: String {
 enum Trigger: Equatable {
   case tap, change, appear
   case every(seconds: Double)
+  /// Once, that long after the element arrived.
+  case after(seconds: Double)
 
   init?(_ text: String) {
     switch text {
@@ -18,10 +20,10 @@ enum Trigger: Equatable {
     case "change": self = .change
     case "appear": self = .appear
     default:
-      guard text.hasPrefix("every "), text.hasSuffix("s"),
-        let seconds = Double(text.dropFirst(6).dropLast()), seconds >= 0.5
+      guard text.hasPrefix("every ") || text.hasPrefix("after "), text.hasSuffix("s"),
+        let seconds = Double(text.dropFirst(6).dropLast()), (0.5...1e9).contains(seconds)
       else { return nil }
-      self = .every(seconds: seconds)
+      self = text.hasPrefix("every ") ? .every(seconds: seconds) : .after(seconds: seconds)
     }
   }
 }
@@ -50,10 +52,19 @@ extension Element {
   var asksForPush: Bool { attributes["ask"] == "push" }
   var trigger: Trigger? { attributes["trigger"].flatMap(Trigger.init) }
 
+  /// Whether the server has turned it off. That goes for nothing inside it.
+  var isDisabled: Bool { attributes["disabled"] == "true" }
+
+  /// Whether the server says that it is chosen.
+  var isSelected: Bool { attributes["selected"] == "true" }
+
+  /// Whether it shows that it is selected before the server has answered.
+  var selectsItself: Bool { attributes["select"] == "true" && request != nil }
+
   /// Whether a tap on this element does something.
   var isTappable: Bool {
     guard trigger == nil || trigger == .tap else { return false }
-    return tag != "form"
+    return tag != "form" && tag != "countdown"
       && (request != nil || close != nil || isShared || copy != nil || asksForPush || attributes["submit"] != nil)
   }
 }

@@ -42,7 +42,7 @@ class FileFieldView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData(:textTheme, :colorScheme) = Theme.of(context);
+    final ThemeData(:textTheme) = Theme.of(context);
     final pick = HyperScope.of(context).pickFile;
     final value = node.value;
     final text = pick == null && kDebugMode
@@ -54,7 +54,7 @@ class FileFieldView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         ListTile(
-          enabled: pick != null,
+          enabled: pick != null && !node.isDisabled,
           onTap: pick == null ? null : () => unawaited(_choose(context, pick)),
           title: Text(node.string('label') ?? ''),
           subtitle: ErrorText.of(node),
@@ -67,12 +67,12 @@ class FileFieldView extends StatelessWidget {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyLarge?.copyWith(color: colorScheme.primary),
+                  style: textTheme.bodyLarge?.copyWith(color: valueColor(context, node)),
                 ),
               ),
               if (node.file != null && node.progress == null)
                 IconButton(
-                  onPressed: () => node.pick(null),
+                  onPressed: node.isDisabled ? null : () => node.pick(null),
                   tooltip: 'Remove file',
                   icon: Icon(node.iconNamed('close')),
                 ),

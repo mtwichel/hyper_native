@@ -47,10 +47,7 @@ export function web({ folder, path = "/_web", types: ownTypes }: { folder: strin
     const type = file && types[extname(file)];
     const body = type ? await readFile(file).catch(() => undefined) : undefined;
     if (!body) return { status: 404, headers: {} };
-    const sent: RawResponse["headers"] = { "Content-Type": type!, "Cache-Control": "no-cache", Vary: "Accept" };
-    // Node leaves out the body of a HEAD, so this is all that says how long it is.
-    if (method === "HEAD") sent["Content-Length"] = String(body.length);
-    return { status: 200, headers: sent, body };
+    return { status: 200, headers: { "Content-Type": type!, "Cache-Control": "no-cache", Vary: "Accept" }, body };
   };
 }
 

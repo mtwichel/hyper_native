@@ -13,6 +13,9 @@ public typealias BearerToken = @MainActor (_ isRejected: Bool) async throws -> S
 /// Only when `mayAsk` is true may it ask the user for that.
 public typealias PushToken = @MainActor (_ mayAsk: Bool) async throws -> String?
 
+/// Told what happens in the client, for the app's own analytics or crash reports.
+public typealias OnEvent = @MainActor (HyperEvent) -> Void
+
 /// The whole app: its shell, every live screen, and the rules in docs/protocol.md for
 /// what a response does to them.
 @MainActor @Observable
@@ -20,6 +23,9 @@ public final class HyperApp {
   private(set) var tabs: [AppTab] = []
   /// Set instead of `tabs` by an app that has none.
   private(set) var single: Layer?
+  /// What stays beside the tabs. Its elements are drawn as those of a screen, but it is not one: it is in no
+  /// layer, and what its controls open, close or say is about the visible screen.
+  private(set) var accessory: Screen?
   private(set) var shellError: String?
   private(set) var selectedTab = ""
   /// The latest thing to tell the user briefly.
@@ -35,6 +41,9 @@ public final class HyperApp {
   @ObservationIgnored private let transport: any Transport
   @ObservationIgnored private let token: BearerToken?
   @ObservationIgnored private let push: PushToken?
+  @ObservationIgnored private let onEvent: OnEvent?
+  /// The last screen that `onEvent` was told about.
+  @ObservationIgnored private var shown: Screen?
   /// Where this shell takes the token for notifications, and the one it has.
   @ObservationIgnored private var pushURL: URL?
   @ObservationIgnored private var pushToken: String?
@@ -60,6 +69,10 @@ public final class HyperApp {
   @ObservationIgnored private let share: @MainActor (Shared) -> Void
   @ObservationIgnored private let copy: @MainActor (String) -> Void
   @ObservationIgnored private let signIn: @MainActor (URL) async -> SignIn.Result
+  @ObservationIgnored private let signal: @MainActor (Signal) -> Void
+  /// Nil in an app that can't remind the user.
+  @ObservationIgnored private let reminders: (any ReminderCenter)?
+  @ObservationIgnored private let locate: @MainActor (_ isPrecise: Bool) async -> Location
   @ObservationIgnored private var latestSignIn = 0
   @ObservationIgnored private var saved: Data?
   /// An address to open, until the server has answered it with something else than a way to sign in.
@@ -72,7 +85,12 @@ public final class HyperApp {
   @ObservationIgnored private var changedGroups: [String: Int] = [:]
   /// The change that made everything out of date.
   @ObservationIgnored private var expiry = 0
+  /// Whether there is no server. Then nothing is asked, and no screen opens.
+  @ObservationIgnored private let isPreview: Bool
   @ObservationIgnored private let log = Logger(subsystem: "HyperNative", category: "protocol")
+
+  /// The tags that have a component, whose `<fallback>` is not shown.
+  @ObservationIgnored var components: Set<String> = []
 
   /// `inputs` maps each input's tag to the value it has when the server gave none.
   let uploader: Uploader
@@ -82,17 +100,23 @@ public final class HyperApp {
   init(
     home: URL, transport: any Transport, inputs: [String: @Sendable (Element) -> String],
     catalogs: [String], device: @escaping @MainActor () -> Device = { Device() },
-    token: BearerToken? = nil, push: PushToken? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
+    token: BearerToken? = nil, push: PushToken? = nil, onEvent: OnEvent? = nil, cache: ScreenCache, patience: Duration = .seconds(5),
     uploader: @escaping Uploader = uploadFile, schemes: Set<String> = [],
     openExternally: @escaping @MainActor (URL) async -> Bool,
     share: @escaping @MainActor (Shared) -> Void = { _ in }, copy: @escaping @MainActor (String) -> Void = { _ in },
-    signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed }
+    signIn: @escaping @MainActor (URL) async -> SignIn.Result = { _ in .failed },
+    signal: @escaping @MainActor (Signal) -> Void = { _ in },
+    locate: @escaping @MainActor (_ isPrecise: Bool) async -> Location = { _ in .unavailable },
+    reminders: (any ReminderCenter)? = nil,
+    isPreview: Bool = false
   ) {
+    self.isPreview = isPreview
     self.cache = cache
     self.patience = patience
     self.uploader = uploader
     self.token = token
     self.push = push
+    self.onEvent = onEvent
     self.device = device
     self.home = home
     self.transport = transport
@@ -103,6 +127,34 @@ public final class HyperApp {
     self.share = share
     self.copy = copy
     self.signIn = signIn
+    self.signal = signal
+    self.locate = locate
+    self.reminders = reminders
+  }
+
+  // MARK: What the app is told
+
+  func tell(_ kind: HyperEvent.Kind, _ url: URL, method: String? = nil, status: Int? = nil, id: String? = nil) {
+    onEvent?(HyperEvent(kind: kind, url: url.withoutQuery, method: method, status: status, id: id))
+  }
+
+  /// Tells about the visible screen once it has something to show, and again after another one did.
+  private func tellShown() {
+    guard let screen = visibleScreen, screen.content != nil, screen !== shown else { return }
+    shown = screen
+    tell(.screen, screen.url, status: screen.origin.status)
+  }
+
+  private func tellUsed(_ element: Element, control: Element, on screen: Screen) {
+    let request = control.request
+    let url = request.flatMap { URL(string: $0.url, relativeTo: screen.url)?.absoluteURL } ?? under(screen).url
+    tell(.control, url, method: request?.method, id: element.id)
+  }
+
+  /// For an answer that says it is fine but isn't.
+  private func unusable(_ response: HTTPURLResponse, _ error: any Error) -> any Error {
+    if response.statusCode < 400 { tell(.failure, response.url ?? home, status: response.statusCode) }
+    return error
   }
 
   // MARK: What is live
@@ -111,10 +163,16 @@ public final class HyperApp {
   private var baseLayer: Layer? { single ?? tabs.first { $0.id == selectedTab }?.layer }
   private var liveScreens: [Screen] { baseLayers.flatMap(\.stack).flatMap(\.screens) }
   var visibleScreen: Screen? { baseLayer?.top.visibleScreen }
+  /// The one that is under any sheets.
+  var baseScreen: Screen? { baseLayer?.visibleScreen }
+
+  /// The visible screen for the accessory, or else the screen itself.
+  func under(_ screen: Screen) -> Screen { screen === accessory ? visibleScreen ?? screen : screen }
 
   /// Nil once the screen has been closed.
   private func layer(of screen: Screen) -> Layer? {
-    baseLayers.flatMap(\.stack).first { $0.screens.contains(screen) }
+    let screen = under(screen)
+    return baseLayers.flatMap(\.stack).first { $0.screens.contains(screen) }
   }
 
   private func say(_ message: Message?) {
@@ -173,11 +231,11 @@ public final class HyperApp {
         root = try document(data, response)
       }
       guard root.tag == "app" else {
-        throw Element.ParseError(message: "\(home) did not answer with an <app>.")
+        throw unusable(response, Element.ParseError(message: "\(home) did not answer with an <app>."))
       }
       let base = response.url ?? home
       if response.statusCode == 401 {
-        cache.clear()
+        forgetUser()
         if isCopy { return await replace(shell: root, response: response) }
       } else if response.statusCode >= 400 {
         cache.delete("app", home)
@@ -213,9 +271,15 @@ public final class HyperApp {
     return true
   }
 
+  /// Nothing of theirs stays on the device.
+  private func forgetUser() {
+    cache.clear()
+    reminders?.removeAll()
+  }
+
   private func replace(shell: Element, response: HTTPURLResponse) async {
     // Someone else may be signed in now.
-    cache.clear()
+    forgetUser()
     build(shell: shell, from: response.url ?? home, isSignedOut: response.statusCode >= 400)
     isReplaced = true
     defer { isReplaced = false }
@@ -235,6 +299,7 @@ public final class HyperApp {
     tabs = tabs(in: shell, from: base).map { id, element, url in
       AppTab(id: id, url: url, element: element, layer: layer(url, tab: id, title: element["title"]))
     }
+    accessory = accessory(in: shell, from: base)
     selectedTab = (tabs.first { $0.id == old?.tab } ?? tabs.first)?.id ?? ""
     if let link {
       // The server has the last word on who may see an address, so it is asked once, whoever is signed in.
@@ -246,6 +311,14 @@ public final class HyperApp {
     pushToken = nil
     refreshPush()
     findTheme(shell["theme"].flatMap { resolve($0, from: base) })
+  }
+
+  private func accessory(in shell: Element, from base: URL) -> Screen? {
+    shell.children.first { $0.tag == "accessory" }.map {
+      let screen = Screen(url: base)
+      screen.content = $0
+      return screen
+    }
   }
 
   private func tabs(in shell: Element, from base: URL) -> [(String, Element, URL)] {
@@ -279,6 +352,13 @@ public final class HyperApp {
       }
       if !tabs.contains(where: { $0.id == selectedTab }) { selectedTab = tabs.first?.id ?? "" }
     }
+    let beside = accessory(in: shell, from: base)
+    if let accessory, let beside {
+      // One that has changed meanwhile is newer than this answer.
+      if accessory.isUntouched { accessory.content = beside.content }
+    } else {
+      accessory = beside
+    }
     let push = shell["push"].flatMap { resolve($0, from: base) }
     if push != pushURL {
       pushURL = push
@@ -288,6 +368,20 @@ public final class HyperApp {
     let theme = shell["theme"].flatMap { resolve($0, from: base) }
     if theme != themeURL { findTheme(theme) }
     await settle()
+  }
+
+  /// Shows markup that came from no server, which is a `<screen>` or what one can hold.
+  func preview(_ markup: String) throws {
+    var root = try Element.parse(Data("<screen>\(markup)</screen>".utf8))
+    if let only = root.children.first, only.tag == "screen" { root = only }
+    let screen = Screen(url: home)
+    single = Layer(root: screen)
+    show(root, on: screen, from: Screen.Origin(), asOf: changeCount, isLoad: true)
+  }
+
+  /// Waits for the requests of inputs that save themselves.
+  func finishChanges() async {
+    for change in changes.values { await change.value }
   }
 
   // MARK: The theme
@@ -315,7 +409,7 @@ public final class HyperApp {
     guard count == themeCount, response.statusCode != 304 else { return }
     guard response.statusCode == 200 else { throw URLError(.badServerResponse) }
     guard try document(data, response).tag == "theme" else {
-      throw Element.ParseError(message: "\(url) did not answer with a <theme>.")
+      throw unusable(response, Element.ParseError(message: "\(url) did not answer with a <theme>."))
     }
     let new = SavedTheme(url: url, etag: response.value(forHTTPHeaderField: "ETag"), markup: data)
     show(new)
@@ -413,7 +507,7 @@ public final class HyperApp {
 
   /// Everything the server may have made an answer for. A copy for another is not shown.
   private var reader: String {
-    let headers = device().headers(platform: Device.platform, canPush: push != nil).sorted { $0.key < $1.key }
+    let headers = device().headers(platform: Device.platform, canPush: push != nil, canRemind: reminders != nil).sorted { $0.key < $1.key }
     return ([catalogs] + headers.map(\.value)).joined(separator: "\n")
   }
 
@@ -422,7 +516,7 @@ public final class HyperApp {
     cache.keep(for: reader)
     guard cache.contains(kind, url) else { return nil }
     if cache.hasToken, await isTokenGone() {
-      cache.clear()
+      forgetUser()
       return nil
     }
     return await cache.find(kind, url)
@@ -509,6 +603,7 @@ public final class HyperApp {
   /// Loads the visible screen if it never was, or if a change made it out of date.
   /// Runs after everything that can reveal a screen.
   private func settle() async {
+    tellShown()
     guard let screen = visibleScreen else { return }
     if screen.phase == .idle || screen.isStale { await load(screen) }
   }
@@ -559,7 +654,7 @@ public final class HyperApp {
       if isLink, response.statusCode != 401, !Self.outages.contains(response.statusCode) { link = nil }
       if response.statusCode == 304, let found {
         let copy = cache.confirm(found.copy, response, since: since)
-        let origin = Screen.Origin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag)
+        let origin = Screen.Origin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag, status: 200)
         // What is on screen may be exactly this. Drawing it again would start everything in it anew.
         if screen.content != nil, screen.origin.etag == copy.etag, screen.isUntouched, screen.drafts.isEmpty {
           arrived(on: screen, from: origin, asOf: start)
@@ -583,7 +678,7 @@ public final class HyperApp {
         return
       }
       guard root.tag == "screen" else {
-        throw Element.ParseError(message: "\(screen.url) answered with <\(root.tag)>, not a <screen>.")
+        throw unusable(response, Element.ParseError(message: "\(screen.url) answered with <\(root.tag)>, not a <screen>."))
       }
       if response.statusCode >= 400 {
         cache.delete("screen", screen.url)
@@ -624,7 +719,7 @@ public final class HyperApp {
     if screen.isStale, screen === visibleScreen { return await load(screen) }
     // The screen lists everything, but the user is still searching.
     if let search = screen.content?.first(where: { $0.tag == "search" }), screen.drafts[search.uid]?.isEmpty == false {
-      await perform(search, on: screen, replacesEarlier: true)
+      await perform(search, on: screen, replacesEarlier: true, isAutomatic: true)
     }
   }
 
@@ -647,7 +742,8 @@ public final class HyperApp {
 
   private func origin(_ response: HTTPURLResponse) -> Screen.Origin {
     Screen.Origin(
-      groups: response.quotedList("Cache-Groups"), madeAt: cache.now(), etag: response.value(forHTTPHeaderField: "ETag"))
+      groups: response.quotedList("Cache-Groups"), madeAt: cache.now(), etag: response.value(forHTTPHeaderField: "ETag"),
+      status: response.statusCode)
   }
 
   /// `start` is the `changeCount` when the request was sent.
@@ -681,6 +777,7 @@ public final class HyperApp {
     }
     screen.drafts = drafts
     screen.content = root
+    track(screen)
     keep(files, on: screen)
     screen.isUntouched = true
     screen.phase = .loaded
@@ -690,23 +787,30 @@ public final class HyperApp {
         fields(in: root).map { ($0.key, initialValue(of: $0.element)) }, uniquingKeysWith: { _, last in last })
     }
     arrived(on: screen, from: origin, asOf: start)
+    if isLoad { tellShown() }
   }
 
   // MARK: What the user does
 
   /// Runs a control, asking its question first.
   func tap(_ element: Element, on screen: Screen) async {
+    if isDisabled(element, on: screen) { return }
     let control = guarded(element, on: screen)
-    if control.question != nil {
-      screen.confirming = control
+    if control.question != nil, !isPreview {
+      under(screen).confirming = control
     } else {
       await perform(element, on: screen)
     }
   }
 
+  /// Whether an element is off now, which an update may have changed since it was drawn.
+  func isDisabled(_ element: Element, on screen: Screen) -> Bool {
+    (screen.content?.first { $0.uid == element.uid } ?? element).isDisabled
+  }
+
   /// Stores what the user entered, and runs the input's control if it has one.
   func enter(_ value: String, into element: Element, on screen: Screen, delay: Duration = .zero) {
-    guard screen.drafts[element.uid] != value else { return }
+    guard screen.drafts[element.uid] != value, !isDisabled(element, on: screen) else { return }
     if let key = key(of: element, on: screen) { screen.edited.insert(key) }
     screen.drafts[element.uid] = value
     if element.request != nil, element.trigger == nil || element.trigger == .change {
@@ -749,6 +853,7 @@ public final class HyperApp {
 
   /// Stores a suggestion that the user chose, and runs its control if it has one.
   func choose(_ option: Option, for element: Element, on screen: Screen) {
+    if isDisabled(element, on: screen) { return }
     if let older = choices.removeValue(forKey: element.uid) { changes.removeValue(forKey: older)?.cancel() }
     fillIn(option.value, into: element, on: screen)
     guard let control = element.control(of: option) else { return }
@@ -768,13 +873,35 @@ public final class HyperApp {
   }
 
   func appear(_ element: Element, on screen: Screen) async {
-    guard screen.appeared.insert(element.uid).inserted else { return }
+    // It counts once it is no longer disabled.
+    guard !isDisabled(element, on: screen), screen.appeared.insert(element.uid).inserted else { return }
     await perform(element, on: screen)
   }
 
   /// One round of `trigger="every 5s"`.
   func poll(_ element: Element, on screen: Screen) async {
-    if screen === visibleScreen { await perform(element, on: screen) }
+    if under(screen) === visibleScreen { await perform(element, on: screen) }
+  }
+
+  // MARK: Controls that wait for their time
+
+  private func track(_ screen: Screen) {
+    let timers = screen.timers.tracking(screen.content, at: cache.now(), known: components)
+    if timers != screen.timers { screen.timers = timers }
+  }
+
+  /// How many seconds until something on a screen is due. Nil if nothing is, or if the user doesn't see the screen.
+  func untilDue(on screen: Screen) -> Double? {
+    screen === visibleScreen ? screen.timers.untilDue(at: cache.now()) : nil
+  }
+
+  /// Runs what is due on a screen.
+  func runDue(on screen: Screen) async {
+    guard screen === visibleScreen else { return }
+    let due = screen.timers.takeDue(at: cache.now()).compactMap { uid in screen.content?.first { $0.uid == uid } }
+    await withTaskGroup { group in
+      for element in due { group.addTask { await self.perform(element, on: screen, isAutomatic: true) } }
+    }
   }
 
   // These change at once, since SwiftUI reads the value back straight away. The task
@@ -831,7 +958,7 @@ public final class HyperApp {
   /// A control with a `guard` asks what the forms that it may close ask, unless it has a question of its own.
   private func guarded(_ element: Element, on screen: Screen) -> Element {
     guard let scope = element.guardScope, element.question == nil,
-      let question = guardQuestion(closing: [screen] + closed(by: scope, from: screen))
+      let question = guardQuestion(closing: [under(screen)] + closed(by: scope, from: screen))
     else { return element }
     var control = element
     control.attributes.merge(["confirm": question, "confirm-label": "Discard", "role": "destructive"]) { $1 }
@@ -873,17 +1000,32 @@ public final class HyperApp {
 
   // MARK: Running a control
 
-  func perform(_ element: Element, on screen: Screen, replacesEarlier: Bool = false) async {
+  /// `isAutomatic` when it was not the user who did it.
+  func perform(
+    _ element: Element, on screen: Screen, replacesEarlier: Bool = false, isAutomatic: Bool? = nil
+  ) async {
+    // Its question was on the visible screen.
+    let isBeside = accessory?.content?.first { $0.uid == element.uid } != nil
+    let screen = isBeside ? accessory ?? screen : screen
     if let leaving = screen.leaving, leaving.uid == element.uid {
       screen.leaving = nil
       leaving.go()
       return await settle()
     }
+    if isDisabled(element, on: screen) { return }
+    let isAutomatic = isAutomatic ?? element.trigger?.isAutomatic ?? false
+    func tellUsed(_ control: Element) {
+      if !isAutomatic { self.tellUsed(element, control: control, on: screen) }
+    }
     if let scope = element.close {
       // Someone who has just answered its own question is not asked another.
       let closing = element.question == nil ? closed(by: scope, from: screen) : []
-      return await askToLeave(closing) { self.close(scope, from: screen) }.value
+      return await askToLeave(closing) {
+        tellUsed(element)
+        self.close(scope, from: screen)
+      }.value
     }
+    if element.isShared || element.copy != nil || element.asksForPush { tellUsed(element) }
     if element.isShared {
       let shared = Shared(element, from: screen.url)
       if let address = element["share-url"], shared?.url == nil {
@@ -906,6 +1048,7 @@ public final class HyperApp {
         log.error("No form to submit: \(id, privacy: .public)")
         return
       }
+      if form.isDisabled { return }
       // Sending a form makes the request for its last change pointless.
       changes.removeValue(forKey: form.uid)?.cancel()
       source = form
@@ -915,6 +1058,7 @@ public final class HyperApp {
     }
     guard let (method, address) = control.request else { return }
 
+    if control.isSignIn || control.open == .browser { tellUsed(control) }
     if control.isSignIn {
       return startSignIn(at: address, callback: control["callback"], from: screen.url, on: screen)
     }
@@ -926,9 +1070,9 @@ public final class HyperApp {
 
     // While a form is filled in, the names of its files are enough.
     let withFiles = method == "GET" || (replacesEarlier && source.tag == "form")
-      ? [] : fields(in: source).filter { $0.element.tag == "file-field" }
+      ? [] : sentFields(in: source).filter { $0.element.tag == "file-field" }
     if let task = withFiles.lazy.compactMap({ screen.shrinking[$0.key] }).first {
-      if await task.value { await perform(element, on: screen, replacesEarlier: replacesEarlier) }
+      if await task.value { await perform(element, on: screen, replacesEarlier: replacesEarlier, isAutomatic: isAutomatic) }
       return
     }
     let values = submitted(by: source, on: screen)
@@ -936,22 +1080,50 @@ public final class HyperApp {
       url = url.adding(query: FormEncoding.encode(values))
     }
 
-    if method == "GET", control.open != nil || (control["target"] == nil && control.tag != "option") {
+    let opensScreen = method == "GET" && (control.open != nil || (control["target"] == nil && control.tag != "option"))
+    let reminds = element["remind"] != nil
+    if element.asksForLocation || reminds, opensScreen || !element.isRunByHand {
+      log.error("Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.")
+      return
+    }
+    if opensScreen {
       // A second tap while the first is still animating.
-      guard screen === visibleScreen else { return }
+      guard under(screen) === visibleScreen else { return }
+      tellUsed(control)
       await open(url, as: control.open ?? .push, from: screen, title: element["loading-title"])
       return
     }
 
-    if !replacesEarlier, screen.busy.contains(element.uid) { return }
-    screen.busy.insert(element.uid)
+    // One that selects itself is never busy, so that the last of several taps counts.
+    let guess = element.selectsItself && !replacesEarlier
+      ? screen.guesses.start(screen.content?.first { $0.uid == element.uid } ?? element) : nil
+    if guess == nil {
+      if !replacesEarlier, screen.busy.contains(element.uid) { return }
+      screen.busy.insert(element.uid)
+    }
+    tellUsed(control)
     defer {
-      screen.busy.remove(element.uid)
+      if let guess { screen.guesses.end(guess) } else { screen.busy.remove(element.uid) }
       for field in withFiles { screen.progress[field.element.uid] = nil }
     }
+    let shell = shellVersion
+    // The server gets one change after the other, so that it ends with the last too.
+    if method != "GET" { await guess?.turn() }
     let start = changeCount
     let sent = entered(on: screen)
     do {
+      var headers: [String: String] = [:]
+      if element.asksForLocation {
+        let isPrecise = element.asksForPreciseLocation
+        headers["Hyper-Location"] = await locate(isPrecise).header(isPrecise: isPrecise)
+      }
+      let reminder = reminds ? Reminder(element, from: screen.url, now: cache.now()) : nil
+      if reminds {
+        let permission = reminder == nil ? nil : await reminders?.allow()
+        headers["Hyper-Reminder"] = (permission ?? .unavailable).rawValue
+      }
+      // Closed while the system was asking.
+      if !headers.isEmpty, Task.isCancelled || layer(of: screen) == nil { return }
       var body = method == "GET" ? nil : RequestBody.form(values)
       var files: [PickedFile] = []
       if !withFiles.isEmpty {
@@ -973,13 +1145,27 @@ public final class HyperApp {
           body?.onProgress = reporter(parts.filter { $0.text == nil }.map(\.uid), for: element, on: screen)
         }
       }
-      let (data, response) = try await send(method, url, kind: "fragment", body: body)
+      let (data, response) = try await send(method, url, kind: "fragment", body: body, headers: headers)
       if method != "GET", response.statusCode < 400 {
         cache.invalidate(response.quotedList("Cache-Group-Invalidation"), url)
       }
       if response.statusCode < 400 { for file in files { references[file.url] = nil } }
+      // Not for someone who has signed out meanwhile.
+      if response.statusCode < 400, shell == shellVersion {
+        if let reminder, headers["Hyper-Reminder"] == "granted" { await reminders?.set(reminder) }
+        if let id = element["forget"] { reminders?.remove(id) }
+      }
       if element["submit"] != nil, method != "GET", response.statusCode < 400 { markSaved(source, sent: sent, on: screen) }
       try Task.checkCancellation()
+      if let guess {
+        guard screen.guesses.counts(guess, isSuccess: response.statusCode < 400) else { return }
+        if response.statusCode < 400, var content = screen.content {
+          screen.guesses.confirm(guess, in: &content)
+          screen.content = content
+          screen.isUntouched = false
+        }
+        screen.guesses.end(guess)
+      }
       try await apply(
         data, response, method: method, sentAt: start, from: control, on: screen, sent: replacesEarlier ? sent : nil)
       if response.value(forHTTPHeaderField: "Hyper-Ask") == "push", let screen = visibleScreen {
@@ -991,7 +1177,8 @@ public final class HyperApp {
       // A failed poll will try again by itself, and suggestions only help.
       if case .every = control.trigger { return }
       if control.fetchesSuggestions { return }
-      screen.errorMessage = describe(error)
+      if let guess, !screen.guesses.counts(guess, isSuccess: false) { return }
+      under(screen).errorMessage = describe(error)
     }
   }
 
@@ -1014,7 +1201,7 @@ public final class HyperApp {
       try await apply(data, response, method: "POST", sentAt: start, from: element, on: screen, sent: nil)
     } catch is CancellationError {
     } catch {
-      screen.errorMessage = describe(error)
+      under(screen).errorMessage = describe(error)
     }
   }
 
@@ -1056,6 +1243,7 @@ public final class HyperApp {
     let message = Message(header: response.value(forHTTPHeaderField: "Nav-Message"))
     var isNothing = false
     let files = response.statusCode < 400 && sent == nil ? [:] : files(on: screen)
+    if let signal = Signal(response) { self.signal(signal) }
 
     if response.statusCode == 413, !response.isMarkup { throw TooLarge() }
     if data.isEmpty {
@@ -1094,6 +1282,7 @@ public final class HyperApp {
       }
     }
     for update in updates { applyEverywhere(update, except: typed?.newer ?? []) }
+    for each in Set(liveScreens).union([screen]) { track(each) }
 
     var start = start
     if succeeded, method != "GET" {
@@ -1108,9 +1297,9 @@ public final class HyperApp {
     // 2. A whole screen.
     if let newScreen {
       if let style = control.open, let destination = place(style, from: screen, url: response.url ?? screen.url) {
-        show(newScreen, on: destination, from: Screen.Origin(groups: response.quotedList("Cache-Groups"), madeAt: cache.now()), asOf: start, isLoad: false)
+        show(newScreen, on: destination, from: Screen.Origin(groups: response.quotedList("Cache-Groups"), madeAt: cache.now(), status: response.statusCode), asOf: start, isLoad: false)
       } else {
-        show(newScreen, on: screen, from: Screen.Origin(groups: response.quotedList("Cache-Groups"), madeAt: cache.now()), asOf: start, isLoad: false)
+        show(newScreen, on: under(screen), from: Screen.Origin(groups: response.quotedList("Cache-Groups"), madeAt: cache.now(), status: response.statusCode), asOf: start, isLoad: false)
       }
     }
 
@@ -1158,7 +1347,7 @@ public final class HyperApp {
   private func applyEverywhere(_ update: Element, except newer: Set<Int>) {
     let setsValue = update.children.isEmpty && update["swap"] == nil && update["value"] != nil
     let input = setsValue ? update["target"].flatMap { Target($0, on: update) } : nil
-    for screen in liveScreens {
+    for screen in liveScreens + [accessory].compactMap({ $0 }) {
       if let input = input.flatMap({ target in screen.content?.first(where: target.matches) }),
         input.tag != "file-field", !newer.contains(input.uid)
       {
@@ -1197,7 +1386,7 @@ public final class HyperApp {
       // Someone else's link, which could sign this user in to their account.
       return say(Message("Signing in didn't work. Please try again.", tone: .danger))
     }
-    guard let screen = layer(of: screen) == nil ? visibleScreen : screen else { return }
+    guard let screen = layer(of: screen) == nil ? visibleScreen : under(screen) else { return }
     let start = changeCount
     do {
       let (data, response) = try await send("GET", url, kind: "fragment")
@@ -1224,12 +1413,17 @@ public final class HyperApp {
   }
 
   private func open(_ url: URL, as style: OpenStyle, from screen: Screen, title: String?) async {
+    if isPreview {
+      _ = try? await send("GET", url, kind: "screen")
+      return
+    }
     guard let destination = place(style, from: screen, url: url, title: title) else { return }
     await load(destination)
   }
 
   /// Makes room for a screen that opens from another one. Nil if that one has closed.
   private func place(_ style: OpenStyle, from screen: Screen, url: URL, title: String? = nil) -> Screen? {
+    let screen = under(screen)
     guard let layer = layer(of: screen) else { return nil }
     let destination = Screen(url: url, loadingTitle: title)
     switch style {
@@ -1241,6 +1435,7 @@ public final class HyperApp {
       screen.url = url
       screen.content = nil
       screen.loadingTitle = title
+      if screen === shown { shown = nil }
       return screen
     case .browser:
       return nil
@@ -1250,6 +1445,7 @@ public final class HyperApp {
 
   /// The screens that `close` would close.
   private func closed(by scope: CloseScope, from screen: Screen) -> [Screen] {
+    let screen = under(screen)
     guard let layer = layer(of: screen) else { return [] }
     if scope == .root {
       let base = baseLayers.first { $0.stack.contains { $0 === layer } }
@@ -1261,6 +1457,7 @@ public final class HyperApp {
   }
 
   private func close(_ scope: CloseScope, from screen: Screen) {
+    let screen = under(screen)
     guard let layer = layer(of: screen) else { return }
     switch scope {
     case .screen:
@@ -1291,11 +1488,11 @@ public final class HyperApp {
 
   /// What an input shows: the user's draft, or else the server's value.
   func value(of element: Element, on screen: Screen) -> String {
-    screen.drafts[element.uid] ?? initialValue(of: element)
+    element.normalized(screen.drafts[element.uid] ?? initialValue(of: element))
   }
 
   func initialValue(of element: Element) -> String {
-    element["value"] ?? inputs[element.tag]?(element) ?? ""
+    element.normalized(element["value"] ?? inputs[element.tag]?(element) ?? "")
   }
 
   /// Every input, with a key that is the same after the server sends the form again.
@@ -1311,6 +1508,11 @@ public final class HyperApp {
       found += fields(in: child, form: form)
     }
     return found
+  }
+
+  /// Those with a value to send. As in HTML, a disabled input has none.
+  func sentFields(in root: Element) -> [(element: Element, name: String, key: String)] {
+    fields(in: root).filter { !$0.element.isDisabled }
   }
 
   private func entered(on screen: Screen) -> [String: String] {
@@ -1347,7 +1549,7 @@ public final class HyperApp {
   }
 
   private func submitted(by control: Element, on screen: Screen) -> [(name: String, value: String)] {
-    fields(in: control.tag == "form" ? control : control.withoutChildren)
+    sentFields(in: control.tag == "form" ? control : control.withoutChildren)
       .flatMap { $0.element.sent(as: $0.name, value: value(of: $0.element, on: screen)) }
   }
 
@@ -1378,7 +1580,22 @@ public final class HyperApp {
   }
 
   func send(
-    _ method: String, _ url: URL, kind: String, body: RequestBody? = nil, etag: String? = nil
+    _ method: String, _ url: URL, kind: String, body: RequestBody? = nil, etag: String? = nil,
+    headers: [String: String] = [:]
+  ) async throws -> (Data, HTTPURLResponse) {
+    do {
+      let (data, response) = try await exchange(method, url, kind: kind, body: body, etag: etag, headers: headers)
+      if response.statusCode >= 400 { tell(.failure, url, method: method, status: response.statusCode) }
+      return (data, response)
+    } catch {
+      let isCancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+      if !isCancelled { tell(.failure, url, method: method) }
+      throw error
+    }
+  }
+
+  private func exchange(
+    _ method: String, _ url: URL, kind: String, body: RequestBody?, etag: String?, headers: [String: String]
   ) async throws -> (Data, HTTPURLResponse) {
     var request = URLRequest(url: url)
     request.httpMethod = method
@@ -1386,7 +1603,8 @@ public final class HyperApp {
     request.setValue(kind, forHTTPHeaderField: "Hyper-Request")
     request.setValue(Device.platform, forHTTPHeaderField: "Hyper-Platform")
     request.setValue(catalogs, forHTTPHeaderField: "Hyper-Catalogs")
-    for (name, value) in device().headers(platform: Device.platform, canPush: push != nil) { request.setValue(value, forHTTPHeaderField: name) }
+    for (name, value) in device().headers(platform: Device.platform, canPush: push != nil, canRemind: reminders != nil) { request.setValue(value, forHTTPHeaderField: name) }
+    for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
     if let body {
       request.setValue(body.type, forHTTPHeaderField: "Content-Type")
       request.httpBody = body.data
@@ -1402,7 +1620,7 @@ public final class HyperApp {
       // Such as a service that can't be reached to renew it.
       throw Outage(cause: error)
     }
-    if token == nil, cache.hasToken { cache.clear() }
+    if token == nil, cache.hasToken { forgetUser() }
     sentToken = token != nil
     request.setValue(token.map { "Bearer \($0)" }, forHTTPHeaderField: "Authorization")
     var (data, response) = try await transport.send(request, onProgress: body?.onProgress)
@@ -1432,10 +1650,9 @@ public final class HyperApp {
   func document(_ data: Data, _ response: HTTPURLResponse) throws -> Element {
     guard response.isMarkup else {
       // A page that isn't from this server, such as a hotel's sign-in page.
-      if response.statusCode < 400 { throw Outage() }
-      throw URLError(.badServerResponse)
+      throw unusable(response, response.statusCode < 400 ? Outage() : URLError(.badServerResponse))
     }
-    return try Element.parse(data)
+    do { return try Element.parse(data) } catch { throw unusable(response, error) }
   }
 
   private func describe(_ error: any Error) -> String {

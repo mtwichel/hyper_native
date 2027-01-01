@@ -70,10 +70,13 @@ extension HyperApp {
         guard root.tag == "upload" else { return (data, response) }
         guard let reference = root["ref"] else { throw UploadError() }
         let request = try URLRequest(upload: root, from: response.url ?? url, type: file.type)
+        var status: Int?
         do {
-          let status = try await uploader(request, file, reporter([parts[index].uid], for: element, on: screen))
-          guard (200..<300).contains(status) else { throw UploadError() }
+          status = try await uploader(request, file, reporter([parts[index].uid], for: element, on: screen))
+          guard let status, (200..<300).contains(status) else { throw UploadError() }
         } catch {
+          let isCancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+          if !isCancelled { tell(.failure, request.url ?? url, method: "PUT", status: status) }
           throw UploadError()
         }
         references[file.url] = reference

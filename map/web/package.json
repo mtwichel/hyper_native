@@ -1,0 +1,24 @@
+{
+  "name": "hyper-native-web-map",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./style.css": "./src/style.css"
+  },
+  "description": "A map with pins for the web client of hyper_native",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mtwichel/hyper_native.git",
+    "directory": "map/web"
+  },
+  "sideEffects": ["*.css"],
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": { "leaflet": "^1.9.4" },
+  "peerDependencies": { "hyper-native-web": "0.3.0" },
+  "devDependencies": { "@types/leaflet": "^1.9.21", "jsdom": "^29.0.0", "tsx": "^4.19.0" }
+}

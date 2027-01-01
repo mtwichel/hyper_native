@@ -104,7 +104,7 @@
       XCTAssertEqual(Set(record.started), ["a", "b", "c"])
       let top = record.offsets["a"]
       try await press("ask", app)
-      XCTAssertTrue(try XCTUnwrap(app.visibleScreen?.content).children.contains(where: \.holdsList))
+      XCTAssertTrue(try XCTUnwrap(app.visibleScreen?.content).children.contains { $0.holdsList() })
       XCTAssertEqual(record.started.count, 3)
       try await press("explain", app)
       XCTAssertEqual(record.started.count, 3)

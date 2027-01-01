@@ -6,7 +6,7 @@
 
     var body: some View {
       let name = node.string("name") ?? ""
-      Avatar(name: name, url: node.url("src"), size: node.avatarSize)
+      Avatar(node: node, size: node.avatarSize)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityHidden(name.isEmpty)
@@ -23,8 +23,8 @@
       let size = node.avatarSize
       HStack(spacing: -size / 4) {
         ForEach(Array(shown.enumerated()), id: \.offset) { _, person in
-          let url = Node(element: person, screen: node.screen, app: node.app, registry: node.registry).url("src")
-          Avatar(name: person["name"] ?? "", url: url, size: size).modifier(Ring())
+          let node = Node(element: person, screen: node.screen, app: node.app, registry: node.registry)
+          Avatar(node: node, size: size).modifier(Ring())
         }
         if people.count > shown.count {
           AvatarCircle(size: size) { AvatarLetters(text: "+\(people.count - shown.count)", size: size) }.modifier(Ring())
@@ -46,24 +46,32 @@
   }
 
   private struct Avatar: View {
-    let name: String
-    let url: URL?
+    let node: Node
     let size: CGFloat
 
     var body: some View {
-      RemoteImage(url: url) { image in
-        image.resizable().scaledToFill().frame(width: size, height: size).clipShape(.circle)
-      } placeholder: { _ in
-        AvatarCircle(size: size) {
-          let letters = initials(of: name)
-          if letters.isEmpty {
-            Image(systemName: "person.fill").font(.system(size: size * 0.45))
-          } else {
-            AvatarLetters(text: letters, size: size)
+      let standIn = node.image("fallback-asset")
+      NodeImage(node: node, picture: picture) { hasFailed in
+        if hasFailed, let standIn {
+          picture(standIn)
+        } else {
+          AvatarCircle(size: size) {
+            let letters = initials(of: node.string("name") ?? "")
+            if hasFailed, let icon = node.icon("fallback-icon") {
+              icon.font(.system(size: size * 0.45))
+            } else if letters.isEmpty {
+              Image(systemName: "person.fill").font(.system(size: size * 0.45))
+            } else {
+              AvatarLetters(text: letters, size: size)
+            }
           }
         }
       }
       .frame(width: size, height: size)
+    }
+
+    private func picture(_ image: Image) -> some View {
+      image.resizable().scaledToFill().frame(width: size, height: size).clipShape(.circle)
     }
   }
 

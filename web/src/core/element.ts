@@ -1,3 +1,5 @@
+import { delayOf } from "./timers.ts";
+
 /** One tag from the server. It never changes: a swap makes a new tree around the parts that stay. */
 export class HyperElement {
   private static lastUid = 0;
@@ -112,18 +114,34 @@ export class HyperElement {
   get asksForPush() {
     return this.attributes.ask === "push";
   }
-  /** How often, in milliseconds, for `every 5s`. */
-  get trigger(): "tap" | "change" | "appear" | number | undefined {
+  /** How often, in milliseconds, for `every 5s`. `delayOf` says how long for `after 20s`. */
+  get trigger(): "tap" | "change" | "appear" | "after" | number | undefined {
     const text = this.attributes.trigger;
     if (text === "tap" || text === "change" || text === "appear") return text;
+    if (delayOf(this) !== undefined) return "after";
     const seconds = Number(/^every (\d+(?:\.\d+)?)s$/.exec(text ?? "")?.[1]);
     return seconds >= 0.5 ? Math.round(seconds * 1000) : undefined;
   }
   /** Whether a tap on this element does something. */
   get isTappable() {
     const { trigger } = this;
-    if ((trigger !== undefined && trigger !== "tap") || this.tag === "form") return false;
+    if ((trigger !== undefined && trigger !== "tap") || this.tag === "form" || this.tag === "countdown") return false;
     return this.request !== undefined || this.close !== undefined || this.isHandedOver || this.asksForPush || this.attributes.submit !== undefined;
+  }
+
+  /** Whether the server has turned it off. That goes for nothing inside it. */
+  get isDisabled() {
+    return this.attributes.disabled === "true";
+  }
+
+  /** Whether the server says that it is chosen. */
+  get isSelected() {
+    return this.attributes.selected === "true";
+  }
+
+  /** Whether it shows that it is selected before the server has answered. */
+  get selectsItself() {
+    return this.attributes.select === "true" && this.request !== undefined;
   }
 
   /** What to ask before this control runs. */

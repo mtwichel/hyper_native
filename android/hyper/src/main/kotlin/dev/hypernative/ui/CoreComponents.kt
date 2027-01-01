@@ -1,6 +1,5 @@
 package dev.hypernative.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,15 +12,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -52,8 +49,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.hypernative.core.isCollapsible
+import dev.hypernative.core.isDisabled
 import dev.hypernative.core.keyed
 import dev.hypernative.core.limited
 import dev.hypernative.core.suggestions
@@ -106,16 +106,24 @@ internal fun Registry.registerCore() {
     }
     // Those in a place where they can scroll are drawn by the screen.
     component("list") { MisplacedList(it) }
+    component("grid") { MisplacedGrid(it) }
     component("section") { node ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            node.string("header")?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-            CompositionLocalProvider(LocalTextAlign provides TextAlign.Start) { node.Children() }
-            node.string("footer")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (node.element.isCollapsible) {
+                SectionHeader(node.element, node.screen, MaterialTheme.typography.titleSmall, LocalContentColor.current)
+            } else {
+                node.string("header")?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+            }
+            if (node.screen.sections.isOpen(node.element)) {
+                CompositionLocalProvider(LocalTextAlign provides TextAlign.Start) { node.Children() }
+                node.string("footer")?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
     // Whatever draws elements puts what is in a slot in its place.
     component("slot") { it.Children() }
     component("card") { CardView(it) }
+    component("carousel") { CarouselView(it) }
     component("spacer") { Spacer(Modifier.size(8.dp)) }
     component("divider") { HorizontalDivider() }
 
@@ -132,32 +140,25 @@ internal fun Registry.registerCore() {
         }
     }
     component("image") { ImageView(it) }
+    component("video") { VideoView(it) }
+    component("code-image") { CodeImageView(it) }
     component("avatar") { AvatarView(it) }
     component("avatar-stack") { AvatarStackView(it) }
     component("item") { ItemView(it) }
-    component("badge") { node ->
-        val color = node.tone() ?: MaterialTheme.colorScheme.onSurfaceVariant
-        Text(
-            node.text,
-            Modifier.background(color.copy(alpha = 0.15f), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp),
-            color = color, style = MaterialTheme.typography.labelMedium,
-        )
-    }
+    component("badge") { BadgeView(it) }
     component("chip", handlesTaps = true) { ChipView(it) }
     component("banner") { BannerView(it) }
-    component("progress") { node ->
-        val value = node.float("value")
-        if (value == null) CircularProgressIndicator() else LinearProgressIndicator({ value.coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
-    }
+    component("progress") { ProgressComponent(it) }
+    component("countdown") { CountdownView(it) }
     component("empty") { EmptyView(it) }
 
     // Actions
     component("button", handlesTaps = true) { node ->
         // In a list, a button is a row like any other.
-        Box(if (LocalIsRow.current && node.string("style") == "primary") Modifier.padding(16.dp) else Modifier) { ButtonView(node) }
+        Box(if (LocalIsRow.current && node.string("style") in setOf("primary", "outlined")) Modifier.padding(16.dp) else Modifier) { ButtonView(node) }
     }
     component("menu", handlesTaps = true) { node ->
-        OverflowMenu(node.string("label").orEmpty(), node.icon("icon") ?: icons.getValue("more"), node.element.children, node.screen)
+        OverflowMenu(node.string("label").orEmpty(), node.icon("icon") ?: icons.getValue("more"), node.element.children, node.screen, !node.isDisabled)
     }
 
     // Input
@@ -167,7 +168,7 @@ internal fun Registry.registerCore() {
     input("date-field") { DateFieldView(it) }
     input("file-field") { FileFieldView(it) }
     input("toggle", default = { "false" }) { ToggleView(it) }
-    input("picker", default = { picker -> picker.children.find { it.tag == "option" }?.get("value").orEmpty() }) { PickerView(it) }
+    input("picker", default = { picker -> picker.children.find { it.tag == "option" && !it.isDisabled }?.get("value").orEmpty() }) { PickerView(it) }
     input("multi-picker") { MultiPickerView(it) }
     input("stepper", default = { it["min"] ?: "0" }) { StepperView(it) }
 }
@@ -205,6 +206,8 @@ private fun TextView(node: Node) {
             else -> null
         },
         textAlign = LocalTextAlign.current,
+        maxLines = node.int("max-lines")?.takeIf { it > 0 } ?: Int.MAX_VALUE,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -238,15 +241,18 @@ private fun TextInput(node: Node, isArea: Boolean, onType: () -> Unit) {
     val kind = if (isArea) null else node.string("kind")
     val isPassword = kind == "password"
     val minLines = if (isArea) maxOf(1, node.int("min-lines") ?: 3) else 1
+    val phone = if (kind == "phone") rememberPhone(node) else null
     OutlinedTextField(
-        value = node.value,
+        value = phone?.digits ?: node.value,
         onValueChange = {
             onType()
+            if (phone != null) return@OutlinedTextField phone.enter(it)
             node.enter(it.limited(node.int("max-length"), old = node.value), delay = Node.typingDelay)
         },
         modifier = Modifier.fillMaxWidth()
             .then(if (LocalIsCompact.current) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             .textHints(node, kind),
+        enabled = !node.isDisabled,
         label = (node.string("label") ?: node.string("placeholder"))?.let { { Text(it) } },
         placeholder = node.string("placeholder")?.takeIf { node.string("label") != null }?.let { { Text(it) } },
         isError = error != null,
@@ -254,7 +260,7 @@ private fun TextInput(node: Node, isArea: Boolean, onType: () -> Unit) {
         singleLine = !isArea,
         minLines = minLines,
         maxLines = if (isArea) maxOf(minLines, node.int("max-lines") ?: 8) else 1,
-        visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = phone ?: if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = keyboardFor(node, kind),
     )
 }
@@ -265,63 +271,62 @@ private fun ToggleView(node: Node) {
     val isOn = node.value == "true"
     Row(
         Modifier.fillMaxWidth()
-            .toggleable(isOn, role = Role.Switch) { node.value = it.toString() }
+            .toggleable(isOn, enabled = !node.isDisabled, role = Role.Switch) { node.value = it.toString() }
             .heightIn(min = 56.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         InputLabel(node, Modifier.weight(1f))
-        Switch(isOn, onCheckedChange = null)
+        Switch(isOn, onCheckedChange = null, enabled = !node.isDisabled)
     }
 }
 
 @Composable
 private fun PickerView(node: Node) {
-    val options = node.element.children.filter { it.tag == "option" }
-        .map { it["value"].orEmpty() to it["label"].orEmpty() }
+    val options = node.options
     val label = node.string("label").orEmpty()
     when (node.string("style")) {
+        "chips", "cards" -> ChoicesView(node)
         "segmented" -> Column(Modifier.fillMaxWidth().then(rowPadding)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, (value, text) ->
+                options.forEachIndexed { index, option ->
                     SegmentedButton(
-                        selected = node.value == value, onClick = { node.value = value },
+                        selected = node.isChosen(option), onClick = { node.toggle(option) },
                         shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    ) { Text(text) }
+                        enabled = node.allows(option.optionValue),
+                    ) { Text(option.optionLabel) }
                 }
             }
             ErrorText(node)
         }
         "inline" -> Column {
-            if (label.isNotEmpty()) Text(label, rowPadding, style = MaterialTheme.typography.titleSmall)
-            for ((value, text) in options) {
+            if (label.isNotEmpty()) Text(label, rowPadding.dimmed(node.isDisabled), style = MaterialTheme.typography.titleSmall)
+            for (option in options) {
+                val isEnabled = node.allows(option.optionValue)
                 Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.RadioButton) { node.value = value }.then(rowPadding),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().selectable(node.isChosen(option), enabled = isEnabled, role = Role.RadioButton) { node.toggle(option) }
+                        .then(rowPadding),
+                    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = node.value == value, onClick = null)
-                    Text(text, Modifier.padding(start = 16.dp))
+                    RadioButton(selected = node.isChosen(option), onClick = null, enabled = isEnabled)
+                    OptionPicture(option, MaterialTheme.colorScheme.primary)
+                    OptionText(option, Modifier.dimmed(!isEnabled))
                 }
             }
             ErrorText(node, rowPadding)
         }
         else -> {
-            if (LocalIsCompact.current) return CompactPicker(node, options)
+            if (LocalIsCompact.current) return CompactPicker(node)
             var isOpen by remember { mutableStateOf(false) }
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { isOpen = true }
+                Modifier.fillMaxWidth().clickable(enabled = !node.isDisabled, role = Role.DropdownList) { isOpen = true }
                     .heightIn(min = 56.dp).then(rowPadding).semantics(mergeDescendants = true) {},
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 InputLabel(node, Modifier.weight(1f))
-                Box {
-                    Text(options.find { it.first == node.value }?.second.orEmpty(), color = MaterialTheme.colorScheme.primary)
+                Box(Modifier.dimmed(node.isDisabled)) {
+                    Text(options.find(node::isChosen)?.optionLabel.orEmpty(), color = MaterialTheme.colorScheme.primary)
                     DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
-                        for ((value, text) in options) {
-                            DropdownMenuItem(text = { Text(text) }, onClick = {
-                                node.value = value
-                                isOpen = false
-                            })
-                        }
+                        OptionMenuItems(node) { isOpen = false }
                     }
                 }
             }
@@ -340,12 +345,12 @@ private fun StepperView(node: Node) {
     ) {
         if (!isCompact) InputLabel(node, Modifier.weight(1f).semantics(mergeDescendants = true) {})
         FilledTonalIconButton(
-            onClick = { node.value = (value - 1).toString() }, enabled = value > (node.int("min") ?: 0),
+            onClick = { node.value = (value - 1).toString() }, enabled = !node.isDisabled && value > (node.int("min") ?: 0),
             modifier = Modifier.semantics { contentDescription = "Decrease $label" },
         ) { Text("−", style = MaterialTheme.typography.titleLarge) }
-        Text("$value", Modifier.width(36.dp), textAlign = TextAlign.Center)
+        Text("$value", Modifier.width(36.dp).dimmed(node.isDisabled), textAlign = TextAlign.Center)
         FilledTonalIconButton(
-            onClick = { node.value = (value + 1).toString() }, enabled = value < (node.int("max") ?: Int.MAX_VALUE),
+            onClick = { node.value = (value + 1).toString() }, enabled = !node.isDisabled && value < (node.int("max") ?: Int.MAX_VALUE),
             modifier = Modifier.semantics { contentDescription = "Increase $label" },
         ) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }

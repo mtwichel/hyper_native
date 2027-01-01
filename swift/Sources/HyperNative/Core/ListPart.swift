@@ -4,8 +4,10 @@ struct ListPart {
     /// An element beside a list, which is not a row. Each is a part by itself, whether there is a list or
     /// not, so that a swap which adds or removes one leaves the others alone.
     case content
-    /// Rows that belong together. Those outside a section form groups of their own.
-    case rows(header: String?, footer: String?)
+    /// Rows that belong together. Those outside a `section` form groups of their own.
+    case rows(section: Element?)
+    /// The cards of a grid, which are not rows either.
+    case cards(Grid)
   }
 
   let key: String
@@ -14,41 +16,46 @@ struct ListPart {
 }
 
 extension Element {
-  /// Whether it is a list that scrolls with the screen, or a form or slot around one.
-  var holdsList: Bool {
-    tag == "list" || (["form", "slot"].contains(tag) && children.contains(where: \.holdsList))
+  /// Whether it is a list or grid that scrolls with the screen, or a form or slot around one. An app with a
+  /// `grid` of its own (`hasOwnGrid`) draws that as any other component.
+  func holdsList(hasOwnGrid: Bool = false) -> Bool {
+    tag == "list" || (tag == "grid" && !hasOwnGrid)
+      || (["form", "slot"].contains(tag) && children.contains { $0.holdsList(hasOwnGrid: hasOwnGrid) })
   }
 
   static let misplacedList =
-    "A <list> scrolls with its screen, and draws only the rows in view, if it is a child of the <screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once."
+    "A <list> or <grid> scrolls with its screen, and draws only the rows in view, if it is a child of the <screen>, or of a <form> or <slot> that is. This one is somewhere else, so all of it is drawn at once."
 }
 
 extension [Element] {
   /// Whether the rows go from edge to edge. A screen draws all its lists alike, so every one has to say so.
   var isPlain: Bool {
-    let lists = takenApart.filter { $0.tag == "list" }
+    let lists = takenApart().filter { $0.tag == "list" }
     return !lists.isEmpty && lists.allSatisfy { $0["style"] == "plain" }
   }
 
-  var listParts: [ListPart] {
+  func listParts(hasOwnGrid: Bool = false) -> [ListPart] {
     var parts: [ListPart] = []
-    collectParts(under: "", into: &parts)
+    collectParts(under: "", hasOwnGrid: hasOwnGrid, into: &parts)
     return parts
   }
 
-  /// The lists and forms that `listParts` takes apart, which may still have a trigger.
-  var takenApart: [Element] {
-    drawn.filter { ["list", "form"].contains($0.tag) }
-      .flatMap { [$0] + ($0.tag == "form" ? $0.children.takenApart : []) }
+  /// The lists, grids and forms that `listParts` takes apart, which may still have a trigger.
+  func takenApart(hasOwnGrid: Bool = false) -> [Element] {
+    drawn.filter { ["list", "form"].contains($0.tag) || ($0.tag == "grid" && !hasOwnGrid) }
+      .flatMap { [$0] + ($0.tag == "form" ? $0.children.takenApart(hasOwnGrid: hasOwnGrid) : []) }
   }
 
-  private func collectParts(under prefix: String, into parts: inout [ListPart]) {
+  private func collectParts(under prefix: String, hasOwnGrid: Bool, into parts: inout [ListPart]) {
     for (key, element) in keyed {
       let key = prefix + key
       if element.tag == "list" {
         element.collectRows(under: "\(key)/", into: &parts)
+      } else if element.tag == "grid", !hasOwnGrid {
+        let cards = element.children.keyed.map { (key: "\(key)/\($0.key)", element: $0.element) }
+        parts.append(ListPart(key: key, kind: .cards(Grid(element)), elements: cards))
       } else if element.tag == "form" {
-        element.children.collectParts(under: "\(key)/", into: &parts)
+        element.children.collectParts(under: "\(key)/", hasOwnGrid: hasOwnGrid, into: &parts)
       } else {
         parts.append(ListPart(key: key, kind: .content, elements: [(key, element)]))
       }
@@ -64,12 +71,12 @@ extension Element {
       let key = prefix + key
       if element.tag == "section" {
         let rows = element.children.keyed.map { (key: "\(key)/\($0.key)", element: $0.element) }
-        parts.append(ListPart(key: key, kind: .rows(header: element["header"], footer: element["footer"]), elements: rows))
+        parts.append(ListPart(key: key, kind: .rows(section: element), elements: rows))
       } else if isLoose {
         parts[parts.count - 1].elements.append((key, element))
       } else {
         looseCount += 1
-        parts.append(ListPart(key: "\(prefix)loose/\(looseCount)", kind: .rows(header: nil, footer: nil), elements: [(key, element)]))
+        parts.append(ListPart(key: "\(prefix)loose/\(looseCount)", kind: .rows(section: nil), elements: [(key, element)]))
       }
       isLoose = element.tag != "section"
     }

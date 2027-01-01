@@ -71,6 +71,19 @@ test("a quotation has a bar in front", async () => {
   assert.equal(find("p.h-text-body").textContent, "Plain");
 });
 
+test("a text can have a limit on its lines", async () => {
+  await show('<text max-lines="2">Long <b>words</b></text><text max-lines="0">None</text><text max-lines="many">None</text>');
+  const [limited, ...others] = all(".h-text");
+  assert.equal(limited.textContent, "Long words");
+  assert.equal(find(".h-text > .h-lines").style.getPropertyValue("--h-lines"), "2");
+  assert.deepEqual(others.map((text) => text.children.length), [0, 0]);
+});
+
+test("a button can have an outline", async () => {
+  await show('<button label="A" style="outlined"/><button label="B" style="new"/>');
+  assert.deepEqual(all(".h-body .h-button").map((button) => button.className), ["h-button h-outlined", "h-button h-plain"]);
+});
+
 test("a link in text opens a screen", async () => {
   server.on("GET /terms", '<screen title="Terms"/>');
   await show('<text>The <link get="/terms">Terms</link></text>');

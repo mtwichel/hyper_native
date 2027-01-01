@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../core/slot.dart';
+import 'bars.dart';
 import 'element_view.dart';
 import 'item.dart';
 import 'registry.dart';
 
 extension ButtonState on Node {
-  bool get isEnabled => !boolean('disabled') && !isBusy;
+  bool get isEnabled => !isDisabled && !isBusy;
   bool get isDestructive => string('role') == 'destructive';
   String get label => string('label') ?? '';
 }
@@ -18,15 +19,17 @@ class ToolbarButton extends StatelessWidget {
   final bool closes;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => BarButton(child: _build(context));
+
+  Widget _build(BuildContext context) {
     final icon = node.icon('icon') ?? (closes ? Icons.close : null);
     final onPressed = node.isEnabled ? node.perform : null;
     if (node.element.tag == 'menu') {
       return OverflowMenu(node.label, icon ?? Icons.adaptive.more, [
         for (final item in drawn(node.element.children)) node.at(item),
-      ]);
+      ], isEnabled: !node.isDisabled);
     }
-    if (node.element.tag != 'button') return ElementView(node.element, node.screen);
+    if (node.element.tag != 'button') return OnBar(child: ElementView(node.element, node.screen));
     if (icon == null) {
       return TextButton(onPressed: onPressed, child: Text(node.label, maxLines: 1, softWrap: false));
     }
@@ -48,15 +51,17 @@ class ToolbarButton extends StatelessWidget {
 }
 
 class OverflowMenu extends StatelessWidget {
-  const OverflowMenu(this.label, this.icon, this.items, {super.key});
+  const OverflowMenu(this.label, this.icon, this.items, {super.key, this.isEnabled = true});
   final String label;
   final IconData icon;
   final List<Node> items;
+  final bool isEnabled;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<Node>(
     tooltip: label,
     icon: Icon(icon),
+    enabled: isEnabled,
     // Where the back button closes it.
     useRootNavigator: true,
     onSelected: (item) => item.perform(),
@@ -120,6 +125,21 @@ class ButtonView extends StatelessWidget {
         widthFactor: 1,
         heightFactor: 1,
         child: FilledButton.tonal(onPressed: onPressed, child: label),
+      ),
+      'outlined' => Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: node.isDestructive
+              ? OutlinedButton.styleFrom(
+                  foregroundColor: scheme.error,
+                  side: node.isEnabled ? BorderSide(color: scheme.error) : null,
+                )
+              : null,
+          child: label,
+        ),
       ),
       _ => Align(
         alignment: AlignmentDirectional.centerStart,

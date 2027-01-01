@@ -7,14 +7,19 @@ import 'control.dart';
 import 'device.dart';
 import 'element.dart';
 import 'files.dart';
+import 'hyper_event.dart';
 import 'links.dart';
+import 'location.dart';
 import 'message.dart';
 import 'navigation.dart';
 import 'options.dart';
+import 'phone.dart';
+import 'reminder.dart';
 import 'screen_cache.dart';
 import 'server_theme.dart';
 import 'shared.dart';
 import 'sign_in.dart';
+import 'signal.dart';
 import 'swap.dart';
 import 'transport.dart';
 import 'uploads.dart';
@@ -35,6 +40,9 @@ typedef BearerToken = FutureOr<String?> Function(bool isRejected);
 /// Only when [mayAsk] is true may it ask the user for that.
 typedef PushToken = FutureOr<String?> Function(bool mayAsk);
 
+/// Told what happens in the client, for the app's own analytics or crash reports.
+typedef OnEvent = void Function(HyperEvent event);
+
 /// The whole app: its shell, every live screen, and the rules in docs/protocol.md for what a
 /// response does to them.
 ///
@@ -50,16 +58,25 @@ class HyperApp extends ChangeNotifier {
     this.share,
     this.copy,
     this.signIn,
+    this.signal,
+    this.locate,
+    this.reminders,
     Set<String> schemes = const {},
     this.token,
     this.push,
+    this.onEvent,
     required this._cache,
     this.patience = const Duration(seconds: 5),
     this.uploader = uploadFile,
     this.shrink,
     this._device = _noDevice,
+    this.isPreview = false,
+    this._isKnown = _knowsNone,
   }) : _catalogs = catalogs.join(', '),
        _schemes = Schemes(schemes);
+
+  /// Whether there is no server. Then nothing is asked, and no screen opens.
+  final bool isPreview;
 
   /// Sends files to a storage service.
   final Uploader uploader;
@@ -88,13 +105,30 @@ class HyperApp extends ChangeNotifier {
 
   /// Opens a page for signing in. Without an address, waits for the one that [save] told about.
   final Future<SignInResult> Function(Uri? page)? signIn;
+
+  /// Lets the user feel or hear something.
+  final void Function(Signal signal)? signal;
+
+  /// Finds out where the user is.
+  final Future<Location> Function({required bool isPrecise})? locate;
+
+  /// Null in an app that can't remind the user.
+  final ReminderCenter? reminders;
   SignIn? _signingIn;
   final Schemes _schemes;
   final BearerToken? token;
   final PushToken? push;
+  final OnEvent? onEvent;
+
+  /// The last screen that [onEvent] was told about.
+  Screen? _shown;
   final String _catalogs;
   final Device Function() _device;
   static Device _noDevice() => const Device();
+
+  /// Whether a tag has a component, so that its `<fallback>` is not shown.
+  final bool Function(String tag) _isKnown;
+  static bool _knowsNone(String tag) => false;
   final ScreenCache _cache;
 
   /// How long to wait for the server before a copy is shown instead.
@@ -127,6 +161,10 @@ class HyperApp extends ChangeNotifier {
 
   /// Set instead of [tabs] by an app that has none.
   Layer? single;
+
+  /// What stays beside the tabs. Its elements are drawn as those of a screen, but it is not one: it is in no
+  /// layer, and what its controls open, close or say is about the visible screen.
+  Screen? accessory;
   String? shellError;
   String selectedTab = '';
 
@@ -167,6 +205,36 @@ class HyperApp extends ChangeNotifier {
 
   void _log(String message) => debugPrint('HyperNative: $message');
 
+  // What the app is told
+
+  void _tell(HyperEventKind kind, Uri url, {String? method, int? status, String? id}) {
+    final tell = onEvent;
+    if (tell == null || _isDisposed) return;
+    final event = HyperEvent(kind, url, method: method, status: status, id: id);
+    // On its own, so that a mistake in there stops nothing here.
+    scheduleMicrotask(() => tell(event));
+  }
+
+  /// Tells about the visible screen once it has something to show, and again after another one did.
+  void _tellShown() {
+    final screen = visibleScreen;
+    if (screen?.content == null || identical(screen, _shown)) return;
+    _shown = screen;
+    _tell(HyperEventKind.screen, screen!.url, status: screen.origin.status);
+  }
+
+  void _tellUsed(Element element, Element control, Screen screen) {
+    final (method, address) = control.request ?? (null, null);
+    final url = address == null ? null : _absolute(address, screen.url);
+    _tell(HyperEventKind.control, url ?? _under(screen).url, method: method, id: element.id);
+  }
+
+  /// For an answer that says it is fine but isn't.
+  Exception _unusable(Response response, Exception error) {
+    if (response.status < 400) _tell(HyperEventKind.failure, response.url, status: response.status);
+    return error;
+  }
+
   // What is live
 
   List<Layer> get _baseLayers => single == null ? [for (final tab in tabs) tab.layer] : [single!];
@@ -175,9 +243,17 @@ class HyperApp extends ChangeNotifier {
       _baseLayers.expand((layer) => layer.stack).expand((layer) => layer.screens);
   Screen? get visibleScreen => baseLayer?.top.visibleScreen;
 
+  /// The visible screen for the accessory, or else the screen itself.
+  Screen _under(Screen screen) => identical(screen, accessory) ? visibleScreen ?? screen : screen;
+
   /// Null once the screen has been closed.
-  Layer? _layerOf(Screen screen) =>
-      _baseLayers.expand((layer) => layer.stack).where((layer) => layer.screens.contains(screen)).firstOrNull;
+  Layer? _layerOf(Screen of) {
+    final screen = _under(of);
+    return _baseLayers
+        .expand((layer) => layer.stack)
+        .where((layer) => layer.screens.contains(screen))
+        .firstOrNull;
+  }
 
   void _say(Message? message) {
     if (message != null) _navigate(() => this.message = message);
@@ -236,9 +312,11 @@ class HyperApp extends ChangeNotifier {
         if (_outages.contains(response.status) && (isCopy() || _canCover(found))) throw _Outage();
         root = _document(response);
       }
-      if (root.tag != 'app') throw ProtocolException('$home did not answer with an <app>.');
+      if (root.tag != 'app') {
+        throw _unusable(response, ProtocolException('$home did not answer with an <app>.'));
+      }
       if (response.status == 401) {
-        _cache.clear();
+        _forgetUser();
         if (isCopy()) return await _replace(root, response);
       } else if (response.status >= 400) {
         _cache.delete('app', home);
@@ -293,9 +371,15 @@ class HyperApp extends ChangeNotifier {
   /// Whether the first screen of a new shell is loading. That may not answer with yet another shell.
   bool _isReplaced = false;
 
+  /// Nothing of theirs stays on the device.
+  void _forgetUser() {
+    _cache.clear();
+    unawaited(reminders?.removeAll());
+  }
+
   Future<void> _replace(Element shell, Response response) async {
     // Someone else may be signed in now.
-    _cache.clear();
+    _forgetUser();
     _build(shell, response.url, isSignedOut: response.status >= 400);
     _isReplaced = true;
     try {
@@ -324,6 +408,7 @@ class HyperApp extends ChangeNotifier {
         for (final (id, url, element) in _tabsIn(shell, base))
           AppTab(id, url, element, layer(url, tab: id, title: element['title'])),
       ];
+      accessory = _accessoryIn(shell, base);
       final ids = [for (final tab in tabs) tab.id];
       final old = restoring?['tab'];
       selectedTab = ids.contains(old) ? '$old' : ids.firstOrNull ?? '';
@@ -340,6 +425,11 @@ class HyperApp extends ChangeNotifier {
     _findTheme(_resolve(shell['theme'], base));
     final signIn = SignIn.restored(_resolve(waiting?['callback'] as String?, home), waiting?['state']);
     if (signIn != null) unawaited(_signIn(signIn));
+  }
+
+  Screen? _accessoryIn(Element shell, Uri base) {
+    final element = shell.children.where((child) => child.tag == 'accessory').firstOrNull;
+    return element == null ? null : (Screen(base)..content = element);
   }
 
   List<(String, Uri, Element)> _tabsIn(Element shell, Uri base) {
@@ -377,6 +467,13 @@ class HyperApp extends ChangeNotifier {
         if (!tabs.any((tab) => tab.id == selectedTab)) selectedTab = tabs.firstOrNull?.id ?? '';
       });
     }
+    final beside = _accessoryIn(shell, base);
+    if (accessory case final old? when beside != null) {
+      // One that has changed meanwhile is newer than this answer.
+      if (old.isUntouched) old.update(() => old.content = beside.content);
+    } else {
+      _navigate(() => accessory = beside);
+    }
     final push = _resolve(shell['push'], base);
     if (push != _pushUrl) {
       _pushUrl = push;
@@ -410,7 +507,9 @@ class HyperApp extends ChangeNotifier {
     // Another shell may have come in the meantime, for another user.
     if (count != _themeCount || response.status == 304) return;
     if (response.status != 200) throw _HttpException('Status ${response.status}');
-    if (_document(response).tag != 'theme') throw ProtocolException('$url did not answer with a <theme>.');
+    if (_document(response).tag != 'theme') {
+      throw _unusable(response, ProtocolException('$url did not answer with a <theme>.'));
+    }
     final saved = SavedTheme(url, response.headers['etag'], response.body);
     _showTheme(saved);
     _cache.keepTheme(saved);
@@ -517,14 +616,17 @@ class HyperApp extends ChangeNotifier {
   // Copies
 
   /// Everything the server may have made an answer for. A copy for another is not shown.
-  String get _reader => [_catalogs, ..._device().headers(platform, canPush: push != null).values].join('\n');
+  String get _reader => [
+    _catalogs,
+    ..._device().headers(platform, canPush: push != null, canRemind: reminders != null).values,
+  ].join('\n');
 
   /// What the cache has, unless the user it was for has gone.
   Future<Found?> _copy(String kind, Uri url) async {
     _cache.keepFor(_reader);
     if (!_cache.contains(kind, url)) return null;
     if (_cache.hasToken && await _isTokenGone()) {
-      _cache.clear();
+      _forgetUser();
       return null;
     }
     return _cache.find(kind, url);
@@ -555,6 +657,7 @@ class HyperApp extends ChangeNotifier {
   /// Loads the visible screen if it never was, or if a change made it out of date. Runs
   /// after everything that can reveal a screen.
   Future<void> _settle() async {
+    _tellShown();
     final screen = visibleScreen;
     if (screen != null && (screen.phase == Phase.idle || screen.isStale)) await load(screen);
   }
@@ -602,7 +705,7 @@ class HyperApp extends ChangeNotifier {
       if (isLink && response.status != 401 && !_outages.contains(response.status)) _link = null;
       if (response.status == 304 && found != null) {
         final copy = _cache.confirm(found.copy, response, since: since);
-        final origin = ScreenOrigin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag);
+        final origin = ScreenOrigin(groups: copy.groups, madeAt: copy.madeAt, etag: copy.etag, status: 200);
         screen.url = response.url;
         // What is on screen may be exactly this. Drawing it again would start everything in it anew.
         final isSame = screen.content != null && screen.origin.etag == copy.etag && screen.isUntouched;
@@ -625,7 +728,10 @@ class HyperApp extends ChangeNotifier {
         return;
       }
       if (root.tag != 'screen') {
-        throw ProtocolException('${screen.url} answered with <${root.tag}>, not a <screen>.');
+        throw _unusable(
+          response,
+          ProtocolException('${screen.url} answered with <${root.tag}>, not a <screen>.'),
+        );
       }
       if (response.status >= 400) {
         _cache.delete('screen', screen.url);
@@ -669,7 +775,7 @@ class HyperApp extends ChangeNotifier {
     // The screen lists everything, but the user is still searching.
     final search = screen.content?.first((element) => element.tag == 'search');
     if (search != null && (screen.drafts[search.uid] ?? '').isNotEmpty) {
-      await perform(search, screen, replacesEarlier: true);
+      await perform(search, screen, replacesEarlier: true, isAutomatic: true);
     }
   }
 
@@ -695,7 +801,17 @@ class HyperApp extends ChangeNotifier {
     groups: response.quotedList('cache-groups'),
     madeAt: _cache.now(),
     etag: response.headers['etag'],
+    status: response.status,
   );
+
+  /// Shows markup that came from no server, which is a `<screen>` or what one can hold.
+  void preview(String markup) {
+    final root = Element.parse(utf8.encode('<screen>$markup</screen>'));
+    final screen = Screen(home);
+    single = Layer(screen);
+    final only = root.children.firstOrNull;
+    _display(only?.tag == 'screen' ? only! : root, screen, ScreenOrigin(), _changeCount, isLoad: true);
+  }
 
   /// [start] is the [_changeCount] when the request was sent.
   void _arrived(Screen screen, ScreenOrigin origin, int start) {
@@ -724,6 +840,7 @@ class HyperApp extends ChangeNotifier {
     screen.update(() {
       screen.drafts = {for (final field in _fields(root)) field.element.uid: ?byKey[field.key]};
       screen.content = root;
+      _track(screen);
       _keepFiles(files, screen);
       screen.isUntouched = true;
       if (isLoad) {
@@ -733,6 +850,7 @@ class HyperApp extends ChangeNotifier {
       screen.phase = Phase.loaded;
       _arrived(screen, origin, start);
     });
+    if (isLoad) _tellShown();
   }
 
   void _change(Screen screen, Element content) => screen.update(() {
@@ -832,17 +950,23 @@ class HyperApp extends ChangeNotifier {
 
   /// Runs a control, asking its question first.
   Future<void> tap(Element element, Screen screen) async {
+    if (_isDisabled(element, screen)) return;
     final control = _guarded(element, screen);
-    if (control.question != null) {
-      screen.update(() => screen.confirming = control);
+    if (control.question != null && !isPreview) {
+      final visible = _under(screen);
+      visible.update(() => visible.confirming = control);
     } else {
       await perform(element, screen);
     }
   }
 
+  /// Whether an element is off now, which an update may have changed since it was drawn.
+  bool _isDisabled(Element element, Screen screen) =>
+      (screen.content?.first((each) => each.uid == element.uid) ?? element).isDisabled;
+
   /// Stores what the user entered, and runs the input's control if it has one.
   void enter(String value, Element element, Screen screen, {Duration delay = Duration.zero}) {
-    if (screen.drafts[element.uid] == value) return;
+    if (screen.drafts[element.uid] == value || _isDisabled(element, screen)) return;
     if (_keyOf(element, screen) case final key?) screen.edited.add(key);
     screen.update(() => screen.drafts[element.uid] = value);
     final trigger = element.trigger;
@@ -856,6 +980,7 @@ class HyperApp extends ChangeNotifier {
   /// Stores the file that the user chose, unless it is too large. Null takes it away again.
   /// An image is made smaller first if it has to be.
   void pick(PickedFile? file, Element element, Screen screen) {
+    if (_isDisabled(element, screen)) return;
     final key = _keyOf(element, screen);
     unawaited(screen.shrinking.remove(key));
     final pixels = int.tryParse(element['max-pixels'] ?? '') ?? 0;
@@ -881,7 +1006,8 @@ class HyperApp extends ChangeNotifier {
     final limit = int.tryParse(element['max-size'] ?? '');
     if (file != null && limit != null && file.size > limit) {
       final message = 'That file is too large. Choose one of at most ${sizeText(limit)}.';
-      screen.update(() => screen.errorMessage = message);
+      final visible = _under(screen);
+      visible.update(() => visible.errorMessage = message);
       return false;
     }
     // Another file can have the same name.
@@ -930,6 +1056,7 @@ class HyperApp extends ChangeNotifier {
 
   /// Stores a suggestion that the user chose, and runs its control if it has one.
   void choose(Option option, Element element, Screen screen) {
+    if (_isDisabled(element, screen)) return;
     if (_choices.remove(element.uid) case final older?) _forgetChange(older, screen);
     fillIn(option.value, element, screen);
     final control = element.controlOf(option);
@@ -940,6 +1067,7 @@ class HyperApp extends ChangeNotifier {
 
   /// Stores a suggestion. That is no reason to ask for more of them.
   void fillIn(String value, Element element, Screen screen) {
+    if (_isDisabled(element, screen)) return;
     if (!element.fetchesSuggestions) return enter(value, element, screen);
     _delays.remove(element.uid)?.cancel();
     if (_keyOf(element, screen) case final key?) screen.edited.add(key);
@@ -949,12 +1077,35 @@ class HyperApp extends ChangeNotifier {
   }
 
   Future<void> appear(Element element, Screen screen) async {
+    // It counts once it is no longer disabled.
+    if (_isDisabled(element, screen)) return;
     if (screen.appeared.add(element.uid)) await perform(element, screen);
   }
 
   /// One round of `trigger="every 5s"`.
   Future<void> poll(Element element, Screen screen) async {
-    if (identical(screen, visibleScreen)) await perform(element, screen);
+    if (identical(_under(screen), visibleScreen)) await perform(element, screen);
+  }
+
+  // Controls that wait for their time
+
+  /// The time that [ScreenTimer.at] is in.
+  DateTime now() => _cache.now();
+
+  void _track(Screen screen) => screen.timers.track(screen.content, _cache.now(), _isKnown);
+
+  /// How long until something on a screen is due. Null if nothing is, or if the user doesn't see the screen.
+  Duration? untilDue(Screen screen) =>
+      identical(screen, visibleScreen) ? screen.timers.untilDue(_cache.now()) : null;
+
+  /// Runs what is due on a screen.
+  Future<void> runDue(Screen screen) async {
+    if (!identical(screen, visibleScreen)) return;
+    await Future.wait([
+      for (final uid in screen.timers.takeDue(_cache.now()))
+        if (screen.content?.first((element) => element.uid == uid) case final element?)
+          perform(element, screen, isAutomatic: true),
+    ]);
   }
 
   // These change at once, since the navigator reads the value back straight away. The future
@@ -1005,7 +1156,7 @@ class HyperApp extends ChangeNotifier {
   Element _guarded(Element element, Screen screen) {
     final scope = element.guard;
     if (scope == null || element.question != null) return element;
-    final question = guardQuestion([screen, ..._closedBy(scope, screen)]);
+    final question = guardQuestion([_under(screen), ..._closedBy(scope, screen)]);
     if (question == null) return element;
     return element.copyWith(
       attributes: {
@@ -1059,17 +1210,31 @@ class HyperApp extends ChangeNotifier {
 
   // Running a control
 
-  Future<void> perform(Element element, Screen screen, {bool replacesEarlier = false}) async {
+  /// [isAutomatic] when it was not the user who did it.
+  Future<void> perform(Element element, Screen on, {bool replacesEarlier = false, bool? isAutomatic}) async {
+    // Its question was on the visible screen.
+    final isBeside = accessory?.content?.first((inside) => inside.uid == element.uid) != null;
+    final screen = isBeside ? accessory! : on;
     if (screen.leaving case final leaving? when leaving.uid == element.uid) {
       screen.leaving = null;
       leaving.go();
       return _settle();
     }
+    if (_isDisabled(element, screen)) return;
+    final isByUser = !(isAutomatic ?? (element.trigger is AppearTrigger || element.trigger is EveryTrigger));
+    void tellUsed([Element? control]) {
+      if (isByUser) _tellUsed(element, control ?? element, screen);
+    }
+
     if (element.close case final scope?) {
       // Someone who has just answered its own question is not asked another.
       final closing = element.question == null ? _closedBy(scope, screen) : const <Screen>[];
-      return _askToLeave(closing, () => _close(scope, screen));
+      return _askToLeave(closing, () {
+        tellUsed();
+        _close(scope, screen);
+      });
     }
+    if (element.isShared || element.copy != null || element.asksForPush) tellUsed();
     if (element.isShared) return _share(element, screen);
     if (element.copy case final text?) return _copyText(text);
     if (element.asksForPush) return _askForPush(element, screen);
@@ -1080,6 +1245,7 @@ class HyperApp extends ChangeNotifier {
     if (element['submit'] case final id?) {
       final form = _formFor(id, element, screen);
       if (form == null) return _log('No form to submit: $id');
+      if (form.isDisabled) return;
       _forgetChange(form, screen);
       source = form;
       if (element.request == null) control = form;
@@ -1090,6 +1256,7 @@ class HyperApp extends ChangeNotifier {
     if (request == null) return;
     final (method, address) = request;
 
+    if (control.isSignIn || control.open == OpenStyle.browser) tellUsed(control);
     if (control.isSignIn) return _startSignIn(address, control['callback'], screen.url, screen);
     if (control.open == OpenStyle.browser) return _leave(address, screen.url);
     var url = _resolve(address, screen.url);
@@ -1098,12 +1265,14 @@ class HyperApp extends ChangeNotifier {
     // While a form is filled in, the names of its files are enough.
     final withFiles = [
       if (method != 'GET' && !(replacesEarlier && source.tag == 'form'))
-        for (final field in _fields(source))
+        for (final field in _sentFields(source))
           if (field.element.tag == 'file-field') field,
     ];
     for (final field in withFiles) {
       final task = screen.shrinking[field.key];
-      if (task != null) return await task ? perform(element, screen, replacesEarlier: replacesEarlier) : null;
+      if (task == null) continue;
+      if (!await task) return;
+      return perform(element, screen, replacesEarlier: replacesEarlier, isAutomatic: isAutomatic);
     }
 
     final values = encodeForm(_submitted(source, screen));
@@ -1111,20 +1280,41 @@ class HyperApp extends ChangeNotifier {
       url = Uri.parse('${url.removeFragment()}${url.hasQuery ? '&' : '?'}$values');
     }
 
-    if (method == 'GET' && (control.open != null || (control['target'] == null && control.tag != 'option'))) {
+    final opensScreen =
+        method == 'GET' && (control.open != null || (control['target'] == null && control.tag != 'option'));
+    final reminds = element['remind'] != null;
+    if ((element.asksForLocation || reminds) && (opensScreen || !element.isRunByHand)) {
+      return _log(
+        'Only a control that the user runs, and that opens no screen with its request, can have `ask` or `remind`.',
+      );
+    }
+    if (opensScreen) {
       // A second tap while the first is still animating.
-      if (!identical(screen, visibleScreen)) return;
+      if (!identical(_under(screen), visibleScreen)) return;
+      tellUsed(control);
       return _open(url, control.open ?? OpenStyle.push, screen, title: element['loading-title']);
     }
 
-    if (!replacesEarlier && screen.busy.contains(element.uid)) return;
+    // One that selects itself is never busy, so that the last of several taps counts.
+    final guess = element.selectsItself && !replacesEarlier
+        ? screen.guesses.start(screen.content?.first((each) => each.uid == element.uid) ?? element)
+        : null;
+    if (guess == null && !replacesEarlier && screen.busy.contains(element.uid)) return;
+    tellUsed(control);
     // Requests can't be called back, so a replaced one is ignored when it arrives.
-    final change = _changes[element.uid] = (_changes[element.uid] ?? 0) + 1;
-    screen.update(() => screen.busy.add(element.uid));
+    final change = (_changes[element.uid] ?? 0) + 1;
+    if (guess == null) _changes[element.uid] = change;
+    screen.update(() {
+      if (guess == null) screen.busy.add(element.uid);
+    });
+    bool isLatest({bool isSuccess = true}) =>
+        guess == null ? change == _changes[element.uid] : screen.guesses.counts(guess, isSuccess: isSuccess);
+    final shell = _shellVersion;
+    // The server gets one change after the other, so that it ends with the last too.
+    if (guess != null && method != 'GET') await guess.turn;
     final start = _changeCount;
     final sent = {for (final field in _inputsOf(screen)) field.key: value(field.element, screen)};
     try {
-      bool isLatest() => change == _changes[element.uid];
       void report(Iterable<Part> parts, double sent) {
         if (!isLatest()) return;
         screen.update(() {
@@ -1134,6 +1324,19 @@ class HyperApp extends ChangeNotifier {
         });
       }
 
+      final headers = <String, String>{};
+      if (element.asksForLocation) {
+        final isPrecise = element.asksForPreciseLocation;
+        final location = await locate?.call(isPrecise: isPrecise) ?? const NoLocation.unavailable();
+        headers['Hyper-Location'] = location.header(isPrecise: isPrecise);
+      }
+      final reminder = reminds ? Reminder.parse(element, screen.url, _cache.now()) : null;
+      if (reminds) {
+        final permission = reminder == null ? null : await reminders?.allow();
+        headers['Hyper-Reminder'] = (permission ?? ReminderPermission.unavailable).name;
+      }
+      // Closed while the system was asking.
+      if (headers.isNotEmpty && (!isLatest() || _layerOf(screen) == null)) return;
       final parts = withFiles.isEmpty ? const <Part>[] : _parts(source, screen);
       if (parts.any((part) => part.upload != null)) {
         final answer = await _upload(parts, screen, (part, sent) => report([part], sent));
@@ -1154,9 +1357,14 @@ class HyperApp extends ChangeNotifier {
               parts,
               (sent) => report(parts.where((part) => part.text == null), sent),
             );
-      final response = await _send(method, url, kind: 'fragment', body: body);
+      final response = await _send(method, url, kind: 'fragment', body: body, headers: headers);
       if (method != 'GET' && response.status < 400) {
         _cache.invalidate(response.quotedList('cache-group-invalidation'), url);
+      }
+      // Not for someone who has signed out meanwhile.
+      if (response.status < 400 && shell == _shellVersion) {
+        if (reminder != null && headers['Hyper-Reminder'] == 'granted') await reminders?.set(reminder);
+        if (element['forget'] case final id?) await reminders?.remove(id);
       }
       if (response.status < 400) {
         for (final Part(:file) in parts) {
@@ -1166,7 +1374,13 @@ class HyperApp extends ChangeNotifier {
       if (element['submit'] != null && method != 'GET' && response.status < 400) {
         _markSaved(source, sent, screen);
       }
-      if (change != _changes[element.uid]) return;
+      if (!isLatest(isSuccess: response.status < 400)) return;
+      if (guess != null) {
+        if ((response.status < 400, screen.content) case (true, final content?)) {
+          _change(screen, screen.guesses.confirm(guess, content));
+        }
+        screen.update(() => screen.guesses.end(guess));
+      }
       await _apply(response, method, start, control, screen, replacesEarlier ? sent : null);
       if ((response.headers['hyper-ask'], visibleScreen) case ('push', final screen?)) {
         await _askForPush(Element.parse(utf8.encode('<button/>')), screen);
@@ -1175,11 +1389,14 @@ class HyperApp extends ChangeNotifier {
       final message = _describe(error);
       // A failed poll will try again by itself, and suggestions only help.
       final isQuiet = control.trigger is EveryTrigger || control.fetchesSuggestions;
-      if (change == _changes[element.uid] && !isQuiet) {
-        screen.update(() => screen.errorMessage = message);
+      if (isLatest(isSuccess: false) && !isQuiet) {
+        final visible = _under(screen);
+        visible.update(() => visible.errorMessage = message);
       }
     } finally {
-      if (change == _changes[element.uid]) {
+      if (guess != null) {
+        screen.update(() => screen.guesses.end(guess));
+      } else if (isLatest()) {
         _changes.remove(element.uid);
         screen.update(() {
           screen.busy.remove(element.uid);
@@ -1208,7 +1425,8 @@ class HyperApp extends ChangeNotifier {
       if (response != null) await _apply(response, 'POST', start, element, screen, null);
     } on Exception catch (error) {
       final message = _describe(error);
-      screen.update(() => screen.errorMessage = message);
+      final visible = _under(screen);
+      visible.update(() => visible.errorMessage = message);
     } finally {
       screen.update(() => screen.busy.remove(element.uid));
     }
@@ -1267,6 +1485,7 @@ class HyperApp extends ChangeNotifier {
     final message = Message.parse(response.headers['nav-message']);
     var isNothing = false;
     final files = succeeded && sent == null ? <String, PickedFile>{} : _filesOn(screen);
+    if (parseSignal(response) case final asked?) signal?.call(asked);
 
     if (response.status == 413 && !_isMarkup(response)) throw _TooLarge();
     if (response.body.isEmpty) {
@@ -1311,6 +1530,9 @@ class HyperApp extends ChangeNotifier {
     for (final update in updates) {
       _applyEverywhere(update, typed?.newer ?? const {});
     }
+    for (final each in {screen, ..._liveScreens}) {
+      _track(each);
+    }
 
     var start = sentAt;
     if (succeeded && method != 'GET') {
@@ -1330,8 +1552,12 @@ class HyperApp extends ChangeNotifier {
       final open = control.open;
       final destination = open == null ? null : _place(open, screen, response.url);
       // Without its ETag, which is that of an answer to something else.
-      final origin = ScreenOrigin(groups: response.quotedList('cache-groups'), madeAt: _cache.now());
-      _display(newScreen, destination ?? screen, origin, start, isLoad: false);
+      final origin = ScreenOrigin(
+        groups: response.quotedList('cache-groups'),
+        madeAt: _cache.now(),
+        status: response.status,
+      );
+      _display(newScreen, destination ?? _under(screen), origin, start, isLoad: false);
     }
 
     if (typed != null) _keep(typed, screen);
@@ -1377,7 +1603,7 @@ class HyperApp extends ChangeNotifier {
   void _applyEverywhere(Element update, Set<int> newer) {
     final setsValue = update.children.isEmpty && update['swap'] == null && update['value'] != null;
     final target = setsValue ? parseTarget(update['target'], on: update) : null;
-    for (final screen in _liveScreens) {
+    for (final screen in [..._liveScreens, ?accessory]) {
       final input = target == null ? null : screen.content?.first(target);
       if (input != null && input.tag != 'file-field' && !newer.contains(input.uid)) {
         screen.drafts.remove(input.uid);
@@ -1418,7 +1644,7 @@ class HyperApp extends ChangeNotifier {
       // Someone else's link, which could sign this user in to their account.
       return _say(Message("Signing in didn't work. Please try again.", tone: MessageTone.danger));
     }
-    final from = screen != null && _layerOf(screen) != null ? screen : visibleScreen;
+    final from = screen != null && _layerOf(screen) != null ? _under(screen) : visibleScreen;
     if (from == null) return;
     final start = _changeCount;
     try {
@@ -1458,11 +1684,16 @@ class HyperApp extends ChangeNotifier {
   }
 
   Future<void> _open(Uri url, OpenStyle style, Screen from, {String? title}) async {
+    if (isPreview) {
+      await _send('GET', url, kind: 'screen');
+      return;
+    }
     if (_place(style, from, url, title: title) case final destination?) await load(destination);
   }
 
   /// Makes room for a screen that opens from another one. Null if that one has closed.
-  Screen? _place(OpenStyle style, Screen from, Uri url, {String? title}) {
+  Screen? _place(OpenStyle style, Screen opener, Uri url, {String? title}) {
+    final from = _under(opener);
     final layer = _layerOf(from);
     if (layer == null) return null;
     final destination = Screen(url, loadingTitle: title);
@@ -1479,6 +1710,7 @@ class HyperApp extends ChangeNotifier {
           from.content = null;
           from.loadingTitle = title;
         });
+        if (identical(from, _shown)) _shown = null;
         return from;
       case OpenStyle.browser:
         return null;
@@ -1487,7 +1719,8 @@ class HyperApp extends ChangeNotifier {
   }
 
   /// The screens that [_close] would close.
-  List<Screen> _closedBy(CloseScope scope, Screen from) {
+  List<Screen> _closedBy(CloseScope scope, Screen closer) {
+    final from = _under(closer);
     final layer = _layerOf(from);
     if (layer == null) return const [];
     if (scope == CloseScope.root) {
@@ -1498,7 +1731,8 @@ class HyperApp extends ChangeNotifier {
     return layer.parent == null ? const [] : _screensIn(layer);
   }
 
-  void _close(CloseScope scope, Screen from) {
+  void _close(CloseScope scope, Screen closer) {
+    final from = _under(closer);
     final layer = _layerOf(from);
     if (layer == null) return;
     _navigate(() {
@@ -1533,9 +1767,11 @@ class HyperApp extends ChangeNotifier {
   // Forms
 
   /// What an input shows: the user's draft, or else the server's value.
-  String value(Element element, Screen screen) => screen.drafts[element.uid] ?? _initialValue(element);
+  String value(Element element, Screen screen) =>
+      element.normalized(screen.drafts[element.uid] ?? _initialValue(element));
 
-  String _initialValue(Element element) => element['value'] ?? inputs[element.tag]?.call(element) ?? '';
+  String _initialValue(Element element) =>
+      element.normalized(element['value'] ?? inputs[element.tag]?.call(element) ?? '');
 
   /// Every input, with a key that is the same after the server sends the form again.
   Iterable<({Element element, String name, String key})> _fields(Element root, [String form = '']) sync* {
@@ -1548,6 +1784,10 @@ class HyperApp extends ChangeNotifier {
       yield* _fields(child, inner);
     }
   }
+
+  /// Those with a value to send. As in HTML, a disabled input has none.
+  Iterable<({Element element, String name, String key})> _sentFields(Element root) =>
+      _fields(root).where((field) => !field.element.isDisabled);
 
   Iterable<({Element element, String name, String key})> _inputsOf(Screen screen) =>
       screen.content == null ? const [] : _fields(screen.content!);
@@ -1592,7 +1832,7 @@ class HyperApp extends ChangeNotifier {
   }
 
   List<Part> _parts(Element source, Screen screen) => [
-    for (final (:element, :name, key: _) in _fields(source))
+    for (final (:element, :name, key: _) in _sentFields(source))
       if (element.tag != 'file-field')
         for (final (name, value) in element.sentAs(name, value(element, screen)))
           Part(name, element.uid, text: value)
@@ -1620,9 +1860,13 @@ class HyperApp extends ChangeNotifier {
         try {
           status = await uploader(upload, file, (sent) => onProgress(part, sent));
         } on Exception catch (error) {
+          _tell(HyperEventKind.failure, upload.url, method: 'PUT');
           throw UploadException(error);
         }
-        if (status < 200 || status > 299) throw UploadException('Status $status');
+        if (status < 200 || status > 299) {
+          _tell(HyperEventKind.failure, upload.url, method: 'PUT', status: status);
+          throw UploadException('Status $status');
+        }
         reference = _references[file] = upload.reference;
       }
       part.text = reference;
@@ -1631,7 +1875,7 @@ class HyperApp extends ChangeNotifier {
   }
 
   List<(String, String)> _submitted(Element control, Screen screen) => [
-    for (final field in _fields(control.tag == 'form' ? control : control.copyWith(children: const [])))
+    for (final field in _sentFields(control.tag == 'form' ? control : control.copyWith(children: const [])))
       ...field.element.sentAs(field.name, value(field.element, screen)),
   ];
 
@@ -1674,6 +1918,26 @@ class HyperApp extends ChangeNotifier {
     required String kind,
     RequestBody? body,
     String? etag,
+    Map<String, String> headers = const {},
+  }) async {
+    try {
+      final response = await _exchange(method, url, kind: kind, body: body, etag: etag, headers: headers);
+      final status = response.status;
+      if (status >= 400) _tell(HyperEventKind.failure, url, method: method, status: status);
+      return response;
+    } on Exception {
+      _tell(HyperEventKind.failure, url, method: method);
+      rethrow;
+    }
+  }
+
+  Future<Response> _exchange(
+    String method,
+    Uri url, {
+    required String kind,
+    required Map<String, String> headers,
+    RequestBody? body,
+    String? etag,
   }) async {
     Future<Response> send(String? token) async {
       _sentToken = token != null;
@@ -1686,9 +1950,10 @@ class HyperApp extends ChangeNotifier {
           'Hyper-Request': kind,
           'Hyper-Platform': platform,
           'Hyper-Catalogs': _catalogs,
-          ..._device().headers(platform, canPush: push != null),
+          ..._device().headers(platform, canPush: push != null, canRemind: reminders != null),
           if (_pushToken case final token? when method != 'GET' && RegExp(r'^[!-~]+$').hasMatch(token))
             'Hyper-Push-Token': token,
+          ...headers,
           'If-None-Match': ?etag,
           'Content-Type': ?body?.type,
         },
@@ -1710,7 +1975,7 @@ class HyperApp extends ChangeNotifier {
       // Such as a service that can't be reached to renew it.
       throw _Outage(error);
     }
-    if (token == null && _cache.hasToken) _cache.clear();
+    if (token == null && _cache.hasToken) _forgetUser();
     var response = await send(token);
     if (response.status == 401) {
       final fresh = await _newToken();
@@ -1739,9 +2004,13 @@ class HyperApp extends ChangeNotifier {
     if (!_isMarkup(response)) {
       final error = _HttpException('Status ${response.status}, without markup');
       // A page that isn't from this server, such as a hotel's sign-in page.
-      throw response.status < 400 ? _Outage(error) : error;
+      throw _unusable(response, response.status < 400 ? _Outage(error) : error);
     }
-    return Element.parse(response.body);
+    try {
+      return Element.parse(response.body);
+    } on ProtocolException catch (error) {
+      throw _unusable(response, error);
+    }
   }
 
   String _describe(Exception error) {
