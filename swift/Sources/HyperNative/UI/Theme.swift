@@ -169,6 +169,13 @@
       return 0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue <= 0.179
     }
 
+    /// The one that this is in `scheme`, wherever it is then drawn.
+    func fixed(in scheme: ColorScheme) -> Color {
+      var environment = EnvironmentValues()
+      environment.colorScheme = scheme
+      return Color(resolve(in: environment))
+    }
+
     /// Black or white, whichever is easier to read on this.
     var readable: Color {
       Color(light: isDark(in: .light) ? .white : .black, dark: isDark(in: .dark) ? .white : .black)

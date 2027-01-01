@@ -6,6 +6,7 @@
     var isPushed = false
     @Environment(HyperApp.self) private var app
     @Environment(\.registry) private var registry
+    @Environment(\.colorScheme) private var scheme
     @State private var isOverPicture = true
 
     var body: some View {
@@ -182,7 +183,7 @@
           Elements(elements: items, screen: screen)
             .environment(\.isInToolbar, true)
             // The color for the bar may not be one to read on a picture.
-            .tinted(name == "bottom" || barLook == .clear ? nil : registry?.theme.barContent)
+            .tinted(name == "bottom" || barLook == .clear ? nil : registry?.theme.barContent?.fixed(in: scheme))
         }
       }
     }

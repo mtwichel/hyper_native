@@ -54,6 +54,7 @@
               #endif
               // What is in a closed one still belongs to its form, which sends it.
               ForEach(isOpen(section) ? part.elements : [], id: \.key) { ListRow(element: $0.element, screen: screen, isPlain: isPlain) }
+                .environment(\.isOnGroupedPage, false)
               #if os(iOS)
                 if isPlain { sectionEdge }
               #endif
@@ -80,6 +81,7 @@
       #else
         .scrollContentBackground(hasRows && registry?.theme.background == nil ? .automatic : .hidden)
       #endif
+      .environment(\.isOnGroupedPage, hasRows && !isPlain && registry?.theme.background == nil)
       .environment(\.polledByScreen, Set(polling.map(\.uid)))
       #if os(iOS)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { isOverPicture = pictureHeight == 0 || $1 < pictureHeight - barHeight }

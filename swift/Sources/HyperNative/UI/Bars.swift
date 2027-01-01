@@ -21,14 +21,21 @@
     let look: BarLook
     @Environment(\.colorScheme) private var scheme
 
+    /// With its colors as they are on the screen, since a bar has the look that suits its own color.
+    private var fixed: Theme {
+      var theme = theme
+      theme.bar = theme.bar?.fixed(in: scheme)
+      theme.onBar = theme.onBar?.fixed(in: scheme)
+      return theme
+    }
+
     func body(content: Content) -> some View {
-      // Also makes the status bar one that can be read.
+      let theme = fixed
       let bar: ColorScheme? = theme.bar.map { $0.isDark(in: scheme) ? .dark : .light }
       #if os(iOS)
         content
           .modifier(Paint(color: theme.bar, page: page, hasBar: look == .normal))
-          .background { UIKitBars(theme: theme, look: look).accessibilityHidden(true) }
-          .toolbarColorScheme(look == .hidden ? nil : bar, for: .navigationBar)
+          .background { UIKitBars(theme: theme, scheme: bar, look: look).accessibilityHidden(true) }
           .toolbarColorScheme(bar, for: .tabBar)
       #else
         content.pageBackground(page).toolbarColorScheme(bar, for: .windowToolbar).modifier(Paint(color: theme.bar))
@@ -79,6 +86,8 @@
   /// change the rest of the app.
   private struct UIKitBars: UIViewControllerRepresentable {
     let theme: Theme
+    /// What suits the color of the bar.
+    let scheme: ColorScheme?
     let look: BarLook
 
     func makeUIViewController(context: Context) -> Finder { Finder() }
@@ -87,12 +96,14 @@
     func updateUIViewController(_ finder: Finder, context: Context) {
       _ = context.environment.dynamicTypeSize
       finder.theme = theme
+      finder.scheme = scheme
       finder.look = look
       finder.apply()
     }
 
     final class Finder: UIViewController {
       var theme = Theme()
+      var scheme: ColorScheme?
       var look = BarLook.normal
       private var painted: Color?
       private var wasStyled = false
@@ -117,6 +128,8 @@
         navigation.navigationBar.titleTextAttributes = small
         navigation.navigationBar.largeTitleTextAttributes = large
         guard theme.bar != nil || painted != nil else { return }
+        // Makes the status bar one that can be read. SwiftUI does so only for a bar that it colors itself.
+        navigation.navigationBar.overrideUserInterfaceStyle = look != .normal || scheme == nil ? .unspecified : scheme == .dark ? .dark : .light
 
         let edge = UINavigationBarAppearance()
         edge.configureWithTransparentBackground()

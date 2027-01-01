@@ -42,6 +42,7 @@
       let isOver: Bool
       let isActive: Bool
       @Environment(\.registry) private var registry
+      @Environment(\.colorScheme) private var scheme
 
       func body(content: Content) -> some View {
         content
@@ -50,7 +51,7 @@
             // The buttons can be read on a picture, but not the title.
             if isActive, let title {
               ToolbarItem(placement: .principal) {
-                Text(title).font(font).foregroundStyle(registry?.theme.barContent ?? .primary).lineLimit(1).opacity(isOver ? 0 : 1).animation(.default, value: isOver)
+                Text(title).font(font).foregroundStyle(registry?.theme.barContent?.fixed(in: scheme) ?? .primary).lineLimit(1).opacity(isOver ? 0 : 1).animation(.default, value: isOver)
                   .accessibilityAddTraits(.isHeader)
               }
             }

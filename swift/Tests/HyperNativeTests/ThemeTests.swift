@@ -96,6 +96,29 @@
       #expect(Theme().barContent == nil)
     }
 
+    @Test func aFixedColorStaysInDarkMode() {
+      let color = Color(light: .white, dark: .black).fixed(in: .light)
+      #expect(!color.isDark(in: .light) && !color.isDark(in: .dark))
+      #expect(Color(light: .white, dark: .black).fixed(in: .dark).isDark(in: .light))
+    }
+
+    // A test on a Mac has no app, which a navigation bar needs there.
+    #if os(iOS) && !targetEnvironment(macCatalyst)
+      /// The clock above a bar has the color that suits it.
+      @Test(arguments: [(Color.black, UIUserInterfaceStyle.dark), (.white, .light)])
+      func aBarHasTheLookOfItsColor(_ bar: Color, _ style: UIUserInterfaceStyle) async throws {
+        func find(_ view: UIView) -> UINavigationBar? { view as? UINavigationBar ?? view.subviews.lazy.compactMap(find).first }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
+        window.rootViewController = UIHostingController(
+          rootView: NavigationStack { Text("Coffee").navigationTitle("Menu").bars(Theme(bar: bar), page: nil) }
+        )
+        window.isHidden = false
+        window.layoutIfNeeded()
+        for _ in 0..<100 where find(window)?.overrideUserInterfaceStyle != style { try await pause(20) }
+        #expect(try #require(find(window)).overrideUserInterfaceStyle == style)
+      }
+    #endif
+
     @Test func aColorFollowsDarkMode() {
     #if os(iOS)
       let color = UIColor(Color(light: .white, dark: .black))

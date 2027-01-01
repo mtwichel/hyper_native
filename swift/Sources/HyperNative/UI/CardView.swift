@@ -20,15 +20,21 @@
     }
   }
 
+  extension EnvironmentValues {
+    /// Whether the system's color behind a list is there, which is the same as that of a card elsewhere.
+    @Entry var isOnGroupedPage = false
+  }
+
   struct CardView: View {
     let node: Node
+    @Environment(\.isOnGroupedPage) private var isOnGroupedPage
 
     var body: some View {
       VStack(alignment: .leading, spacing: node.double("spacing") ?? 8) { node.children }
         .environment(\.textAlignment, .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(node.double("padding") ?? 16)
-        .background(node.theme.row ?? .card, in: .rect(cornerRadius: 16))
+        .background(node.theme.row ?? (isOnGroupedPage ? .groupedRow : .card), in: .rect(cornerRadius: 16))
         .overlay {
           if node.isSelected { RoundedRectangle(cornerRadius: 16).strokeBorder(node.accent, lineWidth: 2) }
         }
